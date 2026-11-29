@@ -1008,10 +1008,10 @@ const DRAG_THRESHOLD_PX = 5;
     }
 
     .rpm-chip[data-tier='fire'] {
-      border-color: rgba(255, 92, 42, 0.62);
-      background: linear-gradient(135deg, rgba(255, 98, 36, 0.28), rgba(255, 42, 26, 0.24));
-      color: #ffd088;
-      box-shadow: 0 0 10px rgba(255, 84, 34, 0.38);
+      border-color: rgba(244, 122, 68, 0.46);
+      background: linear-gradient(135deg, rgba(244, 128, 66, 0.2), rgba(232, 82, 54, 0.16));
+      color: #f8c996;
+      box-shadow: 0 0 6px rgba(242, 108, 62, 0.2);
     }
 
     .deck-mood-line {
@@ -1667,9 +1667,9 @@ export class FloatingWidgetApp {
   protected readonly rpmTier = computed<'parked' | 'cool' | 'cruise' | 'turbo' | 'fire'>(() => {
     const rpm = this.currentRpm();
     if (rpm === 0) return 'parked';
-    if (rpm <= 1050) return 'cool';
-    if (rpm <= 1800) return 'cruise';
-    if (rpm <= 2500) return 'turbo';
+    if (rpm <= 1200) return 'cool';
+    if (rpm <= 2050) return 'cruise';
+    if (rpm <= 3050) return 'turbo';
     return 'fire';
   });
   protected readonly refreshingQuota = signal(false);
@@ -1772,13 +1772,21 @@ export class FloatingWidgetApp {
           waitingCount: 0,
           tokensPerSec: 12,
         }));
-      } else if (tier === 'fire') {
+      } else if (tier === 'turbo') {
         this.snapshot.update((s) => ({
           ...s,
           mood: 'active',
           activeCount: 4,
           waitingCount: 0,
-          tokensPerSec: 420,
+          tokensPerSec: 1200,
+        }));
+      } else if (tier === 'fire') {
+        this.snapshot.update((s) => ({
+          ...s,
+          mood: 'active',
+          activeCount: 6,
+          waitingCount: 0,
+          tokensPerSec: 6500,
         }));
       }
     }

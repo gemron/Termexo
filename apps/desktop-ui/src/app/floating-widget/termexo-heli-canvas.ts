@@ -91,44 +91,44 @@ const THERMAL_CRUISE_PRIMARY: [number, number, number] = [56, 236, 178];
 const THERMAL_CRUISE_SECONDARY: [number, number, number] = [56, 214, 224];
 const THERMAL_CRUISE_RIM: [number, number, number] = [90, 244, 196];
 
-const THERMAL_TURBO_PRIMARY: [number, number, number] = [255, 196, 56];
-const THERMAL_TURBO_SECONDARY: [number, number, number] = [255, 128, 36];
-const THERMAL_TURBO_RIM: [number, number, number] = [255, 158, 40];
+const THERMAL_TURBO_PRIMARY: [number, number, number] = [248, 194, 72];
+const THERMAL_TURBO_SECONDARY: [number, number, number] = [242, 146, 56];
+const THERMAL_TURBO_RIM: [number, number, number] = [248, 166, 58];
 
-const THERMAL_FIRE_PRIMARY: [number, number, number] = [255, 102, 34];
-const THERMAL_FIRE_SECONDARY: [number, number, number] = [255, 238, 164];
-const THERMAL_FIRE_RIM: [number, number, number] = [255, 42, 26];
+const THERMAL_FIRE_PRIMARY: [number, number, number] = [246, 132, 68];
+const THERMAL_FIRE_SECONDARY: [number, number, number] = [252, 214, 148];
+const THERMAL_FIRE_RIM: [number, number, number] = [238, 86, 52];
 
-function computeRotorThermal(absOmega: number): RotorThermal {
-  if (absOmega <= 10.5) {
-    const k = Math.max(0, Math.min(1, absOmega / 10.5));
-    const primary = mixRgb(THERMAL_COOL_PRIMARY, THERMAL_CRUISE_PRIMARY, k * 0.28);
-    const secondary = mixRgb(THERMAL_COOL_SECONDARY, THERMAL_CRUISE_SECONDARY, k * 0.25);
-    const rim = mixRgb(THERMAL_COOL_RIM, THERMAL_CRUISE_RIM, k * 0.25);
+function computeRotorThermal(absOmega: number, sustainedFire: number): RotorThermal {
+  if (absOmega <= 12.5) {
+    const k = Math.max(0, Math.min(1, absOmega / 12.5));
+    const primary = mixRgb(THERMAL_COOL_PRIMARY, THERMAL_CRUISE_PRIMARY, k * 0.25);
+    const secondary = mixRgb(THERMAL_COOL_SECONDARY, THERMAL_CRUISE_SECONDARY, k * 0.22);
+    const rim = mixRgb(THERMAL_COOL_RIM, THERMAL_CRUISE_RIM, k * 0.22);
     return {
       primary,
       secondary,
       rim,
       core: [228, 250, 255],
-      glow: rgba(primary, 0.34 + k * 0.2),
+      glow: rgba(primary, 0.32 + k * 0.18),
       heat: k * 0.18,
       fire: 0,
     };
   }
-  if (absOmega <= 18.5) {
-    const k = (absOmega - 10.5) / 8.0;
+  if (absOmega <= 21.5) {
+    const k = (absOmega - 12.5) / 9.0;
     const primary = mixRgb(
-      mixRgb(THERMAL_COOL_PRIMARY, THERMAL_CRUISE_PRIMARY, 0.28),
+      mixRgb(THERMAL_COOL_PRIMARY, THERMAL_CRUISE_PRIMARY, 0.25),
       THERMAL_CRUISE_PRIMARY,
       k,
     );
     const secondary = mixRgb(
-      mixRgb(THERMAL_COOL_SECONDARY, THERMAL_CRUISE_SECONDARY, 0.25),
+      mixRgb(THERMAL_COOL_SECONDARY, THERMAL_CRUISE_SECONDARY, 0.22),
       THERMAL_CRUISE_SECONDARY,
       k,
     );
     const rim = mixRgb(
-      mixRgb(THERMAL_COOL_RIM, THERMAL_CRUISE_RIM, 0.25),
+      mixRgb(THERMAL_COOL_RIM, THERMAL_CRUISE_RIM, 0.22),
       THERMAL_CRUISE_RIM,
       k,
     );
@@ -137,40 +137,40 @@ function computeRotorThermal(absOmega: number): RotorThermal {
       secondary,
       rim,
       core: [232, 255, 246],
-      glow: rgba(primary, 0.56 + k * 0.14),
+      glow: rgba(primary, 0.52 + k * 0.14),
       heat: 0.18 + k * 0.3,
       fire: 0,
     };
   }
-  if (absOmega <= 25.5) {
-    const k = (absOmega - 18.5) / 7.0;
+  if (absOmega <= 32.0 && sustainedFire <= 0.01) {
+    const k = Math.min(1, (absOmega - 21.5) / 10.5);
     const primary = mixRgb(THERMAL_CRUISE_PRIMARY, THERMAL_TURBO_PRIMARY, k);
     const secondary = mixRgb(THERMAL_CRUISE_SECONDARY, THERMAL_TURBO_SECONDARY, k);
     const rim = mixRgb(THERMAL_CRUISE_RIM, THERMAL_TURBO_RIM, k);
-    const core = mixRgb([232, 255, 246], [255, 246, 206], k);
+    const core = mixRgb([232, 255, 246], [255, 244, 212], k);
     return {
       primary,
       secondary,
       rim,
       core,
-      glow: rgba(rim, 0.68 + k * 0.16),
-      heat: 0.48 + k * 0.3,
-      fire: Math.max(0, (k - 0.35) / 0.65) * 0.45,
+      glow: rgba(rim, 0.62 + k * 0.12),
+      heat: 0.48 + k * 0.32,
+      fire: 0,
     };
   }
-  const k = Math.min(1, (absOmega - 25.5) / 8.5);
-  const primary = mixRgb(THERMAL_TURBO_PRIMARY, THERMAL_FIRE_PRIMARY, k);
-  const secondary = mixRgb(THERMAL_TURBO_SECONDARY, THERMAL_FIRE_SECONDARY, k);
-  const rim = mixRgb(THERMAL_TURBO_RIM, THERMAL_FIRE_RIM, k);
-  const core = mixRgb([255, 246, 206], [255, 252, 232], k);
+  const k = Math.max(0, Math.min(1, sustainedFire));
+  const primary = mixRgb(THERMAL_TURBO_PRIMARY, THERMAL_FIRE_PRIMARY, k * 0.85);
+  const secondary = mixRgb(THERMAL_TURBO_SECONDARY, THERMAL_FIRE_SECONDARY, k * 0.72);
+  const rim = mixRgb(THERMAL_TURBO_RIM, THERMAL_FIRE_RIM, k * 0.82);
+  const core = mixRgb([255, 244, 212], [255, 248, 224], k);
   return {
     primary,
     secondary,
     rim,
     core,
-    glow: rgba(rim, 0.86 + k * 0.14),
-    heat: 0.78 + k * 0.22,
-    fire: 0.45 + k * 0.55,
+    glow: rgba(rim, 0.72 + k * 0.12),
+    heat: 0.8 + k * 0.2,
+    fire: k,
   };
 }
 
@@ -325,6 +325,7 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
   private burstSparks: BurstSpark[] = [];
   private flameEmbers: FlameEmber[] = [];
   private emberSpawnCarry = 0;
+  private sustainedFire = 0;
   private particles: Array<{
     angle: number;
     radius: number;
@@ -499,9 +500,9 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     // Driven ONLY by genuinely active agents & live token burn rate.
     // When idle (0 active & 0 tok/s), spools down cleanly to 0 RPM and parks horizontally!
     const powered = activeCount > 0 || tps >= 0.5;
-    const tokenTurbo = tps >= 0.5 ? Math.min(18.5, Math.log1p(tps / 10) * 5.6) : 0;
-    const agentBoost = activeCount > 0 ? 7.2 + Math.min(activeCount, 6) * 3.8 : 0;
-    const baseTargetOmega = powered ? Math.max(6.8, agentBoost + tokenTurbo) : 0;
+    const tokenTurbo = tps >= 0.5 ? Math.min(16.0, Math.log1p(tps / 45) * 3.25) : 0;
+    const agentBoost = activeCount > 0 ? 5.5 + Math.min(activeCount, 8) * 2.5 : 0;
+    const baseTargetOmega = powered ? Math.max(6.2, agentBoost + tokenTurbo) : 0;
 
     // Decay playful mouse-poke/wheel spin impulse gracefully with aerodynamic drag.
     this.manualSpinImpulse *= Math.exp(-dt * 2.1);
@@ -529,7 +530,17 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     }
 
     const absOmega = Math.abs(this.angularVelocity);
-    const thermal = computeRotorThermal(absOmega);
+    // Reserve ember ignition strictly for sustained extreme workload (5+ active agents & heavy burn),
+    // ramping gently so brief bursts or casual pokes never ignite the rotor.
+    const sustainedLoadExcess = Math.max(0, Math.min(1, (baseTargetOmega - 32.5) / 6.5));
+    const targetFire = absOmega > 31.8 && sustainedLoadExcess > 0 ? sustainedLoadExcess : 0;
+    const fireRate = targetFire > this.sustainedFire ? 0.5 : 2.4;
+    this.sustainedFire += (targetFire - this.sustainedFire) * Math.min(1, dt * fireRate);
+    if (this.sustainedFire < 0.01) {
+      this.sustainedFire = 0;
+    }
+
+    const thermal = computeRotorThermal(absOmega, this.sustainedFire);
     const rpm = absOmega < 0.08 ? 0 : Math.round(absOmega * 95);
     const nowMs = performance.now();
     if (rpm !== this.lastReportedRpm && nowMs - this.lastRpmEmitAt > 180) {
@@ -550,10 +561,8 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     const pirouetteYaw = stepSpring(this.pirouetteSpring, 0, 95, 11, dt);
 
     const t = this.elapsed;
-    const rumbleX = thermal.fire > 0.25 ? Math.sin(t * 68) * 0.48 * thermal.fire : 0;
-    const rumbleY = thermal.fire > 0.25 ? Math.cos(t * 59) * 0.36 * thermal.fire : 0;
-    const cx = w * 0.5 + rumbleX;
-    const cy = h * 0.59 + rumbleY;
+    const cx = w * 0.5;
+    const cy = h * 0.59;
     const unit = w * 0.218 * popScale;
 
     // Gentle buoyant hover while flying; serene poised stillness (only subtle breathing) when parked.
@@ -609,15 +618,15 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
 
     ctx.clearRect(0, 0, w, h);
 
-    // 1. Ambient atmospheric aura (shifts warmer when rotor hits blazing overdrive!)
+    // 1. Ambient atmospheric aura (gently warms at extreme sustained overdrive)
     const auraColor =
       thermal.fire > 0.1
-        ? mixRgb(palette.primary, thermal.rim, thermal.fire * 0.72)
+        ? mixRgb(palette.primary, thermal.rim, thermal.fire * 0.34)
         : mixRgb(palette.primary, thermal.primary, flightFactor * 0.35);
-    const auraRadius = w * (hovered ? 0.48 : 0.44 + thermal.fire * 0.04);
+    const auraRadius = w * (hovered ? 0.48 : 0.44 + thermal.fire * 0.015);
     const aura = ctx.createRadialGradient(cx, cy, w * 0.04, cx, cy, auraRadius);
-    const pulse = 0.85 + Math.sin(t * (thermal.fire > 0.35 ? 11 : mood === 'attention' ? 5.2 : 2.2)) * 0.15;
-    const auraStrength = (hovered ? 0.28 : 0.15) + flightFactor * 0.15 + thermal.fire * 0.14;
+    const pulse = 0.85 + Math.sin(t * (thermal.fire > 0.35 ? 5.5 : mood === 'attention' ? 5.2 : 2.2)) * 0.15;
+    const auraStrength = (hovered ? 0.28 : 0.15) + flightFactor * 0.15 + thermal.fire * 0.05;
     aura.addColorStop(0, rgba(auraColor, auraStrength * pulse));
     aura.addColorStop(0.55, rgba(thermal.secondary, auraStrength * 0.38 * pulse));
     aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -986,16 +995,16 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     ctx.strokeStyle = grad;
     ctx.lineWidth = Math.max(2.0, unit * (isNear ? 0.118 : 0.098) * end.scale);
     ctx.shadowColor = thermal.glow;
-    ctx.shadowBlur = (isNear ? 9 : 4) + thermal.fire * 10;
+    ctx.shadowBlur = (isNear ? 8 : 4) + thermal.fire * 4;
     ctx.beginPath();
     ctx.moveTo(mastTop.x, mastTop.y);
     ctx.lineTo(end.x, end.y);
     ctx.stroke();
 
-    // White-hot inner core filament when spinning in overdrive fire mode
-    if (thermal.fire > 0.25) {
-      ctx.strokeStyle = rgba(thermal.core, thermal.fire * (isNear ? 0.85 : 0.5));
-      ctx.lineWidth = Math.max(0.9, unit * 0.042 * end.scale);
+    // Subtle warm inner filament at sustained peak overdrive
+    if (thermal.fire > 0.35) {
+      ctx.strokeStyle = rgba(thermal.core, thermal.fire * (isNear ? 0.36 : 0.22));
+      ctx.lineWidth = Math.max(0.8, unit * 0.032 * end.scale);
       ctx.shadowBlur = 0;
       ctx.beginPath();
       ctx.moveTo(mastTop.x, mastTop.y);
@@ -1024,12 +1033,12 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
     ctx.fillStyle = thermal.fire > 0.55 ? '#26100a' : '#0d1512';
     ctx.shadowColor =
-      thermal.fire > 0.25
-        ? rgba(thermal.rim, 0.95)
+      thermal.fire > 0.3
+        ? rgba(thermal.rim, 0.72)
         : strobe > 0.4
           ? 'rgba(255, 200, 72, 0.95)'
           : thermal.glow;
-    ctx.shadowBlur = (isHub ? 9 : 7 + strobe * 7) + thermal.fire * 12 * fireFlicker;
+    ctx.shadowBlur = (isHub ? 9 : 7 + strobe * 7) + thermal.fire * 4.5 * fireFlicker;
     ctx.fill();
 
     ctx.lineWidth = Math.max(1.7, r * 0.45);
@@ -1037,8 +1046,8 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(pt.x - r * 0.2, pt.y - r * 0.2, r * (0.34 + thermal.fire * 0.14), 0, Math.PI * 2);
-    ctx.fillStyle = rgba(thermal.core, isHub ? 0.88 : 0.72 + strobe * 0.28 + thermal.fire * 0.22);
+    ctx.arc(pt.x - r * 0.2, pt.y - r * 0.2, r * (0.34 + thermal.fire * 0.06), 0, Math.PI * 2);
+    ctx.fillStyle = rgba(thermal.core, isHub ? 0.88 : 0.72 + strobe * 0.28 + thermal.fire * 0.12);
     ctx.fill();
     ctx.restore();
   }
@@ -1193,14 +1202,14 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
         unit * 1.4,
       );
       discGrad.addColorStop(0, rgba(thermal.primary, 0.05));
-      discGrad.addColorStop(0.55, rgba(thermal.secondary, (0.14 + thermal.fire * 0.12) * speedFactor));
-      discGrad.addColorStop(0.92, rgba(thermal.rim, (0.28 + thermal.fire * 0.24) * speedFactor));
+      discGrad.addColorStop(0.55, rgba(thermal.secondary, (0.13 + thermal.fire * 0.05) * speedFactor));
+      discGrad.addColorStop(0.92, rgba(thermal.rim, (0.25 + thermal.fire * 0.09) * speedFactor));
       discGrad.addColorStop(1, rgba(thermal.rim, 0.02));
       ctx.fillStyle = discGrad;
       ctx.fill();
 
       const spinSign = this.angularVelocity >= 0 ? 1 : -1;
-      const trailSpan = (0.48 + speedFactor * 1.18 + thermal.fire * 0.35) * spinSign;
+      const trailSpan = (0.48 + speedFactor * 1.12 + thermal.fire * 0.14) * spinSign;
       for (const offset of [0, Math.PI]) {
         const startA = this.rotorAngle + offset;
         const steps = 12;
@@ -1218,52 +1227,52 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
           ctx.lineTo(pt.x, pt.y);
         }
         ctx.closePath();
-        ctx.fillStyle = rgba(thermal.primary, (0.17 + thermal.fire * 0.16) * speedFactor);
+        ctx.fillStyle = rgba(thermal.primary, (0.15 + thermal.fire * 0.06) * speedFactor);
         ctx.fill();
 
-        // Outer tip arc (turns into flickering crimson-orange flame ribbon at high speed!)
+        // Outer tip arc (softly warms into a subtle ember edge only under sustained peak load)
         ctx.beginPath();
         for (let s = 0; s <= steps; s++) {
           const a = startA - (trailSpan * s) / steps;
           const flutter =
-            thermal.fire > 0.15
-              ? Math.sin(t * 34 + s * 1.4 + offset) * 0.045 * thermal.fire
+            thermal.fire > 0.25
+              ? Math.sin(t * 24 + s * 1.3 + offset) * 0.016 * thermal.fire
               : 0;
           const pt = project({
             x: Math.cos(a) * (geom.rotorRadius + flutter),
-            y: geom.rotorY - Math.abs(flutter) * 0.6,
+            y: geom.rotorY - Math.abs(flutter) * 0.45,
             z: Math.sin(a) * (geom.rotorRadius + flutter),
           });
           if (s === 0) ctx.moveTo(pt.x, pt.y);
           else ctx.lineTo(pt.x, pt.y);
         }
         ctx.strokeStyle = rgba(
-          thermal.fire > 0.2 ? thermal.rim : thermal.secondary,
-          (0.5 + thermal.fire * 0.42) * speedFactor,
+          thermal.fire > 0.25 ? thermal.rim : thermal.secondary,
+          (0.46 + thermal.fire * 0.18) * speedFactor,
         );
-        ctx.lineWidth = Math.max(1.2, unit * (0.085 + thermal.fire * 0.065));
-        if (thermal.fire > 0.2) {
-          ctx.shadowColor = rgba(thermal.rim, 0.95);
-          ctx.shadowBlur = 10 * thermal.fire;
+        ctx.lineWidth = Math.max(1.2, unit * (0.08 + thermal.fire * 0.02));
+        if (thermal.fire > 0.25) {
+          ctx.shadowColor = rgba(thermal.rim, 0.55);
+          ctx.shadowBlur = 4.5 * thermal.fire;
         }
         ctx.stroke();
 
-        // White-hot inner fire tongue leading right behind each blazing wingtip!
-        if (thermal.fire > 0.35) {
+        // Delicate warm highlight along the leading tip edge at sustained high overdrive
+        if (thermal.fire > 0.55) {
           ctx.beginPath();
           for (let s = 0; s <= 6; s++) {
-            const a = startA - (trailSpan * 0.48 * s) / 6;
+            const a = startA - (trailSpan * 0.34 * s) / 6;
             const pt = project({
-              x: Math.cos(a) * geom.rotorRadius * 0.98,
+              x: Math.cos(a) * geom.rotorRadius * 0.99,
               y: geom.rotorY,
-              z: Math.sin(a) * geom.rotorRadius * 0.98,
+              z: Math.sin(a) * geom.rotorRadius * 0.99,
             });
             if (s === 0) ctx.moveTo(pt.x, pt.y);
             else ctx.lineTo(pt.x, pt.y);
           }
-          ctx.strokeStyle = rgba(thermal.core, thermal.fire * 0.82);
-          ctx.lineWidth = Math.max(1, unit * 0.042);
-          ctx.shadowBlur = 4;
+          ctx.strokeStyle = rgba(thermal.core, (thermal.fire - 0.55) * 0.72);
+          ctx.lineWidth = Math.max(0.8, unit * 0.028);
+          ctx.shadowBlur = 2;
           ctx.stroke();
         }
       }
@@ -1308,8 +1317,8 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
   }
 
   /**
-   * Emits & animates rising flame plumes and centrifugal blazing sparks when the rotor enters
-   * high-RPM overdrive (`thermal.fire > 0.08`), cooling cleanly to zero when speed drops.
+   * Emits & animates restrained heat wisps and occasional delicate micro-sparks ONLY under
+   * sustained extreme workload (`thermal.fire > 0.15`), staying subtle and cooling smoothly to zero.
    */
   private stepAndDrawFlameEmbers(
     ctx: CanvasRenderingContext2D,
@@ -1319,10 +1328,11 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     absOmega: number,
     thermal: RotorThermal,
   ): void {
-    if (thermal.fire > 0.08) {
-      const spawnRate = thermal.fire * 42; // up to ~42 flames/sparks per second at max overdrive
+    if (thermal.fire > 0.15) {
+      const intensity = (thermal.fire - 0.15) / 0.85;
+      const spawnRate = intensity * 11; // restrained: up to ~11 subtle wisps/sparks per second
       this.emberSpawnCarry += spawnRate * dt;
-      while (this.emberSpawnCarry >= 1 && this.flameEmbers.length < 44) {
+      while (this.emberSpawnCarry >= 1 && this.flameEmbers.length < 12) {
         this.emberSpawnCarry -= 1;
         const fromTipA = Math.random() < 0.5;
         const tip = fromTipA ? geom.tipA : geom.tipB;
@@ -1330,37 +1340,36 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
         const dy = tip.y - geom.mastTop.y;
         const len = Math.max(1, Math.hypot(dx, dy));
         const spinDir = this.angularVelocity >= 0 ? 1 : -1;
-        // Tangential vector perpendicular to radius
         const tx = (-dy / len) * spinDir;
         const ty = (dx / len) * spinDir;
 
-        const isSpark = Math.random() < 0.48;
+        const isSpark = Math.random() < 0.65;
         if (isSpark) {
-          const speed = 28 + absOmega * 1.4 + Math.random() * 24;
+          const speed = 18 + absOmega * 0.7 + Math.random() * 14;
           this.flameEmbers.push({
-            x: tip.x + (Math.random() - 0.5) * 3,
-            y: tip.y + (Math.random() - 0.5) * 2,
-            vx: tx * speed + (dx / len) * (10 + Math.random() * 14),
-            vy: ty * speed * 0.45 - 16 - Math.random() * 22,
+            x: tip.x + (Math.random() - 0.5) * 2,
+            y: tip.y + (Math.random() - 0.5) * 1.5,
+            vx: tx * speed + (dx / len) * (6 + Math.random() * 8),
+            vy: ty * speed * 0.35 - 10 - Math.random() * 12,
             life: 1,
-            maxLife: 0.24 + Math.random() * 0.22,
-            size: 1.2 + Math.random() * 1.3,
+            maxLife: 0.2 + Math.random() * 0.16,
+            size: 0.75 + Math.random() * 0.65,
             kind: 'spark',
             seed: Math.random() * Math.PI * 2,
           });
         } else {
-          // Buoyant flame wisp rising off the spinning rotor ring
-          const mix = 0.25 + Math.random() * 0.75;
-          const sx = geom.mastTop.x + dx * mix + (Math.random() - 0.5) * 4;
-          const sy = geom.mastTop.y + dy * mix + (Math.random() - 0.5) * 2;
+          // Subtle warm heat wisp hugging the rotor tips
+          const mix = 0.55 + Math.random() * 0.45;
+          const sx = geom.mastTop.x + dx * mix + (Math.random() - 0.5) * 3;
+          const sy = geom.mastTop.y + dy * mix + (Math.random() - 0.5) * 1.5;
           this.flameEmbers.push({
             x: sx,
             y: sy,
-            vx: tx * (12 + Math.random() * 14) + (Math.random() - 0.5) * 10,
-            vy: -24 - thermal.fire * 28 - Math.random() * 18,
+            vx: tx * (8 + Math.random() * 8) + (Math.random() - 0.5) * 6,
+            vy: -12 - intensity * 12 - Math.random() * 8,
             life: 1,
-            maxLife: 0.28 + Math.random() * 0.24,
-            size: Math.max(2.2, unit * (0.14 + Math.random() * 0.14) * (0.65 + thermal.fire * 0.55)),
+            maxLife: 0.22 + Math.random() * 0.14,
+            size: Math.max(1.4, unit * (0.065 + Math.random() * 0.05) * (0.7 + intensity * 0.35)),
             kind: 'flame',
             seed: Math.random() * Math.PI * 2,
           });
@@ -1381,35 +1390,34 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
       e.x += e.vx * dt;
       e.y += e.vy * dt;
       if (e.kind === 'flame') {
-        e.vx = e.vx * Math.exp(-dt * 3.5) + Math.sin(this.elapsed * 22 + e.seed) * 18 * dt;
-        e.vy -= 14 * dt; // warm buoyant updraft
-        // Color cools over flame life: white-gold -> blazing orange -> deep crimson
+        e.vx = e.vx * Math.exp(-dt * 4.0) + Math.sin(this.elapsed * 16 + e.seed) * 10 * dt;
+        e.vy -= 8 * dt;
         const color =
-          e.life > 0.62
-            ? mixRgb([255, 160, 42], [255, 248, 198], (e.life - 0.62) / 0.38)
-            : mixRgb([210, 32, 24], [255, 148, 36], e.life / 0.62);
-        const r = e.size * (0.45 + e.life * 0.7);
-        const grad = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r * 1.45);
-        grad.addColorStop(0, rgba(color, e.life * 0.92));
-        grad.addColorStop(0.55, rgba([255, 92, 28], e.life * 0.48));
-        grad.addColorStop(1, 'rgba(255, 40, 20, 0)');
+          e.life > 0.6
+            ? mixRgb([246, 152, 68], [254, 232, 182], (e.life - 0.6) / 0.4)
+            : mixRgb([214, 72, 46], [244, 138, 60], e.life / 0.6);
+        const r = e.size * (0.45 + e.life * 0.55);
+        const grad = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, r * 1.35);
+        grad.addColorStop(0, rgba(color, e.life * 0.4));
+        grad.addColorStop(0.6, rgba([240, 108, 52], e.life * 0.18));
+        grad.addColorStop(1, 'rgba(235, 76, 40, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.ellipse(e.x, e.y, r * 0.95, r * 1.35, 0, 0, Math.PI * 2);
+        ctx.ellipse(e.x, e.y, r * 0.9, r * 1.2, 0, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        e.vx *= Math.exp(-dt * 2.4);
-        e.vy += 28 * dt; // slight gravity on flung sparks
+        e.vx *= Math.exp(-dt * 2.8);
+        e.vy += 20 * dt;
         const color =
           e.life > 0.5
-            ? mixRgb([255, 146, 38], [255, 250, 212], (e.life - 0.5) * 2)
-            : mixRgb([235, 52, 28], [255, 146, 38], e.life * 2);
-        ctx.strokeStyle = rgba(color, e.life * 0.95);
-        ctx.lineWidth = Math.max(1, e.size * e.life);
+            ? mixRgb([246, 154, 68], [255, 240, 198], (e.life - 0.5) * 2)
+            : mixRgb([228, 86, 52], [246, 154, 68], e.life * 2);
+        ctx.strokeStyle = rgba(color, e.life * 0.58);
+        ctx.lineWidth = Math.max(0.75, e.size * e.life);
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(e.x, e.y);
-        ctx.lineTo(e.x - e.vx * 0.032, e.y - e.vy * 0.032);
+        ctx.lineTo(e.x - e.vx * 0.022, e.y - e.vy * 0.022);
         ctx.stroke();
       }
     }
