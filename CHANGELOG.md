@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.18.0
+
+- **Interactive 3D desktop floating HUD with real-time token telemetry.** Added an always-on-top transparent 3D floating HUD toggled from the Work status header or More tools menu, showing live agent activity, token usage and burn rate, quotas, and one-click notification jumps; the interactive 3D rotor parks when idle and shifts from calm cool blue to blazing overdrive at peak load.
+- **Session Center resume picker and context preservation across agents, accounts, and model switches.** Resuming from Session Center prompts for target Agent, model, and account (defaulting to previous settings) and extracts local transcripts across all 6 agents for cross-agent or cross-account handoff; in-terminal account and model switches preserve context via native resume or automatic transcript/scrollback handoff.
+- **More accurate terminal status across all 6 agents.** Refined startup, active, waiting, and idle state transitions across Claude Code, Codex, OpenCode, Pi Agent, Grok Build, and Antigravity.
+- **Proxy- and registry-aware app updates.** Automatic and Mainland China update modes now use the enabled global default proxy profile (including SOCKS, TLS, and configured npm registry), while Official sources skips the configured registry.
+
 ## V0.17.2
 
 - **Smoother terminal updates in the remote browser.** If an erase command arrives ahead of its replacement content, the terminal briefly keeps the previous screen visible and applies the update together.
