@@ -176,6 +176,8 @@ pub const REMOTE_DENIED: &[&str] = &[
     "set_third_party_notifications_enabled",
     "read_floating_widget_settings",
     "set_floating_widget_enabled",
+    "read_floating_widget_mode",
+    "set_floating_widget_mode",
     "resize_floating_widget",
     "publish_floating_widget_snapshot",
     "read_floating_widget_snapshot",
