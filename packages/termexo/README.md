@@ -35,7 +35,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For a specific published release, run `npx termexo@0.18.0`.
+For a specific published release, run `npx termexo@0.18.1`.
 
 ### Linux system libraries
 
@@ -77,8 +77,9 @@ directory. `--help` and `--version` work without a display.
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
 
-## Version 0.18.0
+## Version 0.18.1
 
+- Refined 3D floating HUD rotor thermal thresholds with a subtler overdrive ember glow.
 - Interactive 3D desktop floating HUD with live agent activity, token telemetry, notification quick-jump, and a Work status header toggle.
 - Session Center resume picker (target Agent, model, and account) with automatic cross-agent / cross-account / model-switch context preservation.
 - Improved terminal status accuracy across all 6 agents and global proxy / configured npm registry support for app updates.
@@ -103,7 +104,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.18.0)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.18.1)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

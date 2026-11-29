@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.18.0" src="https://img.shields.io/badge/version-0.18.0-58c7a0">
+  <img alt="Version 0.18.1" src="https://img.shields.io/badge/version-0.18.1-58c7a0">
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows">
   <img alt="macOS" src="https://img.shields.io/badge/platform-macOS-222222?logo=apple">
   <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&logoColor=black">
@@ -74,7 +74,7 @@
 
 ## 在 Windows、macOS 或 Linux 上开始使用
 
-1. **[下载 v0.18.0](https://github.com/gemron/Termexo/releases/tag/v0.18.0)**：Windows 选择 EXE/MSI；Mac 按芯片选择 Apple Silicon（`aarch64`）或 Intel（`x64`）的 DMG；Linux x64 可选择 Debian 安装包，无需 Rust 或编译工具。
+1. **[下载 v0.18.1](https://github.com/gemron/Termexo/releases/tag/v0.18.1)**：Windows 选择 EXE/MSI；Mac 按芯片选择 Apple Silicon（`aarch64`）或 Intel（`x64`）的 DMG；Linux x64 可选择 Debian 安装包，无需 Rust 或编译工具。
 2. 打开 Termexo，为本机项目目录创建工作区。
 3. 在工作区中新建终端，选择已安装的 Agent；若尚未安装，可在设置中查看检测结果并安装 CLI。
 4. 运行一个任务，查看终端标签和右侧面板的状态；手机访问可在本地流程跑通后按需启用。
@@ -147,7 +147,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[v0.18.0](https://github.com/gemron/Termexo/releases/tag/v0.18.0)** 新增 3D 互动桌面悬浮窗（含实时 Token 消耗速率、通知一键跳转与转速热力/冒火特效）、会话中心跨 Agent/模型/账号恢复与终端切换上下文保留，以及更新代理与自定义 npm 镜像源支持。
+**[v0.18.1](https://github.com/gemron/Termexo/releases/tag/v0.18.1)** 调优 3D 桌面悬浮窗螺旋桨的转速热力曲线与克制余烬微光效果，延续 `v0.18.0` 的实时 Token 遥测、跨 Agent/模型/账号会话恢复与全局代理更新支持。
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -472,7 +472,8 @@ flowchart LR
 | V0.17.0 | 紧凑提交图、历史分页、提交详情、分支对比和预览布局修复 | 已发布 |
 | V0.17.1 | Antigravity 默认状态回传与会话自动恢复、Git 提交 Diff 加载修复 | 已发布 |
 | V0.17.2 | 远程终端闪黑修复、任务 MCP 配置与 OpenCode 指令重试 | 已发布 |
-| V0.18.0 | 3D 互动悬浮窗、Token 实时遥测、跨 Agent 会话恢复与代理更新支持 | 当前版本 |
+| V0.18.0 | 3D 互动悬浮窗、Token 实时遥测、跨 Agent 会话恢复与代理更新支持 | 已发布 |
+| V0.18.1 | 悬浮窗 3D 螺旋桨热力阈值与克制余烬效果调优 | 当前版本 |
 | V1.0 | 稳定性、安全加固与恢复体验 | 规划中 |
 
 进行中的工作见 [Issues](https://github.com/gemron/Termexo/issues)，实际交付内容见

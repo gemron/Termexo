@@ -2,6 +2,10 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.18.1
+
+- **Refined 3D floating HUD rotor thermal curve and subtle overdrive glow.** Raised the ignition threshold so everyday concurrency, short bursts, and mouse interactions never trigger flames prematurely, keeping sustained peak overdrive visually restrained with soft warm embers and delicate micro-sparks.
+
 ## V0.18.0
 
 - **Interactive 3D desktop floating HUD with real-time token telemetry.** Added an always-on-top transparent 3D floating HUD toggled from the Work status header or More tools menu, showing live agent activity, token usage and burn rate, quotas, and one-click notification jumps; the interactive 3D rotor parks when idle and shifts from calm cool blue to blazing overdrive at peak load.
