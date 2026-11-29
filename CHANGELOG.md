@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.18.2
+
+- **Reorganized expanded 3D floating HUD with active agents and matched provider quotas.** Added `Active` / `All` / `Notices` tabs; the default `Active` view splits live agents alongside only the provider quota groups they are currently consuming, with inline remaining-quota pills and bidirectional hover highlighting.
+- **Per-terminal mini token sparklines.** Every terminal card inside the floating HUD now plots a smooth rolling SVG token-rate curve alongside cumulative tokens and live `tok/s`.
+- **Floating HUD edge docking and shrink mode.** Drag the floating HUD to the left or right screen edge (or click the dock button) to collapse it into a slim vertical pill with a mini 3D rotor and active badge, persisting the docked edge across restarts.
+- **Live token telemetry fixes for OpenCode v2 and Grok Build.** Added OpenCode v2 (`session_v2` / `session_message`) SQLite support and custom account `config_dir` lookup, plus real-time Grok Build mid-turn telemetry via `updates.jsonl` (`_meta.totalTokens` + `turn_completed`), `signals.json` context usage, and custom `GROK_HOME` lookup.
+
 ## V0.18.1
 
 - **Refined 3D floating HUD rotor thermal curve and subtle overdrive glow.** Raised the ignition threshold so everyday concurrency, short bursts, and mouse interactions never trigger flames prematurely, keeping sustained peak overdrive visually restrained with soft warm embers and delicate micro-sparks.

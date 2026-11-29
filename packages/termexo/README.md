@@ -35,7 +35,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For a specific published release, run `npx termexo@0.18.1`.
+For a specific published release, run `npx termexo@0.18.2`.
 
 ### Linux system libraries
 
@@ -77,8 +77,10 @@ directory. `--help` and `--version` work without a display.
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
 
-## Version 0.18.1
+## Version 0.18.2
 
+- Reorganized expanded 3D floating HUD (`Active` / `All` / `Notices` tabs) with active agents and matched provider quotas side by side, per-terminal mini token sparklines, and edge-docking shrink mode.
+- Fixed live token telemetry for OpenCode v2 (`session_v2` / `session_message`) and mid-turn Grok Build (`updates.jsonl`), plus custom account directory lookup.
 - Refined 3D floating HUD rotor thermal thresholds with a subtler overdrive ember glow.
 - Interactive 3D desktop floating HUD with live agent activity, token telemetry, notification quick-jump, and a Work status header toggle.
 - Session Center resume picker (target Agent, model, and account) with automatic cross-agent / cross-account / model-switch context preservation.
@@ -104,7 +106,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.18.1)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.18.2)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.18.1" src="https://img.shields.io/badge/version-0.18.1-58c7a0">
+  <img alt="Version 0.18.2" src="https://img.shields.io/badge/version-0.18.2-58c7a0">
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows">
   <img alt="macOS" src="https://img.shields.io/badge/platform-macOS-222222?logo=apple">
   <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&logoColor=black">
@@ -44,7 +44,13 @@ All six agents run in real terminals on your PC. Termexo also organizes projects
 
 *Watch 30 seconds of real v0.10.6 desktop use: completion notifications, return to a session, reply, and review two Antigravity sessions side by side. Includes Chinese and English captions; waiting intervals are cut.*
 
-**[Download for Windows, macOS and Linux](https://github.com/gemron/Termexo/releases/latest)** · [Watch the demo](https://www.termexo.com/#workbench-demo) · [Share first-use feedback](https://github.com/gemron/Termexo/issues/new?template=first-use.yml)
+**[Download for Windows, macOS and Linux](https://github.com/gemron/Termexo/releases/latest)** · [Watch the demo](https://www.termexo.com/#workbench-demo) · [Watch 3D Floating HUD tour](https://www.termexo.com/#floating-hud-promo) · [Share first-use feedback](https://github.com/gemron/Termexo/issues/new?template=first-use.yml)
+
+### 3D Desktop Floating HUD (`v0.18.2`)
+
+[![Termexo v0.18.2 3D Desktop Floating HUD](website/assets/termexo-floating-hud-promo-cover.png)](https://www.termexo.com/#floating-hud-promo)
+
+*Watch the 29-second 3D Floating HUD tour ([watch on termexo.com](https://www.termexo.com/#floating-hud-promo) · [open MP4](https://www.termexo.com/assets/termexo-floating-hud-promo.mp4)): interactive 3D rotor telemetry, Active agents & matched provider quotas side by side, per-terminal live token sparklines across all 6 agents, All/Notices tabs, and one-click edge docking.*
 
 | Let AI operate other agents | Know who needs you | Continue from your phone |
 | --- | --- | --- |
@@ -74,7 +80,7 @@ With several AI coding tools running, you spend time sending requests, checking 
 
 ## Get started on Windows, macOS or Linux
 
-1. **[Download v0.18.1](https://github.com/gemron/Termexo/releases/tag/v0.18.1)** — choose Windows EXE/MSI, the Mac DMG for Apple Silicon (`aarch64`) or Intel (`x64`), or the Linux x64 Debian package. No Rust or build tools needed.
+1. **[Download v0.18.2](https://github.com/gemron/Termexo/releases/tag/v0.18.2)** — choose Windows EXE/MSI, the Mac DMG for Apple Silicon (`aarch64`) or Intel (`x64`), or the Linux x64 Debian package. No Rust or build tools needed.
 2. Open Termexo and create a workspace for a project folder on your PC.
 3. Start a terminal with an installed agent. If none is installed, check detection and install a CLI from Settings.
 4. Run a task and watch its status in the terminal tab and right panel. Enable phone access later if you need it.
@@ -150,7 +156,7 @@ Keep the token private. Closing Termexo or stopping the PC ends the running proc
 
 ## Latest release
 
-**[v0.18.1](https://github.com/gemron/Termexo/releases/tag/v0.18.1)** refines the 3D desktop floating HUD rotor thermal curve with a higher ignition threshold and a subtler overdrive glow, building on `v0.18.0`'s live token telemetry, cross-agent session recovery, and proxy-aware updates.
+**[v0.18.2](https://github.com/gemron/Termexo/releases/tag/v0.18.2)** reorganizes the expanded 3D Floating HUD into tabbed views (`Active` / `All` / `Notices`) showing active agents alongside their matched provider quotas, adds per-terminal mini token sparklines and edge-docking shrink mode, and fixes live token telemetry for OpenCode v2 (`session_v2`) and mid-turn Grok Build (`updates.jsonl`).
 [Full changelog](CHANGELOG.md).
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
@@ -496,7 +502,8 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.17.1 | Default Antigravity status reporting, session auto-restore and Git commit diff fix | Released |
 | V0.17.2 | Remote terminal flicker fix, per-task MCP settings and OpenCode prompt retry | Released |
 | V0.18.0 | 3D interactive floating HUD, live token telemetry, cross-agent session recovery, and proxy-aware updates | Released |
-| V0.18.1 | Refined floating HUD rotor thermal curve and restrained overdrive glow | Current |
+| V0.18.1 | Refined floating HUD rotor thermal curve and restrained overdrive glow | Released |
+| V0.18.2 | Floating HUD active-agent & matched-quota flight deck, per-terminal token sparklines, edge docking, and OpenCode v2 / Grok Build live token telemetry | Current |
 | V1.0 | Stability, security hardening, and recovery experience | Planned |
 
 See [open issues](https://github.com/gemron/Termexo/issues) for ongoing work and
