@@ -1,7 +1,5 @@
 import type { AccountProfile, ProviderQuota } from './agent.models';
-
-/** The backend files an account's allowance under this prefix plus the account id. */
-const ACCOUNT_QUOTA_PREFIX = 'agent:';
+import { ACCOUNT_QUOTA_PREFIX } from './terminal-quota';
 
 /**
  * Names the allowance cards of the system accounts the way the accounts themselves are named.

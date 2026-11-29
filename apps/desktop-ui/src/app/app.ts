@@ -934,6 +934,9 @@ export class App {
         this.i18n.activeLanguage(),
         this.floatingWidget.tokenTelemetry(),
         extraNotices,
+        this.agents.modelProfiles(),
+        this.agents.accountProfiles(),
+        this.floatingWidget.tokenHistory(),
       );
       untracked(() => void this.floatingWidget.publishSnapshot(snapshot));
     });

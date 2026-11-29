@@ -8,7 +8,7 @@
 //! When a terminal has not yet produced a token reading, `available` stays `false` and no
 //! number is ever guessed or fabricated.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::env;
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
@@ -21,6 +21,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::State;
 
+use crate::database::WorkspaceDatabase;
 use crate::platform::paths_equal;
 use crate::storage::DataDirectories;
 
@@ -41,6 +42,8 @@ pub struct LiveTerminalQuery {
     pub native_session_id: Option<String>,
     pub working_directory: String,
     pub status: String,
+    #[serde(default)]
+    pub account_profile_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
@@ -106,6 +109,7 @@ impl TokenUsageTracker {
         &self,
         data_dir: &Path,
         queries: &[LiveTerminalQuery],
+        account_dirs: &HashMap<String, PathBuf>,
         now_ms: u64,
     ) -> LiveTokenTelemetry {
         let mut results = Vec::with_capacity(queries.len());
@@ -119,8 +123,8 @@ impl TokenUsageTracker {
             if query.agent_type == "shell" {
                 continue;
             }
-            let raw = read_agent_tokens(query, data_dir, &mut cache);
-            let is_working = matches!(query.status.as_str(), "RUNNING" | "THINKING");
+            let raw = read_agent_tokens(query, data_dir, account_dirs, &mut cache);
+            let is_working = is_working_status(&query.status);
 
             let usage = match raw {
                 Some(raw) => {
@@ -151,7 +155,7 @@ impl TokenUsageTracker {
         }
 
         // Drop history entries for closed terminals so memory stays bounded.
-        let active_ids: std::collections::HashSet<&str> =
+        let active_ids: HashSet<&str> =
             queries.iter().map(|q| q.terminal_id.as_str()).collect();
         history_map.retain(|id, _| active_ids.contains(id.as_str()));
         cache.retain(|id, _| active_ids.contains(id.as_str()));
@@ -239,18 +243,23 @@ fn update_burn_rate(
     raw_tps * freshness
 }
 
+fn is_working_status(status: &str) -> bool {
+    matches!(status, "RUNNING" | "THINKING")
+}
+
 fn read_agent_tokens(
     query: &LiveTerminalQuery,
     data_dir: &Path,
+    account_dirs: &HashMap<String, PathBuf>,
     cache: &mut HashMap<String, CachedFileReading>,
 ) -> Option<RawTokenCount> {
     match query.agent_type.as_str() {
         "antigravity" => read_antigravity_tokens(data_dir, &query.terminal_id, cache),
         "claude" => read_claude_tokens(query, cache),
         "codex" => read_codex_tokens(query, cache),
-        "opencode" => read_opencode_tokens(query, cache),
+        "opencode" => read_opencode_tokens(query, account_dirs),
         "pi" => read_pi_tokens(query, cache),
-        "grok" => read_grok_tokens(query, cache),
+        "grok" => read_grok_tokens(query, account_dirs, cache),
         _ => None,
     }
 }
@@ -635,42 +644,42 @@ fn opencode_db_path() -> Option<PathBuf> {
     None
 }
 
+fn opencode_db_candidates(
+    account_profile_id: Option<&str>,
+    account_dirs: &HashMap<String, PathBuf>,
+) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(config_dir) = account_profile_id.and_then(|id| account_dirs.get(id)) {
+        let isolated = config_dir.join("opencode").join("opencode.db");
+        if isolated.is_file() {
+            paths.push(isolated);
+        }
+    }
+    if let Some(default_db) = opencode_db_path() {
+        if !paths.iter().any(|existing| paths_equal(&existing.to_string_lossy(), &default_db.to_string_lossy())) {
+            paths.push(default_db);
+        }
+    }
+    paths
+}
+
 fn read_opencode_tokens(
     query: &LiveTerminalQuery,
-    cache: &mut HashMap<String, CachedFileReading>,
+    account_dirs: &HashMap<String, PathBuf>,
 ) -> Option<RawTokenCount> {
     let session_id = query.native_session_id.as_deref()?.trim();
     if session_id.is_empty() {
         return None;
     }
-    let db_path = opencode_db_path()?;
-    // Include WAL mtime/len when present since OpenCode uses SQLite WAL mode.
-    let wal_path = PathBuf::from(format!("{}-wal", db_path.display()));
-    let stamp_path = if wal_path.is_file() {
-        wal_path
-    } else {
-        db_path.clone()
-    };
-    let stamp = file_stamp(&stamp_path)?;
-    if let Some(existing) = cache.get(&query.terminal_id) {
-        if existing.path == stamp_path
-            && existing.stamp.modified_ms == stamp.modified_ms
-            && existing.stamp.len == stamp.len
-        {
-            return Some(existing.reading.clone());
+    // Query SQLite directly instead of gating on `-wal` mtime/len: on Windows NTFS, pre-allocated
+    // WAL files can receive new frames without changing metadata immediately, while primary-key
+    // lookups on `session_v2`/`session` complete in <0.1ms.
+    for db_path in opencode_db_candidates(query.account_profile_id.as_deref(), account_dirs) {
+        if let Some(reading) = query_opencode_sqlite_tokens(&db_path, session_id) {
+            return Some(reading);
         }
     }
-
-    let reading = query_opencode_sqlite_tokens(&db_path, session_id)?;
-    cache.insert(
-        query.terminal_id.clone(),
-        CachedFileReading {
-            path: stamp_path,
-            stamp,
-            reading: reading.clone(),
-        },
-    );
-    Some(reading)
+    None
 }
 
 fn query_opencode_sqlite_tokens(db_path: &Path, session_id: &str) -> Option<RawTokenCount> {
@@ -681,9 +690,73 @@ fn query_opencode_sqlite_tokens(db_path: &Path, session_id: &str) -> Option<RawT
     .ok()?;
     let _ = conn.busy_timeout(std::time::Duration::from_millis(120));
 
-    let mut stmt = conn
-        .prepare("SELECT data FROM message WHERE session_id = ?1")
+    // OpenCode v2 stores pre-aggregated session totals on `session_v2` and per-turn assistant
+    // payloads in `session_message`. Fall back to v1 `session` / `message` for older sessions.
+    query_opencode_session_table_tokens(
+        &conn,
+        "SELECT COALESCE(tokens_input, 0), COALESCE(tokens_output, 0), COALESCE(tokens_reasoning, 0), COALESCE(tokens_cache_read, 0), COALESCE(tokens_cache_write, 0) FROM session_v2 WHERE id = ?1",
+        session_id,
+    )
+    .or_else(|| {
+        query_opencode_message_table_tokens(
+            &conn,
+            "SELECT data FROM session_message WHERE session_id = ?1 AND type = 'assistant'",
+            session_id,
+        )
+    })
+    .or_else(|| {
+        query_opencode_session_table_tokens(
+            &conn,
+            "SELECT COALESCE(tokens_input, 0), COALESCE(tokens_output, 0), COALESCE(tokens_reasoning, 0), COALESCE(tokens_cache_read, 0), COALESCE(tokens_cache_write, 0) FROM session WHERE id = ?1",
+            session_id,
+        )
+    })
+    .or_else(|| {
+        query_opencode_message_table_tokens(
+            &conn,
+            "SELECT data FROM message WHERE session_id = ?1",
+            session_id,
+        )
+    })
+}
+
+fn query_opencode_session_table_tokens(
+    conn: &Connection,
+    sql: &str,
+    session_id: &str,
+) -> Option<RawTokenCount> {
+    let mut stmt = conn.prepare(sql).ok()?;
+    let (input, output, reasoning, cache_read, cache_write) = stmt
+        .query_row([session_id], |row| {
+            Ok((
+                row.get::<_, i64>(0)?.max(0) as u64,
+                row.get::<_, i64>(1)?.max(0) as u64,
+                row.get::<_, i64>(2)?.max(0) as u64,
+                row.get::<_, i64>(3)?.max(0) as u64,
+                row.get::<_, i64>(4)?.max(0) as u64,
+            ))
+        })
         .ok()?;
+    let cached_tokens = cache_read.saturating_add(cache_write);
+    let output_tokens = output.saturating_add(reasoning);
+    let total_tokens = input
+        .saturating_add(output_tokens)
+        .saturating_add(cached_tokens);
+    (total_tokens > 0).then_some(RawTokenCount {
+        input_tokens: input,
+        output_tokens,
+        cached_tokens,
+        total_tokens,
+        context_used_percent: None,
+    })
+}
+
+fn query_opencode_message_table_tokens(
+    conn: &Connection,
+    sql: &str,
+    session_id: &str,
+) -> Option<RawTokenCount> {
+    let mut stmt = conn.prepare(sql).ok()?;
     let rows = stmt
         .query_map([session_id], |row| row.get::<_, String>(0))
         .ok()?;
@@ -870,109 +943,185 @@ fn parse_pi_jsonl_tokens(path: &Path) -> Option<RawTokenCount> {
     })
 }
 
-fn grok_sessions_dir() -> Option<PathBuf> {
-    if let Some(home) = env::var_os("GROK_HOME").filter(|v| !v.is_empty()) {
-        return Some(PathBuf::from(home).join("sessions"));
+fn grok_sessions_dirs(
+    account_profile_id: Option<&str>,
+    account_dirs: &HashMap<String, PathBuf>,
+) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    let mut push_unique = |path: PathBuf| {
+        if !dirs.iter().any(|existing| existing == &path) {
+            dirs.push(path);
+        }
+    };
+    if let Some(config_dir) = account_profile_id.and_then(|id| account_dirs.get(id)) {
+        push_unique(config_dir.join("sessions"));
     }
-    crate::platform::home_dir().map(|h| h.join(".grok").join("sessions"))
+    if let Some(home) = env::var_os("GROK_HOME").filter(|v| !v.is_empty()) {
+        push_unique(PathBuf::from(home).join("sessions"));
+    }
+    if let Some(home) = crate::platform::home_dir() {
+        push_unique(home.join(".grok").join("sessions"));
+    }
+    dirs
 }
 
-fn find_grok_usage_file(session_id: Option<&str>, working_directory: &str) -> Option<PathBuf> {
-    let root = grok_sessions_dir()?;
-    if !root.is_dir() {
-        return None;
+fn has_grok_telemetry_file(session_dir: &Path) -> bool {
+    session_dir.join("usage.json").is_file() || session_dir.join("updates.jsonl").is_file()
+}
+
+fn grok_session_latest_mtime(session_dir: &Path) -> u64 {
+    ["updates.jsonl", "usage.json", "summary.json"]
+        .iter()
+        .filter_map(|name| file_stamp(&session_dir.join(name)).map(|s| s.modified_ms))
+        .max()
+        .unwrap_or(0)
+}
+
+fn grok_session_stamp(session_dir: &Path) -> Option<FileStamp> {
+    let mut modified_ms = 0u64;
+    let mut len = 0u64;
+    let mut found = false;
+    for name in ["usage.json", "updates.jsonl", "signals.json"] {
+        if let Some(stamp) = file_stamp(&session_dir.join(name)) {
+            found = true;
+            modified_ms = modified_ms.max(stamp.modified_ms);
+            len = len.saturating_add(stamp.len);
+        }
     }
+    found.then_some(FileStamp { modified_ms, len })
+}
+
+fn find_grok_session_dir_in_roots(
+    roots: &[PathBuf],
+    session_id: Option<&str>,
+    working_directory: &str,
+) -> Option<PathBuf> {
     if let Some(id) = session_id.filter(|id| !id.trim().is_empty()) {
-        for group in fs::read_dir(&root).ok()?.flatten() {
-            let candidate = group.path().join(id).join("usage.json");
-            if candidate.is_file() {
-                return Some(candidate);
+        for root in roots {
+            let Ok(groups) = fs::read_dir(root) else {
+                continue;
+            };
+            for group in groups.flatten() {
+                let candidate = group.path().join(id);
+                if candidate.is_dir() && has_grok_telemetry_file(&candidate) {
+                    return Some(candidate);
+                }
             }
         }
     }
-    // Fallback: match the most recently modified Grok session for this workspace directory.
+    // Fallback: match the most recently active Grok session for this workspace directory.
+    // On turn 1 `usage.json` does not exist until the turn finishes, so `updates.jsonl` alone
+    // is sufficient to locate the live session directory.
     let mut best: Option<(u64, PathBuf)> = None;
-    for group in fs::read_dir(&root).ok()?.flatten() {
-        if !group.path().is_dir() {
+    for root in roots {
+        let Ok(groups) = fs::read_dir(root) else {
             continue;
-        }
-        for entry in fs::read_dir(group.path()).ok()?.flatten() {
-            let usage_path = entry.path().join("usage.json");
-            let summary_path = entry.path().join("summary.json");
-            if !usage_path.is_file() || !summary_path.is_file() {
+        };
+        for group in groups.flatten() {
+            if !group.path().is_dir() {
                 continue;
             }
-            let Ok(summary_bytes) = fs::read(&summary_path) else {
+            let Ok(entries) = fs::read_dir(group.path()) else {
                 continue;
             };
-            let Ok(summary) = serde_json::from_slice::<Value>(&summary_bytes) else {
-                continue;
-            };
-            let cwd = summary
-                .pointer("/info/cwd")
-                .or_else(|| summary.pointer("/info/working_directory"))
-                .or_else(|| summary.get("cwd"))
-                .and_then(Value::as_str);
-            if !cwd.is_some_and(|actual| paths_equal(actual, working_directory)) {
-                continue;
-            }
-            let mtime = file_stamp(&usage_path).map(|s| s.modified_ms).unwrap_or(0);
-            if best.as_ref().is_none_or(|(best_t, _)| mtime > *best_t) {
-                best = Some((mtime, usage_path));
+            for entry in entries.flatten() {
+                let session_dir = entry.path();
+                if !session_dir.is_dir() || !has_grok_telemetry_file(&session_dir) {
+                    continue;
+                }
+                let summary_path = session_dir.join("summary.json");
+                let Ok(summary_bytes) = fs::read(&summary_path) else {
+                    continue;
+                };
+                let Ok(summary) = serde_json::from_slice::<Value>(&summary_bytes) else {
+                    continue;
+                };
+                let cwd = summary
+                    .pointer("/info/cwd")
+                    .or_else(|| summary.pointer("/info/working_directory"))
+                    .or_else(|| summary.get("cwd"))
+                    .and_then(Value::as_str);
+                if !cwd.is_some_and(|actual| paths_equal(actual, working_directory)) {
+                    continue;
+                }
+                let mtime = grok_session_latest_mtime(&session_dir);
+                if best.as_ref().is_none_or(|(best_t, _)| mtime > *best_t) {
+                    best = Some((mtime, session_dir));
+                }
             }
         }
     }
-    best.map(|(_, path)| path)
+    best.map(|(_, dir)| dir)
 }
 
 fn read_grok_tokens(
     query: &LiveTerminalQuery,
+    account_dirs: &HashMap<String, PathBuf>,
     cache: &mut HashMap<String, CachedFileReading>,
 ) -> Option<RawTokenCount> {
-    let path = cache
+    let session_dir = cache
         .get(&query.terminal_id)
         .map(|entry| entry.path.clone())
-        .filter(|p| {
+        .filter(|dir| {
             query.native_session_id.as_deref().is_none_or(|id| {
-                p.parent()
-                    .and_then(|parent| parent.file_name())
-                    .and_then(|n| n.to_str())
-                    == Some(id)
-            }) && p.is_file()
+                dir.file_name().and_then(|n| n.to_str()) == Some(id)
+            }) && dir.is_dir()
+                && has_grok_telemetry_file(dir)
         })
         .or_else(|| {
-            find_grok_usage_file(
+            let roots = grok_sessions_dirs(query.account_profile_id.as_deref(), account_dirs);
+            find_grok_session_dir_in_roots(
+                &roots,
                 query.native_session_id.as_deref(),
                 &query.working_directory,
             )
         })?;
 
-    read_cached_file(cache, &query.terminal_id, path, parse_grok_usage_json)
+    let stamp = grok_session_stamp(&session_dir)?;
+    // Bypass metadata caching while Grok is actively streaming: Windows NTFS can defer
+    // mtime/size updates on open append-only files (`updates.jsonl`) until flushed/closed.
+    if !is_working_status(&query.status) {
+        if let Some(existing) = cache.get(&query.terminal_id) {
+            if existing.path == session_dir
+                && existing.stamp.modified_ms == stamp.modified_ms
+                && existing.stamp.len == stamp.len
+            {
+                return Some(existing.reading.clone());
+            }
+        }
+    }
+
+    let reading = parse_grok_session_dir(&session_dir)?;
+    cache.insert(
+        query.terminal_id.clone(),
+        CachedFileReading {
+            path: session_dir,
+            stamp,
+            reading: reading.clone(),
+        },
+    );
+    Some(reading)
 }
 
-fn parse_grok_usage_json(path: &Path) -> Option<RawTokenCount> {
-    let bytes = fs::read(path).ok()?;
-    let value: Value = serde_json::from_slice(&bytes).ok()?;
-    let session = value.get("session")?.as_object()?;
-    let input_tokens = session
-        .get("inputTokens")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
-    let output_tokens = session
-        .get("outputTokens")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
-    let cached_tokens = session
+#[derive(Default)]
+struct GrokUpdatesSummary {
+    completed: RawTokenCount,
+    inflight_tokens: u64,
+}
+
+fn parse_grok_usage_object(obj: &serde_json::Map<String, Value>) -> Option<RawTokenCount> {
+    let input_tokens = obj.get("inputTokens").and_then(Value::as_u64).unwrap_or(0);
+    let output_tokens = obj.get("outputTokens").and_then(Value::as_u64).unwrap_or(0);
+    let cached_tokens = obj
         .get("cachedReadTokens")
         .and_then(Value::as_u64)
         .unwrap_or(0)
         .saturating_add(
-            session
-                .get("cacheCreationTokens")
+            obj.get("cacheCreationTokens")
                 .and_then(Value::as_u64)
                 .unwrap_or(0),
         );
-    let total_tokens = session
+    let total_tokens = obj
         .get("totalTokens")
         .and_then(Value::as_u64)
         .unwrap_or_else(|| input_tokens.saturating_add(output_tokens));
@@ -988,6 +1137,159 @@ fn parse_grok_usage_json(path: &Path) -> Option<RawTokenCount> {
     })
 }
 
+fn parse_grok_usage_json(path: &Path) -> Option<RawTokenCount> {
+    let bytes = fs::read(path).ok()?;
+    let value: Value = serde_json::from_slice(&bytes).ok()?;
+    let session = value.get("session")?.as_object()?;
+    parse_grok_usage_object(session)
+}
+
+/// Parses Grok Build's live `updates.jsonl` stream.
+///
+/// Grok CLI only flushes `usage.json` once a turn completes, leaving multi-minute active turns
+/// invisible (turn 1) or frozen (turn 2+). `updates.jsonl` streams both per-chunk `_meta.totalTokens`
+/// (grouped by `promptId` + `streamStartMs` for each model call) and authoritative `turn_completed`
+/// totals when each turn finishes.
+fn parse_grok_updates_jsonl(path: &Path) -> Option<GrokUpdatesSummary> {
+    let file = File::open(path).ok()?;
+    let reader = BufReader::new(file);
+
+    let mut completed_prompts: HashSet<String> = HashSet::new();
+    let mut completed_by_key: HashMap<String, RawTokenCount> = HashMap::new();
+    let mut stream_max_by_prompt: HashMap<String, HashMap<u64, u64>> = HashMap::new();
+    let mut unnamed_turn_index = 0usize;
+
+    for line in reader.lines().map_while(Result::ok) {
+        if !line.contains("turn_completed") && !line.contains("totalTokens") {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        let Some(params) = value.get("params") else {
+            continue;
+        };
+
+        if let Some(update) = params.get("update") {
+            if update.get("sessionUpdate").and_then(Value::as_str) == Some("turn_completed") {
+                if let Some(usage_obj) = update.get("usage").and_then(Value::as_object) {
+                    if let Some(parsed) = parse_grok_usage_object(usage_obj) {
+                        let prompt_id = update
+                            .get("prompt_id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        if !prompt_id.is_empty() {
+                            completed_prompts.insert(prompt_id.to_owned());
+                            completed_by_key.insert(prompt_id.to_owned(), parsed);
+                        } else {
+                            unnamed_turn_index += 1;
+                            completed_by_key.insert(format!("#unnamed-{unnamed_turn_index}"), parsed);
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(meta) = params.get("_meta") {
+            if let Some(total) = meta.get("totalTokens").and_then(Value::as_u64) {
+                if total > 0 {
+                    let prompt_id = meta
+                        .get("promptId")
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                        .to_owned();
+                    let stream_id = meta
+                        .get("streamStartMs")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    let streams = stream_max_by_prompt.entry(prompt_id).or_default();
+                    let peak = streams.entry(stream_id).or_insert(0);
+                    if total > *peak {
+                        *peak = total;
+                    }
+                }
+            }
+        }
+    }
+
+    let mut completed = RawTokenCount::default();
+    for turn in completed_by_key.values() {
+        completed.input_tokens = completed.input_tokens.saturating_add(turn.input_tokens);
+        completed.output_tokens = completed.output_tokens.saturating_add(turn.output_tokens);
+        completed.cached_tokens = completed.cached_tokens.saturating_add(turn.cached_tokens);
+        completed.total_tokens = completed.total_tokens.saturating_add(turn.total_tokens);
+    }
+
+    let mut inflight_tokens = 0u64;
+    for (prompt_id, streams) in &stream_max_by_prompt {
+        if !prompt_id.is_empty() && completed_prompts.contains(prompt_id) {
+            continue;
+        }
+        for &peak in streams.values() {
+            inflight_tokens = inflight_tokens.saturating_add(peak);
+        }
+    }
+
+    if completed.total_tokens == 0 && inflight_tokens == 0 {
+        return None;
+    }
+
+    Some(GrokUpdatesSummary {
+        completed,
+        inflight_tokens,
+    })
+}
+
+fn parse_grok_signals_context_percent(path: &Path) -> Option<f64> {
+    let bytes = fs::read(path).ok()?;
+    let value: Value = serde_json::from_slice(&bytes).ok()?;
+    if let (Some(used), Some(window)) = (
+        value.get("contextTokensUsed").and_then(Value::as_f64),
+        value.get("contextWindowTokens").and_then(Value::as_f64),
+    ) {
+        if used > 0.0 && window > 0.0 {
+            return Some(((used / window) * 100.0).clamp(0.0, 100.0));
+        }
+    }
+    value
+        .get("contextWindowUsage")
+        .and_then(Value::as_f64)
+        .filter(|&pct| pct > 0.0)
+        .map(|pct| pct.clamp(0.0, 100.0))
+}
+
+fn parse_grok_session_dir(session_dir: &Path) -> Option<RawTokenCount> {
+    let usage = parse_grok_usage_json(&session_dir.join("usage.json"));
+    let updates = parse_grok_updates_jsonl(&session_dir.join("updates.jsonl"));
+
+    let mut combined = match (usage, updates) {
+        (Some(u), Some(up)) => {
+            let mut base = if up.completed.total_tokens > u.total_tokens {
+                up.completed
+            } else {
+                u
+            };
+            base.total_tokens = base.total_tokens.saturating_add(up.inflight_tokens);
+            base
+        }
+        (Some(u), None) => u,
+        (None, Some(up)) => {
+            let mut base = up.completed;
+            base.total_tokens = base.total_tokens.saturating_add(up.inflight_tokens);
+            base
+        }
+        (None, None) => return None,
+    };
+
+    if combined.total_tokens == 0 && combined.input_tokens == 0 && combined.output_tokens == 0 {
+        return None;
+    }
+
+    combined.context_used_percent =
+        parse_grok_signals_context_percent(&session_dir.join("signals.json"));
+    Some(combined)
+}
+
 fn now_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -998,10 +1300,25 @@ fn now_millis() -> u64 {
 #[tauri::command(async)]
 pub fn read_live_token_usage(
     terminals: Vec<LiveTerminalQuery>,
+    database: State<'_, WorkspaceDatabase>,
     directories: State<'_, DataDirectories>,
     tracker: State<'_, TokenUsageTracker>,
 ) -> Result<LiveTokenTelemetry, String> {
-    Ok(tracker.sample(&directories.active, &terminals, now_millis()))
+    let mut account_dirs = HashMap::new();
+    if terminals.iter().any(|t| {
+        matches!(t.agent_type.as_str(), "opencode" | "grok") && t.account_profile_id.is_some()
+    }) {
+        if let Ok(accounts) = database.list_account_profiles() {
+            for account in accounts {
+                if matches!(account.agent_type.as_str(), "opencode" | "grok") {
+                    if let Some(dir) = account.config_dir {
+                        account_dirs.insert(account.id, PathBuf::from(dir));
+                    }
+                }
+            }
+        }
+    }
+    Ok(tracker.sample(&directories.active, &terminals, &account_dirs, now_millis()))
 }
 
 #[cfg(test)]
@@ -1098,5 +1415,145 @@ mod tests {
         assert!(rate > 200.0 && rate <= 260.0, "unexpected rate: {rate}");
         // Idle after stale window drops burn rate cleanly to 0.
         assert_eq!(update_burn_rate(&mut history, 1500, 20_000, false), 0.0);
+    }
+
+    #[test]
+    fn opencode_reader_supports_v2_session_totals_v2_messages_and_legacy_v1_messages() {
+        let path = temp_file("opencode.db");
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "
+            CREATE TABLE session_v2 (
+                id TEXT PRIMARY KEY,
+                tokens_input INTEGER,
+                tokens_output INTEGER,
+                tokens_reasoning INTEGER,
+                tokens_cache_read INTEGER,
+                tokens_cache_write INTEGER
+            );
+            CREATE TABLE session_message (
+                id TEXT PRIMARY KEY,
+                session_id TEXT,
+                type TEXT,
+                data TEXT
+            );
+            CREATE TABLE message (
+                id TEXT PRIMARY KEY,
+                session_id TEXT,
+                data TEXT
+            );
+            ",
+        )
+        .unwrap();
+
+        conn.execute(
+            "INSERT INTO session_v2 VALUES ('ses_v2_agg', 1000, 200, 300, 4000, 50)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO session_v2 VALUES ('ses_v2_msg', 0, 0, 0, 0, 0)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO session_message VALUES ('m1', 'ses_v2_msg', 'assistant', ?1)",
+            [json!({"tokens":{"input":170,"output":69,"reasoning":201,"cache":{"read":1000,"write":10}}}).to_string()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO message VALUES ('m2', 'ses_v1', ?1)",
+            [json!({"tokens":{"total":900,"input":600,"output":100,"reasoning":50,"cache":{"read":150,"write":0}}}).to_string()],
+        )
+        .unwrap();
+        drop(conn);
+
+        let v2_agg = query_opencode_sqlite_tokens(&path, "ses_v2_agg").unwrap();
+        assert_eq!(v2_agg.input_tokens, 1000);
+        assert_eq!(v2_agg.output_tokens, 500);
+        assert_eq!(v2_agg.cached_tokens, 4050);
+        assert_eq!(v2_agg.total_tokens, 5550);
+
+        let v2_msg = query_opencode_sqlite_tokens(&path, "ses_v2_msg").unwrap();
+        assert_eq!(v2_msg.input_tokens, 170);
+        assert_eq!(v2_msg.output_tokens, 270);
+        assert_eq!(v2_msg.cached_tokens, 1010);
+        assert_eq!(v2_msg.total_tokens, 1450);
+
+        let v1 = query_opencode_sqlite_tokens(&path, "ses_v1").unwrap();
+        assert_eq!(v1.total_tokens, 900);
+        assert_eq!(v1.cached_tokens, 150);
+
+        assert!(query_opencode_sqlite_tokens(&path, "ses_missing").is_none());
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn grok_session_reader_tracks_live_inflight_turns_and_avoids_double_counting() {
+        let root = temp_file("grok-live");
+        let session_dir = root.join("D%3A%5Cproj").join("sess-live-1");
+        fs::create_dir_all(&session_dir).unwrap();
+
+        // Turn 1 in progress: no usage.json yet, only summary.json + streaming updates.jsonl.
+        fs::write(
+            session_dir.join("summary.json"),
+            json!({"info": {"id": "sess-live-1", "cwd": "D:\\proj"}}).to_string(),
+        )
+        .unwrap();
+        let turn1_stream = [
+            json!({"method":"session/update","params":{"_meta":{"promptId":"p1","streamStartMs":1000,"totalTokens":12000}}}).to_string(),
+            json!({"method":"session/update","params":{"_meta":{"promptId":"p1","streamStartMs":1000,"totalTokens":18500}}}).to_string(),
+            json!({"method":"session/update","params":{"_meta":{"promptId":"p1","streamStartMs":2000,"totalTokens":24000}}}).to_string(),
+        ]
+        .join("\n");
+        fs::write(session_dir.join("updates.jsonl"), &turn1_stream).unwrap();
+
+        // Discovery must succeed even before usage.json exists (both by session_id and by cwd).
+        let found_by_id =
+            find_grok_session_dir_in_roots(std::slice::from_ref(&root), Some("sess-live-1"), "D:\\other");
+        assert_eq!(found_by_id.as_deref(), Some(session_dir.as_path()));
+        let found_by_cwd =
+            find_grok_session_dir_in_roots(std::slice::from_ref(&root), None, "D:\\proj");
+        assert_eq!(found_by_cwd.as_deref(), Some(session_dir.as_path()));
+
+        // Turn 1 mid-turn total = max(stream 1000) + max(stream 2000) = 18500 + 24000 = 42500.
+        let live_t1 = parse_grok_session_dir(&session_dir).unwrap();
+        assert_eq!(live_t1.total_tokens, 42_500);
+
+        // Turn 1 completes (usage.json written + turn_completed emitted) and Turn 2 starts streaming.
+        fs::write(
+            session_dir.join("usage.json"),
+            json!({"session":{"inputTokens":40000,"outputTokens":1000,"cachedReadTokens":5000,"cacheCreationTokens":0,"totalTokens":41000}}).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            session_dir.join("signals.json"),
+            json!({"contextTokensUsed":64000,"contextWindowTokens":256000,"contextWindowUsage":25}).to_string(),
+        )
+        .unwrap();
+        let turn1_done_and_turn2_stream = [
+            turn1_stream,
+            json!({"method":"_x.ai/session/update","params":{"update":{"sessionUpdate":"turn_completed","prompt_id":"p1","usage":{"inputTokens":40000,"outputTokens":1000,"cachedReadTokens":5000,"cacheCreationTokens":0,"totalTokens":41000}}}}).to_string(),
+            json!({"method":"session/update","params":{"_meta":{"promptId":"p2","streamStartMs":3000,"totalTokens":55000}}}).to_string(),
+            json!({"method":"session/update","params":{"_meta":{"promptId":"p2","streamStartMs":3000,"totalTokens":62000}}}).to_string(),
+        ]
+        .join("\n");
+        fs::write(session_dir.join("updates.jsonl"), turn1_done_and_turn2_stream).unwrap();
+
+        // Completed Turn 1 (41000) is NOT double-counted; in-flight Turn 2 adds 62000 -> 103000.
+        let live_t2 = parse_grok_session_dir(&session_dir).unwrap();
+        assert_eq!(live_t2.input_tokens, 40_000);
+        assert_eq!(live_t2.output_tokens, 1_000);
+        assert_eq!(live_t2.cached_tokens, 5_000);
+        assert_eq!(live_t2.total_tokens, 103_000);
+        assert_eq!(live_t2.context_used_percent, Some(25.0));
+
+        // Custom GROK_HOME account config_dir is prioritized when resolving session roots.
+        let mut account_dirs = HashMap::new();
+        account_dirs.insert("grok-custom".to_owned(), root.clone());
+        let roots = grok_sessions_dirs(Some("grok-custom"), &account_dirs);
+        assert_eq!(roots.first().map(PathBuf::as_path), Some(root.join("sessions").as_path()));
+
+        let _ = fs::remove_dir_all(root);
     }
 }

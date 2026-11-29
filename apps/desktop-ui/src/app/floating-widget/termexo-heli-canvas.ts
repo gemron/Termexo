@@ -363,13 +363,16 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
   }
 
   ngAfterViewInit(): void {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    this.reducedMotion = media.matches;
+    const media =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    this.reducedMotion = media?.matches ?? false;
     const onMotionChange = (event: MediaQueryListEvent) => {
       this.reducedMotion = event.matches;
       this.schedule();
     };
-    media.addEventListener('change', onMotionChange);
+    media?.addEventListener('change', onMotionChange);
 
     const onVisibility = () => {
       if (document.hidden) {
@@ -395,7 +398,7 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
 
     this.destroyRef.onDestroy(() => {
       this.stop();
-      media.removeEventListener('change', onMotionChange);
+      media?.removeEventListener('change', onMotionChange);
       document.removeEventListener('visibilitychange', onVisibility);
     });
   }

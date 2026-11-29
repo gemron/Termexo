@@ -1,9 +1,10 @@
 import { Injectable, signal } from '@angular/core';
 
-import type {
-  FloatingWidgetSettings,
-  FloatingWidgetSnapshot,
-  LiveTokenTelemetry,
+import {
+  updateTokenHistoryMap,
+  type FloatingWidgetSettings,
+  type FloatingWidgetSnapshot,
+  type LiveTokenTelemetry,
 } from '../models/floating-widget.models';
 import type { Workspace } from '../models/workspace.models';
 import { invoke, listen, type UnlistenFn } from './backend-bridge';
@@ -33,6 +34,7 @@ export class FloatingWidgetService {
   readonly initialized = signal(false);
   readonly saving = signal(false);
   readonly tokenTelemetry = signal<LiveTokenTelemetry | null>(null);
+  readonly tokenHistory = signal<ReadonlyMap<string, readonly number[]>>(new Map());
   private loading?: Promise<void>;
   private tokenSampling = false;
   private lastPublishedSignature = '';
@@ -91,6 +93,7 @@ export class FloatingWidgetService {
           nativeSessionId: t.nativeSessionId ?? null,
           workingDirectory: t.workingDirectory || ws.projectPath,
           status: t.status,
+          accountProfileId: t.accountProfileId ?? null,
         })),
     );
     if (terminals.length === 0) {
@@ -100,12 +103,17 @@ export class FloatingWidgetService {
         totalTokensPerSec: 0,
         terminals: [],
       });
+      if (this.tokenHistory().size > 0) {
+        this.tokenHistory.set(new Map());
+      }
       return;
     }
     this.tokenSampling = true;
     try {
       const telemetry = await invoke<LiveTokenTelemetry>('read_live_token_usage', { terminals });
       this.tokenTelemetry.set(telemetry);
+      const openIds = new Set(terminals.map((item) => item.terminalId));
+      this.tokenHistory.set(updateTokenHistoryMap(this.tokenHistory(), telemetry, openIds));
     } catch {
       // Transient file read errors during concurrent CLI writes are retried on the next tick.
     } finally {
@@ -127,6 +135,7 @@ export class FloatingWidgetService {
       tokenTelemetryAvailable: snapshot.tokenTelemetryAvailable,
       agents: snapshot.agents,
       quotas: snapshot.quotas,
+      quotaDiagnostics: snapshot.quotaDiagnostics ?? [],
       notices: snapshot.notices.map((n) => ({
         id: n.id,
         kind: n.kind,

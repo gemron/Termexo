@@ -1,15 +1,31 @@
-import type { AgentEvent, ProviderQuota, QuotaUnit } from './agent.models';
+import type {
+  AccountProfile,
+  AgentEvent,
+  ModelProfile,
+  ProviderQuota,
+  QuotaUnit,
+} from './agent.models';
 import {
   collectGlobalTerminalNotices,
   globalNoticeKey,
   type GlobalTerminalNoticeStatus,
 } from './terminal-notifications';
+import { resolveTerminalQuotaIds } from './terminal-quota';
 import type { AgentType, TerminalStatus, Workspace } from './workspace.models';
+
+export type FloatingDockEdge = 'left' | 'right';
+export type FloatingDisplayMode = 'compact' | 'expanded' | 'docked';
+
+export interface FloatingWidgetModePayload {
+  mode: FloatingDisplayMode;
+  dockEdge?: FloatingDockEdge | null;
+}
 
 export interface FloatingWidgetSettings {
   enabled: boolean;
   x?: number | null;
   y?: number | null;
+  dockEdge?: FloatingDockEdge | null;
 }
 
 export interface TerminalTokenUsage {
@@ -44,6 +60,10 @@ export interface FloatingAgentItem {
   totalTokens?: number;
   tokensPerSec?: number;
   contextUsedPercent?: number | null;
+  /** Rolling per-sample burn-rate history (`tokens/sec`, oldest → newest) for the mini sparkline. */
+  tokenHistory?: number[];
+  /** `ProviderQuota.profileId` values this terminal consumes. */
+  quotaProfileIds?: string[];
 }
 
 export interface FloatingQuotaItem {
@@ -62,6 +82,31 @@ export interface FloatingQuotaItem {
   resetsAt?: number;
   official: boolean;
   checkedAt: number;
+}
+
+/** Diagnostic for an active agent's provider whose quota could not be read. */
+export interface FloatingQuotaDiagnostic {
+  profileId: string;
+  profileName: string;
+  provider: string;
+  diagnostic: string;
+}
+
+/** Provider-level quota card grouping all allowance windows for one profile/account. */
+export interface FloatingQuotaGroup {
+  profileId: string;
+  profileName: string;
+  provider: string;
+  official: boolean;
+  checkedAt: number;
+  entries: FloatingQuotaItem[];
+  diagnostic?: string;
+  /** Highest consumed percent among entries in this group, if available. */
+  peakPercent?: number;
+  /** Live agents currently consuming this provider profile. */
+  activeAgents: FloatingAgentItem[];
+  /** All agents (active or inactive) linked to this provider profile. */
+  linkedAgents: FloatingAgentItem[];
 }
 
 export type HeliFlightMood = 'idle' | 'active' | 'attention' | 'danger';
@@ -98,6 +143,7 @@ export interface FloatingWidgetSnapshot {
   tokenTelemetryAvailable: boolean;
   agents: FloatingAgentItem[];
   quotas: FloatingQuotaItem[];
+  quotaDiagnostics?: FloatingQuotaDiagnostic[];
   notices: FloatingNoticeItem[];
 }
 
@@ -112,6 +158,82 @@ const ATTENTION_STATUSES: ReadonlySet<TerminalStatus> = new Set([
   'WAITING_APPROVAL',
 ]);
 const DANGER_STATUSES: ReadonlySet<TerminalStatus> = new Set(['FAILED', 'RATE_LIMITED']);
+
+/** Statuses that belong in the expanded HUD's live "Active" focus view and drone satellites. */
+export const LIVE_AGENT_STATUSES: ReadonlySet<TerminalStatus> = new Set([
+  'RUNNING',
+  'THINKING',
+  'WAITING_APPROVAL',
+  'WAITING_INPUT',
+  'FAILED',
+  'RATE_LIMITED',
+]);
+
+export function isLiveAgentStatus(status: TerminalStatus): boolean {
+  return LIVE_AGENT_STATUSES.has(status);
+}
+
+const MAX_FLOATING_AGENTS = 40;
+const MAX_FLOATING_QUOTA_ITEMS = 64;
+const MAX_FLOATING_NOTICES = 16;
+const MAX_ACTIVITY_HINT_LENGTH = 48;
+export const MAX_TOKEN_HISTORY_POINTS = 20;
+
+const IDLE_HISTORY_BASELINE: readonly number[] = [0, 0];
+
+function roundBurnRate(value: number): number {
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  return Math.round(value * 10) / 10;
+}
+
+/**
+ * Appends a fresh telemetry tick into each terminal's bounded burn-rate ring buffer.
+ *
+ * Prunes closed terminals so memory stays bounded, and collapses stationary all-zero histories
+ * to `[0, 0]` so idle terminals render a quiet baseline without churning snapshot IPC updates.
+ */
+export function updateTokenHistoryMap(
+  previous: ReadonlyMap<string, readonly number[]>,
+  telemetry: LiveTokenTelemetry | null | undefined,
+  openTerminalIds?: ReadonlySet<string>,
+): Map<string, number[]> {
+  const next = new Map<string, number[]>();
+  const keepIds =
+    openTerminalIds ?? new Set((telemetry?.terminals ?? []).map((item) => item.terminalId));
+
+  for (const [terminalId, samples] of previous.entries()) {
+    if (keepIds.has(terminalId) && samples.length > 0) {
+      next.set(terminalId, [...samples]);
+    }
+  }
+
+  if (!telemetry) {
+    return next;
+  }
+
+  for (const item of telemetry.terminals) {
+    if (!item.available) continue;
+    const sample = roundBurnRate(item.tokensPerSec);
+    const existing = next.get(item.terminalId);
+
+    if (!existing || existing.length === 0) {
+      next.set(item.terminalId, sample > 0 ? [0, sample] : [...IDLE_HISTORY_BASELINE]);
+      continue;
+    }
+
+    const wasAllZero = existing.every((point) => point === 0);
+    if (wasAllZero && sample === 0) {
+      next.set(item.terminalId, [...IDLE_HISTORY_BASELINE]);
+      continue;
+    }
+
+    const updated = [...existing, sample].slice(-MAX_TOKEN_HISTORY_POINTS);
+    const isNowAllZero = updated.every((point) => point === 0);
+    next.set(item.terminalId, isNowAllZero ? [...IDLE_HISTORY_BASELINE] : updated);
+  }
+
+  return next;
+}
 
 const STATUS_PRIORITY: Record<TerminalStatus, number> = {
   THINKING: 0,
@@ -138,7 +260,7 @@ function latestHintForTerminal(events: readonly AgentEvent[], terminalId: string
       detail['error_details'] ??
       detail['error'];
     if (typeof candidate === 'string' && candidate.trim()) {
-      return candidate.trim().slice(0, 48);
+      return candidate.trim().slice(0, MAX_ACTIVITY_HINT_LENGTH);
     }
   }
   return undefined;
@@ -168,6 +290,9 @@ export function buildFloatingWidgetSnapshot(
   language: string,
   tokenTelemetry?: LiveTokenTelemetry | null,
   extraNotices: readonly FloatingNoticeItem[] = [],
+  modelProfiles: readonly ModelProfile[] = [],
+  accountProfiles: readonly AccountProfile[] = [],
+  tokenHistory?: ReadonlyMap<string, readonly number[]>,
 ): FloatingWidgetSnapshot {
   const tokenMap = new Map<string, TerminalTokenUsage>();
   if (tokenTelemetry) {
@@ -179,6 +304,7 @@ export function buildFloatingWidgetSnapshot(
   }
 
   const agents: FloatingAgentItem[] = [];
+  const referencedProfileIds = new Set<string>();
   let activeCount = 0;
   let waitingCount = 0;
   let failedCount = 0;
@@ -200,6 +326,19 @@ export function buildFloatingWidgetSnapshot(
         tokensPerSec += usage.tokensPerSec;
       }
 
+      const quotaProfileIds = resolveTerminalQuotaIds(terminal, modelProfiles, accountProfiles);
+      for (const profileId of quotaProfileIds) {
+        referencedProfileIds.add(profileId);
+      }
+
+      const recordedHistory = tokenHistory?.get(terminal.id);
+      const historySamples =
+        recordedHistory && recordedHistory.length >= 2
+          ? [...recordedHistory]
+          : usage
+            ? [0, roundBurnRate(usage.tokensPerSec)]
+            : undefined;
+
       agents.push({
         terminalId: terminal.id,
         workspaceId: workspace.id,
@@ -213,6 +352,8 @@ export function buildFloatingWidgetSnapshot(
         totalTokens: usage?.totalTokens,
         tokensPerSec: usage?.tokensPerSec,
         contextUsedPercent: usage?.contextUsedPercent,
+        tokenHistory: historySamples,
+        quotaProfileIds: quotaProfileIds.length > 0 ? quotaProfileIds : undefined,
       });
     }
   }
@@ -223,7 +364,19 @@ export function buildFloatingWidgetSnapshot(
   });
 
   const quotaItems: FloatingQuotaItem[] = [];
+  const quotaDiagnostics: FloatingQuotaDiagnostic[] = [];
   for (const quota of quotas) {
+    if (quota.entries.length === 0) {
+      if (quota.diagnostic && referencedProfileIds.has(quota.profileId)) {
+        quotaDiagnostics.push({
+          profileId: quota.profileId,
+          profileName: quota.profileName,
+          provider: quota.provider,
+          diagnostic: quota.diagnostic,
+        });
+      }
+      continue;
+    }
     for (const entry of quota.entries) {
       quotaItems.push({
         id: `${quota.profileId}:${entry.label}`,
@@ -278,7 +431,7 @@ export function buildFloatingWidgetSnapshot(
     if (seenNoticeIds.has(item.id)) continue;
     seenNoticeIds.add(item.id);
     notices.push(item);
-    if (notices.length >= 16) break;
+    if (notices.length >= MAX_FLOATING_NOTICES) break;
   }
 
   return {
@@ -292,10 +445,161 @@ export function buildFloatingWidgetSnapshot(
     totalTokens,
     tokensPerSec: Math.round(tokensPerSec * 10) / 10,
     tokenTelemetryAvailable,
-    agents: agents.slice(0, 12),
-    quotas: quotaItems.slice(0, 8),
+    agents: agents.slice(0, MAX_FLOATING_AGENTS),
+    quotas: quotaItems.slice(0, MAX_FLOATING_QUOTA_ITEMS),
+    quotaDiagnostics: quotaDiagnostics.length > 0 ? quotaDiagnostics : undefined,
     notices,
   };
+}
+
+/** Returns only live (executing, waiting, failed, or rate-limited) agents from a snapshot. */
+export function activeFloatingAgents(snapshot: FloatingWidgetSnapshot): FloatingAgentItem[] {
+  return snapshot.agents.filter((agent) => isLiveAgentStatus(agent.status));
+}
+
+/**
+ * Groups flattened quota entries by `profileId` and binds each provider card to the agents
+ * consuming it, sorting actively consumed providers first.
+ */
+export function groupFloatingQuotas(snapshot: FloatingWidgetSnapshot): FloatingQuotaGroup[] {
+  const activeByProfile = new Map<string, FloatingAgentItem[]>();
+  const linkedByProfile = new Map<string, FloatingAgentItem[]>();
+  const activePriorityByProfile = new Map<string, number>();
+
+  snapshot.agents.forEach((agent, index) => {
+    const profileIds = agent.quotaProfileIds;
+    if (!profileIds?.length) return;
+    const live = isLiveAgentStatus(agent.status);
+    for (const profileId of profileIds) {
+      const linked = linkedByProfile.get(profileId) ?? [];
+      linked.push(agent);
+      linkedByProfile.set(profileId, linked);
+      if (live) {
+        const active = activeByProfile.get(profileId) ?? [];
+        active.push(agent);
+        activeByProfile.set(profileId, active);
+        if (!activePriorityByProfile.has(profileId)) {
+          activePriorityByProfile.set(profileId, index);
+        }
+      }
+    }
+  });
+
+  const groupMap = new Map<string, FloatingQuotaGroup>();
+  for (const item of snapshot.quotas) {
+    let group = groupMap.get(item.profileId);
+    if (!group) {
+      group = {
+        profileId: item.profileId,
+        profileName: item.profileName,
+        provider: item.provider,
+        official: item.official,
+        checkedAt: item.checkedAt,
+        entries: [],
+        peakPercent: undefined,
+        activeAgents: activeByProfile.get(item.profileId) ?? [],
+        linkedAgents: linkedByProfile.get(item.profileId) ?? [],
+      };
+      groupMap.set(item.profileId, group);
+    }
+    group.entries.push(item);
+    if (
+      item.percent !== undefined &&
+      (group.peakPercent === undefined || item.percent > group.peakPercent)
+    ) {
+      group.peakPercent = item.percent;
+    }
+  }
+
+  for (const diag of snapshot.quotaDiagnostics ?? []) {
+    if (groupMap.has(diag.profileId)) continue;
+    const activeAgents = activeByProfile.get(diag.profileId) ?? [];
+    if (activeAgents.length === 0) continue;
+    groupMap.set(diag.profileId, {
+      profileId: diag.profileId,
+      profileName: diag.profileName,
+      provider: diag.provider,
+      official: false,
+      checkedAt: snapshot.updatedAt,
+      entries: [],
+      diagnostic: diag.diagnostic,
+      activeAgents,
+      linkedAgents: linkedByProfile.get(diag.profileId) ?? [],
+    });
+  }
+
+  return [...groupMap.values()].sort((left, right) => {
+    const leftActive = left.activeAgents.length > 0;
+    const rightActive = right.activeAgents.length > 0;
+    if (leftActive !== rightActive) {
+      return leftActive ? -1 : 1;
+    }
+    if (leftActive && rightActive) {
+      const leftOrder = activePriorityByProfile.get(left.profileId) ?? Number.MAX_SAFE_INTEGER;
+      const rightOrder = activePriorityByProfile.get(right.profileId) ?? Number.MAX_SAFE_INTEGER;
+      if (leftOrder !== rightOrder) {
+        return leftOrder - rightOrder;
+      }
+    }
+    const percentDiff = (right.peakPercent ?? -1) - (left.peakPercent ?? -1);
+    return percentDiff !== 0 ? percentDiff : left.profileName.localeCompare(right.profileName);
+  });
+}
+
+/**
+ * Selects the provider quota groups to display in the expanded HUD's default "Active" tab.
+ *
+ * When live agents exist, only providers consumed by those active agents are returned so active
+ * work and its matching remaining allowances stay paired together. When idle, falls back to
+ * providers referenced by open agents (or all reported providers) so the HUD stays informative.
+ */
+export function activeFloatingQuotaGroups(
+  snapshot: FloatingWidgetSnapshot,
+  allGroups: readonly FloatingQuotaGroup[] = groupFloatingQuotas(snapshot),
+): { groups: FloatingQuotaGroup[]; matchedToActive: boolean } {
+  const hasActiveAgents = activeFloatingAgents(snapshot).length > 0;
+  if (hasActiveAgents) {
+    return {
+      groups: allGroups.filter((group) => group.activeAgents.length > 0),
+      matchedToActive: true,
+    };
+  }
+  const withReadings = allGroups.filter((group) => group.entries.length > 0);
+  const linked = withReadings.filter((group) => group.linkedAgents.length > 0);
+  return {
+    groups: linked.length > 0 ? linked : withReadings,
+    matchedToActive: false,
+  };
+}
+
+/**
+ * Picks the single most urgent quota entry (tightest remaining share, or first scalar balance)
+ * for an agent's inline remaining pill.
+ */
+export function primaryQuotaForAgent(
+  agent: FloatingAgentItem,
+  groupsByProfileId: ReadonlyMap<string, FloatingQuotaGroup>,
+): FloatingQuotaItem | null {
+  const profileIds = agent.quotaProfileIds;
+  if (!profileIds?.length) return null;
+
+  let best: FloatingQuotaItem | null = null;
+  for (const profileId of profileIds) {
+    const group = groupsByProfileId.get(profileId);
+    if (!group) continue;
+    for (const entry of group.entries) {
+      if (!best) {
+        best = entry;
+        continue;
+      }
+      const entryPercent = entry.percent ?? -1;
+      const bestPercent = best.percent ?? -1;
+      if (entryPercent > bestPercent) {
+        best = entry;
+      }
+    }
+  }
+  return best;
 }
 
 /** Realistic sample telemetry used ONLY when previewing `?window=floating-widget` in a browser without Tauri. */
@@ -328,6 +632,8 @@ export function createPreviewFloatingSnapshot(
           branch: 'main',
           totalTokens: 96_400,
           tokensPerSec: 0,
+          tokenHistory: [0, 0],
+          quotaProfileIds: ['agent:claude-system'],
         },
         {
           terminalId: 'preview-idle-2',
@@ -340,18 +646,32 @@ export function createPreviewFloatingSnapshot(
           branch: 'main',
           totalTokens: 46_400,
           tokensPerSec: 0,
+          tokenHistory: [48, 62, 34, 14, 4, 0, 0, 0],
+          quotaProfileIds: ['agent:antigravity'],
         },
       ],
       quotas: [
         {
-          id: 'claude:5h',
-          profileId: 'claude',
+          id: 'agent:claude-system:5h',
+          profileId: 'agent:claude-system',
           profileName: 'Claude Pro',
-          provider: 'anthropic',
+          provider: 'Claude Code',
           label: '5 小时窗口',
           unit: 'percent',
           percent: 38,
           resetsAt: now + 3 * 3600_000 + 18 * 60_000,
+          official: true,
+          checkedAt: now,
+        },
+        {
+          id: 'agent:antigravity:gemini-5h',
+          profileId: 'agent:antigravity',
+          profileName: 'Antigravity',
+          provider: 'Antigravity',
+          label: 'Gemini Models · Five Hour Limit Remaining',
+          unit: 'percent',
+          percent: 18,
+          resetsAt: now + 4 * 3600_000 + 5 * 60_000,
           official: true,
           checkedAt: now,
         },
@@ -380,8 +700,8 @@ export function createPreviewFloatingSnapshot(
     activeCount: 2,
     waitingCount: 1,
     failedCount: 0,
-    totalAgents: 4,
-    totalTokens: 214_600,
+    totalAgents: 6,
+    totalTokens: 248_600,
     tokensPerSec: 168.4,
     tokenTelemetryAvailable: true,
     agents: [
@@ -397,6 +717,8 @@ export function createPreviewFloatingSnapshot(
         activityHint: 'Edit src/token_usage.rs',
         totalTokens: 98_420,
         tokensPerSec: 94.2,
+        tokenHistory: [12, 28, 64, 88, 52, 34, 76, 118, 102, 68, 45, 84, 110, 96, 72, 94.2],
+        quotaProfileIds: ['agent:claude-system'],
       },
       {
         terminalId: 'preview-2',
@@ -411,6 +733,8 @@ export function createPreviewFloatingSnapshot(
         totalTokens: 64_180,
         tokensPerSec: 74.2,
         contextUsedPercent: 27.9,
+        tokenHistory: [8, 18, 26, 44, 38, 56, 62, 48, 70, 84, 78, 60, 68, 82, 76, 74.2],
+        quotaProfileIds: ['agent:antigravity'],
       },
       {
         terminalId: 'preview-3',
@@ -424,6 +748,8 @@ export function createPreviewFloatingSnapshot(
         activityHint: 'Run cargo test',
         totalTokens: 32_500,
         tokensPerSec: 0,
+        tokenHistory: [42, 68, 95, 82, 54, 36, 18, 8, 2, 0, 0, 0],
+        quotaProfileIds: ['agent:codex-system'],
       },
       {
         terminalId: 'preview-4',
@@ -432,30 +758,56 @@ export function createPreviewFloatingSnapshot(
         name: 'OpenCode Audit',
         agentType: 'opencode',
         status: 'COMPLETED',
-        model: 'deepseek-r1',
+        model: 'opencode-go/glm-5.2',
         branch: 'main',
         totalTokens: 19_500,
         tokensPerSec: 0,
+        tokenHistory: [30, 58, 44, 16, 4, 0, 0, 0],
+        quotaProfileIds: ['agent:opencode:go'],
+      },
+      {
+        terminalId: 'preview-5',
+        workspaceId: 'ws-docs',
+        workspaceName: 'Website',
+        name: 'DeepSeek Docs',
+        agentType: 'claude',
+        status: 'IDLE',
+        model: 'deepseek-v4',
+        branch: 'docs',
+        totalTokens: 34_000,
+        tokensPerSec: 0,
+        tokenHistory: [0, 0],
+        quotaProfileIds: ['deepseek-profile'],
+      },
+      {
+        terminalId: 'preview-6',
+        workspaceId: 'ws-relay',
+        workspaceName: 'Relay',
+        name: 'Pi Sandbox',
+        agentType: 'pi',
+        status: 'STARTING',
+        model: 'pi-default',
+        branch: 'main',
       },
     ],
     quotas: [
       {
-        id: 'claude:5h',
-        profileId: 'claude',
+        id: 'agent:claude-system:weekly',
+        profileId: 'agent:claude-system',
         profileName: 'Claude Pro',
-        provider: 'anthropic',
-        label: '5 小时窗口',
+        provider: 'Claude Code',
+        label: '每周额度',
         unit: 'percent',
-        percent: 38,
-        resetsAt: now + 3 * 3600_000 + 18 * 60_000,
+        percent: 72,
+        resetsAt: now + 3 * 86_400_000 + 4 * 3600_000,
         official: true,
         checkedAt: now,
       },
       {
-        id: 'codex:weekly',
-        profileId: 'codex',
+        id: 'agent:codex-system:weekly',
+        profileId: 'agent:codex-system',
         profileName: 'ChatGPT Plus',
-        provider: 'openai',
+        provider: 'Codex',
         label: '每周额度',
         unit: 'percent',
         percent: 64,
@@ -464,10 +816,46 @@ export function createPreviewFloatingSnapshot(
         checkedAt: now,
       },
       {
-        id: 'deepseek:balance',
-        profileId: 'deepseek',
+        id: 'agent:antigravity:gemini-weekly',
+        profileId: 'agent:antigravity',
+        profileName: 'Antigravity',
+        provider: 'Antigravity',
+        label: 'Gemini Models · Weekly Limit Remaining',
+        unit: 'percent',
+        percent: 45,
+        resetsAt: now + 4 * 86_400_000 + 2 * 3600_000,
+        official: true,
+        checkedAt: now,
+      },
+      {
+        id: 'agent:opencode:go:weekly',
+        profileId: 'agent:opencode:go',
+        profileName: 'OpenCode Go',
+        provider: 'OpenCode',
+        label: '每周额度',
+        unit: 'percent',
+        percent: 40,
+        resetsAt: now + 5 * 86_400_000,
+        official: false,
+        checkedAt: now,
+      },
+      {
+        id: 'agent:claude-system:5h',
+        profileId: 'agent:claude-system',
+        profileName: 'Claude Pro',
+        provider: 'Claude Code',
+        label: '5 小时窗口',
+        unit: 'percent',
+        percent: 38,
+        resetsAt: now + 3 * 3600_000 + 18 * 60_000,
+        official: true,
+        checkedAt: now,
+      },
+      {
+        id: 'deepseek-profile:balance',
+        profileId: 'deepseek-profile',
         profileName: 'DeepSeek API',
-        provider: 'deepseek',
+        provider: 'DeepSeek',
         label: '可用余额',
         unit: 'currency',
         currency: 'USD',
@@ -475,6 +863,30 @@ export function createPreviewFloatingSnapshot(
         remaining: 27.6,
         total: 40,
         percent: 31,
+        official: true,
+        checkedAt: now,
+      },
+      {
+        id: 'agent:codex-system:5h',
+        profileId: 'agent:codex-system',
+        profileName: 'ChatGPT Plus',
+        provider: 'Codex',
+        label: '5 小时窗口',
+        unit: 'percent',
+        percent: 22,
+        resetsAt: now + 2 * 3600_000 + 42 * 60_000,
+        official: true,
+        checkedAt: now,
+      },
+      {
+        id: 'agent:antigravity:gemini-5h',
+        profileId: 'agent:antigravity',
+        profileName: 'Antigravity',
+        provider: 'Antigravity',
+        label: 'Gemini Models · Five Hour Limit Remaining',
+        unit: 'percent',
+        percent: 18,
+        resetsAt: now + 4 * 3600_000 + 5 * 60_000,
         official: true,
         checkedAt: now,
       },

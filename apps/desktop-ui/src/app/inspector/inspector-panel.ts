@@ -3,7 +3,6 @@ import { Component, computed, DestroyRef, inject, input, output, signal } from '
 import {
   AccountProfile,
   AgentEvent,
-  isNativeModel,
   ModelProfile,
   ProviderQuota,
   QuotaEntry,
@@ -12,6 +11,7 @@ import {
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { localizeQuotaLabel } from '../core/models/quota-label';
+import { localizeQuotaDiagnostic, resolveTerminalQuotaIds } from '../core/models/terminal-quota';
 import {
   RepositoryChange,
   RepositoryOverview,
@@ -45,8 +45,6 @@ const EVENT_LABELS: Readonly<Record<string, string>> = {
 
 /** Matches the backend default for a profile that has never had a threshold set. */
 const DEFAULT_ALERT_THRESHOLD = 80;
-const OPENCODE_CODEX_QUOTA_ID = 'agent:opencode:codex';
-const OPENCODE_GO_QUOTA_ID = 'agent:opencode:go';
 
 /** The collapsible sections below the overview; the overview itself is always open. */
 type SectionKey = 'agents' | 'details' | 'changes' | 'quota' | 'activity';
@@ -90,14 +88,6 @@ const HOUR_MINUTES = 60;
 const DAY_MINUTES = 24 * HOUR_MINUTES;
 /** Keeps the minute-precision countdown honest without re-rendering every second. */
 const COUNTDOWN_TICK_MS = 20_000;
-
-/** Explanations the backend writes for an allowance it cannot show, and the wording replacing each. */
-const QUOTA_DIAGNOSTIC_KEYS: Readonly<Record<string, string>> = {
-  'Claude Code is using your own status line, so Termexo cannot read the allowance from it.':
-    'quota.diagnostic.ownStatusLine',
-  'No allowance reported yet. It appears after Claude Code answers in a Termexo terminal (Pro and Max plans).':
-    'quota.diagnostic.noAllowanceYet',
-};
 
 @Component({
   selector: 'app-inspector-panel',
@@ -155,56 +145,12 @@ export class InspectorPanelComponent {
   /** The allowance sources the active terminal actually spends, used to scope the current view. */
   private readonly currentQuotaIds = computed<Set<string>>(() => {
     const terminal = this.activeTerminal();
-    const ids = new Set<string>();
     if (!terminal) {
-      return ids;
+      return new Set<string>();
     }
-    if (terminal.agentType === 'opencode') {
-      const model = terminal.model.trim().toLowerCase();
-      if (model.startsWith('openai/')) {
-        ids.add(OPENCODE_CODEX_QUOTA_ID);
-      } else if (model.startsWith('opencode-go/')) {
-        ids.add(OPENCODE_GO_QUOTA_ID);
-      } else {
-        // OpenCode resolves an omitted or unknown provider itself, so either subscription may pay.
-        ids.add(OPENCODE_CODEX_QUOTA_ID);
-        ids.add(OPENCODE_GO_QUOTA_ID);
-      }
-      return ids;
-    }
-    if (terminal.agentType === 'grok') {
-      ids.add('agent:grok');
-      return ids;
-    }
-    const activeProfile = terminal.profileId
-      ? this.modelProfiles().find((profile) => profile.id === terminal.profileId)
-      : undefined;
-    if ((terminal.agentType === 'claude' || terminal.agentType === 'codex') && activeProfile) {
-      if (isNativeModel(activeProfile, terminal.agentType)) {
-        // Official models spend the subscription belonging to the login account selected for this
-        // terminal, not an API-key allowance attached to the model profile.
-        if (terminal.accountProfileId) {
-          ids.add(`agent:${terminal.accountProfileId}`);
-        }
-      } else if (terminal.profileId) {
-        // Compatibility providers authenticate with the model profile's own API key.
-        ids.add(terminal.profileId);
-      }
-    } else if (terminal.agentType === 'antigravity') {
-      ids.add('agent:antigravity');
-      if (terminal.profileId) {
-        ids.add(terminal.profileId);
-      }
-    } else {
-      // Keep restored legacy terminals useful when their old model profile no longer exists.
-      if (terminal.profileId) {
-        ids.add(terminal.profileId);
-      }
-      if (terminal.accountProfileId) {
-        ids.add(`agent:${terminal.accountProfileId}`);
-      }
-    }
-    return ids;
+    return new Set(
+      resolveTerminalQuotaIds(terminal, this.modelProfiles(), this.accountProfiles()),
+    );
   });
 
   /**
@@ -437,8 +383,7 @@ export class InspectorPanelComponent {
 
   /** A diagnostic the backend is known to write is shown in the interface language. */
   protected quotaDiagnostic(text: string): string {
-    const key = QUOTA_DIAGNOSTIC_KEYS[text];
-    return key ? this.i18n.t(key) : text;
+    return localizeQuotaDiagnostic(text, (key) => this.i18n.t(key));
   }
 
   protected usedLabel(percent: number): string {
