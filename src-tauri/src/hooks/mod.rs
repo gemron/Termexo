@@ -370,12 +370,18 @@ impl HookEventStore {
         ])
     }
 
-    /// Clears remembered status from a previous process on this terminal so a relaunched
-    /// Antigravity session reports its initial ready state instead of being suppressed as a repeat.
+    /// Clears remembered status and cached token counters from a previous process on this terminal
+    /// so a relaunched Antigravity session starts clean instead of replaying stale values.
     pub fn reset_antigravity_status_memory(&self, terminal_id: &str) {
         let event_file = self.event_file.to_string_lossy();
         let memory_file = antigravity_status_memory_file(&event_file, terminal_id);
         let _ = fs::remove_file(memory_file);
+        if let Some(data_dir) = self.event_file.parent() {
+            let _ = fs::remove_file(crate::token_usage::antigravity_token_file(
+                data_dir,
+                terminal_id,
+            ));
+        }
     }
 
     pub fn prepare_pi_runtime(&self, terminal_id: &str) -> Result<String, HookError> {
@@ -682,11 +688,63 @@ pub fn capture_antigravity_status_from_cli() -> Result<(), HookError> {
     // Printed first: a failure to record the event must not also cost the user their status line.
     println!("{}", antigravity_status_line(&payload));
     if let Some((event_file, terminal_id)) = terminal {
+        persist_antigravity_tokens(&event_file, &terminal_id, &payload);
         if let Err(error) = record_antigravity_status(&event_file, terminal_id, payload) {
             eprintln!("{error}");
         }
     }
     Ok(())
+}
+
+/// Persists Antigravity's live `context_window` token counters on every status-line tick (~300 ms
+/// while streaming) into a compact per-terminal JSON file so real-time token burn telemetry stays
+/// fresh without flooding the hook event spool.
+fn persist_antigravity_tokens(event_file: &str, terminal_id: &str, payload: &Value) {
+    let Some(cw) = payload.get("context_window").and_then(Value::as_object) else {
+        return;
+    };
+    let input_tokens = cw
+        .get("total_input_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let output_tokens = cw
+        .get("total_output_tokens")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let current = cw.get("current_usage").and_then(Value::as_object);
+    let cached_tokens = current
+        .and_then(|u| u.get("cache_read_input_tokens"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .saturating_add(
+            current
+                .and_then(|u| u.get("cache_creation_input_tokens"))
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+        );
+    let total_tokens = input_tokens.saturating_add(output_tokens);
+    let used_percentage = cw.get("used_percentage").and_then(Value::as_f64);
+    if total_tokens == 0 && used_percentage.is_none() {
+        return;
+    }
+    let data_dir = Path::new(event_file)
+        .parent()
+        .unwrap_or_else(|| Path::new(""));
+    let target = crate::token_usage::antigravity_token_file(data_dir, terminal_id);
+    let record = json!({
+        "inputTokens": input_tokens,
+        "outputTokens": output_tokens,
+        "cachedTokens": cached_tokens,
+        "totalTokens": total_tokens,
+        "usedPercentage": used_percentage,
+        "updatedAt": unix_timestamp_millis(),
+    });
+    if let Ok(bytes) = serde_json::to_vec(&record) {
+        let tmp = target.with_extension("json.tmp");
+        if fs::write(&tmp, &bytes).is_ok() {
+            let _ = fs::rename(&tmp, &target);
+        }
+    }
 }
 
 /// What the status CLI remembers about a terminal between two of its runs.
@@ -822,7 +880,10 @@ fn antigravity_conversation_id(payload: &Value) -> Option<&str> {
 }
 
 fn is_antigravity_working_state(state: &str) -> bool {
-    matches!(state, "working" | "tool_use" | "thinking")
+    matches!(
+        state,
+        "working" | "tool_use" | "thinking" | "planning" | "streaming" | "generating" | "executing"
+    )
 }
 
 fn is_antigravity_starting_state(state: &str) -> bool {
@@ -871,8 +932,11 @@ fn map_antigravity_event(stored: StoredHookEvent) -> AgentEvent {
         "session.starting"
     } else {
         match state {
-            "thinking" => "agent.thinking",
-            "working" | "tool_use" => "tool.started",
+            "thinking" | "planning" => "agent.thinking",
+            "working" | "tool_use" | "streaming" | "generating" | "executing" => "tool.started",
+            "waiting_for_user" | "waiting_input" => "user.input.required",
+            "rate_limited" => "agent.rate_limited",
+            "error" | "failed" => "agent.failed",
             // A state this version does not know says nothing about whether the turn is over.
             _ => "agent.event",
         }
@@ -1116,10 +1180,12 @@ fn map_grok_event(stored: StoredHookEvent) -> AgentEvent {
             "PreToolUse" => "tool.started",
             "PostToolUse" => "tool.completed",
             "PostToolUseFailure" => "tool.failed",
-            "Stop" if payload.get("reason").and_then(Value::as_str) == Some("end_turn") => {
-                "task.completed"
-            }
-            "Stop" => "agent.notification",
+            "Stop" => match payload.get("reason").and_then(Value::as_str) {
+                Some("end_turn" | "completed" | "stop") => "task.completed",
+                Some("cancelled" | "interrupted") => "agent.interrupted",
+                Some("error" | "failed") => "agent.failed",
+                _ => "agent.notification",
+            },
             "StopFailure" => stop_failure_event_type(payload),
             "StopCancelled" => "agent.interrupted",
             "SessionEnd" => "session.ended",

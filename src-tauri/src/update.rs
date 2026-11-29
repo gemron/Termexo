@@ -1,5 +1,9 @@
 //! Discovers updates through official release metadata and verifies downloaded packages
-//! before handing them to the platform installer. The npm mirror only serves package bytes.
+//! before handing them to the platform installer. Configured npm registries supply both
+//! release metadata and package bytes, just as they do for npm installations.
+
+mod network;
+pub(crate) use network::UpdateNetwork;
 
 use std::{
     collections::HashMap,
@@ -150,6 +154,7 @@ struct NpmRelease {
 #[derive(Debug, Deserialize)]
 struct NpmDistribution {
     integrity: String,
+    tarball: Option<String>,
 }
 
 pub(crate) fn version_tag(value: &str) -> Option<&str> {
@@ -209,12 +214,16 @@ fn is_update_available(current: &str, latest: &str) -> bool {
     }
 }
 
-fn metadata_client() -> Result<Client, String> {
-    Client::builder()
-        .https_only(true)
-        .user_agent("Termexo-Updater")
-        .connect_timeout(Duration::from_secs(4))
-        .timeout(Duration::from_secs(7))
+fn metadata_client(network: &UpdateNetwork, npm: bool) -> Result<Client, String> {
+    network
+        .configure(
+            Client::builder()
+                .https_only(true)
+                .user_agent("Termexo-Updater")
+                .connect_timeout(Duration::from_secs(4))
+                .timeout(Duration::from_secs(7)),
+            npm,
+        )?
         .build()
         .map_err(|error| error.to_string())
 }
@@ -237,9 +246,9 @@ async fn github_release(client: &Client, endpoint: &str) -> Result<GitHubRelease
     Ok(release)
 }
 
-async fn npm_release(client: &Client, version: &str) -> Result<NpmRelease, String> {
+async fn npm_release(client: &Client, registry: &str, version: &str) -> Result<NpmRelease, String> {
     let release = client
-        .get(format!("{NPM_API}/{version}"))
+        .get(format!("{registry}/{version}"))
         .send()
         .await
         .map_err(|error| error.to_string())?
@@ -256,12 +265,23 @@ async fn npm_release(client: &Client, version: &str) -> Result<NpmRelease, Strin
     Ok(release)
 }
 
-pub async fn check_for_update(current: &str, prefer_china: bool) -> Result<UpdateCheck, String> {
+pub(crate) async fn check_for_update(
+    current: &str,
+    prefer_china: bool,
+    network: &UpdateNetwork,
+) -> Result<UpdateCheck, String> {
     let installation = installation();
-    let client = metadata_client()?;
+    let client = metadata_client(network, false)?;
+    let npm_client = metadata_client(network, true)?;
+    let configured = match network.npm_registry.as_deref() {
+        Some(registry) => npm_release(&npm_client, registry, "latest").await.ok(),
+        None => None,
+    };
     let prefers_npm = prefer_china || installation.via_npm;
-    let (github, npm) = if prefers_npm {
-        let npm = npm_release(&client, "latest").await;
+    let (github, npm) = if let Some(release) = configured {
+        (None, Some(release))
+    } else if prefers_npm {
+        let npm = npm_release(&npm_client, NPM_API, "latest").await;
         match npm {
             Ok(npm) => {
                 // Release notes are useful but an unreachable GitHub must not hide an npm release.
@@ -272,7 +292,10 @@ pub async fn check_for_update(current: &str, prefer_china: bool) -> Result<Updat
     } else {
         match github_release(&client, "latest").await {
             Ok(github) => (Some(github), None),
-            Err(_) => (None, Some(npm_release(&client, "latest").await?)),
+            Err(_) => (
+                None,
+                Some(npm_release(&npm_client, NPM_API, "latest").await?),
+            ),
         }
     };
 
@@ -307,6 +330,7 @@ pub enum DownloadSource {
     Github,
     ChinaMirror,
     NpmRegistry,
+    ConfiguredRegistry,
 }
 
 #[derive(Clone, Serialize)]
@@ -361,7 +385,8 @@ fn npm_download(
     version: &str,
     kind: PackageKind,
     name: &str,
-    mirror: bool,
+    source: DownloadSource,
+    registry: &str,
 ) -> Option<Download> {
     let digest = STANDARD
         .decode(release.dist.integrity.strip_prefix("sha512-")?)
@@ -378,14 +403,27 @@ fn npm_download(
         }
         Some(hash.to_ascii_lowercase())
     };
-    let (source, registry) = if mirror {
-        (DownloadSource::ChinaMirror, NPM_MIRROR)
+    let url = if matches!(source, DownloadSource::ConfiguredRegistry) {
+        // Private registries can serve archives from a separate path or host.
+        release
+            .dist
+            .tarball
+            .clone()
+            .unwrap_or_else(|| format!("{registry}/-/termexo-{version}.tgz"))
     } else {
-        (DownloadSource::NpmRegistry, NPM_API)
+        format!("{registry}/-/termexo-{version}.tgz")
     };
+    let parsed = url::Url::parse(&url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https")
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return None;
+    }
     Some(Download {
         source,
-        url: format!("{registry}/-/termexo-{version}.tgz"),
+        url,
         checksum: Checksum::Sha512(digest),
         size: None,
         embedded_installer,
@@ -404,6 +442,7 @@ pub(crate) async fn stage_update(
     current: &str,
     version: &str,
     prefer_china: bool,
+    network: &UpdateNetwork,
     progress: impl Fn(DownloadProgress),
 ) -> Result<StagedUpdate, String> {
     if version_tag(version) != Some(version) || !is_update_available(current, version) {
@@ -413,9 +452,14 @@ pub(crate) async fn stage_update(
     let name = package
         .filename(version)
         .ok_or("当前安装方式请从发布页面更新。")?;
-    let metadata = metadata_client()?;
+    let metadata = metadata_client(network, false)?;
+    let npm_metadata = metadata_client(network, true)?;
     let tag = format!("tags/v{version}");
-    let sources: &[DownloadSource] = if prefer_china {
+    let mut sources = Vec::new();
+    if network.npm_registry.is_some() {
+        sources.push(DownloadSource::ConfiguredRegistry);
+    }
+    sources.extend_from_slice(if prefer_china {
         &[
             DownloadSource::ChinaMirror,
             DownloadSource::Github,
@@ -423,15 +467,9 @@ pub(crate) async fn stage_update(
         ]
     } else {
         &[DownloadSource::Github, DownloadSource::NpmRegistry]
-    };
-    let downloader = Client::builder()
-        .https_only(true)
-        .user_agent("Termexo-Updater")
-        .connect_timeout(Duration::from_secs(6))
-        .read_timeout(Duration::from_secs(12))
-        .timeout(Duration::from_secs(600))
-        .build()
-        .map_err(|error| error.to_string())?;
+    });
+    let downloader = download_client(network, false)?;
+    let npm_downloader = download_client(network, true)?;
     tokio::fs::create_dir_all(cache)
         .await
         .map_err(|error| error.to_string())?;
@@ -439,22 +477,30 @@ pub(crate) async fn stage_update(
     let mut npm = None;
     for source in sources {
         let candidate = match source {
+            DownloadSource::ConfiguredRegistry => {
+                let registry = network.npm_registry.as_deref().unwrap_or(NPM_API);
+                npm_release(&npm_metadata, registry, version)
+                    .await
+                    .ok()
+                    .and_then(|release| {
+                        npm_download(&release, version, package, &name, source, registry)
+                    })
+            }
             DownloadSource::Github => github_release(&metadata, &tag)
                 .await
                 .ok()
                 .and_then(|release| github_download(release, version, &name)),
             DownloadSource::ChinaMirror | DownloadSource::NpmRegistry => {
                 if npm.is_none() {
-                    npm = Some(npm_release(&metadata, version).await.ok());
+                    npm = Some(npm_release(&npm_metadata, NPM_API, version).await.ok());
                 }
+                let registry = if matches!(source, DownloadSource::ChinaMirror) {
+                    NPM_MIRROR
+                } else {
+                    NPM_API
+                };
                 npm.as_ref().and_then(Option::as_ref).and_then(|release| {
-                    npm_download(
-                        release,
-                        version,
-                        package,
-                        &name,
-                        matches!(source, DownloadSource::ChinaMirror),
-                    )
+                    npm_download(release, version, package, &name, source, registry)
                 })
             }
         };
@@ -464,7 +510,12 @@ pub(crate) async fn stage_update(
             .tempdir_in(cache)
             .map_err(|error| error.to_string())?;
         let file = directory.path().join(&name);
-        match download_candidate(&downloader, &candidate, &file, &name, &progress).await {
+        let client = if matches!(source, DownloadSource::Github) {
+            &downloader
+        } else {
+            &npm_downloader
+        };
+        match download_candidate(client, &candidate, &file, &name, &progress).await {
             Ok(()) => {
                 return Ok(StagedUpdate {
                     version: version.into(),
@@ -474,12 +525,27 @@ pub(crate) async fn stage_update(
                 })
             }
             Err(error) => {
-                tracing::warn!(source = %candidate.url, "{error}");
+                tracing::warn!("更新包下载失败：{error}");
                 failure = Some(error);
             }
         }
     }
     Err(failure.unwrap_or_else(|| "暂时没有可校验的安装包，请稍后重试或打开发布页面。".into()))
+}
+
+fn download_client(network: &UpdateNetwork, npm: bool) -> Result<Client, String> {
+    network
+        .configure(
+            Client::builder()
+                .https_only(true)
+                .user_agent("Termexo-Updater")
+                .connect_timeout(Duration::from_secs(6))
+                .read_timeout(Duration::from_secs(12))
+                .timeout(Duration::from_secs(600)),
+            npm,
+        )?
+        .build()
+        .map_err(|error| error.to_string())
 }
 
 async fn download_candidate(
@@ -526,7 +592,7 @@ async fn transfer(
         .send()
         .await
         .and_then(|response| response.error_for_status())
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| error.without_url().to_string())?;
     let total = candidate.size.or_else(|| response.content_length());
     if total.is_some_and(|size| !(1..=MAX_DOWNLOAD_BYTES).contains(&size)) {
         return Err("更新包大小无效。".into());
@@ -538,7 +604,11 @@ async fn transfer(
     let mut sha512 = Sha512::new();
     let mut received = 0_u64;
     let mut last_notice = std::time::Instant::now();
-    while let Some(bytes) = response.chunk().await.map_err(|error| error.to_string())? {
+    while let Some(bytes) = response
+        .chunk()
+        .await
+        .map_err(|error| error.without_url().to_string())?
+    {
         received += bytes.len() as u64;
         if received > total.unwrap_or(MAX_DOWNLOAD_BYTES) {
             return Err("更新包大小超出预期。".into());
@@ -689,23 +759,170 @@ mod tests {
             version: "1.2.3".into(),
             dist: NpmDistribution {
                 integrity: "invalid".into(),
+                tarball: None,
             },
             termexo_installers: HashMap::new(),
             termexo_release_notes: None,
         };
-        assert!(npm_download(&registry, "1.2.3", PackageKind::Npm, name, true).is_none());
+        assert!(npm_download(
+            &registry,
+            "1.2.3",
+            PackageKind::Npm,
+            name,
+            DownloadSource::ChinaMirror,
+            NPM_MIRROR
+        )
+        .is_none());
         registry.dist.integrity = format!("sha512-{}", STANDARD.encode([0; 64]));
-        assert!(npm_download(&registry, "1.2.3", PackageKind::WindowsExe, name, true).is_none());
+        assert!(npm_download(
+            &registry,
+            "1.2.3",
+            PackageKind::WindowsExe,
+            name,
+            DownloadSource::ChinaMirror,
+            NPM_MIRROR
+        )
+        .is_none());
         registry
             .termexo_installers
             .insert(name.into(), "f".repeat(64));
-        let mirror = npm_download(&registry, "1.2.3", PackageKind::WindowsExe, name, true).unwrap();
+        let mirror = npm_download(
+            &registry,
+            "1.2.3",
+            PackageKind::WindowsExe,
+            name,
+            DownloadSource::ChinaMirror,
+            NPM_MIRROR,
+        )
+        .unwrap();
         assert_eq!(
             mirror.url,
             "https://registry.npmmirror.com/termexo/-/termexo-1.2.3.tgz"
         );
         assert!(matches!(mirror.checksum, Checksum::Sha512(bytes) if bytes == [0; 64]));
         assert_eq!(mirror.embedded_installer, Some("f".repeat(64)));
+    }
+
+    #[tokio::test]
+    async fn configured_registry_checks_and_stages_without_contacting_official_sources() {
+        use axum::{routing::get, Json, Router};
+        use flate2::{write::GzEncoder, Compression};
+        use std::sync::Mutex;
+
+        let version = "99.0.0";
+        let package = installation().package;
+        let Some(name) = package.filename(version) else {
+            return;
+        };
+        let body = b"verified installer from configured registry";
+        let mut tar = tar::Builder::new(GzEncoder::new(Vec::new(), Compression::fast()));
+        let mut header = tar::Header::new_gnu();
+        header.set_size(body.len() as u64);
+        header.set_mode(0o644);
+        tar.append_data(&mut header, format!("package/installers/{name}"), &body[..])
+            .unwrap();
+        let archive = tar.into_inner().unwrap().finish().unwrap();
+        let expected = if package == PackageKind::Npm {
+            archive.clone()
+        } else {
+            body.to_vec()
+        };
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let registry = format!("http://{address}/repository/npm/");
+        let metadata = serde_json::json!({
+            "version": version,
+            "dist": {
+                "integrity": format!("sha512-{}", STANDARD.encode(Sha512::digest(&archive))),
+                "tarball": format!("http://{address}/storage/custom-termexo.tgz")
+            },
+            "termexoInstallers": { name.clone(): format!("{:x}", Sha256::digest(body)) },
+            "termexoReleaseNotes": "Registry release notes"
+        });
+        let app = Router::new()
+            .route(
+                "/repository/npm/termexo/{version}",
+                get(move || {
+                    let metadata = metadata.clone();
+                    async move { Json(metadata) }
+                }),
+            )
+            .route(
+                "/storage/custom-termexo.tgz",
+                get(move || {
+                    let archive = archive.clone();
+                    async move { archive }
+                }),
+            );
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let profile = serde_json::from_value(serde_json::json!({
+            "id": "updates", "name": "Updates", "scope": "global",
+            "enabled": true, "isDefault": true, "npmRegistry": registry,
+            "httpProxy": "http://127.0.0.1:1", "noProxy": "127.0.0.1",
+            "npmStrictSsl": true, "hasCredential": false
+        }))
+        .unwrap();
+        let network = UpdateNetwork::from_profile(Some(&profile), None, true).unwrap();
+        let checked = check_for_update("0.0.0", false, &network).await.unwrap();
+        assert_eq!(checked.latest_version, version);
+        assert!(checked.update_available);
+        assert_eq!(
+            checked.release_notes.as_deref(),
+            Some("Registry release notes")
+        );
+        let cache = tempfile::tempdir().unwrap();
+        let notices = Mutex::new(Vec::new());
+        let staged = stage_update(cache.path(), "0.0.0", version, false, &network, |event| {
+            notices.lock().unwrap().push(event);
+        })
+        .await
+        .unwrap();
+        assert_eq!(std::fs::read(staged.file).unwrap(), expected);
+        assert!(notices
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|event| matches!(event.source, DownloadSource::ConfiguredRegistry)));
+        assert!(npm_release(
+            &metadata_client(&network, true).unwrap(),
+            network.npm_registry.as_deref().unwrap(),
+            "98.0.0"
+        )
+        .await
+        .is_err());
+        server.abort();
+    }
+
+    #[test]
+    fn configured_archive_urls_still_require_integrity_and_a_network_url() {
+        let mut release = NpmRelease {
+            version: "1.2.3".into(),
+            dist: NpmDistribution {
+                integrity: format!("sha512-{}", STANDARD.encode([0; 64])),
+                tarball: Some("file:///untrusted.tgz".into()),
+            },
+            termexo_installers: HashMap::new(),
+            termexo_release_notes: None,
+        };
+        let candidate = |release: &NpmRelease| {
+            npm_download(
+                release,
+                "1.2.3",
+                PackageKind::Npm,
+                "termexo-1.2.3.tgz",
+                DownloadSource::ConfiguredRegistry,
+                "https://packages.example/termexo",
+            )
+        };
+        assert!(candidate(&release).is_none());
+        release.dist.tarball = Some("https://packages.example/storage/custom.tgz".into());
+        assert_eq!(
+            candidate(&release).unwrap().url,
+            "https://packages.example/storage/custom.tgz"
+        );
+        release.dist.integrity = "invalid".into();
+        assert!(candidate(&release).is_none());
     }
 
     #[test]

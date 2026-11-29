@@ -1,5 +1,4 @@
 import { runtimeMode } from '../core/services/tauri-runtime';
-import { CodexModelCatalogService } from '../core/services/codex-model-catalog.service';
 import { DatePipe } from '@angular/common';
 import {
   afterNextRender,
@@ -17,11 +16,7 @@ import { FormsModule } from '@angular/forms';
 import {
   type AccountProfile,
   type AgentInstallation,
-  type AgentProtocol,
   type AgentSession,
-  isNativeModel,
-  profileModel,
-  profileServes,
   type McpProfile,
   type ModelProfile,
   type NativeAgentType,
@@ -30,22 +25,13 @@ import { AGENT_ICONS } from '../core/models/workspace.models';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { IconComponent } from '../shared/icon/icon';
+import {
+  SessionResumeDialogComponent,
+  type ResumeSessionValue,
+  type SessionLaunchProfiles,
+} from './session-resume-dialog';
 
-export interface ResumeSessionValue {
-  session: AgentSession;
-  profileId?: string;
-  mcpProfileId?: string;
-  accountProfileId?: string;
-  model?: string;
-  autoConfirm?: boolean;
-}
-
-/** Profiles a previous run of a session used, or null when it never ran here. */
-export type SessionLaunchProfiles = {
-  profileId?: string;
-  mcpProfileId?: string;
-  accountProfileId?: string;
-} | null;
+export type { ResumeSessionValue, SessionLaunchProfiles };
 
 type SessionAgentFilter = 'all' | NativeAgentType;
 
@@ -109,7 +95,7 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
 
 @Component({
   selector: 'app-session-center-dialog',
-  imports: [DatePipe, FormsModule, IconComponent, TranslatePipe],
+  imports: [DatePipe, FormsModule, IconComponent, SessionResumeDialogComponent, TranslatePipe],
   template: `
     <section class="agent-dialog session-center" aria-labelledby="session-center-title">
         <header>
@@ -223,161 +209,6 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
           </div>
         }
 
-        @if (showsResumeConfig()) {
-          <div class="resume-config" [class.expanded]="optionsExpanded()">
-            <button
-              type="button"
-              class="resume-config-toggle"
-              [attr.aria-expanded]="optionsExpanded()"
-              aria-controls="resume-config-panel"
-              (click)="optionsExpanded.set(!optionsExpanded())"
-            >
-              <app-icon name="settings" [size]="13" />
-              <strong>{{ 'session.resumeConfig' | t }}</strong>
-              <small>{{ configSummary() }}</small>
-              <app-icon class="resume-config-chevron" name="chevron-down" [size]="13" />
-            </button>
-
-            @if (optionsExpanded()) {
-              <div id="resume-config-panel" class="resume-config-panel">
-                <label class="checkbox-control resume-auto-confirm">
-                  <input
-                    type="checkbox"
-                    [ngModel]="autoConfirm()"
-                    (ngModelChange)="autoConfirm.set($event)"
-                  />
-                  <span>
-                    <strong>{{ 'launch.autoConfirm' | t }}</strong>
-                    <small>{{ 'launch.autoConfirmHelp' | t }}</small>
-                  </span>
-                </label>
-                @if (showsClaudeOptions()) {
-                  <section class="resume-options" data-agent="claude">
-                    <h3>
-                      <span class="session-agent" data-agent="claude">
-                        <app-icon [name]="agentIcons.claude" [size]="13" />
-                      </span>
-                      <span>
-                        <strong>{{ 'session.claudeResumeConfig' | t }}</strong>
-                        <small>{{ 'session.claudeResumeHelp' | t }}</small>
-                      </span>
-                    </h3>
-                    <label>
-                      <span>{{ 'launch.modelProfile' | t }}</span>
-                      <select
-                        [ngModel]="resolvedProfileId()"
-                        (ngModelChange)="profileId.set($event)"
-                      >
-                        @for (profile of anthropicProfiles(); track profile.id) {
-                          <option [value]="profile.id">
-                            {{ profileLabel(profile, 'claude') }}
-                          </option>
-                        }
-                      </select>
-                    </label>
-                    <label>
-                      <span>{{ 'launch.mcpProfile' | t }}</span>
-                      <select [ngModel]="mcpProfileId()" (ngModelChange)="mcpProfileId.set($event)">
-                        <option value="">{{ 'session.claudeDefault' | t }}</option>
-                        @for (profile of mcpProfiles(); track profile.id) {
-                          <option [value]="profile.id">{{ profile.name }}</option>
-                        }
-                      </select>
-                    </label>
-                    <label>
-                      <span>Claude {{ 'launch.loginAccount' | t }}</span>
-                      <select
-                        [ngModel]="resolvedClaudeAccountProfileId()"
-                        (ngModelChange)="claudeAccountProfileId.set($event)"
-                      >
-                        @for (profile of claudeAccounts(); track profile.id) {
-                          <option [value]="profile.id">{{ accountLabel(profile) }}</option>
-                        }
-                      </select>
-                    </label>
-                  </section>
-                }
-
-                @if (showsCodexOptions()) {
-                  <section class="resume-options" data-agent="codex">
-                    <h3>
-                      <span class="session-agent" data-agent="codex">
-                        <app-icon [name]="agentIcons.codex" [size]="13" />
-                      </span>
-                      <span>
-                        <strong>{{ 'session.codexResumeConfig' | t }}</strong>
-                        <small>{{ 'session.codexResumeHelp' | t }}</small>
-                      </span>
-                    </h3>
-                    <label>
-                      <span>{{ 'launch.modelProfile' | t }}</span>
-                      <select
-                        [ngModel]="resolvedCodexProfileId()"
-                        (ngModelChange)="codexProfileId.set($event)"
-                      >
-                        @for (profile of openaiProfiles(); track profile.id) {
-                          <option [value]="profile.id">{{ profileLabel(profile, 'codex') }}</option>
-                        }
-                      </select>
-                    </label>
-                    <label>
-                      <span>{{ 'launch.chatgptAccount' | t }}</span>
-                      <select
-                        [ngModel]="resolvedCodexAccountProfileId()"
-                        (ngModelChange)="codexAccountProfileId.set($event)"
-                      >
-                        @for (profile of codexAccounts(); track profile.id) {
-                          <option [value]="profile.id">{{ accountLabel(profile) }}</option>
-                        }
-                      </select>
-                    </label>
-                    <label>
-                      <span>{{ 'launch.codexModel' | t }}</span>
-                      <input
-                        type="text"
-                        list="resume-codex-model-suggestions"
-                        [placeholder]="'session.codexModelPlaceholder' | t"
-                        [attr.aria-label]="'session.codexModelAria' | t"
-                        [ngModel]="codexModel()"
-                        (ngModelChange)="codexModel.set($event)"
-                      />
-                      <datalist id="resume-codex-model-suggestions">
-                        @for (suggestion of codexModelSuggestions(); track suggestion) {
-                          <option [value]="suggestion"></option>
-                        }
-                      </datalist>
-                    </label>
-                  </section>
-                }
-
-                @if (showsOpenCodeOptions()) {
-                  <section class="resume-options" data-agent="opencode">
-                    <h3>
-                      <span class="session-agent" data-agent="opencode">
-                        <app-icon name="terminal" [size]="13" />
-                      </span>
-                      <span>
-                        <strong>{{ 'session.openCodeResumeConfig' | t }}</strong>
-                        <small>{{ 'session.openCodeResumeHelp' | t }}</small>
-                      </span>
-                    </h3>
-                    <label>
-                      <span>{{ 'launch.openCodeModel' | t }}</span>
-                      <input
-                        type="text"
-                        [placeholder]="'launch.openCodeModelPlaceholder' | t"
-                        [attr.aria-label]="'session.openCodeModelAria' | t"
-                        [ngModel]="openCodeModel()"
-                        (ngModelChange)="openCodeModel.set($event)"
-                      />
-                    </label>
-                  </section>
-                }
-              </div>
-            }
-          </div>
-        }
-
         <div class="session-list" [attr.aria-busy]="busy()">
           @if (busy() && sessions().length === 0) {
             <div class="session-loading">
@@ -419,17 +250,17 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
                 <button
                   type="button"
                   class="resume-button"
-                  [disabled]="busy() || !installationFor(session)?.healthy"
+                  [disabled]="busy() || !canResumeSession(session)"
                   [title]="
-                    installationFor(session)?.healthy
+                    canResumeSession(session)
                       ? ('session.resumeThis' | t)
                       : ('session.agentUnavailable' | t: { agent: agentLabel(session) })
                   "
-                  (click)="resume(session)"
+                  (click)="openResumePrompt(session)"
                 >
                   <app-icon name="play" [size]="12" />
                   {{
-                    installationFor(session)?.healthy
+                    canResumeSession(session)
                       ? ('terminal.resume' | t)
                       : ('common.unavailable' | t)
                   }}
@@ -469,6 +300,21 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
           </span>
           <span class="session-read-only">{{ 'session.readOnly' | t }}</span>
         </footer>
+
+        @if (pendingResumeSession(); as selectedSession) {
+          <app-session-resume-dialog
+            [session]="selectedSession"
+            [installations]="installationMap()"
+            [profiles]="profiles()"
+            [mcpProfiles]="mcpProfiles()"
+            [accountProfiles]="accountProfiles()"
+            [previousProfiles]="sessionLaunchProfiles()(selectedSession.nativeSessionId)"
+            [projectPath]="projectPath()"
+            [busy]="busy()"
+            (confirmed)="confirmResume($event)"
+            (cancelled)="pendingResumeSession.set(null)"
+          />
+        }
     </section>
   `,
   styleUrl: './agent-dialog.scss',
@@ -498,25 +344,21 @@ export class SessionCenterDialogComponent {
   protected readonly search = signal('');
   protected readonly onlyWorkspace = linkedSignal(() => !!this.projectPath());
   protected readonly agentFilter = signal<SessionAgentFilter>('all');
-  protected readonly optionsExpanded = signal(false);
-  private readonly catalogs = inject(CodexModelCatalogService);
-  protected readonly codexModelSuggestions = signal<string[]>([]);
-  private catalogGeneration = 0;
-  protected readonly profileId = signal('');
-  protected readonly mcpProfileId = signal('');
-  protected readonly claudeAccountProfileId = signal('');
-  protected readonly anthropicProfiles = computed(() =>
-    this.profiles().filter((profile) => profileServes(profile, 'claude')),
-  );
-  protected readonly openaiProfiles = computed(() =>
-    this.profiles().filter((profile) => profileServes(profile, 'codex')),
-  );
-  protected readonly codexAccountProfileId = signal('');
-  protected readonly codexProfileId = signal('');
-  protected readonly codexModel = signal('');
-  protected readonly openCodeModel = signal('');
-  protected readonly autoConfirm = signal(false);
+  protected readonly pendingResumeSession = signal<AgentSession | null>(null);
   protected readonly agentFilters = AGENT_FILTERS;
+  protected readonly installationMap = computed<Record<NativeAgentType, AgentInstallation | null>>(
+    () => ({
+      claude: this.installation(),
+      codex: this.codexInstallation(),
+      opencode: this.openCodeInstallation(),
+      pi: this.piInstallation(),
+      grok: this.grokInstallation(),
+      antigravity: this.antigravityInstallation(),
+    }),
+  );
+  protected readonly hasAnyHealthyAgent = computed(() =>
+    Object.values(this.installationMap()).some((inst) => Boolean(inst?.healthy)),
+  );
   protected readonly agentHealth = computed(() =>
     AGENT_PRESENTATIONS.map((entry) => ({
       ...entry,
@@ -532,40 +374,6 @@ export class SessionCenterDialogComponent {
     }
     return counts;
   });
-  protected readonly resolvedProfileId = computed(
-    () =>
-      this.profileId() ||
-      this.anthropicProfiles().find((profile) => profile.isDefault)?.id ||
-      this.anthropicProfiles()[0]?.id ||
-      '',
-  );
-  protected readonly claudeAccounts = computed(() =>
-    this.accountProfiles().filter((profile) => profile.agentType === 'claude'),
-  );
-  protected readonly codexAccounts = computed(() =>
-    this.accountProfiles().filter((profile) => profile.agentType === 'codex'),
-  );
-  protected readonly resolvedClaudeAccountProfileId = computed(
-    () =>
-      this.claudeAccountProfileId() ||
-      this.claudeAccounts().find((profile) => profile.isDefault)?.id ||
-      this.claudeAccounts()[0]?.id ||
-      '',
-  );
-  protected readonly resolvedCodexAccountProfileId = computed(
-    () =>
-      this.codexAccountProfileId() ||
-      this.codexAccounts().find((profile) => profile.isDefault)?.id ||
-      this.codexAccounts()[0]?.id ||
-      '',
-  );
-  protected readonly resolvedCodexProfileId = computed(
-    () =>
-      this.codexProfileId() ||
-      this.openaiProfiles().find((profile) => profile.isDefault)?.id ||
-      this.openaiProfiles()[0]?.id ||
-      '',
-  );
   protected readonly filteredSessions = computed(() => {
     const query = this.debouncedSearch().trim().toLocaleLowerCase();
     const agentFilter = this.agentFilter();
@@ -641,59 +449,6 @@ export class SessionCenterDialogComponent {
     }, 150);
   });
 
-  protected readonly showsClaudeOptions = computed(
-    () =>
-      (this.agentFilter() === 'all' || this.agentFilter() === 'claude') &&
-      this.sessionCounts().claude > 0,
-  );
-  protected readonly showsCodexOptions = computed(
-    () =>
-      (this.agentFilter() === 'all' || this.agentFilter() === 'codex') &&
-      this.sessionCounts().codex > 0,
-  );
-  protected readonly showsOpenCodeOptions = computed(
-    () =>
-      (this.agentFilter() === 'all' || this.agentFilter() === 'opencode') &&
-      this.sessionCounts().opencode > 0,
-  );
-  protected readonly showsGrokOptions = computed(
-    () =>
-      (this.agentFilter() === 'all' || this.agentFilter() === 'grok') &&
-      this.sessionCounts().grok > 0,
-  );
-  protected readonly showsAntigravityOptions = computed(
-    () =>
-      (this.agentFilter() === 'all' || this.agentFilter() === 'antigravity') &&
-      this.sessionCounts().antigravity > 0,
-  );
-  /** Automatic confirmation applies to every Agent, so one visible section is enough to offer it. */
-  protected readonly showsResumeConfig = computed(
-    () =>
-      this.showsClaudeOptions() ||
-      this.showsCodexOptions() ||
-      this.showsOpenCodeOptions() ||
-      this.showsGrokOptions() ||
-      this.showsAntigravityOptions(),
-  );
-  /** Keeps the active model profiles visible while the configuration panel is collapsed. */
-  protected readonly configSummary = computed(() => {
-    const nameOf = (profiles: ModelProfile[], id: string) =>
-      profiles.find((profile) => profile.id === id)?.name ?? '';
-    const names: string[] = [];
-    if (this.showsClaudeOptions()) {
-      names.push(nameOf(this.anthropicProfiles(), this.resolvedProfileId()));
-    }
-    if (this.showsCodexOptions()) {
-      names.push(
-        this.codexModel().trim() || nameOf(this.openaiProfiles(), this.resolvedCodexProfileId()),
-      );
-    }
-    if (this.showsOpenCodeOptions()) {
-      // OpenCode resolves its own default when no model is typed, so there is no name to show.
-      names.push(this.openCodeModel().trim());
-    }
-    return names.filter(Boolean).join(' · ');
-  });
   protected readonly emptyTitle = computed(() => {
     if (this.search().trim()) {
       return this.i18n.t('session.noMatch');
@@ -720,16 +475,6 @@ export class SessionCenterDialogComponent {
   );
 
   constructor() {
-    effect(() => {
-      const account = this.resolvedCodexAccountProfileId(), directory = this.projectPath();
-      const generation = ++this.catalogGeneration;
-      this.codexModelSuggestions.set([]);
-      const profile = this.openaiProfiles().find(profile => profile.id === this.resolvedCodexProfileId());
-      if (profile && !isNativeModel(profile, 'codex')) return;
-      if (account) void this.catalogs.load(account, directory).then(catalog => {
-        if (generation === this.catalogGeneration) this.codexModelSuggestions.set(catalog.models.map(model => model.id));
-      }).catch(() => {});
-    });
     afterNextRender(() => this.refresh());
     // Both `effect()` instances subscribe to filter signals and reset the visible row window or
     // debounce the search; registering them as field initialisers keeps them alive even though
@@ -750,47 +495,19 @@ export class SessionCenterDialogComponent {
     this.refreshed.emit(this.onlyWorkspace() ? this.projectPath() : undefined);
   }
 
-  /**
-   * Resumes with the profiles the session last ran with, so a third-party model
-   * survives a restart. An explicit pick in the settings panel overrides them.
-   */
-  protected resume(session: AgentSession): void {
-    if (
-      session.agentType === 'opencode' ||
-      session.agentType === 'grok' ||
-      session.agentType === 'pi' ||
-      session.agentType === 'antigravity'
-    ) {
-      // These CLIs manage their own credentials. Termexo only passes an optional model for
-      // OpenCode and the confirmation mode selected here.
-      this.resumed.emit({
-        session,
-        model:
-          session.agentType === 'opencode'
-            ? this.openCodeModel().trim() || session.modelName || undefined
-            : session.agentType === 'pi' || session.agentType === 'antigravity'
-              ? session.modelName || undefined
-              : undefined,
-        autoConfirm: this.autoConfirm() || undefined,
-      });
-      return;
-    }
-    const isClaude = session.agentType === 'claude';
-    const previous = this.sessionLaunchProfiles()(session.nativeSessionId);
-    const picked = isClaude ? this.profileId() : this.codexProfileId();
-    const fallback = isClaude ? this.resolvedProfileId() : this.resolvedCodexProfileId();
-    this.resumed.emit({
-      session,
-      profileId: picked || previous?.profileId || fallback || undefined,
-      mcpProfileId: isClaude ? this.mcpProfileId() || previous?.mcpProfileId : undefined,
-      accountProfileId:
-        session.accountProfileId ||
-        previous?.accountProfileId ||
-        (isClaude ? this.resolvedClaudeAccountProfileId() : this.resolvedCodexAccountProfileId()) ||
-        undefined,
-      model: isClaude ? undefined : this.codexModel().trim() || session.modelName || undefined,
-      autoConfirm: this.autoConfirm() || undefined,
-    });
+  /** Any session can be resumed as long as either its native Agent or another Agent is available. */
+  protected canResumeSession(session: AgentSession): boolean {
+    return Boolean(this.installationFor(session)?.healthy) || this.hasAnyHealthyAgent();
+  }
+
+  protected openResumePrompt(session: AgentSession): void {
+    if (!this.canResumeSession(session)) return;
+    this.pendingResumeSession.set(session);
+  }
+
+  protected confirmResume(value: ResumeSessionValue): void {
+    this.pendingResumeSession.set(null);
+    this.resumed.emit(value);
   }
 
   protected installationFor(session: AgentSession): AgentInstallation | null {
@@ -800,9 +517,6 @@ export class SessionCenterDialogComponent {
   protected agentLabel(session: AgentSession): string {
     return presentationOf(session.agentType).name;
   }
-
-  /** The agents' own marks, for the template's fixed sections. */
-  protected readonly agentIcons = AGENT_ICONS;
 
   protected agentIcon(session: AgentSession): string {
     return presentationOf(session.agentType).icon;
@@ -837,19 +551,5 @@ export class SessionCenterDialogComponent {
 
   protected sessionDateTime(session: AgentSession): string {
     return new Date(session.lastUsedAt).toISOString();
-  }
-
-  /** Model profiles read as "name · model", with native profiles called out. */
-  protected profileLabel(profile: ModelProfile, agent: AgentProtocol): string {
-    const model = profileModel(profile, agent);
-    const base = profile.name === model ? profile.name : `${profile.name} · ${model}`;
-    return isNativeModel(profile, agent)
-      ? `${base} (${this.i18n.t('settings.nativeModel')})`
-      : base;
-  }
-
-  protected accountLabel(profile: AccountProfile): string {
-    const state = profile.authenticated ? 'common.authenticated' : 'common.unauthenticated';
-    return `${profile.name} · ${this.i18n.t(state)}`;
   }
 }

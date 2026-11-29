@@ -49,6 +49,8 @@ export interface TerminalRestartChanges {
   profileId?: string;
   mcpProfileId?: string;
   accountProfileId?: string;
+  /** When set, keeps the native session ID across a same-account model switch. */
+  preserveNativeSessionId?: string;
 }
 
 /**
@@ -754,12 +756,17 @@ export class AppStateService {
    */
   findSessionLaunchProfiles(
     nativeSessionId: string,
-  ): Pick<TerminalSession, 'profileId' | 'mcpProfileId' | 'accountProfileId'> | null {
-    const terminal = this.workspaceItems()
+  ): Pick<
+    TerminalSession,
+    'profileId' | 'mcpProfileId' | 'accountProfileId' | 'model' | 'autoConfirm'
+  > | null {
+    const matches = this.workspaceItems()
       .slice()
       .sort((left, right) => right.lastOpenedAt - left.lastOpenedAt)
       .flatMap((workspace) => workspace.terminals)
-      .find((item) => item.nativeSessionId === nativeSessionId && item.profileId);
+      .filter((item) => item.nativeSessionId === nativeSessionId);
+    const terminal =
+      matches.find((item) => item.profileId || item.accountProfileId || item.model) ?? matches[0];
     if (!terminal) {
       return null;
     }
@@ -767,6 +774,8 @@ export class AppStateService {
       profileId: terminal.profileId,
       mcpProfileId: terminal.mcpProfileId,
       accountProfileId: terminal.accountProfileId,
+      model: terminal.model,
+      autoConfirm: terminal.autoConfirm,
     };
   }
 
@@ -879,7 +888,7 @@ export class AppStateService {
                 ? (changes.mcpProfileId ?? terminal.mcpProfileId)
                 : undefined,
             accountProfileId: changes.accountProfileId ?? terminal.accountProfileId,
-            nativeSessionId: undefined,
+            nativeSessionId: changes.preserveNativeSessionId,
             status: 'STARTING' as const,
             runtimeRevision: (terminal.runtimeRevision ?? 0) + 1,
           },

@@ -11,6 +11,7 @@ import {
 } from '../../core/services/page-fullscreen';
 import { runtimeMode } from '../../core/services/tauri-runtime';
 import { AnchoredMenuDirective } from '../anchored-menu.directive';
+import { FloatingWidgetToggleComponent } from '../floating-widget-toggle';
 import { IconComponent } from '../icon/icon';
 import { LanguageSelectorComponent } from '../language-selector/language-selector';
 import { RemoteAccessButtonComponent } from '../remote-access-button';
@@ -23,6 +24,7 @@ registerFullscreenTranslations();
   selector: 'app-topbar-overflow-menu',
   imports: [
     AnchoredMenuDirective,
+    FloatingWidgetToggleComponent,
     IconComponent,
     LanguageSelectorComponent,
     RemoteAccessButtonComponent,
@@ -73,6 +75,7 @@ registerFullscreenTranslations();
             <app-remote-hosts-button (opened)="close(trigger); remoteHostsOpened.emit()" />
           }
           <app-remote-access-button (opened)="close(trigger); remoteAccessOpened.emit()" />
+          <app-floating-widget-toggle (failed)="operationFailed.emit($event)" />
           <app-third-party-notifications-toggle (failed)="operationFailed.emit($event)" />
           <div class="language-row">
             <span>{{ 'language.label' | t }}</span>

@@ -81,6 +81,8 @@ pub const REMOTE_ALLOWED: &[&str] = &[
     "prepare_grok_launch",
     "prepare_pi_launch",
     "prepare_account_login",
+    "prepare_session_context_handoff",
+    "read_live_token_usage",
     "list_prompt_assets",
     "save_prompt_asset",
     "delete_prompt_asset",
@@ -172,6 +174,14 @@ pub const REMOTE_DENIED: &[&str] = &[
     "send_wechat_notification",
     "read_third_party_notifications",
     "set_third_party_notifications_enabled",
+    "read_floating_widget_settings",
+    "set_floating_widget_enabled",
+    "resize_floating_widget",
+    "publish_floating_widget_snapshot",
+    "read_floating_widget_snapshot",
+    "focus_main_terminal",
+    "dismiss_floating_widget_notice",
+    "request_floating_widget_quota_refresh",
     "set_taskbar_attention",
     "open_release_page",
     "open_webview_download",
@@ -246,6 +256,7 @@ pub fn is_read_only_command_allowed(command: &str) -> bool {
             | "list_mcp_profiles"
             | "list_network_profiles"
             | "get_provider_quotas"
+            | "read_live_token_usage"
             | "read_storage_overview"
     )
 }

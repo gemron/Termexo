@@ -20,7 +20,7 @@ export type InstallMethod = 'restart' | 'openInstaller' | 'manual';
 export type UpdateSourcePreference = 'auto' | 'china' | 'official';
 
 export interface UpdateProgress {
-  source: 'github' | 'chinaMirror' | 'npmRegistry';
+  source: 'github' | 'chinaMirror' | 'npmRegistry' | 'configuredRegistry';
   received: number;
   total: number | null;
   verifying: boolean;
@@ -89,6 +89,7 @@ export class UpdateService implements OnDestroy {
     this.sourceValue() === 'china' ||
     (this.sourceValue() === 'auto' && this.i18n.locale() === 'zh-CN'),
   );
+  private readonly useConfiguredRegistry = computed(() => this.sourceValue() !== 'official');
 
   setSource(source: UpdateSourcePreference): void {
     this.sourceValue.set(source);
@@ -167,7 +168,10 @@ export class UpdateService implements OnDestroy {
 
     this.checkingValue.set(true);
     this.errorValue.set(null);
-    const request = invoke<UpdateCheck>('check_for_update', { preferChina: this.preferChina() });
+    const request = invoke<UpdateCheck>('check_for_update', {
+      preferChina: this.preferChina(),
+      useConfiguredRegistry: this.useConfiguredRegistry(),
+    });
     this.checkInFlight = request;
     try {
       const result = await request;
@@ -217,6 +221,7 @@ export class UpdateService implements OnDestroy {
       await invoke('download_update', {
         version: result.latestVersion,
         preferChina: this.preferChina(),
+        useConfiguredRegistry: this.useConfiguredRegistry(),
         progress,
       });
       this.downloadedVersion.set(result.latestVersion);

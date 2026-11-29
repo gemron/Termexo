@@ -396,6 +396,36 @@ describe('InspectorPanelComponent provider allowances', () => {
 
     expect(root.querySelector('.event-row strong')?.textContent?.trim()).toBe('OpenCode 正在思考');
   });
+
+  it('places the compact floating HUD toggle in the inspector header between title and count', () => {
+    const i18n = TestBed.inject(I18nService);
+    i18n.setPreference('zh-CN');
+    fixture.detectChanges();
+
+    const header = root.querySelector<HTMLElement>('.inspector-heading')!;
+    const children = Array.from(header.children);
+    const titleIdx = children.findIndex((el) => el.tagName === 'STRONG');
+    const toggleIdx = children.findIndex((el) => el.tagName === 'APP-FLOATING-WIDGET-TOGGLE');
+    const countIdx = children.findIndex((el) => el.classList.contains('terminal-count'));
+
+    expect(titleIdx).toBeGreaterThanOrEqual(0);
+    expect(toggleIdx).toBe(titleIdx + 1);
+    expect(countIdx).toBe(toggleIdx + 1);
+
+    const toggleBtn = header.querySelector<HTMLButtonElement>(
+      '[data-testid="inspector-floating-widget-toggle"]',
+    )!;
+    expect(toggleBtn).toBeTruthy();
+    expect(toggleBtn.getAttribute('role')).toBe('switch');
+    expect(toggleBtn.getAttribute('data-tauri-drag-region')).toBe('false');
+    expect(toggleBtn.getAttribute('aria-label')).toBe('桌面悬浮窗');
+    expect(toggleBtn.textContent?.trim()).toBe('悬浮窗');
+
+    i18n.setPreference('en');
+    fixture.detectChanges();
+    expect(toggleBtn.getAttribute('aria-label')).toBe('Floating HUD');
+    expect(toggleBtn.textContent?.trim()).toBe('HUD');
+  });
 });
 
 describe('InspectorPanelComponent allowance reset countdown', () => {

@@ -1,6 +1,12 @@
 <aside class="inspector bg-base-200" [attr.aria-label]="'inspector.title' | t">
   <header class="inspector-heading" data-tauri-drag-region="deep">
     <strong>{{ 'inspector.title' | t }}</strong>
+    <app-floating-widget-toggle
+      class="inspector-floating-toggle"
+      [compact]="true"
+      testId="inspector-floating-widget-toggle"
+      (failed)="floatingWidgetFailed.emit($event)"
+    />
     <span class="terminal-count">{{ workspace()?.terminals?.length ?? 0 }}</span>
     <button
       type="button"

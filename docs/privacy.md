@@ -1,7 +1,7 @@
 # Privacy and network connections
 
 This describes Termexo's desktop application and the project's website as of
-27 October 2026. Third-party agents and services have their own data practices.
+23 November 2026. Third-party agents and services have their own data practices.
 
 ## Local application data
 
@@ -12,8 +12,12 @@ records can disclose project or account information; review the chosen files fir
 
 ## Network connections
 
-- **Updates:** automatic update checks are enabled by default and query the public
-  GitHub release endpoint. They can be disabled in settings; manual checks remain available.
+- **Updates:** automatic update checks are enabled by default and contact GitHub Releases
+  or npm. Automatic and Mainland China acceleration first use the npm registry configured
+  in the enabled global default proxy profile, including its proxy and npm TLS settings.
+  Official sources skips that registry. Downloads can also contact the built-in China
+  mirror and the archive host specified by the configured registry. Requests contain no
+  project files or prompts. Automatic checks can be disabled; manual checks remain available.
 - **Model catalog:** the application fetches public model metadata from
   `https://models.dev/api.json` at initialization and refreshes expired cached data.
   The catalog request does not include project files, prompts, API keys, or account credentials.

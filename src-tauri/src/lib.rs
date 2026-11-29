@@ -5,6 +5,7 @@ mod cli;
 mod commands;
 mod config;
 mod database;
+mod floating_widget;
 mod fonts;
 mod git;
 mod hooks;
@@ -17,9 +18,11 @@ mod pty;
 mod quota;
 mod remote;
 mod remote_hosts;
+mod session_context;
 mod storage;
 mod system_proxy;
 mod third_party_notifications;
+mod token_usage;
 mod update;
 mod webview;
 mod wechat;
@@ -161,6 +164,8 @@ pub fn run() {
             app.manage(RepositoryManager::default());
             app.manage(RepositoryWatcher::new(app.handle().clone(), events.clone()));
             app.manage(QuotaCache::default());
+            app.manage(floating_widget::FloatingWidgetState::default());
+            app.manage(token_usage::TokenUsageTracker::default());
 
             let remote = RemoteAccessManager::new(app.handle().clone(), events);
             app.manage(remote.clone());
@@ -170,7 +175,21 @@ pub fn run() {
             let mcp = mcp::McpManager::new(app.handle().clone())?;
             app.manage(mcp.clone());
             tauri::async_runtime::spawn(async move { mcp.start_if_enabled().await });
+            floating_widget::init_on_startup(app.handle());
             Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
+                if window.label() == "main" {
+                    floating_widget::close_floating_window(window.app_handle());
+                }
+            }
+            tauri::WindowEvent::Moved(position) => {
+                if window.label() == floating_widget::WINDOW_LABEL {
+                    floating_widget::handle_floating_window_moved(window.app_handle(), *position);
+                }
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             commands::mcp::get_mcp_server_status,
@@ -252,6 +271,16 @@ pub fn run() {
             wechat::send_wechat_notification,
             third_party_notifications::read_third_party_notifications,
             third_party_notifications::set_third_party_notifications_enabled,
+            floating_widget::read_floating_widget_settings,
+            floating_widget::set_floating_widget_enabled,
+            floating_widget::resize_floating_widget,
+            floating_widget::publish_floating_widget_snapshot,
+            floating_widget::read_floating_widget_snapshot,
+            floating_widget::focus_main_terminal,
+            floating_widget::dismiss_floating_widget_notice,
+            floating_widget::request_floating_widget_quota_refresh,
+            session_context::prepare_session_context_handoff,
+            token_usage::read_live_token_usage,
             commands::notification::set_taskbar_attention,
             commands::update::check_for_update,
             commands::update::open_release_page,

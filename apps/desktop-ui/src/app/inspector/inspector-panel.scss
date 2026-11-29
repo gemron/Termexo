@@ -11,6 +11,7 @@
   display: grid;
   height: 100%;
   min-height: 0;
+  container-type: inline-size;
   // Lines up with the tab strip beside it.
   grid-template-rows: var(--panel-header-height, 44px) minmax(0, 1fr);
 }
@@ -33,6 +34,26 @@
     letter-spacing: 0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+}
+
+.inspector-floating-toggle {
+  flex: none;
+}
+
+@container (max-width: 324px) {
+  .inspector-heading:has(.window-controls) .inspector-floating-toggle {
+    --floating-toggle-label-display: none;
+    --floating-toggle-padding: 0 6px;
+  }
+}
+
+@container (max-width: 289px) {
+  .inspector-heading:has(.window-controls) .inspector-floating-toggle {
+    --floating-toggle-label-display: none;
+    --floating-toggle-track-display: none;
+    --floating-toggle-dot-display: inline-block;
+    --floating-toggle-padding: 0 6px;
   }
 }
 

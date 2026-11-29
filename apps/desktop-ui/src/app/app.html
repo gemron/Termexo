@@ -833,6 +833,7 @@
         (openSettingsRequested)="openSettings($event)"
         (terminalSelected)="selectTerminal($event)"
         (collapseRequested)="toggleInspector()"
+        (floatingWidgetFailed)="reportFailure($event)"
       >
         <ng-container inspector-window-controls>
           @if (windowControls.available && windowControlsInInspector) {

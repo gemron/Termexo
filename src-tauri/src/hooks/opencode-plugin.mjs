@@ -187,7 +187,11 @@ async function activate(sessionID, sourceEventType, force = false) {
   if (activeSessionID !== sessionID) return false;
   if (announcedSessionID !== sessionID) {
     announcedSessionID = sessionID;
-    await writeEvent('session.started', sessionID, sourceEventType);
+    // Opening or loading a session puts the CLI at its prompt; only emit `session.ready` (IDLE)
+    // so an idle OpenCode terminal is never misreported as `RUNNING` before a prompt is sent.
+    if (sourceEventType === 'plugin.loaded' || sourceEventType === 'session.created') {
+      await writeEvent('session.ready', sessionID, sourceEventType);
+    }
   }
   return true;
 }
@@ -348,10 +352,7 @@ async function handleV2Event(hooks, event) {
       childSessions.add(sessionID);
       return;
     }
-    const alreadyAnnounced = announcedSessionID === sessionID;
-    if ((await activate(sessionID, source, true)) && !alreadyAnnounced) {
-      await writeEvent('session.ready', sessionID, source);
-    }
+    await activate(sessionID, source, true);
     return;
   }
   if (childSessions.has(sessionID)) return;

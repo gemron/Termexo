@@ -4,19 +4,21 @@ import type { TerminalStatus } from '../core/models/workspace.models';
 
 describe('terminal startup status', () => {
   it.each([undefined, 'saved-session'])(
-    'opens new or resumed Codex idle (%s) until a prompt is submitted',
+    'opens new or resumed interactive AI agents idle (%s) until a prompt or hook begins a turn',
     (nativeSessionId) => {
-      const status = terminalStatusAfterStart({
-        agentType: 'codex',
-        nativeSessionId,
-        status: 'STARTING',
-      });
-      expect(status).toBe('IDLE');
+      for (const agentType of ['claude', 'codex', 'opencode', 'pi', 'grok', 'antigravity'] as const) {
+        const status = terminalStatusAfterStart({
+          agentType,
+          nativeSessionId,
+          status: 'STARTING',
+        });
+        expect(status).toBe('IDLE');
+      }
       const input = new TerminalInputStatusTracker();
       expect(
         input.statusAfterInput('\r', {
           agentType: 'codex',
-          status: status!,
+          status: 'IDLE',
           readApprovalOptions: () => [],
         }),
       ).toBe('THINKING');
@@ -47,16 +49,21 @@ describe('terminal startup status', () => {
     }
   });
 
-  it('keeps other agents on their existing startup path', () => {
-    for (const agentType of ['shell', 'claude', 'grok', 'pi', 'antigravity', 'opencode'] as const) {
-      expect(
-        terminalStatusAfterStart({
-          agentType,
-          nativeSessionId: 'saved-session',
-          status: 'STARTING',
-        }),
-      ).toBe('RUNNING');
-    }
+  it('keeps plain shells and managed common-action commands running on start', () => {
+    expect(
+      terminalStatusAfterStart({
+        agentType: 'shell',
+        nativeSessionId: undefined,
+        status: 'STARTING',
+      }),
+    ).toBe('RUNNING');
+    expect(
+      terminalStatusAfterStart({
+        agentType: 'claude',
+        commonActionId: 'dev-server',
+        status: 'STARTING',
+      }),
+    ).toBe('RUNNING');
   });
 
   it('offers a manual idle correction only for working terminals, excluding managed services', () => {

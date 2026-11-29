@@ -25,6 +25,7 @@ import {
   TerminalStatus,
   Workspace,
 } from '../core/models/workspace.models';
+import { FloatingWidgetToggleComponent } from '../shared/floating-widget-toggle';
 import { IconComponent } from '../shared/icon/icon';
 
 const EVENT_LABELS: Readonly<Record<string, string>> = {
@@ -100,7 +101,7 @@ const QUOTA_DIAGNOSTIC_KEYS: Readonly<Record<string, string>> = {
 
 @Component({
   selector: 'app-inspector-panel',
-  imports: [IconComponent, TranslatePipe],
+  imports: [FloatingWidgetToggleComponent, IconComponent, TranslatePipe],
   templateUrl: './inspector-panel.html',
   styleUrl: './inspector-panel.scss',
 })
@@ -119,6 +120,7 @@ export class InspectorPanelComponent {
   readonly openSettingsRequested = output<'models' | 'accounts' | 'mcp'>();
   readonly terminalSelected = output<string>();
   readonly collapseRequested = output<void>();
+  readonly floatingWidgetFailed = output<string>();
   protected readonly showAllQuotas = signal(false);
   /** Empty for a plain shell or OpenCode, which run on no account of their own. */
   protected readonly activeAccountName = computed(() => {

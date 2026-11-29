@@ -148,3 +148,13 @@
     --error-soft: color-mix(in oklab, var(--color-error) 13%, var(--color-base-200));
   }
 }
+
+
+html.floating-widget-window,
+html.floating-widget-window body {
+  background: transparent !important;
+  background-color: transparent !important;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+}

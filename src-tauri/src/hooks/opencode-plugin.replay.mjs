@@ -205,7 +205,7 @@ async function answerPermission(sessionID, reply) {
   await hooks['chat.message']({ sessionID: 'ses_child' });
   await status('ses_child', 'busy');
   check(
-    recorded().filter((type) => type === 'session.started').length === 1,
+    recorded().filter((type) => type === 'session.ready').length === 1,
     'a subagent was reported as a session of its own',
   );
   await status(session, 'busy');

@@ -1,5 +1,7 @@
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 
+use crate::config::CredentialStore;
+use crate::database::WorkspaceDatabase;
 use crate::update::{self, DownloadProgress, InstallMethod, StagedUpdate, UpdateCheck};
 
 #[derive(Default)]
@@ -8,11 +10,16 @@ pub(crate) struct UpdateStore(tokio::sync::Mutex<Option<StagedUpdate>>);
 #[tauri::command]
 pub async fn check_for_update(
     app: AppHandle,
+    database: State<'_, WorkspaceDatabase>,
+    credentials: State<'_, CredentialStore>,
     prefer_china: Option<bool>,
+    use_configured_registry: Option<bool>,
 ) -> Result<UpdateCheck, String> {
+    let network = update_network(&database, &credentials, use_configured_registry)?;
     update::check_for_update(
         &app.package_info().version.to_string(),
         prefer_china.unwrap_or(false),
+        &network,
     )
     .await
 }
@@ -35,8 +42,11 @@ pub fn open_release_page(url: Option<String>) -> Result<(), String> {
 pub async fn download_update(
     app: AppHandle,
     pending: State<'_, UpdateStore>,
+    database: State<'_, WorkspaceDatabase>,
+    credentials: State<'_, CredentialStore>,
     version: String,
     prefer_china: bool,
+    use_configured_registry: Option<bool>,
     progress: Channel<DownloadProgress>,
 ) -> Result<(), String> {
     let mut staged = pending.0.try_lock().map_err(|_| "更新正在进行中。")?;
@@ -50,11 +60,13 @@ pub async fn download_update(
         .path()
         .app_cache_dir()
         .map_err(|error| error.to_string())?;
+    let network = update_network(&database, &credentials, use_configured_registry)?;
     let update = update::stage_update(
         &cache,
         &app.package_info().version.to_string(),
         &version,
         prefer_china,
+        &network,
         |event| {
             let _ = progress.send(event);
         },
@@ -62,6 +74,28 @@ pub async fn download_update(
     .await?;
     *staged = Some(update);
     Ok(())
+}
+
+fn update_network(
+    database: &WorkspaceDatabase,
+    credentials: &CredentialStore,
+    use_registry: Option<bool>,
+) -> Result<update::UpdateNetwork, String> {
+    // Updating the application is independent of whichever workspace is currently open.
+    let profile = database
+        .find_effective_network_profile(None)
+        .map_err(|error| error.to_string())?;
+    let password = profile
+        .as_ref()
+        .and_then(|profile| profile.credential_target.as_deref())
+        .map(|target| credentials.get(target))
+        .transpose()
+        .map_err(|error| error.to_string())?;
+    update::UpdateNetwork::from_profile(
+        profile.as_ref(),
+        password.as_deref(),
+        use_registry.unwrap_or(true),
+    )
 }
 
 #[tauri::command]

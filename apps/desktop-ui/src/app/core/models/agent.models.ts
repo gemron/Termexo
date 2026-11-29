@@ -301,6 +301,31 @@ export interface GrokLaunchRequest {
   autoConfirm?: boolean;
 }
 
+export type SessionContextHandoffReason = 'cross_agent' | 'account_switch' | 'model_switch';
+
+export interface SessionContextHandoffRequest {
+  sourceAgentType: NativeAgentType;
+  targetAgentType: NativeAgentType;
+  nativeSessionId?: string;
+  transcriptPath?: string;
+  sourceAccountProfileId?: string;
+  sourceTerminalId?: string;
+  title?: string;
+  projectPath?: string;
+  branch?: string;
+  sourceModel?: string;
+  reason: SessionContextHandoffReason;
+  language?: string;
+}
+
+export interface SessionContextHandoff {
+  documentPath: string;
+  messageCount: number;
+  hasTranscript: boolean;
+  hasScrollback: boolean;
+  prompt: string;
+}
+
 export interface FetchProviderModelsRequest {
   protocol: 'anthropic' | 'openai';
   baseUrl?: string;

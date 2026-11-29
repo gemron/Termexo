@@ -1,5 +1,6 @@
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 
+import '../core/i18n/session-resume.i18n';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { AccountAgentType, AccountProfile } from '../core/models/agent.models';
@@ -97,8 +98,8 @@ import { IconComponent } from '../shared/icon/icon';
             <strong>1</strong><span>{{ 'accountSwitch.terminalRestart' | t }}</span>
           </div>
           <div>
-            <strong>{{ 'modelSwitch.newSession' | t }}</strong
-            ><span>{{ 'accountSwitch.newSessionHelp' | t }}</span>
+            <strong>{{ 'sessionResume.contextPreserved' | t }}</strong
+            ><span>{{ 'sessionResume.accountContextHelp' | t }}</span>
           </div>
         </div>
         <button

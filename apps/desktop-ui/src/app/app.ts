@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import './core/i18n/session-resume.i18n';
 import './core/i18n/workspace-tools.i18n';
 import { RemoteReadOnlyViewComponent } from './remote/remote-read-only-view';
 import { ProjectPreviewPanelComponent } from './preview/project-preview-panel';
@@ -37,6 +38,7 @@ import {
   isAccountAgentType,
   type ManagedAgentType,
   McpProfileInput,
+  type ModelProfile,
   ModelProfileInput,
   needsCredential,
   NetworkProfileInput,
@@ -44,6 +46,7 @@ import {
   profileModel,
   profileServes,
   resolveAccountProfileId,
+  type SessionContextHandoff,
 } from './core/models/agent.models';
 import {
   AgentType,
@@ -114,6 +117,12 @@ import {
   runtimeMode,
 } from './core/services/tauri-runtime';
 import { UpdateCheck, UpdateService } from './core/services/update.service';
+import { FloatingWidgetService } from './core/services/floating-widget.service';
+import {
+  buildFloatingWidgetSnapshot,
+  type FloatingNoticeAction,
+  type FloatingNoticeItem,
+} from './core/models/floating-widget.models';
 import { WebviewStatusService } from './core/services/webview-status.service';
 import { WindowControlsService } from './core/services/window-controls.service';
 import {
@@ -379,6 +388,7 @@ export class App {
   protected readonly directoryPicker = inject(DirectoryPickerService);
   protected readonly webviewStatus = inject(WebviewStatusService);
   private readonly desktopNotifications = inject(DesktopNotificationService);
+  private readonly floatingWidget = inject(FloatingWidgetService);
   private readonly terminalGateway = inject(TerminalGatewayService);
   protected readonly promptAssets = inject(PromptAssetService);
   protected readonly handoffs = inject(HandoffService);
@@ -572,6 +582,8 @@ export class App {
   protected readonly selectedTerminalDirectory = signal<string | null>(null);
   protected readonly toastMessage = signal<string | null>(null);
   protected readonly toastAction = signal<{ label: string; run: () => void } | null>(null);
+  private readonly floatingToastNotices = signal<FloatingNoticeItem[]>([]);
+  private readonly dismissedUpdateNoticeVersion = signal<string | null>(null);
   protected readonly toastTone = signal<ToastTone>('success');
   /** A running terminal waits for confirmation near the close action's click position. */
   protected readonly pendingTerminalClose = signal<string | null>(null);
@@ -837,26 +849,115 @@ export class App {
             workspace: notice.workspaceName,
             terminal: notice.terminalName,
           }),
+          'success',
+          undefined,
+          { skipFloatingFeed: true },
         );
       } else if (completed.length > 1) {
-        this.showToast(this.i18n.t('notice.agentsCompleted', { count: completed.length }));
+        this.showToast(
+          this.i18n.t('notice.agentsCompleted', { count: completed.length }),
+          'success',
+          undefined,
+          { skipFloatingFeed: true },
+        );
       }
     });
     void this.terminalGateway.onExit((event) => this.handleTerminalExit(event));
     void this.loadAppVersion();
-    // Reads allowances when the panel opens, then keeps them current while the selected model is
-    // producing Agent events. The non-forced refresh preserves the backend's provider-specific
-    // cache windows; the button remains the explicit way to bypass those caches.
+    void this.floatingWidget.initialize();
+    void this.floatingWidget.onFocusTerminal(({ workspaceId, terminalId, action, noticeId }) => {
+      if (noticeId) {
+        this.floatingToastNotices.update((items) => items.filter((item) => item.id !== noticeId));
+      }
+      if (workspaceId && workspaceId !== this.state.activeWorkspace()?.id) {
+        this.selectWorkspace(workspaceId);
+      }
+      if (terminalId) {
+        this.workspaceView.set('terminal');
+        window.requestAnimationFrame(() => this.selectTerminal(terminalId));
+        return;
+      }
+      if (action === 'updates') {
+        this.openUpdates();
+      } else if (action === 'settings-models') {
+        this.openSettings('models');
+      } else if (action === 'settings') {
+        this.openSettings();
+      }
+    });
+    void this.floatingWidget.onDismissNotice(({ noticeId, terminalId, clearAll }) => {
+      if (clearAll) {
+        this.clearAllTerminalNotices();
+        this.floatingToastNotices.set([]);
+        const latestVer = this.updates.result()?.latestVersion;
+        if (latestVer) this.dismissedUpdateNoticeVersion.set(latestVer);
+        return;
+      }
+      if (terminalId) {
+        const notice = this.globalTerminalNotices().find((item) => item.terminalId === terminalId);
+        if (notice) this.clearTerminalNotice(notice);
+      }
+      if (noticeId) {
+        if (noticeId.startsWith('update:')) {
+          this.dismissedUpdateNoticeVersion.set(noticeId.slice('update:'.length));
+        }
+        this.floatingToastNotices.update((items) => items.filter((item) => item.id !== noticeId));
+      }
+    });
+    void this.floatingWidget.onQuotaRefreshRequested(() => {
+      void this.refreshProviderQuotas(true);
+    });
+    // Streams live agent activity, statuses, live token telemetry, notifications, and quota readings to the 3D HUD.
+    effect(() => {
+      if (!this.floatingWidget.enabled()) return;
+      const updateResult = this.updates.result();
+      const extraNotices: FloatingNoticeItem[] = [...this.floatingToastNotices()];
+      if (
+        updateResult?.updateAvailable &&
+        updateResult.latestVersion &&
+        this.dismissedUpdateNoticeVersion() !== updateResult.latestVersion
+      ) {
+        extraNotices.unshift({
+          id: `update:${updateResult.latestVersion}`,
+          kind: 'update',
+          tone: 'info',
+          title: this.i18n.t('update.view'),
+          detail: `v${updateResult.latestVersion}`,
+          action: 'updates',
+          createdAt: Date.now(),
+        });
+      }
+      const snapshot = buildFloatingWidgetSnapshot(
+        this.state.workspaces(),
+        this.agents.events(),
+        this.agents.providerQuotas(),
+        this.i18n.activeLanguage(),
+        this.floatingWidget.tokenTelemetry(),
+        extraNotices,
+      );
+      untracked(() => void this.floatingWidget.publishSnapshot(snapshot));
+    });
+    // Samples real-time local token usage & burn rate every 2s while the floating HUD is active.
     effect((onCleanup) => {
-      if (!this.inspectorOpen()) return;
+      if (!this.floatingWidget.enabled()) return;
+      untracked(() => void this.floatingWidget.refreshTokenUsage(this.state.workspaces()));
+      const timer = window.setInterval(() => {
+        if (document.hidden) return;
+        void this.floatingWidget.refreshTokenUsage(this.state.workspaces());
+      }, 2000);
+      onCleanup(() => window.clearInterval(timer));
+    });
+    // Reads allowances when the panel opens or the floating HUD is active, then keeps them
+    // current while agents are producing events. The non-forced refresh preserves the backend's
+    // provider-specific cache windows; the refresh buttons remain the explicit way to bypass caches.
+    effect((onCleanup) => {
+      if (!this.inspectorOpen() && !this.floatingWidget.enabled()) return;
       untracked(() => void this.refreshProviderQuotas());
       const timer = window.setInterval(() => {
-        const terminal = this.state.activeTerminal();
-        if (!terminal || terminal.agentType === 'shell') return;
         const activityCutoff = Date.now() - QUOTA_RECENT_ACTIVITY_WINDOW_MS;
         const recentlyActive = this.agents
           .events()
-          .some((event) => event.terminalId === terminal.id && event.createdAt >= activityCutoff);
+          .some((event) => event.createdAt >= activityCutoff);
         if (recentlyActive) {
           void this.refreshProviderQuotas();
         }
@@ -887,6 +988,8 @@ export class App {
               percent: Math.round(entry.percent),
             }),
             'attention',
+            undefined,
+            { action: 'settings-models' },
           );
         }
       }
@@ -1545,140 +1648,203 @@ export class App {
 
   protected async resumeAgent(value: ResumeSessionValue): Promise<void> {
     const workspace = this.state.activeWorkspace();
-    const agentType = value.session.agentType;
+    const sourceAgent = value.session.agentType;
+    const targetAgent = value.targetAgentType ?? sourceAgent;
     const launching =
-      agentType === 'claude'
+      targetAgent === 'claude'
         ? this.launchingClaude
-        : agentType === 'codex'
+        : targetAgent === 'codex'
           ? this.launchingCodex
-          : agentType === 'pi'
+          : targetAgent === 'pi'
             ? this.launchingPi
-            : agentType === 'grok'
+            : targetAgent === 'grok'
               ? this.launchingGrok
-              : agentType === 'antigravity'
+              : targetAgent === 'antigravity'
                 ? this.launchingAntigravity
                 : this.launchingOpenCode;
     if (!workspace || launching()) {
       return;
     }
 
-    const profile =
-      agentType === 'opencode' ||
-      agentType === 'grok' ||
-      agentType === 'pi' ||
-      agentType === 'antigravity'
-        ? undefined
-        : this.agents.modelProfiles().find((item) => item.id === value.profileId);
-    if (profile && needsCredential(profile, agentType === 'claude' ? 'claude' : 'codex')) {
+    const isProfileAgent = targetAgent === 'claude' || targetAgent === 'codex';
+    const profile = isProfileAgent
+      ? this.agents.modelProfiles().find((item) => item.id === value.profileId)
+      : undefined;
+    if (profile && needsCredential(profile, targetAgent === 'claude' ? 'claude' : 'codex')) {
       this.openModelCredentialSettings(profile.id, profile.name);
       return;
     }
+
+    const previous = this.state.findSessionLaunchProfiles(value.session.nativeSessionId);
+    const sourceAccountId = isAccountAgentType(sourceAgent)
+      ? (value.session.accountProfileId ??
+        previous?.accountProfileId ??
+        resolveAccountProfileId(this.agents.accountProfiles(), sourceAgent))
+      : undefined;
+    const targetAccountId = isAccountAgentType(targetAgent)
+      ? (value.accountProfileId ??
+        (targetAgent === sourceAgent
+          ? sourceAccountId
+          : resolveAccountProfileId(this.agents.accountProfiles(), targetAgent)))
+      : undefined;
+
+    const isCrossAgent = targetAgent !== sourceAgent;
+    const isCrossAccount =
+      !isCrossAgent &&
+      isAccountAgentType(targetAgent) &&
+      Boolean(sourceAccountId && targetAccountId && sourceAccountId !== targetAccountId);
+    const usesContextHandoff = isCrossAgent || isCrossAccount;
 
     const terminalId = createId();
     const workingDirectory = value.session.projectPath ?? workspace.projectPath;
     launching.set(true);
     try {
+      let handoff: SessionContextHandoff | null = null;
+      if (usesContextHandoff) {
+        handoff = await this.agents.prepareSessionContextHandoff({
+          sourceAgentType: sourceAgent,
+          targetAgentType: targetAgent,
+          nativeSessionId: value.session.nativeSessionId,
+          transcriptPath: value.session.transcriptPath,
+          sourceAccountProfileId: sourceAccountId,
+          title: value.session.title,
+          projectPath: workingDirectory,
+          branch: value.session.branch,
+          sourceModel: value.session.modelName,
+          reason: isCrossAgent ? 'cross_agent' : 'account_switch',
+          language: this.i18n.activeLanguage(),
+        });
+      }
+
+      const nativeResumeSessionId = usesContextHandoff ? undefined : value.session.nativeSessionId;
       const reclaim: BackgroundReclaim =
-        agentType === 'claude'
-          ? await this.reclaimBackgroundSession(value.session.nativeSessionId)
+        targetAgent === 'claude' && nativeResumeSessionId
+          ? await this.reclaimBackgroundSession(nativeResumeSessionId)
           : { proceed: true, forkSession: false };
       if (!reclaim.proceed) {
         return;
       }
+
+      const explicitModel =
+        isProfileAgent && value.profileId === CLI_NATIVE_PROFILE_ID
+          ? value.model
+          : !isProfileAgent
+            ? value.model
+            : undefined;
       const launch =
-        agentType === 'claude'
+        targetAgent === 'claude'
           ? await this.agents.prepareLaunch({
               terminalId,
               workspaceId: workspace.id,
-              sessionId: value.session.nativeSessionId,
+              sessionId: nativeResumeSessionId,
+              model: explicitModel,
               profileId: value.profileId,
               mcpProfileId: value.mcpProfileId,
-              accountProfileId: value.accountProfileId,
+              accountProfileId: targetAccountId,
               autoConfirm: value.autoConfirm,
               forkSession: reclaim.forkSession,
               attachShortId: reclaim.attachShortId,
             })
-          : agentType === 'codex'
+          : targetAgent === 'codex'
             ? await this.agents.prepareCodexLaunch({
                 terminalId,
                 workspaceId: workspace.id,
-                sessionId: value.session.nativeSessionId,
+                sessionId: nativeResumeSessionId,
                 model: value.model,
                 profileId: value.profileId,
-                accountProfileId: value.accountProfileId,
+                accountProfileId: targetAccountId,
                 autoConfirm: value.autoConfirm,
               })
-            : agentType === 'pi'
+            : targetAgent === 'pi'
               ? await this.agents.preparePiLaunch({
                   terminalId,
                   workspaceId: workspace.id,
-                  sessionId: value.session.nativeSessionId,
+                  sessionId: nativeResumeSessionId,
                   model: value.model,
-                  accountProfileId: value.accountProfileId ?? value.session.accountProfileId,
+                  accountProfileId: targetAccountId,
                 })
-              : agentType === 'grok'
+              : targetAgent === 'grok'
                 ? await this.agents.prepareGrokLaunch({
                     terminalId,
                     workspaceId: workspace.id,
-                    sessionId: value.session.nativeSessionId,
+                    sessionId: nativeResumeSessionId,
                     model: value.model,
-                    accountProfileId: value.accountProfileId ?? value.session.accountProfileId,
+                    accountProfileId: targetAccountId,
                     autoConfirm: value.autoConfirm,
                   })
-                : agentType === 'antigravity'
+                : targetAgent === 'antigravity'
                   ? await this.agents.prepareAntigravityLaunch({
                       terminalId,
                       workspaceId: workspace.id,
                       workingDirectory,
-                      sessionId: value.session.nativeSessionId,
+                      sessionId: nativeResumeSessionId,
                       model: value.model,
                       autoConfirm: value.autoConfirm,
                     })
                   : await this.agents.prepareOpenCodeLaunch({
                       terminalId,
                       workspaceId: workspace.id,
-                      sessionId: value.session.nativeSessionId,
+                      sessionId: nativeResumeSessionId,
                       model: value.model,
-                      accountProfileId: value.accountProfileId ?? value.session.accountProfileId,
+                      accountProfileId: targetAccountId,
                       autoConfirm: value.autoConfirm,
                     });
+
+      const resolvedModelLabel =
+        value.model ||
+        (profile
+          ? profileModel(profile, targetAgent === 'claude' ? 'claude' : 'codex')
+          : undefined) ||
+        (!isCrossAgent ? value.session.modelName : undefined) ||
+        (targetAgent === 'claude'
+          ? 'Claude Sonnet'
+          : targetAgent === 'codex'
+            ? this.i18n.t('terminal.defaultCodexModel')
+            : targetAgent === 'pi'
+              ? 'Pi Agent'
+              : targetAgent === 'grok'
+                ? 'Grok Build'
+                : targetAgent === 'antigravity'
+                  ? ANTIGRAVITY_DEFAULT_MODEL
+                  : OPENCODE_DEFAULT_MODEL);
+
       const terminal = this.state.createTerminal({
         id: terminalId,
-        agentType: value.session.agentType,
+        agentType: targetAgent,
         name: value.session.title,
         command: launch.command,
-        model:
-          value.model ||
-          (profile
-            ? profileModel(profile, agentType === 'claude' ? 'claude' : 'codex')
-            : undefined) ||
-          value.session.modelName ||
-          (agentType === 'claude'
-            ? 'Claude Sonnet'
-            : agentType === 'codex'
-              ? this.i18n.t('terminal.defaultCodexModel')
-              : agentType === 'pi'
-                ? 'Pi Agent'
-                : agentType === 'grok'
-                  ? 'Grok Build'
-                  : agentType === 'antigravity'
-                    ? ANTIGRAVITY_DEFAULT_MODEL
-                    : OPENCODE_DEFAULT_MODEL),
-        nativeSessionId: value.session.nativeSessionId,
+        model: resolvedModelLabel,
+        nativeSessionId: nativeResumeSessionId,
         workingDirectory,
-        profileId: value.profileId,
-        mcpProfileId: agentType === 'claude' ? value.mcpProfileId : undefined,
-        accountProfileId: isAccountAgentType(agentType)
-          ? (value.accountProfileId ?? value.session.accountProfileId)
-          : undefined,
+        profileId: isProfileAgent ? value.profileId : undefined,
+        mcpProfileId: targetAgent === 'claude' ? value.mcpProfileId : undefined,
+        accountProfileId: targetAccountId,
         autoConfirm: value.autoConfirm,
       });
       if (terminal) {
-        if (agentType !== 'grok' && agentType !== 'pi') this.armStartupDialogs(terminal.id);
+        if (handoff) {
+          this.armContextHandoffPrompt(terminal.id, handoff.prompt, {
+            sourceLabel: AGENT_LABELS[sourceAgent] ?? sourceAgent,
+            targetLabel: AGENT_LABELS[targetAgent] ?? targetAgent,
+          });
+        } else if (targetAgent !== 'grok' && targetAgent !== 'pi') {
+          this.armStartupDialogs(terminal.id);
+        }
         this.revealCreatedTerminal(terminal.id);
-        this.showToast(this.i18n.t('terminal.resuming', { name: value.session.title }));
+        this.showToast(
+          isCrossAgent
+            ? this.i18n.t('sessionResume.resumingCrossAgent', {
+                name: value.session.title,
+                source: AGENT_LABELS[sourceAgent] ?? sourceAgent,
+                target: AGENT_LABELS[targetAgent] ?? targetAgent,
+              })
+            : isCrossAccount
+              ? this.i18n.t('sessionResume.resumingCrossAccount', { name: value.session.title })
+              : this.i18n.t('terminal.resuming', { name: value.session.title }),
+        );
       }
     } catch (error) {
+      this.agentStartup.cancel(terminalId);
       this.showToast(this.errorMessage(error), 'error');
     } finally {
       launching.set(false);
@@ -2979,9 +3145,32 @@ export class App {
 
     const workspaceId = this.state.activeWorkspace()?.id;
     const original = { ...terminal };
+    const previousAccountId = original.accountProfileId || this.accountSwitchCurrentId() || undefined;
+    const sourceSessionId = this.latestNativeSessionIdForTerminal(original);
     this.switchingAccount.set(true);
     agentLaunching.set(true);
     try {
+      // Export the previous account's session transcript (plus live PTY scrollback fallback)
+      // BEFORE closing the PTY so the newly selected account can pick up the conversation.
+      let handoff: SessionContextHandoff | null = null;
+      try {
+        handoff = await this.agents.prepareSessionContextHandoff({
+          sourceAgentType: agentType,
+          targetAgentType: agentType,
+          nativeSessionId: sourceSessionId,
+          sourceAccountProfileId: previousAccountId,
+          sourceTerminalId: original.id,
+          title: original.name,
+          projectPath: original.workingDirectory,
+          branch: original.branch,
+          sourceModel: original.model,
+          reason: 'account_switch',
+          language: this.i18n.activeLanguage(),
+        });
+      } catch {
+        handoff = null;
+      }
+
       const explicitNonProfileModel = (model: string, placeholder: string): string | undefined =>
         model && model !== placeholder ? model : undefined;
       const launch =
@@ -3066,10 +3255,23 @@ export class App {
           }),
         );
       }
+      const restoringContext = Boolean(handoff && (handoff.hasTranscript || handoff.hasScrollback));
+      if (restoringContext && handoff) {
+        const label = AGENT_LABELS[agentType] ?? agentType;
+        this.armContextHandoffPrompt(original.id, handoff.prompt, {
+          sourceLabel: label,
+          targetLabel: label,
+        });
+      } else if (agentType !== 'grok' && agentType !== 'pi') {
+        this.armStartupDialogs(original.id);
+      }
       const account = this.agents.accountProfiles().find((item) => item.id === accountProfileId);
       this.closeAccountSwitch();
       this.showToast(
-        this.i18n.t('accountSwitch.done', { name: account?.name ?? accountProfileId }),
+        this.i18n.t(
+          restoringContext ? 'sessionResume.switchedAccountWithContext' : 'accountSwitch.done',
+          { name: account?.name ?? accountProfileId },
+        ),
       );
     } catch (error) {
       this.showToast(this.errorMessage(error), 'attention');
@@ -3136,15 +3338,46 @@ export class App {
 
     (isClaude ? this.launchingClaude : this.launchingCodex).set(true);
     try {
-      // Build every launch command before touching a PTY. A missing credential or incompatible
-      // profile therefore aborts the whole plan with every existing session still running.
+      // Build every launch command and context handoff BEFORE touching a PTY. A missing credential
+      // or incompatible profile aborts the whole plan with every existing session still running.
       const plans = await Promise.all(
-        targets.map(async (terminal) => ({
-          original: { ...terminal },
-          launch: isClaude
+        targets.map(async (terminal) => {
+          const sourceSessionId = this.latestNativeSessionIdForTerminal(terminal);
+          const oldProfile = this.agents
+            .modelProfiles()
+            .find((item) => item.id === terminal.profileId);
+          const nativeResumeSessionId =
+            sourceSessionId &&
+            this.sameModelBackend(value.agent, oldProfile, profile)
+              ? sourceSessionId
+              : undefined;
+
+          let handoff: SessionContextHandoff | null = null;
+          if (!nativeResumeSessionId) {
+            try {
+              handoff = await this.agents.prepareSessionContextHandoff({
+                sourceAgentType: value.agent,
+                targetAgentType: value.agent,
+                nativeSessionId: sourceSessionId,
+                sourceAccountProfileId: terminal.accountProfileId,
+                sourceTerminalId: terminal.id,
+                title: terminal.name,
+                projectPath: terminal.workingDirectory,
+                branch: terminal.branch,
+                sourceModel: terminal.model,
+                reason: 'model_switch',
+                language: this.i18n.activeLanguage(),
+              });
+            } catch {
+              handoff = null;
+            }
+          }
+
+          const launch = isClaude
             ? await this.agents.prepareLaunch({
                 terminalId: terminal.id,
                 workspaceId: workspace?.id,
+                sessionId: nativeResumeSessionId,
                 profileId: value.profileId,
                 model: native ? value.model : undefined,
                 mcpProfileId: terminal.mcpProfileId,
@@ -3154,24 +3387,40 @@ export class App {
             : await this.agents.prepareCodexLaunch({
                 terminalId: terminal.id,
                 workspaceId: workspace?.id,
+                sessionId: nativeResumeSessionId,
                 profileId: value.profileId,
                 model: native ? value.model : undefined,
                 accountProfileId: terminal.accountProfileId,
                 autoConfirm: terminal.autoConfirm,
-              }),
-        })),
+              });
+
+          return {
+            original: { ...terminal },
+            nativeResumeSessionId,
+            handoff,
+            launch,
+          };
+        }),
       );
       const closed: typeof plans = [];
       let failure: unknown = null;
+      let contextPreservedCount = 0;
       for (const plan of plans) {
         try {
-          await this.terminalGateway.close(plan.original.id, true);
+          try {
+            await this.terminalGateway.close(plan.original.id, true);
+          } catch (error) {
+            if (this.errorMessage(error) !== `terminal ${plan.original.id} was not found`) {
+              throw error;
+            }
+          }
           closed.push(plan);
           if (
             !this.state.restartTerminalWithProfile(plan.original.id, plan.launch.command, {
               model,
               profileId: value.profileId,
               mcpProfileId: isClaude ? plan.original.mcpProfileId : undefined,
+              preserveNativeSessionId: plan.nativeResumeSessionId,
             })
           ) {
             throw new Error(
@@ -3180,6 +3429,22 @@ export class App {
                 name: plan.original.name,
               }),
             );
+          }
+          const usesHandoff = Boolean(
+            plan.handoff && (plan.handoff.hasTranscript || plan.handoff.hasScrollback),
+          );
+          if (usesHandoff && plan.handoff) {
+            const label = AGENT_LABELS[value.agent] ?? value.agent;
+            this.armContextHandoffPrompt(plan.original.id, plan.handoff.prompt, {
+              sourceLabel: label,
+              targetLabel: label,
+            });
+            contextPreservedCount += 1;
+          } else {
+            this.armStartupDialogs(plan.original.id);
+            if (plan.nativeResumeSessionId) {
+              contextPreservedCount += 1;
+            }
           }
         } catch (error) {
           failure = error;
@@ -3199,6 +3464,7 @@ export class App {
                 profileId: plan.original.profileId,
                 mcpProfileId: plan.original.mcpProfileId,
                 accountProfileId: plan.original.accountProfileId,
+                preserveNativeSessionId: plan.original.nativeSessionId,
               })
             ) {
               rollbackFailures += 1;
@@ -3220,10 +3486,15 @@ export class App {
                   : this.i18n.t('profile.rollbackPartial', { count: rollbackFailures })
               }`,
             })
-          : this.i18n.t(isClaude ? 'profile.switched' : 'profile.switchedCodex', {
-              count: closed.length,
-              name: profile?.name || model,
-            }),
+          : contextPreservedCount > 0
+            ? this.i18n.t('sessionResume.switchedModelWithContext', {
+                count: closed.length,
+                name: profile?.name || model,
+              })
+            : this.i18n.t(isClaude ? 'profile.switched' : 'profile.switchedCodex', {
+                count: closed.length,
+                name: profile?.name || model,
+              }),
         failure ? 'attention' : 'success',
       );
     } catch (error) {
@@ -3645,6 +3916,12 @@ export class App {
     message: string,
     tone: ToastTone = 'success',
     action?: { label: string; run: () => void },
+    floatingMeta?: {
+      workspaceId?: string;
+      terminalId?: string;
+      action?: FloatingNoticeAction;
+      skipFloatingFeed?: boolean;
+    },
   ): void {
     if (this.toastTimer !== null) {
       window.clearTimeout(this.toastTimer);
@@ -3653,6 +3930,28 @@ export class App {
     this.toastTone.set(tone);
     this.toastMessage.set(message);
     this.toastAction.set(action ?? null);
+    if (!floatingMeta?.skipFloatingFeed && message.trim()) {
+      const now = Date.now();
+      const mappedTone =
+        tone === 'error' ? 'danger' : tone === 'attention' ? 'attention' : tone === 'info' ? 'info' : 'success';
+      this.floatingToastNotices.update((items) => {
+        const recentDuplicate = items.find(
+          (item) => item.title === message && now - item.createdAt < 2500,
+        );
+        if (recentDuplicate) return items;
+        const entry: FloatingNoticeItem = {
+          id: `toast:${now}-${Math.random().toString(36).slice(2, 7)}`,
+          kind: 'toast',
+          tone: mappedTone,
+          title: message,
+          workspaceId: floatingMeta?.workspaceId,
+          terminalId: floatingMeta?.terminalId,
+          action: floatingMeta?.action,
+          createdAt: now,
+        };
+        return [entry, ...items].slice(0, 8);
+      });
+    }
     if (tone === 'error') {
       // Errors wait for explicit dismissal. The `CloseToastRequested` output on the region clears
       // the message; nothing else auto-fires.
@@ -4002,6 +4301,84 @@ export class App {
           : undefined,
       onFailed: (message) => {
         if (requestId) this.commonActions.updateRecognition(located!.workspace.id, requestId, { waiting: false, error: message });
+      },
+    });
+    if (['RUNNING', 'IDLE'].includes(this.findTerminal(terminalId)?.terminal.status ?? '')) {
+      this.agentStartup.markRuntimeStarted(terminalId);
+    }
+  }
+
+  /**
+   * Resolves the terminal's current native session ID, falling back to the latest hook event for
+   * that terminal when hooks arrived just before state persisted it.
+   */
+  private latestNativeSessionIdForTerminal(terminal: TerminalSession): string | undefined {
+    const direct = terminal.nativeSessionId?.trim();
+    if (direct) return direct;
+    return this.agents
+      .events()
+      .find(
+        (event) =>
+          event.terminalId === terminal.id &&
+          event.agentType === terminal.agentType &&
+          Boolean(event.nativeSessionId?.trim()),
+      )
+      ?.nativeSessionId?.trim();
+  }
+
+  /**
+   * Same API endpoint (both native official or same custom base URL) means the CLI can safely
+   * `--resume` its native transcript with a different model; across different providers we export
+   * and hand off clean Markdown history instead to avoid foreign thinking-signature rejections.
+   */
+  private sameModelBackend(
+    agent: AgentProtocol,
+    oldProfile: ModelProfile | undefined,
+    newProfile: ModelProfile | undefined,
+  ): boolean {
+    const normalize = (url?: string) => (url ?? '').trim().replace(/\/+$/, '').toLowerCase();
+    const oldUrl = normalize(agent === 'claude' ? oldProfile?.claudeBaseUrl : oldProfile?.codexBaseUrl);
+    const newUrl = normalize(agent === 'claude' ? newProfile?.claudeBaseUrl : newProfile?.codexBaseUrl);
+    return oldUrl === newUrl;
+  }
+
+  /**
+   * Waits for a freshly launched or restarted Agent CLI to finish startup dialogs and become
+   * input-ready, then delivers the exported session context handoff prompt automatically.
+   */
+  private armContextHandoffPrompt(
+    terminalId: string,
+    prompt: string,
+    labels: { sourceLabel: string; targetLabel: string },
+  ): void {
+    const isOpenCode = this.findTerminal(terminalId)?.terminal.agentType === 'opencode';
+    this.agentStartup.arm(terminalId, {
+      confirm: (writes) => this.writeTerminalSequence(terminalId, writes),
+      submit: async () => {
+        const located = this.findTerminal(terminalId);
+        if (!located) return;
+        this.rememberPromptDraft(located.workspace, located.terminal, prompt);
+        await this.deliverTerminalPrompt(terminalId, prompt, true);
+        this.promptAssets.captureInput(located.workspace, located.terminal, '\r');
+        this.state.updateTerminalStatus(terminalId, 'THINKING');
+        this.showToast(
+          this.i18n.t('sessionResume.handoffSent', {
+            source: labels.sourceLabel,
+            target: labels.targetLabel,
+          }),
+        );
+      },
+      shouldRetryAfterSubmit: isOpenCode
+        ? (frame) => this.shouldRetryOpenCodePrompt(terminalId, frame)
+        : undefined,
+      onFailed: (message) => {
+        this.showToast(
+          this.i18n.t('sessionResume.handoffFailed', {
+            target: labels.targetLabel,
+            error: message,
+          }),
+          'attention',
+        );
       },
     });
     if (['RUNNING', 'IDLE'].includes(this.findTerminal(terminalId)?.terminal.status ?? '')) {

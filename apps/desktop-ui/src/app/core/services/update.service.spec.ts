@@ -104,15 +104,63 @@ describe('UpdateService', () => {
       await service.download();
       expect(service.progress()).toMatchObject({ source: 'chinaMirror', received: 5 });
       expect(service.ready()).toBe(true);
-      expect(invoke.mock.calls.map(([command]) => command)).toEqual(['check_for_update', 'download_update']);
-      expect(invoke.mock.calls[1][1]).toMatchObject({ version: '0.15.0', preferChina: true });
+      expect(invoke.mock.calls.map(([command]) => command)).toEqual([
+        'check_for_update',
+        'download_update',
+      ]);
+      expect(invoke.mock.calls[1][1]).toMatchObject({
+        version: '0.15.0',
+        preferChina: true,
+        useConfiguredRegistry: true,
+      });
       await service.install();
-      expect(invoke.mock.calls[2]).toEqual(['install_downloaded_update', { version: '0.15.0' }, undefined]);
+      expect(invoke.mock.calls[2]).toEqual([
+        'install_downloaded_update',
+        { version: '0.15.0' },
+        undefined,
+      ]);
       expect(window.localStorage.getItem('termexo.updateSource')).toBe('china');
     } finally {
       vi.unstubAllGlobals();
     }
   });
+
+  it.each(['auto', 'china', 'official'] as const)(
+    'uses the same registry preference for checking and downloading with %s selected',
+    async (source) => {
+      const invoke = vi.fn(async (command: string) => {
+        if (command === 'check_for_update') {
+          return {
+            currentVersion: '0.17.0',
+            latestVersion: '0.17.1',
+            updateAvailable: true,
+            releaseUrl: 'https://github.com/gemron/Termexo/releases/tag/v0.17.1',
+            installedViaNpm: false,
+            installMethod: 'restart',
+          };
+        }
+        return undefined;
+      });
+      vi.stubGlobal('__TAURI_INTERNALS__', { invoke, transformCallback: () => 1 });
+      try {
+        const service = TestBed.inject(UpdateService);
+        service.setSource(source);
+        await service.check();
+        await service.download();
+        for (const command of ['check_for_update', 'download_update']) {
+          expect(invoke).toHaveBeenCalledWith(
+            command,
+            expect.objectContaining({
+              useConfiguredRegistry: source !== 'official',
+            }),
+            undefined,
+          );
+        }
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   describe('periodic scheduling with a fake clock', () => {
     // The runtime guard skips the timer in browser preview, so these drive the desktop path.

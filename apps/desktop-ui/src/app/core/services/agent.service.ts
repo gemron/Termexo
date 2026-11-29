@@ -36,6 +36,8 @@ import {
   OpenCodeLaunchRequest,
   ProviderApiModel,
   ProviderQuota,
+  SessionContextHandoff,
+  SessionContextHandoffRequest,
   SystemProxyDiscovery,
 } from '../models/agent.models';
 import { AGENT_LABELS } from '../models/workspace.models';
@@ -420,6 +422,26 @@ export class AgentService {
       };
     }
     return invoke<AgentLaunchSpec>('prepare_grok_launch', { request });
+  }
+
+  /**
+   * Exports a source Agent's local conversation transcript (plus optional live PTY scrollback)
+   * into a clean Markdown handoff document and returns a concise prompt for the target Agent.
+   */
+  async prepareSessionContextHandoff(
+    request: SessionContextHandoffRequest,
+  ): Promise<SessionContextHandoff> {
+    if (!hasBackend()) {
+      const title = request.title || 'session';
+      return {
+        documentPath: `.termexo-preview/handoff-${request.sourceAgentType}.md`,
+        messageCount: 0,
+        hasTranscript: false,
+        hasScrollback: false,
+        prompt: `Please continue the previous ${request.sourceAgentType} session "${title}".`,
+      };
+    }
+    return invoke<SessionContextHandoff>('prepare_session_context_handoff', { request });
   }
 
   async prepareAccountLogin(request: AccountLoginRequest): Promise<AgentLaunchSpec> {

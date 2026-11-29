@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
+import '../core/i18n/session-resume.i18n';
 import { CodexModelCatalogService } from '../core/services/codex-model-catalog.service';
 import { ModelCatalogService } from '../core/services/model-catalog.service';
 import {
@@ -145,7 +146,10 @@ export interface ModelSwitchValue {
         @if (catalogNotice()) {
           <p class="field-hint" role="status">{{ catalogNotice() | t }}</p>
         }
-        <p class="switch-impact">{{ 'modelSwitch.restartHint' | t: { count: targetCount() } }}</p>
+        <p class="switch-impact">
+          {{ 'modelSwitch.restartHint' | t: { count: targetCount() } }} ·
+          {{ 'sessionResume.modelContextHelp' | t }}
+        </p>
         <button
           type="button"
           class="secondary btn btn-sm manage-profile"

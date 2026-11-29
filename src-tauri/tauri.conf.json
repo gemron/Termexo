@@ -10,6 +10,7 @@
     "frontendDist": "../apps/desktop-ui/dist/desktop-ui/browser"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "Termexo",
