@@ -46,7 +46,7 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "Termexo",
-        "softwareVersion": "0.17.2",
+        "softwareVersion": "0.18.2",
         "url": "https://www.termexo.com/",
         "description": "A local-first Windows, macOS and Linux workbench whose MCP server lets a connected AI read and operate Claude Code, Codex, OpenCode, Pi Agent, Grok Build and Antigravity terminals and manage tasks. The workbench also offers native session recovery and optional remote access.",
         "applicationCategory": "DeveloperApplication",
@@ -71,8 +71,8 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
     <link rel="stylesheet" href="styles.css?v=1e0dd8dad523" />
-    <link rel="stylesheet" href="home.css?v=a44f7c5e7f7f" />
-    <script src="app.js?v=975a7b6c3133" defer></script>
+    <link rel="stylesheet" href="home.css?v=575a1f31f3c4" />
+    <script src="app.js?v=f7bb1bb4def5" defer></script>
     <script src="analytics.js" defer></script>
   </head>
   <body class="home-page">
@@ -85,7 +85,7 @@
             <img src="assets/termexo-mark.svg" alt="" />
           </span>
           <span>Termexo</span>
-          <small>0.17.2</small>
+          <small>0.18.2</small>
         </a>
 
         <nav
@@ -154,7 +154,7 @@
             <p class="launch-kicker">
               <span class="kicker-dot" aria-hidden="true"></span>
               <span data-i18n="eyebrow">Local-first AI workspace</span>
-              <span class="kicker-version" aria-hidden="true">v0.17.2</span>
+              <span class="kicker-version" aria-hidden="true">v0.18.2</span>
             </p>
             <h1 id="hero-title">
               <span class="hero-line-primary" data-i18n="heroLine1">Your AI agents.</span>
@@ -475,6 +475,42 @@
             </p>
           </article>
         </div>
+      </section>
+
+      <section class="section shell hud-section" id="floating-hud" aria-labelledby="hud-title">
+        <div class="section-heading reveal">
+          <div>
+            <span class="section-index" data-i18n="hudIndex">FLOATING HUD · V0.18.2</span>
+            <h2 id="hud-title" data-i18n="hudTitle">Watch every agent without leaving your editor.</h2>
+          </div>
+          <p data-i18n="hudLead">
+            An always-on-top transparent 3D floating HUD tracks live concurrency, per-terminal token sparklines, matched provider quotas, and actionable notices across all six agents — and collapses to your screen edge in one click.
+          </p>
+        </div>
+
+        <figure class="product-frame reveal" id="floating-hud-promo">
+          <div class="frame-label">
+            <span><i></i> <b data-i18n="hudPromoTitle">3D Floating HUD product tour</b></span>
+            <small data-i18n="hudPromoDuration">29 seconds · v0.18.2</small>
+          </div>
+          <video
+            controls
+            playsinline
+            preload="none"
+            width="1920"
+            height="1080"
+            poster="assets/termexo-floating-hud-promo-cover.png?v=92e0f85d3019"
+            aria-label="Termexo 3D Floating HUD product tour"
+            data-i18n-aria="hudPromoTitle"
+          >
+            <source src="assets/termexo-floating-hud-promo.mp4?v=1584953b5efd" type="video/mp4" />
+          </video>
+          <figcaption class="demo-caption">
+            <span data-i18n="hudPromoCaption">Interactive 3D rotor telemetry, Active agents &amp; matched provider quotas split view, per-terminal live token sparklines, All/Notices tabs, and one-click edge docking.</span>
+            ·
+            <a href="assets/termexo-floating-hud-promo.mp4?v=1584953b5efd" data-i18n="hudPromoMp4">Open MP4</a>
+          </figcaption>
+        </figure>
       </section>
 
       <section class="section shell fleet-section" id="fleet" aria-labelledby="fleet-title">

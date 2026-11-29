@@ -9,6 +9,15 @@ const translations = {
     fleetPromoTitle: "Termexo Fleet product tour",
     fleetPromoDuration: "45 seconds",
     fleetPromoMp4: "Open MP4",
+    hudIndex: "FLOATING HUD · V0.18.2",
+    hudTitle: "Watch every agent without leaving your editor.",
+    hudLead:
+      "An always-on-top transparent 3D floating HUD tracks live concurrency, per-terminal token sparklines, matched provider quotas, and actionable notices across all six agents — and collapses to your screen edge in one click.",
+    hudPromoTitle: "3D Floating HUD product tour",
+    hudPromoDuration: "29 seconds · v0.18.2",
+    hudPromoCaption:
+      "Interactive 3D rotor telemetry, Active agents & matched provider quotas split view, per-terminal live token sparklines, All/Notices tabs, and one-click edge docking.",
+    hudPromoMp4: "Open MP4",
     fleetTabDeck: "Mission Deck & DAG",
     fleetTabSwarm: "Sub-Agent Swarm Tree",
     fleetTabRouting: "L1–L4 Routing Ladder",
@@ -597,6 +606,15 @@ const translations = {
     fleetPromoTitle: "Termexo Fleet 产品宣传片",
     fleetPromoDuration: "45 秒",
     fleetPromoMp4: "打开 MP4",
+    hudIndex: "桌面悬浮窗 · V0.18.2",
+    hudTitle: "不离开编辑器，实时掌握每个 Agent。",
+    hudLead:
+      "置顶透明 3D 桌面悬浮窗实时感知六大 Agent 并发负载与转速热力；展开即可同屏查看活动 Agent、每个终端的迷你 Token 消耗曲线与对应供应商余量，还支持标签切换全部/通知与拖拽贴边缩小常驻。",
+    hudPromoTitle: "3D 桌面悬浮窗产品宣传片",
+    hudPromoDuration: "29 秒 · v0.18.2",
+    hudPromoCaption:
+      "展示 3D 旋翼热力遥测、活动 Agent 与对应供应商余量同屏联动、每终端实时 Token 曲线、全部/通知一键跳转及贴边缩小常驻。",
+    hudPromoMp4: "打开 MP4",
     fleetTabDeck: "任务甲板与 DAG",
     fleetTabSwarm: "子 Agent 蜂群树",
     fleetTabRouting: "L1–L4 难度天梯",
