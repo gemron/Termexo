@@ -1481,29 +1481,33 @@ html {
   color: var(--mint-glow);
 }
 
-.home-page :is(#workbench, #fleet) .product-frame {
+.home-page :is(#workbench, #floating-hud, #fleet) .product-frame {
   width: min(100%, 1060px, calc(72svh * 1.44 + 20px));
   margin-inline: auto;
   padding: 10px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 26px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+  background: linear-gradient(155deg, rgba(16, 26, 28, 0.96), rgba(8, 13, 16, 0.98));
   box-shadow:
     0 34px 90px -20px rgba(0, 0, 0, 0.65),
     0 0 0 1px rgba(52, 211, 153, 0.14);
   will-change: transform;
 }
 
-.home-page :is(#workbench, #fleet) .product-frame video {
+.home-page :is(#workbench, #floating-hud, #fleet) .product-frame video {
   border-radius: 16px;
   background: #070a0f;
 }
 
-.home-page :is(#workbench, #fleet) :is(.frame-label, .demo-caption) {
+.home-page :is(#workbench, #floating-hud, #fleet) :is(.frame-label, .demo-caption) {
   color: #cbd5e1;
 }
 
-.home-page :is(#workbench, #fleet) .frame-label i {
+.home-page :is(#workbench, #floating-hud, #fleet) .demo-caption a {
+  color: #6ee7b7;
+}
+
+.home-page :is(#workbench, #floating-hud, #fleet) .frame-label i {
   background: var(--mint-glow);
   box-shadow: 0 0 10px rgba(52, 211, 153, 0.8);
 }
@@ -1536,12 +1540,12 @@ html {
 
 /* ── Termexo Fleet Interactive Showcase ──────────────────────────────────── */
 
-.home-page #fleet #fleet-promo {
+.home-page :is(#floating-hud #floating-hud-promo, #fleet #fleet-promo) {
   width: min(100%, 1060px, calc(72svh * 16 / 9 + 20px));
   scroll-margin-top: 24px;
 }
 
-.home-page #fleet-promo video {
+.home-page :is(#floating-hud-promo, #fleet-promo) video {
   aspect-ratio: 16 / 9;
 }
 

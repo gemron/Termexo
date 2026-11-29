@@ -12,6 +12,8 @@ const pages = {
     "assets/termexo-hero-phone.webp",
     "assets/termexo-workbench-demo.mp4",
     "assets/termexo-workbench-demo.png",
+    "assets/termexo-floating-hud-promo.mp4",
+    "assets/termexo-floating-hud-promo-cover.png",
     "assets/termexo-fleet-promo.mp4",
     "assets/termexo-fleet-promo-cover.png",
   ],
