@@ -2,19 +2,19 @@ const translations = {
   en: {
     navMcp: "MCP control",
     navFleet: "Fleet",
-    fleetIndex: "ECOSYSTEM / TERMEXO FLEET · PREVIEW V0.1",
+    fleetIndex: "ECOSYSTEM / TERMEXO FLEET",
     fleetTitle: "Run agents across machines.",
     fleetLead:
       "Termexo Fleet is the companion desktop commander built on Termexo MCP. Grade tasks across L1–L4 difficulty tiers, route accounts & models automatically, let parent agents spawn worktree-isolated sub-agents, and track savings across multiple Termexo machines — with zero black-box execution.",
     fleetPromoTitle: "Termexo Fleet product tour",
     fleetPromoDuration: "45 seconds",
     fleetPromoMp4: "Open MP4",
-    hudIndex: "FLOATING HUD · V0.18.2",
+    hudIndex: "FLOATING HUD",
     hudTitle: "Watch every agent without leaving your editor.",
     hudLead:
-      "An always-on-top transparent 3D floating HUD tracks live concurrency, per-terminal token sparklines, matched provider quotas, and actionable notices across all six agents — and collapses to your screen edge in one click.",
+      "Open the floating HUD from Work status to see running agents, token usage and notices while you work. The v0.18.2 preview adds per-terminal sparklines, matched provider quotas and edge docking.",
     hudPromoTitle: "3D Floating HUD product tour",
-    hudPromoDuration: "29 seconds · v0.18.2",
+    hudPromoDuration: "29 seconds · v0.18.2 preview",
     hudPromoCaption:
       "Interactive 3D rotor telemetry, Active agents & matched provider quotas split view, per-terminal live token sparklines, All/Notices tabs, and one-click edge docking.",
     hudPromoMp4: "Open MP4",
@@ -46,7 +46,7 @@ const translations = {
     fleetPillar4Title: "Execution ledger & notifications",
     fleetPillar4Body:
       "Track success rates, escalations, and estimated savings vs. an all-L3 baseline. Push completion and approval alerts to Feishu, WeCom, Slack, or Termexo WeChat.",
-    fleetDownloadBtn: "Download Fleet Preview (Windows)",
+    fleetDownloadBtn: "Download Fleet for Windows, macOS or Linux",
     fleetRepoBtn: "Explore Termexo Fleet on GitHub →",
     mcpIndex: "MCP / AGENTS IN CONTROL",
     mcpTitle: "From prompt to output.",
@@ -116,7 +116,7 @@ const translations = {
     eyebrow: "Local-first AI workspace",
     heroLine1: "Your AI agents.",
     heroLine2: "One workbench.",
-    heroLead: "Run coding agents side by side. With Termexo MCP, a connected AI can send instructions to your terminals and read their real output.",
+    heroLead: "Run Claude Code, Codex and OpenCode side by side in real terminals and see which session needs you. With Termexo MCP, a connected AI can send instructions to those terminals and read their real output.",
     heroDownload: "Download Termexo",
     heroMcp: "Explore MCP control",
     heroDemo: "Watch demo",
@@ -401,7 +401,7 @@ const translations = {
     eyebrow: "本地优先的 AI 开发工作台",
     heroLine1: "多个 AI Agent。",
     heroLine2: "一个工作台。",
-    heroLead: "把编程 Agent 集中在同一个工作台。通过 Termexo MCP，让接入的 AI 向终端发指令、读回实际输出。",
+    heroLead: "把 Claude Code、Codex 和 OpenCode 的真实终端并排放在一起，一眼看到哪个会话在等你。通过 Termexo MCP，让接入的 AI 向终端发指令、读回实际输出。",
     heroDownload: "下载 Termexo",
     heroMcp: "探索 MCP 操控",
     heroDemo: "观看 30 秒实录",
@@ -599,19 +599,19 @@ const translations = {
     relaySetup: "查看连接步骤 ↗",
     relayCompatibility: "桌面版支持 Windows x64、macOS Apple Silicon / Intel 和 Linux x64。中继支持 Linux / macOS / Windows、x64 / arm64 和容器部署。可使用只读链接分享查看，不开放终端输入。",
     navFleet: "Fleet 舰队",
-    fleetIndex: "生态扩展 / TERMEXO FLEET · 预览版 V0.1",
+    fleetIndex: "生态扩展 / TERMEXO FLEET",
     fleetTitle: "把多台电脑的 Agent 连起来。",
     fleetLead:
       "Termexo Fleet 是基于 Termexo MCP 打造的独立桌面指挥中枢：按 L1–L4 难度自动路由账号与模型、允许父 Agent 在独立 Git Worktree 中自主派生子 Agent、统一调度多台本机/局域网 Termexo 并量化节省成本——全程零黑盒，所有任务真实运行在 Termexo 终端中。",
     fleetPromoTitle: "Termexo Fleet 产品宣传片",
     fleetPromoDuration: "45 秒",
     fleetPromoMp4: "打开 MP4",
-    hudIndex: "桌面悬浮窗 · V0.18.2",
+    hudIndex: "桌面悬浮窗",
     hudTitle: "不离开编辑器，实时掌握每个 Agent。",
     hudLead:
-      "置顶透明 3D 桌面悬浮窗实时感知六大 Agent 并发负载与转速热力；展开即可同屏查看活动 Agent、每个终端的迷你 Token 消耗曲线与对应供应商余量，还支持标签切换全部/通知与拖拽贴边缩小常驻。",
+      "从「工作状态」打开置顶悬浮窗，写代码时也能看到正在运行的 Agent、Token 用量和通知。v0.18.2 预览加入每终端用量曲线、对应供应商余量和贴边缩小。",
     hudPromoTitle: "3D 桌面悬浮窗产品宣传片",
-    hudPromoDuration: "29 秒 · v0.18.2",
+    hudPromoDuration: "29 秒 · v0.18.2 预览",
     hudPromoCaption:
       "展示 3D 旋翼热力遥测、活动 Agent 与对应供应商余量同屏联动、每终端实时 Token 曲线、全部/通知一键跳转及贴边缩小常驻。",
     hudPromoMp4: "打开 MP4",
@@ -643,7 +643,7 @@ const translations = {
     fleetPillar4Title: "效能账本与多通道通知",
     fleetPillar4Body:
       "本地统计成功率、平均耗时、升档次数与相对全量 L3 的节省比例，完工或等待审批自动推送飞书 / 企微 / Slack / 微信。",
-    fleetDownloadBtn: "下载 Fleet 预览版（Windows）",
+    fleetDownloadBtn: "下载 Fleet（Windows、macOS 或 Linux）",
     fleetRepoBtn: "前往 Termexo Fleet GitHub →",
   },
 };
@@ -670,8 +670,8 @@ function setLanguage(language) {
   }
   document.title =
     language === "zh"
-      ? "Termexo — 通过 MCP，让 AI 操控六种 Agent"
-      : "Termexo — Let AI operate your coding agents through MCP";
+      ? "Termexo — 本地 AI 编程终端工作台"
+      : "Termexo — A terminal workbench for AI coding agents";
 
   translatedElements.forEach((element) => {
     const value = dictionary[element.dataset.i18n];

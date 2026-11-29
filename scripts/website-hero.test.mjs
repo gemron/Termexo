@@ -96,8 +96,8 @@ test("remote guide follows language changes and preserves the remote chapter", (
     assert.equal(
       context.document.title,
       lang === "zh"
-        ? "Termexo — 通过 MCP，让 AI 操控六种 Agent"
-        : "Termexo — Let AI operate your coding agents through MCP",
+        ? "Termexo — 本地 AI 编程终端工作台"
+        : "Termexo — A terminal workbench for AI coding agents",
     );
     const guide = readFileSync(
       new URL(link.attrs.href.split("#")[0], site),
@@ -119,14 +119,7 @@ test("static homepage links resolve and real demo artwork is used in social prev
   assert.match(html, /property="og:image"\s+content="https:\/\/www.termexo.com\/assets\/termexo-workbench-demo.png\?v=[a-f0-9]{12}"/);
   assert.match(html, /<video controls playsinline preload="none" poster="assets\/termexo-hero-desktop.webp\?v=[a-f0-9]{12}"/);
   assert.match(html, /<source src="assets\/termexo-workbench-demo.mp4\?v=[a-f0-9]{12}" type="video\/mp4"/);
-  const { version } = JSON.parse(
-    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-  );
-  assert.ok(html.includes(`<small>${version}</small>`));
-  const metadata = JSON.parse(
-    html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1],
-  );
-  assert.equal(metadata.softwareVersion, version);
+  assert.match(hero, /href="https:\/\/github\.com\/gemron\/Termexo\/releases\/latest"/);
 });
 
 test("homepage asset versions match their content so returning visitors fetch new translations", () => {

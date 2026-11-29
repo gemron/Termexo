@@ -5,17 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Let one AI operate Claude Code, Codex, OpenCode, Pi Agent, Grok Build and Antigravity terminals through Termexo MCP. Send instructions, read real output and keep your Windows, macOS or Linux workbench in view."
+      content="Run Claude Code, Codex and OpenCode side by side in Termexo, an open-source terminal workbench for Windows, macOS and Linux. See which agent needs your input."
     />
     <meta name="theme-color" content="#ffffff" />
     <meta property="og:type" content="website" />
     <meta
       property="og:title"
-      content="Termexo — Let AI operate your coding agents through MCP"
+      content="Termexo — A terminal workbench for AI coding agents"
     />
     <meta
       property="og:description"
-      content="Connect an AI to Termexo MCP, send instructions to six kinds of coding agent terminals and read their real replies. A local Windows, macOS and Linux workbench with optional phone access."
+      content="Run Claude Code, Codex and OpenCode in real terminals. See which agent needs input, resume a session, or reconnect from your phone."
     />
     <meta
       property="og:image"
@@ -25,11 +25,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="Termexo — One AI, six kinds of agent terminals, connected through MCP"
+      content="Termexo — A terminal workbench for AI coding agents"
     />
     <meta
       name="twitter:description"
-      content="Ask your connected AI to find a terminal, send an instruction and read the reply. Supports Claude Code, Codex, OpenCode, Pi Agent, Grok Build and Antigravity."
+      content="Run Claude Code, Codex and OpenCode in real terminals. See which agent needs input, resume a session, or reconnect from your phone."
     />
     <meta
       name="twitter:image"
@@ -46,7 +46,6 @@
         "@context": "https://schema.org",
         "@type": "SoftwareApplication",
         "name": "Termexo",
-        "softwareVersion": "0.18.2",
         "url": "https://www.termexo.com/",
         "description": "A local-first Windows, macOS and Linux workbench whose MCP server lets a connected AI read and operate Claude Code, Codex, OpenCode, Pi Agent, Grok Build and Antigravity terminals and manage tasks. The workbench also offers native session recovery and optional remote access.",
         "applicationCategory": "DeveloperApplication",
@@ -61,7 +60,7 @@
         "screenshot": "https://www.termexo.com/assets/termexo-workbench-demo.png"
       }
     </script>
-    <title>Termexo — Let AI operate your coding agents through MCP</title>
+    <title>Termexo — A terminal workbench for AI coding agents</title>
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -72,7 +71,7 @@
     />
     <link rel="stylesheet" href="styles.css?v=1e0dd8dad523" />
     <link rel="stylesheet" href="home.css?v=575a1f31f3c4" />
-    <script src="app.js?v=f7bb1bb4def5" defer></script>
+    <script src="app.js?v=24cb9b8a0590" defer></script>
     <script src="analytics.js" defer></script>
   </head>
   <body class="home-page">
@@ -85,7 +84,6 @@
             <img src="assets/termexo-mark.svg" alt="" />
           </span>
           <span>Termexo</span>
-          <small>0.18.2</small>
         </a>
 
         <nav
@@ -154,7 +152,6 @@
             <p class="launch-kicker">
               <span class="kicker-dot" aria-hidden="true"></span>
               <span data-i18n="eyebrow">Local-first AI workspace</span>
-              <span class="kicker-version" aria-hidden="true">v0.18.2</span>
             </p>
             <h1 id="hero-title">
               <span class="hero-line-primary" data-i18n="heroLine1">Your AI agents.</span>
@@ -163,7 +160,7 @@
               </span>
             </h1>
             <p class="launch-lead" data-i18n="heroLead">
-              Run coding agents side by side. With Termexo MCP, a connected AI can send instructions to your terminals and read their real output.
+              Run Claude Code, Codex and OpenCode side by side in real terminals and see which session needs you. With Termexo MCP, a connected AI can send instructions to those terminals and read their real output.
             </p>
             <div class="launch-actions">
               <a
@@ -480,18 +477,18 @@
       <section class="section shell hud-section" id="floating-hud" aria-labelledby="hud-title">
         <div class="section-heading reveal">
           <div>
-            <span class="section-index" data-i18n="hudIndex">FLOATING HUD · V0.18.2</span>
+            <span class="section-index" data-i18n="hudIndex">FLOATING HUD</span>
             <h2 id="hud-title" data-i18n="hudTitle">Watch every agent without leaving your editor.</h2>
           </div>
           <p data-i18n="hudLead">
-            An always-on-top transparent 3D floating HUD tracks live concurrency, per-terminal token sparklines, matched provider quotas, and actionable notices across all six agents — and collapses to your screen edge in one click.
+            Open the floating HUD from Work status to see running agents, token usage and notices while you work. The v0.18.2 preview adds per-terminal sparklines, matched provider quotas and edge docking.
           </p>
         </div>
 
         <figure class="product-frame reveal" id="floating-hud-promo">
           <div class="frame-label">
             <span><i></i> <b data-i18n="hudPromoTitle">3D Floating HUD product tour</b></span>
-            <small data-i18n="hudPromoDuration">29 seconds · v0.18.2</small>
+            <small data-i18n="hudPromoDuration">29 seconds · v0.18.2 preview</small>
           </div>
           <video
             controls
@@ -518,7 +515,7 @@
           <div>
             <span class="section-index fleet-index-row">
               <img src="assets/fleet-mark.svg" alt="" width="18" height="18" />
-              <span data-i18n="fleetIndex">ECOSYSTEM / TERMEXO FLEET · PREVIEW V0.1</span>
+              <span data-i18n="fleetIndex">ECOSYSTEM / TERMEXO FLEET</span>
             </span>
             <h2 id="fleet-title" data-i18n="fleetTitle">Run agents across machines.</h2>
           </div>
@@ -614,12 +611,12 @@
         <div class="fleet-cta reveal">
           <a
             class="button primary"
-            href="https://github.com/gemron/Termexo-Fleet/releases/tag/v0.1.0-preview.1"
+            href="https://github.com/gemron/Termexo-Fleet/releases/latest"
             target="_blank"
             rel="noopener"
             data-magnetic
             data-i18n="fleetDownloadBtn"
-          >Download Fleet Preview (Windows)</a>
+          >Download Fleet for Windows, macOS or Linux</a>
           <a
             class="button secondary"
             href="https://github.com/gemron/Termexo-Fleet"

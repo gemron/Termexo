@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.18.2" src="https://img.shields.io/badge/version-0.18.2-58c7a0">
+  <a href="https://github.com/gemron/Termexo/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/gemron/Termexo?label=stable%20release&amp;color=58c7a0"></a>
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows">
   <img alt="macOS" src="https://img.shields.io/badge/platform-macOS-222222?logo=apple">
   <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&logoColor=black">
@@ -46,11 +46,13 @@ All six agents run in real terminals on your PC. Termexo also organizes projects
 
 **[Download for Windows, macOS and Linux](https://github.com/gemron/Termexo/releases/latest)** · [Watch the demo](https://www.termexo.com/#workbench-demo) · [Watch 3D Floating HUD tour](https://www.termexo.com/#floating-hud-promo) · [Share first-use feedback](https://github.com/gemron/Termexo/issues/new?template=first-use.yml)
 
-### 3D Desktop Floating HUD (`v0.18.2`)
+### See which coding agent needs you
+
+Run a task in Claude Code and another in Codex, then open the floating HUD from **Work status**. The HUD shows running agents, token usage and notices while you work in another window. Open a notice to return to the relevant terminal.
 
 [![Termexo v0.18.2 3D Desktop Floating HUD](website/assets/termexo-floating-hud-promo-cover.png)](https://www.termexo.com/#floating-hud-promo)
 
-*Watch the 29-second 3D Floating HUD tour ([watch on termexo.com](https://www.termexo.com/#floating-hud-promo) · [open MP4](https://www.termexo.com/assets/termexo-floating-hud-promo.mp4)): interactive 3D rotor telemetry, Active agents & matched provider quotas side by side, per-terminal live token sparklines across all 6 agents, All/Notices tabs, and one-click edge docking.*
+*The 29-second [HUD tour](https://www.termexo.com/#floating-hud-promo) previews the v0.18.2 account quota view, per-terminal sparklines and edge docking. The basic HUD is available in the [stable release](https://github.com/gemron/Termexo/releases/latest).*
 
 | Let AI operate other agents | Know who needs you | Continue from your phone |
 | --- | --- | --- |
@@ -80,7 +82,7 @@ With several AI coding tools running, you spend time sending requests, checking 
 
 ## Get started on Windows, macOS or Linux
 
-1. **[Download v0.18.2](https://github.com/gemron/Termexo/releases/tag/v0.18.2)** — choose Windows EXE/MSI, the Mac DMG for Apple Silicon (`aarch64`) or Intel (`x64`), or the Linux x64 Debian package. No Rust or build tools needed.
+1. **[Download the latest stable release](https://github.com/gemron/Termexo/releases/latest)**. Choose Windows EXE/MSI, the Mac DMG for Apple Silicon (`aarch64`) or Intel (`x64`), or the Linux x64 Debian package. No Rust or build tools needed.
 2. Open Termexo and create a workspace for a project folder on your PC.
 3. Start a terminal with an installed agent. If none is installed, check detection and install a CLI from Settings.
 4. Run a task and watch its status in the terminal tab and right panel. Enable phone access later if you need it.
@@ -127,7 +129,7 @@ After that, try a project task:
 
 [Online illustrated guide](https://www.termexo.com/guide.en.html#ai-control) · [MCP reference and troubleshooting](./docs/mcp-server.md)
 
-## Companion Commander: Termexo Fleet (Preview)
+## Multi-machine task routing with Termexo Fleet
 
 Want to orchestrate **multiple Termexo instances** with automatic `L1–L4` difficulty routing, autonomous sub-agent spawning in Git Worktrees, automatic rate-limit failover, and cost/efficiency analytics?
 
@@ -135,7 +137,7 @@ Check out **[Termexo Fleet](https://github.com/gemron/Termexo-Fleet)** — the s
 
 [![Termexo Fleet Mission Control](website/assets/fleet-mission-deck.png)](https://www.termexo.com/#fleet)
 
-**[Download Termexo Fleet Preview (Windows)](https://github.com/gemron/Termexo-Fleet/releases/tag/v0.1.0-preview.1)** · [Website Showcase](https://www.termexo.com/#fleet) · [Termexo Fleet Repository](https://github.com/gemron/Termexo-Fleet)
+**[Download Fleet for Windows, macOS or Linux](https://github.com/gemron/Termexo-Fleet/releases/latest)** · [Watch the 45-second tour](https://www.termexo.com/#fleet-promo) · [Termexo Fleet repository](https://github.com/gemron/Termexo-Fleet)
 
 ## From your desk to your phone, through your own relay
 
@@ -156,7 +158,7 @@ Keep the token private. Closing Termexo or stopping the PC ends the running proc
 
 ## Latest release
 
-**[v0.18.2](https://github.com/gemron/Termexo/releases/tag/v0.18.2)** reorganizes the expanded 3D Floating HUD into tabbed views (`Active` / `All` / `Notices`) showing active agents alongside their matched provider quotas, adds per-terminal mini token sparklines and edge-docking shrink mode, and fixes live token telemetry for OpenCode v2 (`session_v2`) and mid-turn Grok Build (`updates.jsonl`).
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.18.2 preview notes](docs/releases/v0.18.2.md) cover the expanded HUD, per-terminal token sparklines, edge docking and updates to OpenCode and Grok Build telemetry.
 [Full changelog](CHANGELOG.md).
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
@@ -503,7 +505,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.17.2 | Remote terminal flicker fix, per-task MCP settings and OpenCode prompt retry | Released |
 | V0.18.0 | 3D interactive floating HUD, live token telemetry, cross-agent session recovery, and proxy-aware updates | Released |
 | V0.18.1 | Refined floating HUD rotor thermal curve and restrained overdrive glow | Released |
-| V0.18.2 | Floating HUD active-agent & matched-quota flight deck, per-terminal token sparklines, edge docking, and OpenCode v2 / Grok Build live token telemetry | Current |
+| V0.18.2 | Floating HUD active-agent & matched-quota flight deck, per-terminal token sparklines, edge docking, and OpenCode v2 / Grok Build live token telemetry | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V1.0 | Stability, security hardening, and recovery experience | Planned |
 
 See [open issues](https://github.com/gemron/Termexo/issues) for ongoing work and

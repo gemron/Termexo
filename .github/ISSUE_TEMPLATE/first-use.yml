@@ -18,6 +18,9 @@ body:
         - Could not install or open / 无法安装或打开
         - Opened, but could not start an agent / 已打开，但无法启动 Agent
         - Ran an agent on the PC / 已在电脑运行 Agent
+        - Used the floating HUD to inspect or return to a session / 已用悬浮窗查看或返回会话
+        - Connected Fleet to Termexo / 已让 Fleet 连接 Termexo
+        - Ran a task through Fleet / 已通过 Fleet 执行任务
         - Connected a phone, but could not operate / 手机已连接，但操作有问题
         - Operated the same terminal from a phone / 已在手机操作同一终端
     validations:
@@ -33,7 +36,7 @@ body:
     id: versions
     attributes:
       label: Versions, if known / 版本信息（知道多少填多少）
-      placeholder: "Termexo version; Windows version/build; agent CLI and version"
+      placeholder: "Termexo or Fleet version; OS and architecture; agent CLI and version"
   - type: dropdown
     id: install
     attributes:
@@ -41,6 +44,8 @@ body:
       options:
         - EXE installer / EXE 安装包
         - MSI installer / MSI 安装包
+        - DMG installer / DMG 安装包
+        - DEB package / DEB 安装包
         - npx / npm
         - Built from source / 源码构建
         - Not installed yet / 尚未安装
