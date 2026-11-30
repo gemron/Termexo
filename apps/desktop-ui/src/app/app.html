@@ -453,7 +453,7 @@
         (gridDimensionChange)="adjustGridDimension($event.axis, $event.delta)"
         (gridSwapRequested)="swapGridDimensions()"
       />
-      @if (!phoneLayout() && !inspectorOpen() && !terminalFocusMode()) {
+      @if (!inspectorOpen() && !terminalFocusMode()) {
         <button
           type="button"
           class="rail-reveal inspector-reveal"

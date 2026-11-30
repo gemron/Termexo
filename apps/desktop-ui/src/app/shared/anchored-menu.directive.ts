@@ -16,7 +16,7 @@ import {
     '(document:pointerdown)': 'onOutsidePointer($event)',
     '(document:keydown.escape)': 'onEscape($event)',
     '(keydown)': 'onKeydown($event)',
-    '(window:resize)': 'dismissed.emit()',
+    '(window:resize)': 'onResize()',
   },
 })
 export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
@@ -25,6 +25,7 @@ export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
   readonly dismissed = output<void>();
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly document = this.element.ownerDocument;
+  private lastViewportWidth = 0;
   /**
    * Watches the anchor: when it scrolls out of the viewport the menu loses its reference
    * point, so dismissing keeps a floating popover from drifting into the wrong region.
@@ -35,6 +36,7 @@ export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
   ngAfterViewInit(): void {
     // The template also lives outside the board's scroll containers for older WebView2 builds.
     this.element.showPopover?.();
+    this.lastViewportWidth = this.document.documentElement.clientWidth || window.innerWidth;
     this.position();
     const initialFocus = this.element.querySelector<HTMLElement>('[autofocus]') ?? this.items()[0];
     initialFocus?.focus({ preventScroll: true });
@@ -87,6 +89,17 @@ export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
     const top = opensBelow ? anchor.bottom + gap : anchor.top - gap - menu.height;
     this.element.style.left = `${left}px`;
     this.element.style.top = `${Math.max(margin, Math.min(top, height - menu.height - margin))}px`;
+  }
+
+  protected onResize(): void {
+    const width = this.document.documentElement.clientWidth || window.innerWidth;
+    if (width !== this.lastViewportWidth) {
+      this.dismissed.emit();
+      return;
+    }
+    // Mobile virtual keyboards and browser address bars change only viewport height;
+    // keep the menu open and re-anchor it instead of dismissing mid-tap.
+    this.position();
   }
 
   protected onOutsidePointer(event: PointerEvent): void {

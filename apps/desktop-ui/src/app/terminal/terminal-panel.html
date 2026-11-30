@@ -205,7 +205,12 @@
     }
   </div>
   @if (touchInput && !readOnly() && !session().accountLogin) {
-    <app-terminal-mobile-input [disabled]="mobileInputDisabled()" [sendText]="sendMobileText" />
+    <app-terminal-mobile-input
+      [agentType]="session().agentType"
+      [disabled]="mobileInputDisabled()"
+      [sendText]="sendMobileText"
+      [sendRaw]="sendMobileRaw"
+    />
   }
   <footer>
     <button

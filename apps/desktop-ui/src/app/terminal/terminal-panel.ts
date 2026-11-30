@@ -64,6 +64,7 @@ import { TerminalOutputBuffer } from './terminal-output-buffer';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { AccountLoginCodeComponent } from './account-login-code';
 import { TerminalMobileInputComponent } from './terminal-mobile-input';
+import { isSingleLineSlashCommand } from './terminal-slash-commands';
 import {
   type ApprovalOption,
   isSubmission,
@@ -179,6 +180,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   private startupShownAt = 0;
   private startupTimer?: number;
   private viewReady = false;
+  private attachedRevision: number | null = null;
+  private runtimeCleanup?: () => void;
   /** Set when output reaches this view while it is off screen and cannot draw it properly. */
   private wroteWhileHidden = false;
   private outputTail = '';
@@ -263,8 +266,17 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected readonly sendMobileText = async (text: string): Promise<void> => {
     if (this.mobileInputDisabled() || this.replayGate.replaying) throw new Error('Terminal input is unavailable');
     const normalized = text.replace(/\r?\n/g, '\r');
-    const paste = this.terminal.modes.bracketedPasteMode ? '\x1b[200~' + normalized + '\x1b[201~' : normalized;
-    await this.handleUserInput(paste + '\r');
+    // Single-line slash commands (e.g. `/compact`, `/model`) bypass bracketed paste so CLI TUIs
+    // run their slash-command parser instead of inserting literal pasted text.
+    const payload =
+      this.terminal.modes.bracketedPasteMode && !isSingleLineSlashCommand(text)
+        ? '\x1b[200~' + normalized + '\x1b[201~'
+        : normalized;
+    await this.handleUserInput(payload + '\r');
+  };
+  protected readonly sendMobileRaw = async (data: string): Promise<void> => {
+    if (this.mobileInputDisabled() || this.replayGate.replaying) throw new Error('Terminal input is unavailable');
+    await this.handleUserInput(data);
   };
 
   /**
@@ -379,6 +391,25 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.scheduleFit();
       }
     });
+    effect(() => {
+      // Only re-initialize when a genuine restart moves the terminal onto a different PTY revision.
+      // Self-adoption sets `attachedRevision` before emitting `runtimeAttached`, so adopting a
+      // running PTY never tears down and remounts the view that just attached to it.
+      const nextRevision = this.session().runtimeRevision ?? 0;
+      if (
+        this.viewReady &&
+        this.attachedRevision !== null &&
+        nextRevision !== this.attachedRevision &&
+        !this.connectingRuntime()
+      ) {
+        this.runtimeReady = false;
+        this.attachedRevision = null;
+        this.runtimeCleanup?.();
+        this.runtimeCleanup = undefined;
+        this.terminal.reset();
+        void this.initializeRuntime();
+      }
+    });
   }
 
   ngAfterViewInit(): void {
@@ -436,8 +467,11 @@ export class TerminalPanelComponent implements AfterViewInit {
     terminalContainer.addEventListener('focusin', this.prepareComposition);
     terminalContainer.addEventListener('focusin', this.claimOnFocus);
     // Focus alone misses the case where this view never lost it — returning to a window that was
-    // already focused fires nothing — so any press in the terminal claims it too.
-    terminalContainer.addEventListener('pointerdown', this.claimOnFocus, { passive: true });
+    // already focused fires nothing — so any desktop press in the terminal claims it too. Touch
+    // views skip raw pointerdown claiming so scrolling to read never triggers a resize fight.
+    if (!this.touchInput) {
+      terminalContainer.addEventListener('pointerdown', this.claimOnFocus, { passive: true });
+    }
     terminalContainer.addEventListener('focusout', this.endComposition);
     this.fitTerminal();
     this.scheduleFit();
@@ -486,6 +520,8 @@ export class TerminalPanelComponent implements AfterViewInit {
       terminalContainer.removeEventListener('touchend', this.handleTouchEnd);
       terminalContainer.removeEventListener('touchcancel', this.handleTouchCancel);
       this.stopInertia();
+      this.runtimeCleanup?.();
+      this.runtimeCleanup = undefined;
       this.resizeCoordinator.dispose();
       if (this.fitFrame !== undefined) {
         window.cancelAnimationFrame(this.fitFrame);
@@ -594,6 +630,8 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (this.connectingRuntime() || this.destroyRef.destroyed) return;
     this.connectingRuntime.set(true);
     this.connectionNotice.set(null);
+    this.runtimeCleanup?.();
+    this.runtimeCleanup = undefined;
     let unlisten: (() => void) | undefined;
     let stopResizeUpdates: (() => void) | undefined;
     let startingProcess = false;
@@ -609,11 +647,16 @@ export class TerminalPanelComponent implements AfterViewInit {
         unlisten = undefined;
         return;
       }
-      this.destroyRef.onDestroy(() => {
+      this.runtimeCleanup = () => {
         unlisten?.();
         unlisten = undefined;
-        if (this.startupTimer !== undefined) window.clearTimeout(this.startupTimer);
-      });
+        stopResizeUpdates?.();
+        stopResizeUpdates = undefined;
+        if (this.startupTimer !== undefined) {
+          window.clearTimeout(this.startupTimer);
+          this.startupTimer = undefined;
+        }
+      };
 
       // A finished operation is a read-only console. Replay its output without spawning its command again.
       if (isFinishedCommonAction(this.session())) {
@@ -630,18 +673,23 @@ export class TerminalPanelComponent implements AfterViewInit {
         if (event.terminalId !== this.session().id) {
           return;
         }
-        // Only the backend re-lays its screen out for the new grid; xterm would rewrap the frames
-        // it holds into something the agent never drew. Once the grid has moved, what is on screen
-        // is stale by definition, so it is drawn again from the side that knows the new layout.
-        if (this.applyDimensions(event.cols, event.rows) && this.runtimeReady) {
+        // Only a column width change invalidates wrapped frames and requires a full backend
+        // redraw. Rows-only resizes (such as a phone soft keyboard opening/closing) resize the
+        // viewport cleanly without clearing and replaying the screen.
+        const previousCols = this.terminal.cols;
+        if (
+          this.applyDimensions(event.cols, event.rows) &&
+          this.runtimeReady &&
+          previousCols !== event.cols
+        ) {
           void this.gateway.redraw(this.session().id);
         }
       });
       if (this.destroyRef.destroyed) {
-        stopResizeUpdates();
+        this.runtimeCleanup?.();
+        this.runtimeCleanup = undefined;
         return;
       }
-      this.destroyRef.onDestroy(() => stopResizeUpdates?.());
 
       if (this.session().agentType === 'codex' && this.session().command) {
         this.terminal.writeln(
@@ -662,6 +710,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       );
       startingProcess = false;
       if (this.destroyRef.destroyed) return;
+      this.attachedRevision = runtimeRevision;
       this.runtimeAttached.emit({ terminalId: this.session().id, runtimeRevision });
       this.runtimeReady = true;
       // The PTY runs at one grid, set by the desktop window. A client whose own window differs —
@@ -694,11 +743,10 @@ export class TerminalPanelComponent implements AfterViewInit {
       // The subscription holds output back until the history is written, so a launch that failed
       // still has to release it or anything the PTY produced afterwards is stranded in the buffer.
       await this.gateway.replayInitial(this.session().id).catch(() => undefined);
-      unlisten?.();
-      unlisten = undefined;
-      stopResizeUpdates?.();
-      stopResizeUpdates = undefined;
+      this.runtimeCleanup?.();
+      this.runtimeCleanup = undefined;
       this.runtimeReady = false;
+      this.attachedRevision = null;
       if (this.destroyRef.destroyed) return;
       if (runtimeMode() === 'desktop' && startingProcess) {
         // Only the desktop owns process startup. A phone's failed attachment says nothing
@@ -1296,22 +1344,22 @@ export class TerminalPanelComponent implements AfterViewInit {
         return;
       }
       this.fitTerminal();
-      this.terminal.focus();
+      // Never grab focus (and trigger a viewport claim) when another app or remote viewer is
+      // active and this desktop window is in the background.
+      if (document.hasFocus()) {
+        this.terminal.focus();
+      }
     });
   }
 
   /**
    * Hands this view the terminal's size, because the user is now working in it.
    *
-   * Sent only when this window would draw a different grid than the terminal currently uses, so
-   * the common case — clicking around the view that already owns it — costs nothing.
-   *
-   * Typing does not call this: `proposeDimensions` measures the DOM, and forcing a synchronous
-   * layout on every keystroke is what made input stutter. Reaching the keyboard means the view was
-   * focused or clicked first, and both of those already claim the terminal.
+   * Sent only when this window actually holds focus and would draw a different grid than the
+   * terminal currently uses, so background focus/tab changes on desktop never fight a remote phone.
    */
   private async claimTerminalSize(): Promise<void> {
-    if (!this.runtimeReady) {
+    if (!this.runtimeReady || !this.visible() || !document.hasFocus()) {
       return;
     }
     const proposed = this.fitAddon.proposeDimensions();

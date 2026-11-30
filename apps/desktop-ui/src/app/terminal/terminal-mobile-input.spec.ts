@@ -56,4 +56,51 @@ describe('mobile terminal input', () => {
     expect(send).toHaveBeenCalledExactlyOnceWith('message');
     expect(view.text()).toBe('');
   });
+
+  it('shows filtered slash-command hints when typing / and supports selection and direct CLI trigger', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    const sendRaw = vi.fn().mockResolvedValue(undefined);
+    const fixture = TestBed.createComponent(TerminalMobileInputComponent);
+    fixture.componentRef.setInput('agentType', 'claude');
+    fixture.componentRef.setInput('sendText', send);
+    fixture.componentRef.setInput('sendRaw', sendRaw);
+    fixture.detectChanges();
+
+    const trigger = fixture.nativeElement.querySelector(
+      '[data-testid="mobile-slash-trigger"]',
+    ) as HTMLButtonElement;
+    trigger.click();
+    fixture.detectChanges();
+
+    let options = fixture.nativeElement.querySelectorAll('[role="option"]');
+    expect(options.length).toBeGreaterThan(5);
+
+    const view = fixture.componentInstance as unknown as {
+      text: { (): string; set(value: string): void };
+      onTextChange(value: string): void;
+      onKeydown(event: KeyboardEvent): void;
+    };
+    view.onTextChange('/comp');
+    fixture.detectChanges();
+    options = fixture.nativeElement.querySelectorAll('[role="option"]');
+    expect(options.length).toBe(1);
+    expect(options[0].textContent).toContain('/compact');
+
+    // Tab applies the highlighted command with a trailing space (acceptsArgs: true).
+    view.onKeydown(new KeyboardEvent('keydown', { key: 'Tab' }));
+    fixture.detectChanges();
+    expect(view.text()).toBe('/compact ');
+    expect(fixture.nativeElement.querySelector('[role="listbox"]')).toBeNull();
+
+    // Opening slash menu again and clicking the live CLI trigger writes raw '/' directly.
+    view.onTextChange('/');
+    fixture.detectChanges();
+    const liveBtn = fixture.nativeElement.querySelector(
+      '[data-testid="mobile-slash-live"]',
+    ) as HTMLButtonElement;
+    liveBtn.click();
+    await Promise.resolve();
+    expect(sendRaw).toHaveBeenCalledExactlyOnceWith('/');
+    expect(view.text()).toBe('');
+  });
 });

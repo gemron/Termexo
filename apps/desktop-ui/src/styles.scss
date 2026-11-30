@@ -370,9 +370,10 @@ summary:focus-visible,
   app-workspace-sidebar,
   app-inspector-panel {
     position: absolute;
-    z-index: 30;
+    z-index: calc(var(--z-panel) + 1);
     inset-block: 0;
     width: min(82vw, 300px);
+    height: 100%;
   }
 
   app-workspace-sidebar {

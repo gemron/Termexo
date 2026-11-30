@@ -106,4 +106,17 @@ describe('AnchoredMenuDirective', () => {
     fixture.detectChanges();
     expect(root.querySelector('ul')).toBeNull();
   });
+
+  it('repositions on height-only viewport resize and dismisses on width change', async () => {
+    const { root, fixture } = await render(100, 100);
+    vi.stubGlobal('innerHeight', 220);
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(root.querySelector('ul')).toBeTruthy();
+
+    vi.stubGlobal('innerWidth', 320);
+    window.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(root.querySelector('ul')).toBeNull();
+  });
 });

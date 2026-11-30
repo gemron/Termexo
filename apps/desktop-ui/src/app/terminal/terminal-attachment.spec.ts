@@ -30,6 +30,8 @@ describe('terminal view attachment', () => {
     onResized: vi.fn(),
     start: vi.fn(),
     replayInitial: vi.fn(),
+    redraw: vi.fn(),
+    resize: vi.fn(),
     setPalette: vi.fn(),
     onReconnected: vi.fn(),
     write: vi.fn(),
@@ -61,6 +63,8 @@ describe('terminal view attachment', () => {
     gateway.onResized.mockResolvedValue(stopResize);
     gateway.start.mockResolvedValue({ attached: true, runtimeRevision: 0, cols: 80, rows: 24 });
     gateway.replayInitial.mockResolvedValue(undefined);
+    gateway.redraw.mockResolvedValue(undefined);
+    gateway.resize.mockResolvedValue(undefined);
     gateway.write.mockResolvedValue(undefined);
     gateway.onReconnected.mockImplementation((handler) => {
       reconnect = handler;
@@ -150,11 +154,69 @@ describe('terminal view attachment', () => {
     handlers.runtimeReady = true;
     vi.spyOn(handlers.terminal, 'modes', 'get').mockReturnValue({ ...handlers.terminal.modes, bracketedPasteMode: true });
     vi.spyOn(handlers.terminal, 'scrollToBottom').mockImplementation(() => undefined);
-    const mobile = fixture.componentInstance as unknown as { sendMobileText(text: string): Promise<void> };
+    const mobile = fixture.componentInstance as unknown as {
+      sendMobileText(text: string): Promise<void>;
+      sendMobileRaw(data: string): Promise<void>;
+    };
     await mobile.sendMobileText('first\nsecond');
     expect(gateway.write).toHaveBeenCalledExactlyOnceWith(session, '\x1b[200~first\rsecond\x1b[201~\r');
+    gateway.write.mockClear();
+    // Single-line slash commands bypass bracketed paste so CLI slash menus trigger cleanly.
+    await mobile.sendMobileText('/compact');
+    expect(gateway.write).toHaveBeenCalledExactlyOnceWith(session, '/compact\r');
+    gateway.write.mockClear();
+    await mobile.sendMobileRaw('/');
+    expect(gateway.write).toHaveBeenCalledExactlyOnceWith(session, '/');
     gateway.write.mockRejectedValueOnce(new Error('connection lost'));
     await expect(mobile.sendMobileText('retry')).rejects.toThrow('connection lost');
+  });
+
+  it('skips full backend redraw on rows-only resize and redraws only when column width changes', async () => {
+    let resizedHandler!: (event: { terminalId: string; cols: number; rows: number }) => void;
+    gateway.onResized.mockImplementation(async (cb) => {
+      resizedHandler = cb;
+      return stopResize;
+    });
+    await handlers.initializeRuntime();
+    gateway.redraw.mockClear();
+
+    // Rows-only change (e.g. mobile soft keyboard opening): no CLEAR_SCREEN redraw.
+    resizedHandler({ terminalId: session.id, cols: 80, rows: 14 });
+    expect(handlers.terminal.rows).toBe(14);
+    expect(gateway.redraw).not.toHaveBeenCalled();
+
+    // Column width change: triggers backend redraw so wrapped lines stay aligned.
+    resizedHandler({ terminalId: session.id, cols: 48, rows: 14 });
+    expect(handlers.terminal.cols).toBe(48);
+    expect(gateway.redraw).toHaveBeenCalledExactlyOnceWith(session.id);
+  });
+
+  it('does not claim PTY size from an unfocused window', async () => {
+    handlers.runtimeReady = true;
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const claim = (fixture.componentInstance as unknown as {
+      claimTerminalSize(): Promise<void>;
+    });
+    await claim.claimTerminalSize();
+    expect(gateway.resize).not.toHaveBeenCalled();
+  });
+
+  it('does not re-initialize when adopting a live revision, but re-attaches on a genuine restart', async () => {
+    handlers.viewReady = true;
+    gateway.start.mockResolvedValueOnce({ attached: true, runtimeRevision: 2, cols: 80, rows: 24 });
+    await handlers.initializeRuntime();
+    expect(gateway.start).toHaveBeenCalledTimes(1);
+
+    // Adopting the exact revision returned by gateway.start must be a no-op.
+    fixture.componentRef.setInput('session', { ...session, runtimeRevision: 2 });
+    fixture.detectChanges();
+    expect(gateway.start).toHaveBeenCalledTimes(1);
+
+    // Moving to a brand-new revision (genuine restart) resets and re-initializes.
+    gateway.start.mockResolvedValueOnce({ attached: false, runtimeRevision: 3, cols: 80, rows: 24 });
+    fixture.componentRef.setInput('session', { ...session, runtimeRevision: 3 });
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(gateway.start).toHaveBeenCalledTimes(2));
   });
 
   it('opens a new Codex without a task as idle, and preserves a turn reported during attachment', async () => {

@@ -555,6 +555,14 @@ fn should_apply_viewport(active_viewer: Option<&str>, viewer_id: &str, claim: bo
     claim || active_viewer == Some(viewer_id)
 }
 
+/// Only a genuine grid change warrants resizing the PTY and broadcasting `terminal-resized`.
+///
+/// On Windows ConPTY, calling `master.resize` with identical dimensions still triggers a full
+/// console clear/redraw sequence, making remote terminals flicker or appear to re-initialize.
+fn should_resize_pty(applied: Option<TerminalViewport>, next: TerminalViewport) -> bool {
+    applied != Some(next)
+}
+
 pub struct PtyManager {
     sessions: Mutex<HashMap<String, PtyProcess>>,
     /// Kept apart from the sessions: a terminal is drawn in its colours before its process starts,
@@ -838,9 +846,11 @@ impl PtyManager {
         else {
             return Ok(());
         };
-        // A viewer reporting the grid the PTY already has changes nothing; only a grid that really
-        // moves is worth re-laying the replay screen out for.
-        let changed = session.applied_viewport != Some(viewport);
+        // A viewer reporting the grid the PTY already has changes nothing: avoid redundant
+        // `master.resize` calls that make ConPTY emit full-screen redraws to remote viewers.
+        if !should_resize_pty(session.applied_viewport, viewport) {
+            return Ok(());
+        }
         session
             .master
             .resize(PtySize {
@@ -851,10 +861,8 @@ impl PtyManager {
             })
             .map_err(|error| PtyError::Backend(error.to_string()))?;
         session.applied_viewport = Some(viewport);
-        if changed {
-            if let Ok(mut history) = session.history.lock() {
-                history.resize(viewport.cols, viewport.rows);
-            }
+        if let Ok(mut history) = session.history.lock() {
+            history.resize(viewport.cols, viewport.rows);
         }
 
         let event = TerminalResizedEvent {
@@ -1422,6 +1430,17 @@ mod tests {
     #[test]
     fn the_owning_view_keeps_the_terminal_when_it_resizes() {
         assert!(should_apply_viewport(Some("desktop"), "desktop", false));
+    }
+
+    #[test]
+    fn unchanged_viewport_skips_pty_resize() {
+        let grid = TerminalViewport { cols: 80, rows: 24 };
+        assert!(should_resize_pty(None, grid));
+        assert!(!should_resize_pty(Some(grid), grid));
+        assert!(should_resize_pty(
+            Some(grid),
+            TerminalViewport { cols: 80, rows: 30 }
+        ));
     }
 
     #[test]

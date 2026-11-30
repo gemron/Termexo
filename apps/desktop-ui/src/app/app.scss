@@ -1207,6 +1207,13 @@ app-inspector-panel {
     grid-template-columns: 0 0 100% 0 0;
   }
 
+  // Release the named grid tracks so the absolute overlay panels anchor to .app-shell rather
+  // than a zero-width column (which otherwise computes a negative left offset in Safari/WebKit).
+  app-workspace-sidebar,
+  app-inspector-panel {
+    grid-area: auto;
+  }
+
   // Dismisses whichever panel floats above it; darkening the workspace is also what separates
   // the two, so the panels themselves carry no shadow. Their placement is in styles.scss, which
   // is where rules reaching into another component's host element live.
@@ -1233,19 +1240,6 @@ app-inspector-panel {
   }
 }
 
-@container terminal-tabs (max-width: 365px) {
-  .terminal-tabs:has(.global-notice-trigger) {
-    .workspace-reveal {
-      max-width: 45px;
-    }
-
-    .tab-strip .tab > app-icon {
-      // The icon component sets its display inline.
-      display: none !important;
-    }
-  }
-}
-
 @container terminal-tabs (max-width: 480px) {
   .tab-row-brand {
     gap: 4px;
@@ -1254,6 +1248,11 @@ app-inspector-panel {
 
   .workspace-reveal {
     max-width: 64px;
+    padding-inline: 3px;
+  }
+
+  .inspector-reveal {
+    margin-inline-end: 2px;
     padding-inline: 3px;
   }
 
@@ -1279,6 +1278,21 @@ app-inspector-panel {
     right: 1px;
     min-width: 24px;
     min-height: 26px;
+  }
+}
+
+@container terminal-tabs (max-width: 365px) {
+  .workspace-reveal {
+    max-width: 32px;
+
+    > span {
+      display: none;
+    }
+  }
+
+  .tab-strip .tab > app-icon {
+    // The icon component sets its display inline.
+    display: none !important;
   }
 }
 

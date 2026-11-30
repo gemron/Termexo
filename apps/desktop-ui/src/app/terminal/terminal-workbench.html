@@ -7,7 +7,7 @@
     [style.--terminal-rows]="renderedGridRows()"
     [style.--terminal-count]="visibleTerminalIds().length"
   >
-    @for (terminal of terminals(); track terminal.id + ':' + (terminal.runtimeRevision ?? 0)) {
+    @for (terminal of terminals(); track terminal.id) {
       <app-terminal-panel
         [class.workbench-hidden]="!isVisible(terminal.id)"
         [attr.aria-hidden]="!isVisible(terminal.id)"

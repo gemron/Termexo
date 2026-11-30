@@ -223,13 +223,28 @@ export class AppStateService {
    */
   applyExternalWorkspace(workspace: Workspace): void {
     const workspaces = this.workspaceItems();
-    this.recordExternalStatusChanges(
-      workspaces.find((item) => item.id === workspace.id),
-      workspace,
-    );
-    const merged = workspaces.some((item) => item.id === workspace.id)
-      ? workspaces.map((item) => (item.id === workspace.id ? workspace : item))
-      : [...workspaces, workspace];
+    const existing = workspaces.find((item) => item.id === workspace.id);
+    // An attached remote view may already hold a newer live PTY runtimeRevision than a stale
+    // workspace row saved by the host (for instance, before the host flushed its own adoption).
+    // Never regress runtimeRevision backwards, or the terminal panel would unnecessarily reset.
+    const reconciledWorkspace =
+      this.isAttachedRuntime() && existing
+        ? {
+            ...workspace,
+            terminals: workspace.terminals.map((incoming) => {
+              const local = existing.terminals.find((item) => item.id === incoming.id);
+              const localRevision = local?.runtimeRevision ?? 0;
+              const incomingRevision = incoming.runtimeRevision ?? 0;
+              return local && localRevision > incomingRevision
+                ? { ...incoming, runtimeRevision: localRevision }
+                : incoming;
+            }),
+          }
+        : workspace;
+    this.recordExternalStatusChanges(existing, reconciledWorkspace);
+    const merged = existing
+      ? workspaces.map((item) => (item.id === reconciledWorkspace.id ? reconciledWorkspace : item))
+      : [...workspaces, reconciledWorkspace];
     const orderedWorkspaces = this.normalizeWorkspaceOrder(
       // A workspace saved without a sort order is appended: the sort is stable, so it keeps the
       // position it was merged into rather than jumping to the front.

@@ -1173,5 +1173,49 @@ describe('AppStateService', () => {
       );
       expect(statusOf('terminal-running')).toBe('WAITING_APPROVAL');
     });
+
+    it('never regresses a live terminal runtimeRevision when a stale external workspace save arrives on remote', async () => {
+      const marker = document.createElement('meta');
+      marker.name = 'termexo-remote';
+      marker.content = JSON.stringify({ version: '0.18.2', secure: false });
+      document.head.append(marker);
+      try {
+        repository.list.mockResolvedValueOnce([
+          {
+            id: 'workspace-1',
+            name: 'Persisted workspace',
+            projectPath: 'D:\\dev\\persisted',
+            projectType: 'Local project',
+            activeBranch: 'main',
+            favorite: false,
+            lastOpenedAt: Date.now(),
+            layout: 'single',
+            terminals: [persistedTerminal('terminal-running', 'RUNNING', 0)],
+          },
+        ]);
+        gateway.liveTerminals.mockResolvedValue(new Map([['terminal-running', 2]]));
+        const remoteState = TestBed.runInInjectionContext(() => new AppStateService());
+        await remoteState.initialize();
+        expect(remoteState.workspaces()[0].terminals[0].runtimeRevision).toBe(2);
+
+        // Host saves workspace with a stale runtimeRevision (0) while switching focus/tabs.
+        remoteState.applyExternalWorkspace({
+          ...remoteState.workspaces()[0],
+          lastOpenedAt: Date.now() + 1_000,
+          terminals: [persistedTerminal('terminal-running', 'THINKING', 0)],
+        });
+        expect(remoteState.workspaces()[0].terminals[0].runtimeRevision).toBe(2);
+        expect(remoteState.workspaces()[0].terminals[0].status).toBe('THINKING');
+
+        // A genuine restart on host moves runtimeRevision forward to 3 and IS accepted.
+        remoteState.applyExternalWorkspace({
+          ...remoteState.workspaces()[0],
+          terminals: [persistedTerminal('terminal-running', 'STARTING', 3)],
+        });
+        expect(remoteState.workspaces()[0].terminals[0].runtimeRevision).toBe(3);
+      } finally {
+        marker.remove();
+      }
+    });
   });
 });
