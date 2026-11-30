@@ -42,10 +42,11 @@ await writeFile(
   npm(['install', '--global', '--prefix', prefix, archive, '--offline', '--no-audit', '--no-fund']),
 );
 const command = join(prefix, 'bin/termexo');
-assert.equal(execFileSync(command, ['--version'], { env, encoding: 'utf8' }).trim(), version);
 const headless = { ...env };
 delete headless.DISPLAY;
 delete headless.WAYLAND_DISPLAY;
+const versionOptions = { env: headless, encoding: 'utf8', timeout: 5000 };
+assert.equal(execFileSync(command, ['--version'], versionOptions).trim(), version);
 assert.match(
   execFileSync(command, ['--help'], { env: headless, encoding: 'utf8' }),
   /Linux termexo executable/,
@@ -59,6 +60,7 @@ const binary = execFileSync(process.execPath, ['--input-type=module', '-e', prep
   env,
   encoding: 'utf8',
 }).trim();
+assert.equal(execFileSync(binary, ['--version'], versionOptions).trim(), version);
 const result = execFileSync(command, [], { env, encoding: 'utf8', timeout: 30000 });
 assert(result.includes(binary));
 let pid;
@@ -114,7 +116,7 @@ const report = {
   state,
   checks: [
     'offline global npm installation',
-    'installed --version and headless --help',
+    'launcher and native --version and launcher --help without a display',
     'headless start fails with guidance',
     'real npm command launches GUI process',
     'cached npm payload passes native desktop and eight Bash argv checks',
