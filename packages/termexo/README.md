@@ -35,7 +35,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For a specific published release, run `npx termexo@0.18.2`.
+For a specific published release, run `npx termexo@0.18.3`.
 
 ### Linux system libraries
 
@@ -77,8 +77,11 @@ directory. `--help` and `--version` work without a display.
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
 
-## Version 0.18.2
+## Version 0.18.3
 
+- Stabilized remote terminals against repeated re-initialization and desktop/mobile focus-size fights (unfocused desktop guard, no-op ConPTY resize skip, monotonic remote `runtimeRevision`, and rows-only resize preservation).
+- Added desktop-like `/` slash-command hints, quick run, and direct CLI `/` menu passthrough to the mobile terminal input across all 6 agents.
+- Restored mobile access to the right-side Work Status panel with a direct top-right reveal button, keyboard-resize-resilient menus, and fixed mobile drawer grid anchoring and stacking.
 - Reorganized expanded 3D floating HUD (`Active` / `All` / `Notices` tabs) with active agents and matched provider quotas side by side, per-terminal mini token sparklines, and edge-docking shrink mode.
 - Fixed live token telemetry for OpenCode v2 (`session_v2` / `session_message`) and mid-turn Grok Build (`updates.jsonl`), plus custom account directory lookup.
 - Refined 3D floating HUD rotor thermal thresholds with a subtler overdrive ember glow.
@@ -106,7 +109,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.18.2)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.18.3)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

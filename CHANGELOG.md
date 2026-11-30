@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.18.3
+
+- **Eliminated repeated remote terminal re-initialization and focus/size fights.** Background desktop windows no longer claim PTY size or terminal focus without `document.hasFocus()`, ConPTY skips redundant same-size resizes, remote workspace sync preserves the higher `runtimeRevision` without remounting panels, and height-only resizes (such as mobile virtual keyboards) no longer clear and replay the terminal.
+- **Desktop-like `/` slash-command hints in mobile terminal input.** Added a `/` trigger button and live filtered command suggestion drawer above the mobile composer across all 6 agents (supporting English prefix/substring and localized Chinese search, quick one-tap send, direct `/` passthrough to open native CLI slash menus, and non-bracketed submission for single-line slash commands).
+- **Restored right-side Work Status panel access on mobile.** Restored the direct top-right Work Status reveal icon on narrow phone screens (with compact 365px topbar rules), kept overflow menus anchored open across height-only mobile keyboard resizes, and fixed mobile overlay drawer CSS grid anchoring and stacking above the scrim.
+
 ## V0.18.2
 
 - **Reorganized expanded 3D floating HUD with active agents and matched provider quotas.** Added `Active` / `All` / `Notices` tabs; the default `Active` view splits live agents alongside only the provider quota groups they are currently consuming, with inline remaining-quota pills and bidirectional hover highlighting.

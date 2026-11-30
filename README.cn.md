@@ -155,7 +155,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.18.2 预览说明](docs/releases/v0.18.2.md)，了解悬浮窗展开视图、每终端 Token 曲线、贴边缩小及 OpenCode、Grok Build 遥测改进。
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.18.3 发布说明](docs/releases/v0.18.3.md)，了解远程终端防反复初始化修复、移动端 `/` 命令提示及右侧工作状态面板恢复。
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -482,7 +482,8 @@ flowchart LR
 | V0.17.2 | 远程终端闪黑修复、任务 MCP 配置与 OpenCode 指令重试 | 已发布 |
 | V0.18.0 | 3D 互动悬浮窗、Token 实时遥测、跨 Agent 会话恢复与代理更新支持 | 已发布 |
 | V0.18.1 | 悬浮窗 3D 螺旋桨热力阈值与克制余烬效果调优 | 已发布 |
-| V0.18.2 | 悬浮窗活动与余量同屏重构、每终端迷你 Token 曲线、贴边缩小及 OpenCode / Grok Build 实时 Token 修复 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
+| V0.18.2 | 悬浮窗活动与余量同屏重构、每终端迷你 Token 曲线、贴边缩小及 OpenCode / Grok Build 实时 Token 修复 | 已发布 |
+| V0.18.3 | 远程终端防反复初始化与焦点抢占修复、移动端 `/` 斜杠命令提示及右侧工作状态面板恢复 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V1.0 | 稳定性、安全加固与恢复体验 | 规划中 |
 
 进行中的工作见 [Issues](https://github.com/gemron/Termexo/issues)，实际交付内容见

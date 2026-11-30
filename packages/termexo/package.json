@@ -1,6 +1,6 @@
 {
   "name": "termexo",
-  "version": "0.18.2",
+  "version": "0.18.3",
   "description": "Run the Termexo AI development workspace directly from npm on Windows, macOS and Linux",
   "type": "module",
   "bin": {
