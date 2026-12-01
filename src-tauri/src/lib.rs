@@ -132,15 +132,29 @@ pub fn run() {
                 tracing::warn!("{error}");
             }
 
-            // A status line left behind by an older or relocated Termexo fails on every agy
-            // session on this machine, including ones that have nothing to do with Termexo. It is
-            // repaired at startup rather than waiting for the next Antigravity terminal, which
-            // may never be opened. Nothing is installed where the user has no feed.
-            if let Ok(executable) = std::env::current_exe() {
-                match agent::antigravity_settings::refresh(&executable) {
-                    Ok(true) => tracing::info!("已更新 Antigravity 状态回传配置中的可执行文件路径"),
-                    Ok(false) => {}
-                    Err(error) => tracing::warn!(%error, "无法检查 Antigravity 状态回传配置"),
+            // Clean up any legacy Termexo statusLine left in `~/.gemini/antigravity-cli/settings.json`
+            // when `agy` supports per-session `--settings`; otherwise keep a legacy entry fresh.
+            if agent::antigravity_settings::has_termexo_entries().unwrap_or(false) {
+                if agent::AntigravityAdapter::new().supports_settings_flag() {
+                    match agent::antigravity_settings::restore_legacy_status_line() {
+                        Ok(true) => tracing::info!(
+                            "已自动清理 Antigravity 全局配置中的旧版 Termexo statusLine"
+                        ),
+                        Ok(false) => {}
+                        Err(error) => {
+                            tracing::warn!(%error, "无法恢复 Antigravity 全局 statusLine 配置")
+                        }
+                    }
+                } else if let Ok(executable) = std::env::current_exe() {
+                    match agent::antigravity_settings::refresh(&executable) {
+                        Ok(true) => {
+                            tracing::info!("已更新 Antigravity 状态回传配置中的可执行文件路径")
+                        }
+                        Ok(false) => {}
+                        Err(error) => {
+                            tracing::warn!(%error, "无法检查 Antigravity 状态回传配置")
+                        }
+                    }
                 }
             }
 

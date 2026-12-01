@@ -138,10 +138,11 @@ pub fn create_terminal(
         }
     }
 
-    let mut environment = match launch_environment
+    let prepared_environment = launch_environment
         .take(&request.terminal_id)
-        .map_err(|error| error.to_string())?
-    {
+        .map_err(|error| error.to_string())?;
+    let from_prepared_launch = prepared_environment.is_some();
+    let mut environment = match prepared_environment {
         Some(environment) => environment,
         None => {
             // None means this terminal is reconnecting rather than starting from a fresh
@@ -191,8 +192,16 @@ pub fn create_terminal(
         }
     }
     crate::process::apply_node_runtime(&mut environment);
-    if request.agent_type.as_deref() == Some("antigravity") && !request.account_login {
-        ensure_antigravity_status_feed();
+    if request.agent_type.as_deref() == Some("antigravity")
+        && !request.account_login
+        && !from_prepared_launch
+    {
+        ensure_antigravity_status_feed(
+            &hooks,
+            &request.terminal_id,
+            &mut request.command,
+            &mut environment,
+        );
     }
     if request.agent_type.as_deref() == Some("opencode") {
         OpenCodeAdapter::new()

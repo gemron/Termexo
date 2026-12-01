@@ -5,7 +5,7 @@
 //! must not be able to hang the caller.
 
 use std::ffi::OsStr;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::OnceLock;
@@ -149,6 +149,60 @@ pub fn run_with_timeout(command: &mut Command, timeout: Duration) -> io::Result<
     #[cfg(unix)]
     terminate_process_tree(&mut child);
 
+    Ok(Output {
+        status,
+        stdout: stdout_reader.join().unwrap_or_default(),
+        stderr: stderr_reader.join().unwrap_or_default(),
+    })
+}
+
+/// Runs a command with `stdin_bytes` piped to its stdin, terminating its process tree on timeout.
+pub fn run_with_stdin_and_timeout(
+    command: &mut Command,
+    stdin_bytes: &[u8],
+    timeout: Duration,
+) -> io::Result<Output> {
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    hide_window(command);
+    isolate_process_tree(command);
+
+    let mut child = command.spawn()?;
+    let mut stdin = child.stdin.take();
+    let payload = stdin_bytes.to_vec();
+    let stdin_writer = thread::spawn(move || {
+        if let Some(mut handle) = stdin.take() {
+            let _ = handle.write_all(&payload);
+            let _ = handle.flush();
+        }
+    });
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let stdout_reader = thread::spawn(move || read_stream(stdout));
+    let stderr_reader = thread::spawn(move || read_stream(stderr));
+
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if started.elapsed() >= timeout {
+            terminate_process_tree(&mut child);
+            let _ = stdin_writer.join();
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("命令在 {} 秒内没有结束。", timeout.as_secs()),
+            ));
+        }
+        thread::sleep(POLL_INTERVAL);
+    };
+
+    #[cfg(unix)]
+    terminate_process_tree(&mut child);
+
+    let _ = stdin_writer.join();
     Ok(Output {
         status,
         stdout: stdout_reader.join().unwrap_or_default(),

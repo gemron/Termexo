@@ -1,13 +1,15 @@
-//! Installing and removing Termexo's status feed in the Antigravity CLI's own settings.
+//! Per-session settings merging and legacy global-config cleanup for the Antigravity CLI.
 //!
-//! Every other agent Termexo drives can be configured for one launch: Claude takes a `--settings`
-//! file, Codex takes `-c` overrides, OpenCode takes a generated plugin. agy takes none of those —
-//! it has no documented per-invocation override of any kind — so the only way to learn what its
-//! agent is doing is to write into the settings file the user's own installation reads.
+//! Modern versions of `agy` accept `--settings <path>` to overlay `settings.json` keys for a
+//! single session without saving them back to `~/.gemini/antigravity-cli/settings.json`. Termexo
+//! uses that to inject its `statusLine` telemetry wrapper while merging the user's custom
+//! `statusLine` options (and forwarding their custom `statusLine.command` when configured), leaving
+//! the user's global `settings.json` untouched and automatically restoring any legacy entry an
+//! older Termexo previously wrote there.
 //!
-//! That makes this the one place Termexo edits a file it does not own, which is why everything
-//! here is written to be undone: the block is merged rather than overwritten, it is recognised by
-//! the command it points at, and removing it restores whatever was there before.
+//! Older `agy` binaries that lack `--settings` fall back to installing the feed in
+//! `~/.gemini/antigravity-cli/settings.json`, but only when the user has not configured a custom
+//! `statusLine` of their own.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,6 +26,17 @@ const SETTINGS_FILE: &str = "settings.json";
 const STATUS_SUBCOMMAND: &str = "agy-status";
 /// Workspaces the CLI will open without asking, which it records itself after the first prompt.
 const TRUSTED_WORKSPACES_KEY: &str = "trustedWorkspaces";
+
+/// Merged session `--settings` payload and forwarding metadata for one Antigravity launch.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AntigravitySessionSettings {
+    /// JSON object to write into the per-terminal `--settings` file.
+    pub settings: Value,
+    /// User's original `statusLine.command` to invoke from `termexo agy-status`, if active.
+    pub user_status_command: Option<String>,
+    /// True when `agy-status` should emit no stdout so `agy`'s built-in status line renders cleanly.
+    pub suppress_output: bool,
+}
 
 #[derive(Debug, Error)]
 pub enum AntigravitySettingsError {
@@ -68,6 +81,184 @@ pub fn describe() -> Result<AntigravityStatusFeed, AntigravitySettingsError> {
         installed: current.is_some_and(is_termexo_status_line),
         foreign_status_line: current.is_some_and(|value| !is_termexo_status_line(value)),
     })
+}
+
+/// Returns true when the global `settings.json` still contains Termexo-managed status-line entries.
+pub fn has_termexo_entries() -> Result<bool, AntigravitySettingsError> {
+    let path = settings_path().ok_or(AntigravitySettingsError::NoSettingsDirectory)?;
+    has_termexo_entries_in_path(&path)
+}
+
+fn has_termexo_entries_in_path(path: &Path) -> Result<bool, AntigravitySettingsError> {
+    let settings = read_settings(path)?;
+    Ok(settings
+        .get(STATUS_LINE_KEY)
+        .is_some_and(is_termexo_status_line)
+        || settings.contains_key(SAVED_STATUS_LINE_KEY))
+}
+
+/// Removes a legacy global Termexo `statusLine` from `~/.gemini/antigravity-cli/settings.json`,
+/// restoring `termexoPreviousStatusLine` if an older Termexo had saved one there.
+///
+/// A user's own `statusLine` is never modified or overwritten. Returns whether the file changed.
+pub fn restore_legacy_status_line() -> Result<bool, AntigravitySettingsError> {
+    let path = settings_path().ok_or(AntigravitySettingsError::NoSettingsDirectory)?;
+    restore_legacy_status_line_in_path(&path)
+}
+
+fn restore_legacy_status_line_in_path(path: &Path) -> Result<bool, AntigravitySettingsError> {
+    let mut settings = read_settings(path)?;
+    let current_is_termexo = settings
+        .get(STATUS_LINE_KEY)
+        .is_some_and(is_termexo_status_line);
+    if current_is_termexo {
+        let saved = settings
+            .remove(SAVED_STATUS_LINE_KEY)
+            .filter(|value| !is_termexo_status_line(value));
+        match saved {
+            Some(previous) => {
+                settings.insert(STATUS_LINE_KEY.into(), previous);
+            }
+            None => {
+                settings.remove(STATUS_LINE_KEY);
+            }
+        }
+        write_settings(path, &settings)?;
+        return Ok(true);
+    }
+    if settings.remove(SAVED_STATUS_LINE_KEY).is_some() {
+        write_settings(path, &settings)?;
+        return Ok(true);
+    }
+    Ok(false)
+}
+
+/// Reads the user's effective `statusLine` configuration from `~/.gemini/antigravity-cli/settings.json`,
+/// ignoring Termexo's own status line entry (and falling back to any stashed previous block).
+pub fn read_user_status_line() -> Result<Option<Value>, AntigravitySettingsError> {
+    let path = settings_path().ok_or(AntigravitySettingsError::NoSettingsDirectory)?;
+    read_user_status_line_in_path(&path)
+}
+
+fn read_user_status_line_in_path(path: &Path) -> Result<Option<Value>, AntigravitySettingsError> {
+    let settings = read_settings(path)?;
+    if let Some(current) = settings.get(STATUS_LINE_KEY) {
+        if !is_termexo_status_line(current) {
+            return Ok(Some(current.clone()));
+        }
+    }
+    if let Some(previous) = settings.get(SAVED_STATUS_LINE_KEY) {
+        if !is_termexo_status_line(previous) {
+            return Ok(Some(previous.clone()));
+        }
+    }
+    Ok(None)
+}
+
+/// Parses an existing `--settings` argument (either an inline JSON object or a path to a JSON file)
+/// so Termexo can merge user-supplied per-session settings instead of replacing them.
+pub fn parse_settings_override(raw: &str) -> Option<Map<String, Value>> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with('{') {
+        return serde_json::from_str::<Value>(trimmed)
+            .ok()
+            .and_then(|value| value.as_object().cloned());
+    }
+    let expanded = expand_tilde_path(trimmed);
+    let contents = fs::read_to_string(expanded).ok()?;
+    let contents = contents.trim_start_matches('\u{feff}').trim();
+    if contents.is_empty() {
+        return None;
+    }
+    serde_json::from_str::<Value>(contents)
+        .ok()
+        .and_then(|value| value.as_object().cloned())
+}
+
+/// Builds a per-session `--settings` JSON payload that preserves user settings and merges
+/// user `statusLine` options with Termexo's `agy-status` wrapper.
+///
+/// Only the keys in `base_override` (if any) plus the merged `statusLine` are included, so all
+/// other keys continue to load live from `~/.gemini/antigravity-cli/settings.json` and remain
+/// editable via `/config` during the session.
+pub fn build_session_settings(
+    executable: &Path,
+    user_status_line: Option<&Value>,
+    base_override: Option<&Map<String, Value>>,
+) -> AntigravitySessionSettings {
+    let mut merged = base_override.cloned().unwrap_or_default();
+    let effective_user_status_line = merged
+        .get(STATUS_LINE_KEY)
+        .filter(|value| !is_termexo_status_line(value))
+        .cloned()
+        .or_else(|| {
+            user_status_line
+                .filter(|value| !is_termexo_status_line(value))
+                .cloned()
+        });
+
+    let active_custom = effective_user_status_line
+        .as_ref()
+        .and_then(Value::as_object)
+        .and_then(|object| {
+            let disabled = object.get("enabled").and_then(Value::as_bool) == Some(false);
+            if disabled {
+                return None;
+            }
+            let command = object
+                .get("command")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|command| !command.is_empty())?;
+            Some((object.clone(), command.to_owned()))
+        });
+
+    if let Some((mut status_line, user_command)) = active_custom {
+        status_line.insert("type".into(), json!("command"));
+        status_line.insert("command".into(), json!(termexo_status_command(executable)));
+        status_line.insert("enabled".into(), json!(true));
+        merged.insert(STATUS_LINE_KEY.into(), Value::Object(status_line));
+        AntigravitySessionSettings {
+            settings: Value::Object(merged),
+            user_status_command: Some(user_command),
+            suppress_output: false,
+        }
+    } else {
+        // Preserve the CLI's native built-in status line when the user has no active custom script:
+        // stacking with the default while `agy-status` emits empty stdout keeps telemetry flowing
+        // without replacing or duplicating the footer.
+        merged.insert(
+            STATUS_LINE_KEY.into(),
+            json!({
+                "type": "command",
+                "command": termexo_status_command(executable),
+                "enabled": true,
+                "padding": 0,
+                "stack_with_default": true,
+            }),
+        );
+        AntigravitySessionSettings {
+            settings: Value::Object(merged),
+            user_status_command: None,
+            suppress_output: true,
+        }
+    }
+}
+
+fn expand_tilde_path(raw: &str) -> PathBuf {
+    if raw == "~" {
+        if let Some(home) = crate::platform::home_dir() {
+            return home;
+        }
+    } else if let Some(rest) = raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
+        if let Some(home) = crate::platform::home_dir() {
+            return home.join(rest);
+        }
+    }
+    PathBuf::from(raw)
 }
 
 /// Points the CLI's status feed at Termexo, keeping whatever was configured before.
@@ -146,10 +337,14 @@ pub fn trust_workspace(workspace: &str) -> Result<(), AntigravitySettingsError> 
     write_settings(&path, &settings)
 }
 
+fn termexo_status_command(executable: &Path) -> String {
+    format!("{} {STATUS_SUBCOMMAND}", command_path(executable))
+}
+
 fn status_line_block(executable: &Path) -> Value {
     json!({
         "type": "command",
-        "command": format!("{} {STATUS_SUBCOMMAND}", command_path(executable)),
+        "command": termexo_status_command(executable),
     })
 }
 
@@ -218,10 +413,11 @@ fn read_settings(path: &Path) -> Result<Map<String, Value>, AntigravitySettingsE
         // No settings file yet is normal before the CLI's first run.
         return Ok(Map::new());
     };
+    let contents = contents.trim_start_matches('\u{feff}');
     if contents.trim().is_empty() {
         return Ok(Map::new());
     }
-    match serde_json::from_str::<Value>(&contents)? {
+    match serde_json::from_str::<Value>(contents)? {
         Value::Object(object) => Ok(object),
         other => Err(AntigravitySettingsError::NotAnObject(
             other.to_string().chars().take(40).collect(),
@@ -437,5 +633,211 @@ mod tests {
             "Windows path folding must not apply to Unix workspaces"
         );
         write_settings(&path, &settings).unwrap();
+    }
+
+    #[test]
+    fn restore_legacy_status_line_restores_saved_user_block_and_cleans_up() {
+        let path = settings_file(
+            "restore-saved",
+            r#"{
+                "model": "Gemini 4 Neon (High)",
+                "statusLine": {
+                    "type": "command",
+                    "command": "C:\\Termexo\\termexo.exe agy-status",
+                    "enabled": true
+                },
+                "termexoPreviousStatusLine": {
+                    "type": "command",
+                    "command": "~/.gemini/antigravity-cli/statusline.sh",
+                    "padding": 1,
+                    "stack_with_default": true
+                }
+            }"#,
+        );
+
+        assert!(has_termexo_entries_in_path(&path).unwrap());
+        assert!(restore_legacy_status_line_in_path(&path).unwrap());
+        assert!(!has_termexo_entries_in_path(&path).unwrap());
+
+        let reread = read_settings(&path).unwrap();
+        assert_eq!(reread.get("model").unwrap(), "Gemini 4 Neon (High)");
+        assert!(reread.get(SAVED_STATUS_LINE_KEY).is_none());
+        let restored = reread.get(STATUS_LINE_KEY).unwrap();
+        assert_eq!(
+            restored.get("command").and_then(Value::as_str),
+            Some("~/.gemini/antigravity-cli/statusline.sh")
+        );
+        assert_eq!(restored.get("padding").and_then(Value::as_u64), Some(1));
+        assert_eq!(
+            restored.get("stack_with_default").and_then(Value::as_bool),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn restore_legacy_status_line_removes_termexo_block_when_no_previous_existed() {
+        let path = settings_file(
+            "restore-empty",
+            r#"{
+                "verbosity": "high",
+                "statusLine": {
+                    "type": "command",
+                    "command": "C:\\Termexo\\termexo.exe agy-status",
+                    "enabled": true
+                }
+            }"#,
+        );
+
+        assert!(restore_legacy_status_line_in_path(&path).unwrap());
+        let reread = read_settings(&path).unwrap();
+        assert_eq!(reread.get("verbosity").unwrap(), "high");
+        assert!(reread.get(STATUS_LINE_KEY).is_none());
+        assert!(reread.get(SAVED_STATUS_LINE_KEY).is_none());
+        assert!(!restore_legacy_status_line_in_path(&path).unwrap());
+    }
+
+    #[test]
+    fn restore_legacy_status_line_never_touches_foreign_status_line() {
+        let path = settings_file(
+            "restore-foreign",
+            r#"{
+                "statusLine": {
+                    "type": "command",
+                    "command": "my-custom-statusline"
+                },
+                "termexoPreviousStatusLine": {
+                    "type": "command",
+                    "command": "old-statusline"
+                }
+            }"#,
+        );
+
+        assert!(restore_legacy_status_line_in_path(&path).unwrap());
+        let reread = read_settings(&path).unwrap();
+        assert_eq!(
+            reread
+                .get(STATUS_LINE_KEY)
+                .and_then(|value| value.get("command"))
+                .and_then(Value::as_str),
+            Some("my-custom-statusline")
+        );
+        assert!(reread.get(SAVED_STATUS_LINE_KEY).is_none());
+    }
+
+    #[test]
+    fn build_session_settings_merges_user_status_line_properties_and_captures_command() {
+        let user_status = json!({
+            "type": "command",
+            "command": "~/.gemini/antigravity-cli/statusline.sh",
+            "padding": 2,
+            "stack_with_default": true,
+            "customOption": "kept"
+        });
+        let session = build_session_settings(
+            Path::new(r"C:\Termexo\termexo.exe"),
+            Some(&user_status),
+            None,
+        );
+
+        assert_eq!(
+            session.user_status_command.as_deref(),
+            Some("~/.gemini/antigravity-cli/statusline.sh")
+        );
+        assert!(!session.suppress_output);
+        let status_line = session.settings.get(STATUS_LINE_KEY).unwrap();
+        assert!(is_termexo_status_line(status_line));
+        assert_eq!(status_line.get("padding").and_then(Value::as_u64), Some(2));
+        assert_eq!(
+            status_line
+                .get("stack_with_default")
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            status_line.get("customOption").and_then(Value::as_str),
+            Some("kept")
+        );
+        assert_eq!(status_line.get("enabled").and_then(Value::as_bool), Some(true));
+    }
+
+    #[test]
+    fn build_session_settings_honors_disabled_user_status_line_by_stacking_with_default() {
+        let user_status = json!({
+            "type": "command",
+            "command": "my-disabled-script",
+            "enabled": false,
+            "padding": 2
+        });
+        let session = build_session_settings(
+            Path::new(r"C:\Termexo\termexo.exe"),
+            Some(&user_status),
+            None,
+        );
+
+        assert!(session.user_status_command.is_none());
+        assert!(session.suppress_output);
+        let status_line = session.settings.get(STATUS_LINE_KEY).unwrap();
+        assert!(is_termexo_status_line(status_line));
+        assert_eq!(
+            status_line
+                .get("stack_with_default")
+                .and_then(Value::as_bool),
+            Some(true)
+        );
+        assert_eq!(status_line.get("padding").and_then(Value::as_u64), Some(0));
+    }
+
+    #[test]
+    fn build_session_settings_merges_explicit_settings_override_keys_and_status_line() {
+        let user_status = json!({
+            "type": "command",
+            "command": "global-status.sh"
+        });
+        let override_map = parse_settings_override(
+            r#"{
+                "verbosity": "low",
+                "colorScheme": "tokyo night",
+                "statusLine": {
+                    "type": "command",
+                    "command": "override-status.sh",
+                    "padding": 1
+                }
+            }"#,
+        )
+        .unwrap();
+        let session = build_session_settings(
+            Path::new(r"C:\Termexo\termexo.exe"),
+            Some(&user_status),
+            Some(&override_map),
+        );
+
+        assert_eq!(session.user_status_command.as_deref(), Some("override-status.sh"));
+        assert!(!session.suppress_output);
+        assert_eq!(
+            session.settings.get("verbosity").and_then(Value::as_str),
+            Some("low")
+        );
+        assert_eq!(
+            session.settings.get("colorScheme").and_then(Value::as_str),
+            Some("tokyo night")
+        );
+        assert_eq!(
+            session
+                .settings
+                .get(STATUS_LINE_KEY)
+                .and_then(|value| value.get("padding"))
+                .and_then(Value::as_u64),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn parse_settings_override_handles_utf8_bom_file() {
+        let path = settings_file("bom", "\u{feff}{\"verbosity\":\"high\"}");
+        let parsed = parse_settings_override(&path.to_string_lossy()).unwrap();
+        assert_eq!(
+            parsed.get("verbosity").and_then(Value::as_str),
+            Some("high")
+        );
     }
 }

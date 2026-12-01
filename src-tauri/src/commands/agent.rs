@@ -1039,26 +1039,67 @@ pub async fn list_antigravity_models() -> Result<Vec<AntigravityModel>, String> 
     .map_err(|error| error.to_string())?
 }
 
-/// Ensures Termexo's Antigravity status feed is installed and points at this executable.
+/// Configures Termexo's Antigravity status feed for one terminal launch or relaunch.
 ///
-/// Enabled by default without separate user configuration. Called when launching or reconnecting
-/// an Antigravity terminal so machines that never run Antigravity are untouched. A failure is
-/// logged and the launch continues, because losing the status display is a far smaller thing than
-/// losing the terminal.
-pub(crate) fn ensure_antigravity_status_feed() {
-    let installed = match antigravity_settings::describe() {
-        Ok(feed) => feed.installed,
+/// Modern `agy` binaries support `--settings <path>`, so Termexo generates a per-terminal settings
+/// file merging the user's custom `statusLine` (and any existing `--settings` override) without
+/// modifying `~/.gemini/antigravity-cli/settings.json`, and restores any legacy global entry written
+/// by an older Termexo. Older `agy` binaries fall back to global installation, but never overwrite a
+/// user's own `statusLine`.
+pub(crate) fn ensure_antigravity_status_feed(
+    hooks: &HookEventStore,
+    terminal_id: &str,
+    command: &mut Option<String>,
+    environment: &mut HashMap<String, String>,
+) {
+    let adapter = AntigravityAdapter::new();
+    if adapter.supports_settings_flag() {
+        match antigravity_settings::restore_legacy_status_line() {
+            Ok(true) => tracing::info!("已自动清理 Antigravity 全局配置中的旧版 Termexo statusLine"),
+            Ok(false) => {}
+            Err(error) => tracing::warn!(%error, "无法恢复 Antigravity 全局 statusLine 配置"),
+        }
+        let base_override = command
+            .as_deref()
+            .and_then(AntigravityAdapter::extract_settings_arg)
+            .filter(|existing| !hooks.is_termexo_antigravity_settings_path(existing))
+            .and_then(|existing| antigravity_settings::parse_settings_override(&existing));
+        match hooks.prepare_antigravity_runtime(terminal_id, base_override.as_ref()) {
+            Ok(runtime) => {
+                HookEventStore::apply_antigravity_status_environment(environment, &runtime);
+                if let Some(cmd) = command.as_mut() {
+                    AntigravityAdapter::ensure_settings_arg(cmd, &runtime.settings_path);
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, terminal_id, "无法生成 Antigravity 会话配置，跳过状态回传");
+            }
+        }
+        return;
+    }
+
+    ensure_legacy_antigravity_status_feed();
+}
+
+fn ensure_legacy_antigravity_status_feed() {
+    let feed = match antigravity_settings::describe() {
+        Ok(feed) => feed,
         Err(error) => {
             tracing::warn!(%error, "无法读取 Antigravity 配置，跳过状态回传的安装");
             return;
         }
     };
+    if feed.foreign_status_line {
+        tracing::info!(
+            settings_path = %feed.settings_path,
+            "当前 Antigravity CLI 不支持 --settings，保留用户自定义 statusLine，不进行覆写"
+        );
+        return;
+    }
     let Ok(executable) = std::env::current_exe() else {
         return;
     };
-    // An installed feed still has to match this installation: the command carries the path of the
-    // executable that wrote it, and an older Termexo wrote it in a shape the CLI cannot run.
-    let written = if installed {
+    let written = if feed.installed {
         antigravity_settings::refresh(&executable).map(|_| ())
     } else {
         antigravity_settings::install(&executable).map(|_| ())
@@ -1076,14 +1117,13 @@ pub fn prepare_antigravity_launch(
     launch_environment: State<'_, LaunchEnvironmentStore>,
     hooks: State<'_, HookEventStore>,
 ) -> Result<AgentLaunchSpec, String> {
-    let environment = antigravity_launch_environment(
+    let mut environment = antigravity_launch_environment(
         &database,
         &credentials,
         &hooks,
         &request.terminal_id,
         request.workspace_id.as_deref(),
     )?;
-    ensure_antigravity_status_feed();
     // The CLI stops to ask about an unfamiliar workspace on first launch, which in a terminal
     // opened to do something else is the last thing the user expects to deal with.
     if let Some(directory) = request.working_directory.as_deref() {
@@ -1091,19 +1131,24 @@ pub fn prepare_antigravity_launch(
             tracing::warn!(%error, "无法将工作目录写入 Antigravity 的信任列表");
         }
     }
-    log_proxy_environment(&environment);
-    launch_environment
-        .put(request.terminal_id, environment)
-        .map_err(|error| error.to_string())?;
-    AntigravityAdapter::new()
+    let mut spec = AntigravityAdapter::new()
         .build_launch_command(&AntigravityLaunchOptions {
             session_id: request.session_id,
             model: request.model,
             effort: request.effort,
+            settings_path: None,
             continue_last: request.continue_last,
             auto_confirm: request.auto_confirm,
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    let mut command = Some(spec.command);
+    ensure_antigravity_status_feed(&hooks, &request.terminal_id, &mut command, &mut environment);
+    spec.command = command.unwrap_or_default();
+    log_proxy_environment(&environment);
+    launch_environment
+        .put(request.terminal_id, environment)
+        .map_err(|error| error.to_string())?;
+    Ok(spec)
 }
 
 #[tauri::command(async)]

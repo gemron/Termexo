@@ -90,6 +90,9 @@ pub struct AntigravityLaunchOptions {
     /// Reasoning depth, which the CLI takes as `--effort`; absent leaves its own default alone.
     #[serde(default)]
     pub effort: Option<String>,
+    /// Per-session `--settings` JSON file merged with the user's own `statusLine` configuration.
+    #[serde(default)]
+    pub settings_path: Option<String>,
     #[serde(default)]
     pub continue_last: bool,
     #[serde(default)]

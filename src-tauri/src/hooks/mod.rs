@@ -40,6 +40,10 @@ pub enum HookError {
 
 const TERMEXO_ANTIGRAVITY_EVENT_FILE: &str = "TERMEXO_ANTIGRAVITY_EVENT_FILE";
 const TERMEXO_ANTIGRAVITY_TERMINAL_ID: &str = "TERMEXO_ANTIGRAVITY_TERMINAL_ID";
+const TERMEXO_ANTIGRAVITY_USER_STATUS_COMMAND: &str = "TERMEXO_ANTIGRAVITY_USER_STATUS_COMMAND";
+const TERMEXO_ANTIGRAVITY_STATUS_SUPPRESS: &str = "TERMEXO_ANTIGRAVITY_STATUS_SUPPRESS";
+/// agy cancels a status-line script after 5 seconds; keep forwarding comfortably inside that cap.
+const ANTIGRAVITY_USER_STATUS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
 const TERMEXO_GROK_EVENT_FILE: &str = "TERMEXO_GROK_EVENT_FILE";
 const TERMEXO_GROK_TERMINAL_ID: &str = "TERMEXO_GROK_TERMINAL_ID";
 
@@ -133,6 +137,13 @@ pub struct AgentEvent {
 pub struct ClaudeRuntimeSettings {
     pub settings_path: String,
     pub event_file: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct AntigravityRuntimeSettings {
+    pub settings_path: String,
+    pub user_status_command: Option<String>,
+    pub suppress_output: bool,
 }
 
 #[derive(Debug)]
@@ -355,9 +366,6 @@ impl HookEventStore {
     }
 
     /// The variables the Antigravity status script reads out of its own environment.
-    ///
-    /// agy has no per-invocation configuration, so the script installed in the user's settings is
-    /// shared by every terminal; this is what tells each run which terminal it is reporting for.
     pub fn antigravity_environment(&self, terminal_id: &str) -> HashMap<String, String> {
         HashMap::from([
             (
@@ -368,6 +376,84 @@ impl HookEventStore {
             // Keeps the self-updater from rewriting the binary underneath a running terminal.
             ("AGY_CLI_DISABLE_AUTO_UPDATE".into(), "true".into()),
         ])
+    }
+
+    /// Writes a per-terminal Antigravity `--settings` file merging the user's own `statusLine`
+    /// (and any explicit `--settings` override) with Termexo's `agy-status` wrapper.
+    pub fn prepare_antigravity_runtime(
+        &self,
+        terminal_id: &str,
+        base_override: Option<&serde_json::Map<String, Value>>,
+    ) -> Result<AntigravityRuntimeSettings, HookError> {
+        let executable = std::env::current_exe()?;
+        let user_status_line = match crate::agent::antigravity_settings::read_user_status_line() {
+            Ok(value) => value,
+            Err(error) => {
+                tracing::warn!(%error, "无法读取用户的 Antigravity statusLine 配置，将使用默认会话配置");
+                None
+            }
+        };
+        self.prepare_antigravity_runtime_with(
+            terminal_id,
+            &executable,
+            user_status_line.as_ref(),
+            base_override,
+        )
+    }
+
+    fn prepare_antigravity_runtime_with(
+        &self,
+        terminal_id: &str,
+        executable: &Path,
+        user_status_line: Option<&Value>,
+        base_override: Option<&serde_json::Map<String, Value>>,
+    ) -> Result<AntigravityRuntimeSettings, HookError> {
+        let session = crate::agent::antigravity_settings::build_session_settings(
+            executable,
+            user_status_line,
+            base_override,
+        );
+        let safe_id = safe_terminal_filename_id(terminal_id);
+        let settings_path = self
+            .runtime_directory
+            .join(format!("antigravity-{safe_id}.settings.json"));
+        fs::write(&settings_path, serde_json::to_vec_pretty(&session.settings)?)?;
+        Ok(AntigravityRuntimeSettings {
+            settings_path: settings_path.to_string_lossy().into_owned(),
+            user_status_command: session.user_status_command,
+            suppress_output: session.suppress_output,
+        })
+    }
+
+    /// Returns true if `candidate` points to a Termexo-generated Antigravity session settings file.
+    pub fn is_termexo_antigravity_settings_path(&self, candidate: &str) -> bool {
+        let path = Path::new(candidate.trim());
+        let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
+            return false;
+        };
+        if !file_name.starts_with("antigravity-") || !file_name.ends_with(".settings.json") {
+            return false;
+        }
+        path.parent().is_some_and(|parent| {
+            crate::platform::paths_equal(
+                &parent.to_string_lossy(),
+                &self.runtime_directory.to_string_lossy(),
+            )
+        })
+    }
+
+    /// Applies per-session status-line forwarding variables to an Antigravity launch environment.
+    pub fn apply_antigravity_status_environment(
+        environment: &mut HashMap<String, String>,
+        runtime: &AntigravityRuntimeSettings,
+    ) {
+        environment.remove(TERMEXO_ANTIGRAVITY_USER_STATUS_COMMAND);
+        environment.remove(TERMEXO_ANTIGRAVITY_STATUS_SUPPRESS);
+        if let Some(command) = runtime.user_status_command.as_deref() {
+            environment.insert(TERMEXO_ANTIGRAVITY_USER_STATUS_COMMAND.into(), command.into());
+        } else if runtime.suppress_output {
+            environment.insert(TERMEXO_ANTIGRAVITY_STATUS_SUPPRESS.into(), "1".into());
+        }
     }
 
     /// Clears remembered status and cached token counters from a previous process on this terminal
@@ -676,17 +762,30 @@ pub fn capture_antigravity_status_from_cli() -> Result<(), HookError> {
     std::io::stdin().read_to_string(&mut input)?;
     let payload: Value = serde_json::from_str(&input).unwrap_or_else(|_| json!({ "raw": input }));
 
-    // The status line is written into the CLI's own global settings, so it runs for every agy
-    // session on the machine — including ones Termexo did not start, which carry none of its
-    // environment. Those have no terminal to attribute the state to: the line is still drawn, and
-    // only the recording is skipped. Failing them instead would have the CLI report an error on
-    // every update and disable the status line after thirty of them.
+    // A legacy global installation can still run for agy sessions Termexo did not start, which
+    // carry none of its environment. Those have no terminal to attribute the state to: the line
+    // is still drawn, and only the recording is skipped. Failing them instead would have the CLI
+    // report an error on every update and disable the status line after thirty of them.
     let terminal = env::var(TERMEXO_ANTIGRAVITY_EVENT_FILE)
         .ok()
         .zip(env::var(TERMEXO_ANTIGRAVITY_TERMINAL_ID).ok());
+    let user_command = env::var(TERMEXO_ANTIGRAVITY_USER_STATUS_COMMAND).ok();
+    let suppress_output = env::var(TERMEXO_ANTIGRAVITY_STATUS_SUPPRESS)
+        .ok()
+        .is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"));
 
     // Printed first: a failure to record the event must not also cost the user their status line.
-    println!("{}", antigravity_status_line(&payload));
+    let output = render_antigravity_status_output(
+        &input,
+        &payload,
+        user_command.as_deref(),
+        suppress_output,
+    );
+    if !output.is_empty() {
+        let mut stdout = std::io::stdout();
+        let _ = stdout.write_all(&output);
+        let _ = stdout.flush();
+    }
     if let Some((event_file, terminal_id)) = terminal {
         persist_antigravity_tokens(&event_file, &terminal_id, &payload);
         if let Err(error) = record_antigravity_status(&event_file, terminal_id, payload) {
@@ -694,6 +793,102 @@ pub fn capture_antigravity_status_from_cli() -> Result<(), HookError> {
         }
     }
     Ok(())
+}
+
+fn render_antigravity_status_output(
+    raw_input: &str,
+    payload: &Value,
+    user_command: Option<&str>,
+    suppress_output: bool,
+) -> Vec<u8> {
+    if let Some(command) = user_command.map(str::trim).filter(|cmd| !cmd.is_empty()) {
+        if let Some(output) = forward_antigravity_status_command(command, raw_input) {
+            return output;
+        }
+    }
+    if suppress_output {
+        return Vec::new();
+    }
+    format!("{}\n", antigravity_status_line(payload)).into_bytes()
+}
+
+fn forward_antigravity_status_command(command: &str, stdin_payload: &str) -> Option<Vec<u8>> {
+    let expanded = expand_leading_tilde_in_command(command);
+    #[cfg(windows)]
+    let mut child = {
+        use std::os::windows::process::CommandExt;
+        let mut cmd = hidden_command("cmd.exe");
+        cmd.raw_arg(format!("/S /C \"{expanded}\""));
+        cmd
+    };
+    #[cfg(not(windows))]
+    let mut child = {
+        let mut cmd = hidden_command("/bin/sh");
+        cmd.args(["-c", &expanded]);
+        cmd
+    };
+    // Prevent accidental recursion if the user's command somehow calls back into Termexo.
+    child.env_remove(TERMEXO_ANTIGRAVITY_USER_STATUS_COMMAND);
+    child.env_remove(TERMEXO_ANTIGRAVITY_STATUS_SUPPRESS);
+
+    match crate::process::run_with_stdin_and_timeout(
+        &mut child,
+        stdin_payload.as_bytes(),
+        ANTIGRAVITY_USER_STATUS_TIMEOUT,
+    ) {
+        Ok(output) if output.status.success() => Some(output.stdout),
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            if !stderr.trim().is_empty() {
+                eprintln!("Antigravity 自定义 statusLine 执行失败：{}", stderr.trim());
+            }
+            None
+        }
+        Err(error) => {
+            eprintln!("无法执行 Antigravity 自定义 statusLine：{error}");
+            None
+        }
+    }
+}
+
+/// Expands a leading `~` in a status-line shell command the same way `agy` does.
+fn expand_leading_tilde_in_command(command: &str) -> String {
+    let trimmed = command.trim();
+    let Some(home) = crate::platform::home_dir() else {
+        return trimmed.to_owned();
+    };
+    let home_str = home.to_string_lossy();
+    if let Some(rest) = trimmed.strip_prefix("~/").or_else(|| trimmed.strip_prefix("~\\")) {
+        let sep = if trimmed.starts_with("~\\") { "\\" } else { "/" };
+        let (path_tail, remainder) = match rest.find(char::is_whitespace) {
+            Some(index) => (&rest[..index], &rest[index..]),
+            None => (rest, ""),
+        };
+        let joined = format!("{home_str}{sep}{path_tail}");
+        if home_str.contains(char::is_whitespace) {
+            #[cfg(windows)]
+            return format!("\"{joined}\"{remainder}");
+            #[cfg(not(windows))]
+            return format!("{}{remainder}", crate::platform::shell_quote(&joined));
+        }
+        return format!("{joined}{remainder}");
+    }
+    for quote in ['"', '\''] {
+        if let Some(after_quote) = trimmed.strip_prefix(quote) {
+            if let Some(rest) = after_quote
+                .strip_prefix("~/")
+                .or_else(|| after_quote.strip_prefix("~\\"))
+            {
+                let sep = if after_quote.starts_with("~\\") {
+                    "\\"
+                } else {
+                    "/"
+                };
+                return format!("{quote}{home_str}{sep}{rest}");
+            }
+        }
+    }
+    trimmed.to_owned()
 }
 
 /// Persists Antigravity's live `context_window` token counters on every status-line tick (~300 ms
@@ -835,10 +1030,8 @@ fn record_antigravity_status(
     Ok(())
 }
 
-/// The memory file for a terminal, beside the spool; the id is reduced to characters that are safe
-/// in a file name, since it arrives through the environment of a process Termexo does not control.
-fn antigravity_status_memory_file(event_file: &str, terminal_id: &str) -> PathBuf {
-    let safe_id = terminal_id
+fn safe_terminal_filename_id(terminal_id: &str) -> String {
+    let sanitized: String = terminal_id
         .chars()
         .map(|character| {
             if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
@@ -847,7 +1040,18 @@ fn antigravity_status_memory_file(event_file: &str, terminal_id: &str) -> PathBu
                 '_'
             }
         })
-        .collect::<String>();
+        .collect();
+    if sanitized.is_empty() {
+        "default".into()
+    } else {
+        sanitized
+    }
+}
+
+/// The memory file for a terminal, beside the spool; the id is reduced to characters that are safe
+/// in a file name, since it arrives through the environment of a process Termexo does not control.
+fn antigravity_status_memory_file(event_file: &str, terminal_id: &str) -> PathBuf {
+    let safe_id = safe_terminal_filename_id(terminal_id);
     Path::new(event_file)
         .parent()
         .unwrap_or_else(|| Path::new(""))
@@ -2760,6 +2964,119 @@ mod tests {
         assert!(store.read_new_events().unwrap().is_empty());
 
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn antigravity_runtime_settings_merges_user_status_line_and_sets_environment() {
+        let directory = std::env::temp_dir().join(format!(
+            "termexo-agy-runtime-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&directory);
+        let store = HookEventStore::new(&directory).unwrap();
+        let user_status = json!({
+            "type": "command",
+            "command": "my-status-script --json",
+            "padding": 1,
+            "stack_with_default": true
+        });
+        let runtime = store
+            .prepare_antigravity_runtime_with(
+                "term-42",
+                Path::new(r"C:\Termexo\termexo.exe"),
+                Some(&user_status),
+                None,
+            )
+            .unwrap();
+
+        assert!(store.is_termexo_antigravity_settings_path(&runtime.settings_path));
+        assert!(!store.is_termexo_antigravity_settings_path("/tmp/user.settings.json"));
+        assert_eq!(
+            runtime.user_status_command.as_deref(),
+            Some("my-status-script --json")
+        );
+        assert!(!runtime.suppress_output);
+
+        let written: Value =
+            serde_json::from_str(&fs::read_to_string(&runtime.settings_path).unwrap()).unwrap();
+        assert_eq!(
+            written["statusLine"]["padding"].as_u64(),
+            Some(1)
+        );
+        assert_eq!(
+            written["statusLine"]["stack_with_default"].as_bool(),
+            Some(true)
+        );
+        assert!(written["statusLine"]["command"]
+            .as_str()
+            .unwrap()
+            .contains("agy-status"));
+
+        let mut env_map = store.antigravity_environment("term-42");
+        HookEventStore::apply_antigravity_status_environment(&mut env_map, &runtime);
+        assert_eq!(
+            env_map
+                .get(TERMEXO_ANTIGRAVITY_USER_STATUS_COMMAND)
+                .map(String::as_str),
+            Some("my-status-script --json")
+        );
+        assert!(!env_map.contains_key(TERMEXO_ANTIGRAVITY_STATUS_SUPPRESS));
+
+        // When no custom statusLine is configured, suppress_output replaces the user command.
+        let default_runtime = store
+            .prepare_antigravity_runtime_with(
+                "term-42",
+                Path::new(r"C:\Termexo\termexo.exe"),
+                None,
+                None,
+            )
+            .unwrap();
+        HookEventStore::apply_antigravity_status_environment(&mut env_map, &default_runtime);
+        assert!(!env_map.contains_key(TERMEXO_ANTIGRAVITY_USER_STATUS_COMMAND));
+        assert_eq!(
+            env_map
+                .get(TERMEXO_ANTIGRAVITY_STATUS_SUPPRESS)
+                .map(String::as_str),
+            Some("1")
+        );
+
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn render_antigravity_status_output_forwards_user_command_and_honors_suppress() {
+        let payload = json!({
+            "model": { "display_name": "Gemini 4 Neon (High)" },
+            "agent_state": "working"
+        });
+        let raw_input = serde_json::to_string(&payload).unwrap();
+
+        // Suppressed mode emits nothing so agy's native built-in status line renders untouched.
+        assert!(render_antigravity_status_output(&raw_input, &payload, None, true).is_empty());
+
+        // Legacy / unsuppressed mode falls back to Termexo's compact status line.
+        let fallback = String::from_utf8(render_antigravity_status_output(
+            &raw_input, &payload, None, false,
+        ))
+        .unwrap();
+        assert_eq!(fallback.trim(), "Gemini 4 Neon (High) · working");
+
+        // User statusLine command receives stdin JSON and its stdout is returned verbatim.
+        #[cfg(windows)]
+        let echo_command = "findstr \"agent_state\"";
+        #[cfg(not(windows))]
+        let echo_command = "cat";
+        let forwarded = String::from_utf8(render_antigravity_status_output(
+            &raw_input,
+            &payload,
+            Some(echo_command),
+            false,
+        ))
+        .unwrap();
+        assert!(
+            forwarded.contains("\"agent_state\":\"working\""),
+            "expected forwarded stdout to contain stdin JSON, got: {forwarded:?}"
+        );
     }
 
     /// The scratch directory a manual hook-lab run works in, and the terminal id it reports as.

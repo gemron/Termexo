@@ -1,9 +1,11 @@
 use super::cli::command_paths;
 use crate::platform::{paths_equal, shell_invoke, shell_quote};
+use std::collections::HashMap;
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Output;
-use std::time::Duration;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, SystemTime};
 
 use thiserror::Error;
 
@@ -25,6 +27,12 @@ const DISABLE_AUTO_UPDATE_ENV: &str = "AGY_CLI_DISABLE_AUTO_UPDATE";
 const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
 /// Listing models reaches the service, so it is given longer than a local version check.
 const MODEL_LIST_TIMEOUT: Duration = Duration::from_secs(45);
+const SETTINGS_FLAG: &str = "--settings";
+
+/// Cached `--settings` capability probes keyed by executable path and last-modified time,
+/// so upgrading `agy` in place automatically refreshes capability detection.
+static SETTINGS_FLAG_CACHE: OnceLock<Mutex<HashMap<(PathBuf, Option<SystemTime>), bool>>> =
+    OnceLock::new();
 
 /// Conversations are summarised in one database beside the transcripts.
 ///
@@ -186,6 +194,50 @@ impl AntigravityAdapter {
         }
         Ok(parse_models(&String::from_utf8_lossy(&output.stdout)))
     }
+
+    /// Probes whether the installed `agy` binary accepts `--settings` for per-session overrides.
+    pub fn supports_settings_flag(&self) -> bool {
+        let Some(executable) = self.find_executable() else {
+            return false;
+        };
+        let modified = executable.metadata().and_then(|meta| meta.modified()).ok();
+        let cache_key = (executable.clone(), modified);
+        let cache = SETTINGS_FLAG_CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+        if let Ok(guard) = cache.lock() {
+            if let Some(&supported) = guard.get(&cache_key) {
+                return supported;
+            }
+        }
+        let supported = self
+            .run(&["--help"], VERSION_TIMEOUT)
+            .map(|output| {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                supports_settings_flag_in_help(&stdout) || supports_settings_flag_in_help(&stderr)
+            })
+            .unwrap_or(false);
+        if let Ok(mut guard) = cache.lock() {
+            guard.insert(cache_key, supported);
+        }
+        supported
+    }
+
+    /// Extracts an existing `--settings` argument value from a launch command, if present.
+    pub fn extract_settings_arg(command: &str) -> Option<String> {
+        find_settings_arg(command).map(|found| found.value)
+    }
+
+    /// Ensures the launch command carries `--settings <settings_path>`, replacing any existing
+    /// `--settings` argument rather than duplicating it.
+    pub fn ensure_settings_arg(command: &mut String, settings_path: &str) {
+        let replacement = format!("{SETTINGS_FLAG} {}", shell_quote(settings_path));
+        if let Some(found) = find_settings_arg(command) {
+            command.replace_range(found.span_start..found.span_end, &replacement);
+        } else {
+            command.push(' ');
+            command.push_str(&replacement);
+        }
+    }
 }
 
 impl AgentAdapter for AntigravityAdapter {
@@ -248,6 +300,7 @@ impl AgentAdapter for AntigravityAdapter {
         }
         append_option(&mut command, "--model", options.model.as_deref());
         append_option(&mut command, "--effort", options.effort.as_deref());
+        append_option(&mut command, SETTINGS_FLAG, options.settings_path.as_deref());
         if options.auto_confirm {
             // The CLI's own wording for it: every tool runs without asking.
             command.push_str(" --dangerously-skip-permissions");
@@ -395,6 +448,126 @@ fn append_option(command: &mut String, flag: &str, value: Option<&str>) {
         command.push(' ');
         command.push_str(&shell_quote(value));
     }
+}
+
+fn supports_settings_flag_in_help(help: &str) -> bool {
+    help.split_whitespace().any(|token| {
+        token == SETTINGS_FLAG
+            || token.starts_with("--settings=")
+            || token.trim_end_matches([',', ':']) == SETTINGS_FLAG
+    })
+}
+
+struct SettingsArgMatch {
+    span_start: usize,
+    span_end: usize,
+    value: String,
+}
+
+fn find_settings_arg(command: &str) -> Option<SettingsArgMatch> {
+    let tokens = scan_shell_tokens(command);
+    for index in 0..tokens.len() {
+        let token = &tokens[index];
+        if token.value == SETTINGS_FLAG {
+            let next = tokens.get(index + 1)?;
+            return Some(SettingsArgMatch {
+                span_start: token.start,
+                span_end: next.end,
+                value: next.value.clone(),
+            });
+        }
+        if let Some(rest) = token.value.strip_prefix("--settings=") {
+            return Some(SettingsArgMatch {
+                span_start: token.start,
+                span_end: token.end,
+                value: rest.to_owned(),
+            });
+        }
+    }
+    None
+}
+
+struct ShellToken {
+    start: usize,
+    end: usize,
+    value: String,
+}
+
+fn scan_shell_tokens(input: &str) -> Vec<ShellToken> {
+    let bytes = input.as_bytes();
+    let mut index = 0;
+    let mut tokens = Vec::new();
+    while index < bytes.len() {
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        if index >= bytes.len() {
+            break;
+        }
+        let start = index;
+        let mut value = String::new();
+        while index < bytes.len() && !bytes[index].is_ascii_whitespace() {
+            match bytes[index] {
+                b'\'' => {
+                    index += 1;
+                    while index < bytes.len() {
+                        if bytes[index] == b'\'' {
+                            // PowerShell escapes `'` as `''` inside single quotes.
+                            if index + 1 < bytes.len() && bytes[index + 1] == b'\'' {
+                                value.push('\'');
+                                index += 2;
+                            } else {
+                                index += 1;
+                                break;
+                            }
+                        } else {
+                            let ch = input[index..].chars().next().unwrap();
+                            value.push(ch);
+                            index += ch.len_utf8();
+                        }
+                    }
+                }
+                b'"' => {
+                    index += 1;
+                    while index < bytes.len() {
+                        if bytes[index] == b'"' {
+                            index += 1;
+                            break;
+                        } else if bytes[index] == b'\\' && index + 1 < bytes.len() {
+                            let next = bytes[index + 1];
+                            if next == b'"' || next == b'\\' {
+                                value.push(next as char);
+                                index += 2;
+                                continue;
+                            }
+                            value.push('\\');
+                            index += 1;
+                        } else {
+                            let ch = input[index..].chars().next().unwrap();
+                            value.push(ch);
+                            index += ch.len_utf8();
+                        }
+                    }
+                }
+                b'\\' if index + 1 < bytes.len() && bytes[index + 1] == b'\'' => {
+                    // POSIX shell_quote emits `'\''` when escaping single quotes.
+                    value.push('\'');
+                    index += 2;
+                }
+                _ => {
+                    let ch = input[index..].chars().next().unwrap();
+                    value.push(ch);
+                    index += ch.len_utf8();
+                }
+            }
+        }
+        tokens.push(ShellToken {
+            start,
+            end: index,
+            value,
+        });
+    }
+    tokens
 }
 
 #[cfg(test)]
@@ -554,6 +727,7 @@ mod tests {
                 session_id: Some("abc-123".into()),
                 model: Some("gemini-3.8-flash-high".into()),
                 effort: None,
+                settings_path: None,
                 continue_last: false,
                 auto_confirm: false,
             })
@@ -584,6 +758,7 @@ mod tests {
                 session_id: None,
                 model: None,
                 effort: None,
+                settings_path: None,
                 continue_last: true,
                 auto_confirm: true,
             })
@@ -591,5 +766,74 @@ mod tests {
 
         assert!(spec.command.contains("--continue"));
         assert!(spec.command.contains("--dangerously-skip-permissions"));
+    }
+
+    #[test]
+    fn launch_command_includes_settings_path_when_provided() {
+        let executable = temporary_directory("settings-arg").join("agy.exe");
+        std::fs::write(&executable, b"").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let adapter = AntigravityAdapter {
+            executable_override: Some(executable),
+            data_directory_override: None,
+        };
+
+        let spec = adapter
+            .build_launch_command(&AntigravityLaunchOptions {
+                session_id: None,
+                model: None,
+                effort: None,
+                settings_path: Some("/tmp/antigravity-term-1.settings.json".into()),
+                continue_last: false,
+                auto_confirm: false,
+            })
+            .unwrap();
+
+        assert!(spec
+            .command
+            .contains("--settings '/tmp/antigravity-term-1.settings.json'"));
+    }
+
+    #[test]
+    fn ensure_settings_arg_appends_or_replaces_existing_settings_flag() {
+        let mut command = String::from("& 'C:\\agy\\agy.exe' --continue");
+        assert_eq!(AntigravityAdapter::extract_settings_arg(&command), None);
+
+        AntigravityAdapter::ensure_settings_arg(&mut command, r"C:\runtime\agy-1.settings.json");
+        assert_eq!(
+            AntigravityAdapter::extract_settings_arg(&command).as_deref(),
+            Some(r"C:\runtime\agy-1.settings.json")
+        );
+
+        AntigravityAdapter::ensure_settings_arg(&mut command, r"C:\runtime\agy-2.settings.json");
+        assert_eq!(command.matches("--settings").count(), 1);
+        assert_eq!(
+            AntigravityAdapter::extract_settings_arg(&command).as_deref(),
+            Some(r"C:\runtime\agy-2.settings.json")
+        );
+
+        let mut inline_cmd =
+            String::from("agy --settings='{\"verbosity\":\"low\"}' --model gemini");
+        assert_eq!(
+            AntigravityAdapter::extract_settings_arg(&inline_cmd).as_deref(),
+            Some("{\"verbosity\":\"low\"}")
+        );
+        AntigravityAdapter::ensure_settings_arg(&mut inline_cmd, "/tmp/merged.json");
+        assert_eq!(inline_cmd.matches("--settings").count(), 1);
+        assert!(inline_cmd.contains("--model gemini"));
+    }
+
+    #[test]
+    fn supports_settings_flag_detects_flag_in_help_output() {
+        assert!(supports_settings_flag_in_help(
+            "  --sandbox    Run in sandbox\n  --settings   Settings for this session only\n"
+        ));
+        assert!(!supports_settings_flag_in_help(
+            "  --sandbox    Run in sandbox\n  --model      Model for session\n"
+        ));
     }
 }
