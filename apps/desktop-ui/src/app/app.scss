@@ -589,7 +589,7 @@ app-inspector-panel {
 
   > button {
     display: grid;
-    grid-template-columns: 26px minmax(0, 1fr) auto;
+    grid-template-columns: 26px minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 6px;
     width: 100%;
@@ -606,6 +606,37 @@ app-inspector-panel {
     }
 
     &:disabled { opacity: 0.42; }
+  }
+
+  .workspace-tool-switch {
+    grid-column: 4;
+    display: grid;
+    align-items: center;
+    width: 26px;
+    height: 15px;
+    padding: 2px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface-inset);
+
+    &::before {
+      content: '';
+      width: 9px;
+      height: 9px;
+      justify-self: start;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+  }
+
+  > button[aria-checked='true'] .workspace-tool-switch {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 24%, var(--surface-inset));
+
+    &::before {
+      justify-self: end;
+      background: var(--accent);
+    }
   }
 
   app-icon {

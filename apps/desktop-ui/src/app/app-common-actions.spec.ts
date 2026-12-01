@@ -14,7 +14,7 @@ import { RemoteConnectionService } from './core/services/remote-connection.servi
 interface RecognitionFlow {
   workspaceView: WritableSignal<string>;
   workspaceTools(): { tool: string }[];
-  chooseWorkspaceAction(tool: 'common-actions'): void;
+  toggleWorkspaceTool(tool: 'common-actions'): void;
   codexLaunchOpen: WritableSignal<boolean>;
   openCodexLaunch(): Promise<void>;
   closeCodexLaunch(): void;
@@ -50,7 +50,7 @@ describe('continuous common action recognition', () => {
     (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {};
     vi.spyOn(flow, 'openCodexLaunch').mockImplementation(async () => flow.codexLaunchOpen.set(true));
     vi.spyOn(flow, 'deliverTerminalPrompt').mockResolvedValue(undefined);
-    flow.chooseWorkspaceAction('common-actions');
+    flow.toggleWorkspaceTool('common-actions');
   });
   afterEach(() => {
     delete (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];

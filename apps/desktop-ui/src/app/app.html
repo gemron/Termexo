@@ -369,64 +369,77 @@
                 <p id="workspace-menu-heading">{{ 'workspace.section' | t }}</p>
                 <button
                   type="button"
-                  role="menuitem"
+                  role="menuitemcheckbox"
                   data-testid="common-actions-open"
+                  [attr.aria-checked]="isWorkspaceToolOpen('common-actions')"
+                  [attr.aria-current]="workspaceView() === 'common-actions' ? 'page' : null"
                   [disabled]="!state.activeWorkspace()"
-                  (click)="chooseWorkspaceAction('common-actions')"
+                  (click)="newTerminalButton.focus(); toggleWorkspaceTool('common-actions')"
                 >
                   <app-icon name="command" [size]="14" />
                   <strong>{{ 'commonActions.title' | t }}</strong>
                   @if (commonActions.reviews()[state.activeWorkspace()?.id ?? '']) {
                     <small>{{ 'commonActions.reviewPending' | t }}</small>
                   }
+                  <span class="workspace-tool-switch" aria-hidden="true"></span>
                 </button>
                 <button
                   type="button"
-                  role="menuitem"
+                  role="menuitemcheckbox"
                   data-testid="task-board-toggle"
+                  [attr.aria-checked]="isWorkspaceToolOpen('tasks')"
                   [attr.aria-current]="workspaceView() === 'tasks' ? 'page' : null"
                   [disabled]="!state.activeWorkspace()"
-                  (click)="chooseWorkspaceAction('tasks')"
+                  (click)="newTerminalButton.focus(); toggleWorkspaceTool('tasks')"
                 >
                   <app-icon name="layout" [size]="14" />
                   <strong>{{ 'workspace.viewTasks' | t }}</strong>
                   @if (activeTodoCount() > 0) {
                     <small>{{ activeTodoCount() }}</small>
                   }
+                  <span class="workspace-tool-switch" aria-hidden="true"></span>
                 </button>
+                @let gitOpen = isWorkspaceToolOpen('git');
                 <button
                   type="button"
-                  role="menuitem"
+                  role="menuitemcheckbox"
                   data-testid="git-view-toggle"
+                  [attr.aria-checked]="gitOpen"
                   [attr.aria-current]="workspaceView() === 'git' ? 'page' : null"
-                  [disabled]="!git.overview()?.available"
+                  [disabled]="!gitOpen && !git.overview()?.available"
                   [title]="
-                    previewMode
-                      ? ('preview.desktopOnly' | t)
-                      : git.overview()?.available
-                        ? ('git.open' | t)
-                        : git.error()
-                          ? ('git.overviewFailed' | t) + ': ' + git.error()
-                          : git.loading() || !git.overview()
-                            ? ('git.detecting' | t)
-                            : ('git.unavailable' | t)
+                    gitOpen
+                      ? ''
+                      : previewMode
+                        ? ('preview.desktopOnly' | t)
+                        : git.overview()?.available
+                          ? ('git.open' | t)
+                          : git.error()
+                            ? ('git.overviewFailed' | t) + ': ' + git.error()
+                            : git.loading() || !git.overview()
+                              ? ('git.detecting' | t)
+                              : ('git.unavailable' | t)
                   "
-                  (click)="chooseWorkspaceAction('git')"
+                  (click)="newTerminalButton.focus(); toggleWorkspaceTool('git')"
                 >
                   <app-icon name="git-branch" [size]="14" />
                   <strong>{{ 'git.button' | t }}</strong>
                   @if ((git.overview()?.changes?.length ?? 0) > 0) {
                     <small>{{ git.overview()?.changes?.length }}</small>
                   }
+                  <span class="workspace-tool-switch" aria-hidden="true"></span>
                 </button>
                 <button
                   type="button"
-                  role="menuitem"
+                  role="menuitemcheckbox"
                   data-testid="session-center-open"
-                  (click)="chooseWorkspaceAction('sessions')"
+                  [attr.aria-checked]="isWorkspaceToolOpen('sessions')"
+                  [attr.aria-current]="workspaceView() === 'sessions' ? 'page' : null"
+                  (click)="newTerminalButton.focus(); toggleWorkspaceTool('sessions')"
                 >
                   <app-icon name="history" [size]="14" />
                   <strong>{{ 'terminal.sessionCenter' | t }}</strong>
+                  <span class="workspace-tool-switch" aria-hidden="true"></span>
                 </button>
               </div>
             </div>

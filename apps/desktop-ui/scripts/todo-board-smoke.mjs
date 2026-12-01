@@ -17,6 +17,19 @@ const openExecutionSettings = async (page) => {
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
 };
 
+const openTaskBoard = async (page) => {
+  const tab = page.locator('#workspace-tool-tab-tasks');
+  if (!(await tab.count())) {
+    await page.getByTestId('new-terminal-menu').click();
+    await page.getByTestId('task-board-toggle').click();
+  } else if (await tab.isVisible()) {
+    await tab.click();
+  } else {
+    await page.getByTestId('tab-overflow-toggle').click();
+    await page.locator('#workbench-overflow-tabs').getByRole('menuitem', { name: /^(任务|Tasks)$/ }).click();
+  }
+};
+
 /** A prompt reaches the PTY as several writes, so delivery outlives the click that starts it. */
 const waitForPromptDelivery = (page, title) =>
   page.waitForFunction((taskTitle) => {
@@ -44,8 +57,7 @@ try {
   await page.goto(APP_URL, { waitUntil: 'networkidle' });
   await page.evaluate(() => localStorage.clear());
   await page.reload({ waitUntil: 'networkidle' });
-  await page.getByTestId('new-terminal-menu').click();
-  await page.getByTestId('task-board-toggle').click();
+  await openTaskBoard(page);
   const board = page.getByTestId('task-kanban');
   await board.waitFor();
 
@@ -454,8 +466,7 @@ try {
     );
   }
 
-  await page.getByTestId('new-terminal-menu').click();
-  await page.getByTestId('task-board-toggle').click();
+  await openTaskBoard(page);
   await board.waitFor();
   const firstExecution = await page.evaluate(() => {
     const root = document.querySelector('app-root');
@@ -774,8 +785,7 @@ try {
   }
 
   await page.reload({ waitUntil: 'networkidle' });
-  await page.getByTestId('new-terminal-menu').click();
-  await page.getByTestId('task-board-toggle').click();
+  await openTaskBoard(page);
   await page
     .locator('.kanban-column[data-stage="verified"] .task-card')
     .filter({ hasText: title })

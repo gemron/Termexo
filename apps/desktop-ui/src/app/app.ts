@@ -199,6 +199,7 @@ import { GitWorkbenchComponent } from './git/git-workbench';
 
 type SidebarResizeTarget = 'workspace' | 'inspector';
 type WorkspaceTool = 'common-actions' | 'tasks' | 'git' | 'sessions';
+type OpenWorkspaceTool = { workspaceId: string | null; tool: WorkspaceTool };
 type WorkspaceView = 'terminal' | 'preview' | WorkspaceTool;
 type WorkbenchTab =
   | { view: 'terminal'; id: string; terminal: TerminalSession }
@@ -211,6 +212,7 @@ const WORKSPACE_TOOL_TABS = {
   git: { label: 'git.button', icon: 'git-branch' },
   sessions: { label: 'terminal.sessionCenter', icon: 'history' },
 } satisfies Record<WorkspaceTool, { label: string; icon: string }>;
+const WORKSPACE_TOOL_TABS_STORAGE_KEY = 'termexo.workspaceToolTabs.v1';
 
 /** How a resume should proceed once the CLI's hold on the session has been dealt with. */
 interface BackgroundReclaim {
@@ -293,6 +295,28 @@ function readStoredString(key: string, fallback: string): string {
     return window.localStorage.getItem(key) ?? fallback;
   } catch {
     return fallback;
+  }
+}
+
+function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
+  try {
+    const saved: unknown = JSON.parse(readStoredString(WORKSPACE_TOOL_TABS_STORAGE_KEY, '[]'));
+    if (!Array.isArray(saved)) return [];
+
+    const tabs: OpenWorkspaceTool[] = [];
+    for (const item of saved) {
+      if (!item || typeof item !== 'object') continue;
+      const { workspaceId, tool } = item as Partial<OpenWorkspaceTool>;
+      if (typeof tool !== 'string' || !Object.hasOwn(WORKSPACE_TOOL_TABS, tool)) continue;
+      if (typeof workspaceId !== 'string' && workspaceId !== null) continue;
+      if (workspaceId === '' || (workspaceId === null && tool !== 'sessions')) continue;
+      if (!tabs.some((tab) => tab.workspaceId === workspaceId && tab.tool === tool)) {
+        tabs.push({ workspaceId, tool });
+      }
+    }
+    return tabs;
+  } catch {
+    return [];
   }
 }
 
@@ -420,7 +444,7 @@ export class App {
     source: this.workspaceTabScope,
     computation: (): WorkspaceView => 'terminal',
   });
-  private readonly openedWorkspaceTools = signal<{ workspaceId: string | null; tool: WorkspaceTool }[]>([]);
+  private readonly openedWorkspaceTools = signal(readStoredWorkspaceTools());
   protected readonly workspaceTools = computed(() => {
     const workspaceId = this.workspaceTabScope();
     return this.openedWorkspaceTools().filter((tab) => tab.workspaceId === workspaceId);
@@ -2649,18 +2673,31 @@ export class App {
     this.layoutRevision.update((revision) => revision + 1);
   }
 
-  protected chooseWorkspaceAction(tool: WorkspaceTool): void {
+  protected isWorkspaceToolOpen(tool: WorkspaceTool): boolean {
+    return this.workspaceTools().some((tab) => tab.tool === tool);
+  }
+
+  protected toggleWorkspaceTool(tool: WorkspaceTool): void {
     this.agentMenuOpen.set(false);
-    this.openWorkspaceTool(tool);
+    if (this.isWorkspaceToolOpen(tool)) {
+      this.closeWorkspaceTool(tool);
+    } else {
+      this.openWorkspaceTool(tool);
+    }
   }
 
   private openWorkspaceTool(tool: WorkspaceTool): void {
     const workspaceId = this.workspaceTabScope();
     if (workspaceId === null && tool !== 'sessions') return;
-    if (!this.workspaceTools().some((tab) => tab.tool === tool)) {
-      this.openedWorkspaceTools.update((tabs) => [...tabs, { workspaceId, tool }]);
+    if (!this.isWorkspaceToolOpen(tool)) {
+      this.setOpenWorkspaceTools([...this.openedWorkspaceTools(), { workspaceId, tool }]);
     }
     this.selectWorkspaceTool(tool);
+  }
+
+  private setOpenWorkspaceTools(tabs: OpenWorkspaceTool[]): void {
+    this.openedWorkspaceTools.set(tabs);
+    this.storePreference(WORKSPACE_TOOL_TABS_STORAGE_KEY, JSON.stringify(tabs));
   }
 
   protected selectWorkspaceTool(tool: WorkspaceTool): void {
@@ -2676,7 +2713,7 @@ export class App {
     const index = tabs.findIndex((tab) => tab.tool === tool);
     if (index < 0) return;
     const closed = tabs[index];
-    this.openedWorkspaceTools.update((open) => open.filter((tab) => tab !== closed));
+    this.setOpenWorkspaceTools(this.openedWorkspaceTools().filter((tab) => tab !== closed));
     if (tool === 'common-actions') this.returnToCommonActionReview.set(null);
     if (this.workspaceView() !== tool) return;
 
@@ -2872,7 +2909,9 @@ export class App {
       this.mountedWorkspaceIds.update((workspaceIds) =>
         workspaceIds.filter((workspaceId) => workspaceId !== workspace.id),
       );
-      this.openedWorkspaceTools.update((tabs) => tabs.filter((tab) => tab.workspaceId !== workspace.id));
+      this.setOpenWorkspaceTools(
+        this.openedWorkspaceTools().filter((tab) => tab.workspaceId !== workspace.id),
+      );
       this.todos.deleteWorkspace(workspace.id);
       this.mountWorkspace(this.state.activeWorkspace()?.id);
       this.preferredTerminalIds.update((items) => {
@@ -2930,7 +2969,9 @@ export class App {
         throw new Error(this.i18n.t('workspace.mergeEndpointsNotFound'));
       }
 
-      this.openedWorkspaceTools.update((tabs) => tabs.filter((tab) => tab.workspaceId !== sourceWorkspace.id));
+      this.setOpenWorkspaceTools(
+        this.openedWorkspaceTools().filter((tab) => tab.workspaceId !== sourceWorkspace.id),
+      );
       this.todos.mergeWorkspaces(sourceWorkspace.id, mergedWorkspace);
 
       this.mountedWorkspaceIds.update((workspaceIds) =>

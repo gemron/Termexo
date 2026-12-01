@@ -14,7 +14,8 @@ interface PreviewFlow {
   toggleTerminalFocus(id: string): void;
   toggleTerminalLayoutFill(id: string): void;
   workspaceTools(): readonly { tool: string }[];
-  chooseWorkspaceAction(tool: 'common-actions' | 'tasks' | 'git' | 'sessions'): void;
+  toggleWorkspaceTool(tool: 'common-actions' | 'tasks' | 'git' | 'sessions'): void;
+  selectWorkspaceTool(tool: 'common-actions' | 'tasks' | 'git' | 'sessions'): void;
   closeWorkspaceTool(tool: 'common-actions' | 'tasks' | 'git' | 'sessions'): void;
   selectTerminal(id: string): void;
   openProjectPreview(): Promise<void>;
@@ -22,10 +23,12 @@ interface PreviewFlow {
 }
 
 describe('content preview tab', () => {
+  const workspaceToolsStorageKey = 'termexo.workspaceToolTabs.v1';
   let flow: PreviewFlow;
   let state: AppStateService;
   let preview: ProjectPreviewService;
   beforeEach(async () => {
+    localStorage.removeItem(workspaceToolsStorageKey);
     vi.spyOn(App.prototype as unknown as { initialize(): Promise<void> }, 'initialize')
       .mockResolvedValue(undefined);
     TestBed.configureTestingModule({
@@ -40,6 +43,7 @@ describe('content preview tab', () => {
     TestBed.tick();
   });
   afterEach(() => {
+    localStorage.removeItem(workspaceToolsStorageKey);
     vi.restoreAllMocks();
   });
 
@@ -144,7 +148,7 @@ describe('content preview tab', () => {
     TestBed.tick();
     expect(flow.workspaceView()).toBe('terminal');
 
-    flow.chooseWorkspaceAction('tasks');
+    flow.toggleWorkspaceTool('tasks');
     state.updateTerminalStatus(background.id, 'COMPLETED');
     TestBed.tick();
     expect(flow.workspaceView()).toBe('tasks');
@@ -154,9 +158,9 @@ describe('content preview tab', () => {
   it('reuses an open tool tab, includes it in shortcuts, and keeps tools scoped to their workspace', async () => {
     const workspace = state.activeWorkspace()!;
     state.createTerminal({ agentType: 'shell' }, workspace.id);
-    flow.chooseWorkspaceAction('tasks');
-    flow.chooseWorkspaceAction('sessions');
-    flow.chooseWorkspaceAction('tasks');
+    flow.toggleWorkspaceTool('tasks');
+    flow.toggleWorkspaceTool('sessions');
+    flow.selectWorkspaceTool('tasks');
     expect(flow.workspaceTools().map((tab) => tab.tool)).toEqual(['tasks', 'sessions']);
     expect(flow.workspaceView()).toBe('tasks');
 
@@ -170,6 +174,31 @@ describe('content preview tab', () => {
     expect(flow.workspaceView()).toBe('terminal');
     state.selectWorkspace(workspace.id);
     expect(flow.workspaceTools().map((tab) => tab.tool)).toEqual(['tasks']);
+  });
+
+  it('restores each workspace’s tool switches after a new app instance is created', async () => {
+    const firstWorkspace = state.activeWorkspace()!;
+    for (const tool of ['common-actions', 'tasks', 'git', 'sessions'] as const) {
+      flow.toggleWorkspaceTool(tool);
+    }
+    flow.toggleWorkspaceTool('sessions');
+    expect(flow.workspaceView()).toBe('git');
+    flow.closeWorkspaceTool('git');
+    expect(flow.workspaceView()).toBe('tasks');
+
+    await state.createWorkspace('Other', 'D:/other');
+    const secondWorkspace = state.activeWorkspace()!;
+    flow.toggleWorkspaceTool('sessions');
+
+    const reloaded = TestBed.createComponent(App).componentInstance as unknown as PreviewFlow;
+    expect(reloaded.workspaceTools().map((tab) => tab.tool)).toEqual(['sessions']);
+
+    state.selectWorkspace(firstWorkspace.id);
+    expect(reloaded.workspaceTools().map((tab) => tab.tool)).toEqual(['common-actions', 'tasks']);
+    expect(reloaded.workspaceView()).toBe('terminal');
+
+    state.selectWorkspace(secondWorkspace.id);
+    expect(reloaded.workspaceTools().map((tab) => tab.tool)).toEqual(['sessions']);
   });
 
   it('focuses the selected pane and restores the previous split or layout fill', () => {
@@ -201,7 +230,7 @@ describe('content preview tab', () => {
     expect(flow.visibleTerminalIds()).toHaveLength(2);
 
     flow.toggleTerminalFocus(second.id);
-    flow.chooseWorkspaceAction('tasks');
+    flow.toggleWorkspaceTool('tasks');
     expect(flow.terminalFocusMode()).toBe(false);
     flow.selectTerminal(second.id);
     expect(flow.terminalFocusMode()).toBe(false);
