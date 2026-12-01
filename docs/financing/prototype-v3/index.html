@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Termexo · 开发任务工作台原型 v2.3</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%236bd6b9'/%3E%3Ctext x='9' y='23' fill='%23102f26' font-family='sans-serif' font-size='22'%3ET%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="?mode=tasks" aria-label="Termexo 工作台"><span class="brand-mark">T<span>_</span></span>Termexo</a>
+    <div class="breadcrumb">工作区 <span>/</span> <strong>Termexo</strong><span class="branch">⑂ main</span></div>
+    <div class="top-actions"><span class="prototype-tag">交互原型 v2.3</span><button class="icon-button" data-action="theme" aria-label="切换浅色或深色主题" title="切换主题">◐</button><button class="button subtle" data-action="scenarios">演示场景 <span>⌄</span></button></div>
+  </header>
+  <div class="app-layout">
+    <aside class="sidebar">
+      <div class="project-switch"><span class="project-avatar">Te</span><div><strong>Termexo</strong><small>本地项目</small></div><span class="muted">⌄</span></div>
+      <span class="nav-caption">工作空间</span>
+      <nav aria-label="工作区导航">
+        <button class="nav-button active" data-view="workspace"><span class="nav-icon">▦</span><span>工作区</span><kbd>1</kbd></button>
+        <button class="nav-button" data-view="terminal"><span class="nav-icon">›_</span><span>终端与预览</span><span class="nav-count">3</span></button>
+        <button class="nav-button" data-view="backups"><span class="nav-icon">▤</span><span>成果与备份</span></button>
+      </nav>
+      <div class="sidebar-section"><span class="nav-caption">项目</span><div class="project-item"><span class="status-dot"></span><span>Termexo</span><small>当前</small></div><div class="project-item muted"><span class="project-mini">S</span><span>sample-project</span></div></div>
+      <div class="sidebar-bottom"><div class="local-badge"><span class="status-dot"></span><span>本地工作区</span></div><p>演示数据 · 不连接 CLI<br>不会修改项目文件</p><button class="nav-button" data-action="help"><span class="nav-icon">?</span><span>原型使用说明</span></button><div class="profile"><span>G</span><div><strong>开发者</strong><small>个人工作空间</small></div></div></div>
+    </aside>
+    <main class="main">
+      <div class="workspace-heading"><div><div class="eyebrow">WORKSPACE</div><h1 id="page-title">工作区</h1></div><div class="mode-switch" role="group" aria-label="工作模式"><button data-mode="classic" aria-pressed="true">经典模式</button><button data-mode="tasks" aria-pressed="false">开发任务 <span class="new-dot"></span></button></div></div>
+      <nav class="mobile-nav" aria-label="窄屏工作区导航"><button data-view="workspace">工作区</button><button data-view="terminal">终端与预览</button><button data-view="backups">成果与备份</button></nav>
+      <div class="demo-notice"><span class="info-icon">i</span><span>这是可点击的交互原型。所有执行、检查、停止和备份结果均为演示。</span><button data-action="scenarios">切换场景 ↗</button></div>
+      <section id="workspace-view" class="view">
+        <div id="classic-workspace" class="classic-layout">
+          <div class="classic-heading"><div><h2>继续你的工作</h2><p class="muted">终端、预览和常用操作，保持熟悉的使用方式。</p></div><button class="button primary" data-action="enter-tasks">体验开发任务 <span>↗</span></button></div>
+          <div class="classic-grid"><article class="surface terminal-card"><div class="panel-heading"><h3>终端</h3><span class="pill">Codex CLI</span></div><div class="terminal-output"><p><span class="code-green">❯</span> 当前项目：Termexo</p><p class="muted">工作目录 D:\projects\termexo</p><p>准备好后，继续输入你的开发任务。</p></div><label for="classic-input">终端草稿 <span class="muted">仅演示，不执行</span></label><textarea id="classic-input" spellcheck="false" placeholder="在这里输入；切换模式后草稿仍然保留…"></textarea><div class="terminal-foot"><span class="status-dot"></span>会话已连接（演示）<span>UTF-8 · PowerShell</span></div></article><div class="classic-side"><article class="surface"><div class="panel-heading"><h3>常用操作</h3><span class="muted">3 项</span></div><button class="action-row" data-command="npm run dev"><span>启动开发环境</span><code>npm run dev</code><span>↗</span></button><button class="action-row" data-command="npm test"><span>运行检查</span><code>npm test</code><span>↗</span></button><button class="action-row" data-command="npm run build"><span>构建项目</span><code>npm run build</code><span>↗</span></button></article><article class="surface"><div class="panel-heading"><h3>最近预览</h3><button class="text-button" data-view="terminal">打开 →</button></div><div class="recent-file"><span class="file-icon">TS</span><div><strong>session.ts</strong><small>src/preview · 代码预览</small></div></div><p class="muted small">内容预览作为独立标签，与终端并列。</p></article></div></div>
+        </div>
+        <div id="task-workspace" class="task-workspace" hidden>
+          <aside class="task-list-panel"><div class="task-list-title"><h2>开发任务 <span id="task-count">3</span></h2><button class="icon-button" data-action="new-task" aria-label="新建开发任务">＋</button></div><div class="task-filter">当前项目 <span>⌄</span></div><div id="task-list"></div><div class="task-list-tip"><span>⌘</span><p>计划先确认，结果再验收。<br>任务切换不会中断执行。</p></div></aside>
+          <section class="task-detail" aria-label="任务详情"><div class="session-tabs"><button class="selected" data-view="workspace"><span class="tiny-dot"></span>开发任务</button><button data-open-session="cli">›_ Codex CLI</button><button data-open-session="preview">▧ 内容预览 1</button><button class="tab-plus" data-action="new-preview" aria-label="新建内容预览">＋</button><span class="session-spacer"></span><span class="local-label">◉ 本地</span></div><div id="task-detail"></div></section>
+        </div>
+      </section>
+      <section id="terminal-view" class="view terminal-view" hidden><div class="terminal-heading"><div><h2>终端与内容预览</h2><p class="muted">任务在后台继续；这里保留你的输入和阅读位置。</p></div><button class="button" data-view="workspace">← 返回工作区</button></div><div class="surface"><div class="session-tabs"><button class="selected" data-terminal-tab="cli">›_ Codex CLI</button><button data-terminal-tab="preview">▧ 内容预览 1</button><button data-terminal-tab="preview2" hidden>▧ 内容预览 2</button><button data-action="new-preview" aria-label="添加预览">＋</button></div><div id="terminal-pane"><div class="terminal-output"><p><span class="code-green">●</span> 已保存本次演示任务的执行记录。</p><p>切换标签不会重启会话，也不会自动打开其他标签。</p><p class="muted">所有内容均为演示。这里的输入不会发送给真实 Agent。</p></div><label for="session-input">会话草稿</label><textarea id="session-input" placeholder="输入一段文字，再切回工作区试试…"></textarea></div><div id="preview-pane" hidden></div></div></section>
+      <section id="backups-view" class="view backup-view" hidden></section>
+    </main>
+  </div>
+  <dialog id="modal"><div id="modal-content"></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
