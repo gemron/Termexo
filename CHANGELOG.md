@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.18.5
+
+- Fixed the first-click selection of Codex when restoring an Antigravity session from Session Center. The selected agent stays in place when installation details refresh.
+- Added per-workspace switches for Common Actions, Tasks, Git, and Session Center. Termexo remembers which tabs are open when you restart the app.
+- Fixed visible borders and clipped shadows around the transparent floating HUD on Windows, including at fractional display scaling.
+
 ## V0.18.4
 
 - Fixed duplicate Chinese input commits on Linux desktops using WebKitGTK, including fcitx5 with Rime. Each direct IME commit is sent to the terminal once. [#49](https://github.com/gemron/Termexo/issues/49)

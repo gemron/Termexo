@@ -2,6 +2,12 @@
 
 按版本倒序记录每个版本的变更。当前版本的要点见 [README.cn.md](README.cn.md)。
 
+## V0.18.5
+
+- 修复在会话中心首次从 Antigravity 恢复会话时无法选中 Codex 的问题。刷新 Agent 安装信息时会保留已选目标。
+- 常用操作、任务、Git 和会话中心支持按工作区开关。重启 Termexo 后仍会恢复各工作区已打开的工具标签。
+- 修复 Windows 上透明悬浮窗边缘的细线和阴影裁切，兼顾 125%、150% 等显示缩放比例。
+
 ## V0.18.4
 
 - 修复 Linux 桌面端在 WebKitGTK 下重复提交中文输入的问题，覆盖 fcitx5 + Rime 场景。输入法直接提交的文本只发送给终端一次。[#49](https://github.com/gemron/Termexo/issues/49)
