@@ -305,8 +305,8 @@ const MAX_SATELLITES = 6;
   styles: `
     :host {
       display: block;
-      width: 100vw;
-      height: 100vh;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
       background: transparent;
       user-select: none;
@@ -317,7 +317,7 @@ const MAX_SATELLITES = 6;
       width: 100%;
       height: 100%;
       /* Generous transparent shadow buffer prevents OS window edges from clipping box-shadow on light wallpapers. */
-      padding: 14px 16px 20px 16px;
+      padding: 14px 16px 22px 16px;
       box-sizing: border-box;
       display: flex;
       align-items: center;
@@ -328,19 +328,19 @@ const MAX_SATELLITES = 6;
     }
 
     .hud-viewport.is-expanded {
-      padding: 16px 18px 22px 18px;
+      padding: 16px 18px 26px 18px;
       align-items: stretch;
       justify-content: stretch;
     }
 
     .hud-viewport.is-docked {
-      padding: 9px 0 11px 10px;
+      padding: 14px 0 20px 18px;
       align-items: stretch;
       justify-content: flex-end;
     }
 
     .hud-viewport.is-docked[data-edge='left'] {
-      padding: 9px 10px 11px 0;
+      padding: 14px 18px 20px 0;
       justify-content: flex-start;
     }
 
@@ -360,7 +360,7 @@ const MAX_SATELLITES = 6;
       box-shadow:
         0 0 0 0.5px rgba(0, 0, 0, 0.52),
         inset 0 1px 0 rgba(255, 255, 255, 0.1),
-        -4px 4px 10px rgba(4, 10, 14, 0.34);
+        -2px 3px 8px -1px rgba(4, 10, 14, 0.34);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -377,7 +377,7 @@ const MAX_SATELLITES = 6;
       box-shadow:
         0 0 0 0.5px rgba(0, 0, 0, 0.52),
         inset 0 1px 0 rgba(255, 255, 255, 0.1),
-        4px 4px 10px rgba(4, 10, 14, 0.34);
+        2px 3px 8px -1px rgba(4, 10, 14, 0.34);
     }
 
     .docked-pill:hover { transform: translateX(-2px); border-color: rgba(88, 211, 170, 0.42); }

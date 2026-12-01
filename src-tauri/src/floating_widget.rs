@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tauri::window::Color;
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder,
@@ -27,12 +28,15 @@ const FOCUS_TERMINAL_EVENT: &str = "floating-widget:focus-terminal";
 const DISMISS_NOTICE_EVENT: &str = "floating-widget:dismiss-notice";
 const REFRESH_QUOTA_EVENT: &str = "floating-widget:refresh-quota";
 
+// All logical dimensions are multiples of 4 so common Windows DPI scales (100%, 125%,
+// 150%, 175%, 200%) map cleanly to exact integer physical pixels without 1px subpixel bleed,
+// while leaving generous transparent margins so CSS shadows never clip against window edges.
 pub const COMPACT_WIDTH: f64 = 380.0;
-pub const COMPACT_HEIGHT: f64 = 138.0;
+pub const COMPACT_HEIGHT: f64 = 140.0;
 pub const EXPANDED_WIDTH: f64 = 424.0;
-pub const EXPANDED_HEIGHT: f64 = 578.0;
-pub const DOCKED_WIDTH: f64 = 68.0;
-pub const DOCKED_HEIGHT: f64 = 122.0;
+pub const EXPANDED_HEIGHT: f64 = 584.0;
+pub const DOCKED_WIDTH: f64 = 76.0;
+pub const DOCKED_HEIGHT: f64 = 136.0;
 
 const EDGE_MARGIN_PX: i32 = 28;
 const EDGE_SNAP_THRESHOLD_LOGICAL: f64 = 24.0;
@@ -373,11 +377,74 @@ fn emit_mode(window: &WebviewWindow, mode: WidgetDisplayMode) {
     let _ = window.emit(MODE_EVENT, payload);
 }
 
+/// Suppresses Windows 10/11 DWM border hairlines, forced corner rounding, and 3D window-edge
+/// chrome on the borderless transparent overlay window.
+///
+/// `tao` retains `WS_CAPTION` and `WS_EX_WINDOWEDGE` on undecorated windows, which causes
+/// Windows 11 DWM (especially with accent borders or fractional DPI scaling) to paint a faint
+/// 1px line along the outer transparent bounds unless explicitly cleared.
+#[cfg(windows)]
+fn configure_transparent_overlay_window(window: &WebviewWindow) {
+    use std::ffi::c_void;
+    use std::mem::size_of;
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWCP_DONOTROUND, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE,
+        DWMWA_WINDOW_CORNER_PREFERENCE,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, SetWindowLongW, SetWindowPos, GWL_EXSTYLE, SWP_FRAMECHANGED,
+        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_EX_CLIENTEDGE, WS_EX_STATICEDGE,
+        WS_EX_WINDOWEDGE,
+    };
+
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+
+    unsafe {
+        let border_color = DWMWA_COLOR_NONE;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            &border_color as *const u32 as *const c_void,
+            size_of::<u32>() as u32,
+        );
+
+        let corner_pref = DWMWCP_DONOTROUND.0 as u32;
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &corner_pref as *const u32 as *const c_void,
+            size_of::<u32>() as u32,
+        );
+
+        let current_ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        let edge_mask = WS_EX_WINDOWEDGE.0 | WS_EX_CLIENTEDGE.0 | WS_EX_STATICEDGE.0;
+        let cleaned_ex = current_ex & !edge_mask;
+        if cleaned_ex != current_ex {
+            SetWindowLongW(hwnd, GWL_EXSTYLE, cleaned_ex as i32);
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn configure_transparent_overlay_window(_window: &WebviewWindow) {}
+
 fn ensure_floating_window(
     app: &AppHandle,
     settings: &FloatingWidgetSettings,
 ) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window(WINDOW_LABEL) {
+        configure_transparent_overlay_window(&existing);
         let _ = existing.show();
         return Ok(());
     }
@@ -405,6 +472,7 @@ fn ensure_floating_window(
     .resizable(false)
     .decorations(false)
     .transparent(true)
+    .background_color(Color(0, 0, 0, 0))
     .shadow(false)
     .always_on_top(true)
     .skip_taskbar(true)
@@ -413,6 +481,7 @@ fn ensure_floating_window(
 
     // Avoid stealing focus or flashing at (0,0) before we position it cleanly.
     let window = builder.build().map_err(|error| error.to_string())?;
+    configure_transparent_overlay_window(&window);
 
     if let Some((area, scale)) = monitor_work_area(&window).or_else(|| app_primary_work_area(app)) {
         let phys_size = scaled_size(initial_logical, scale);
@@ -447,6 +516,7 @@ fn ensure_floating_window(
     }
 
     let _ = window.show();
+    configure_transparent_overlay_window(&window);
     emit_mode(&window, initial_mode);
     Ok(())
 }
@@ -1043,5 +1113,22 @@ mod tests {
         let restored = undocked_compact_position(right_pos, DockEdge::Right, docked, compact, area, 1.0);
         assert_eq!(detect_snap_edge(restored, compact, area, 24), None);
         assert!(restored.0 + compact.0 < area.width - 24);
+    }
+
+    #[test]
+    fn widget_logical_sizes_scale_to_exact_integers_across_common_windows_dpi_scales() {
+        let modes = [
+            WidgetDisplayMode::Compact,
+            WidgetDisplayMode::Expanded,
+            WidgetDisplayMode::Docked(DockEdge::Left),
+            WidgetDisplayMode::Docked(DockEdge::Right),
+        ];
+        for mode in modes {
+            let (w, h) = logical_size_for(mode);
+            for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+                assert_eq!((w * scale).fract(), 0.0, "width for {mode:?} at {scale}x must be integer");
+                assert_eq!((h * scale).fract(), 0.0, "height for {mode:?} at {scale}x must be integer");
+            }
+        }
     }
 }

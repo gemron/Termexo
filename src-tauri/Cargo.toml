@@ -77,6 +77,7 @@ tauri-winrt-notification = "0.7.3"
 windows = { version = "0.61.3", features = [
     "Win32_Foundation",
     "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dwm",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_Registry",

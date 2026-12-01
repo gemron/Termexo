@@ -22,6 +22,11 @@
     <meta name="theme-color" content="#0b120f" />
     <link rel="icon" type="image/svg+xml" href="termexo-mark.svg" />
     <link rel="alternate icon" type="image/x-icon" href="favicon.ico" />
+    <script>
+      if (new URLSearchParams(window.location.search).get('window') === 'floating-widget') {
+        document.documentElement.classList.add('floating-widget-window');
+      }
+    </script>
   </head>
   <body>
     <app-root></app-root>

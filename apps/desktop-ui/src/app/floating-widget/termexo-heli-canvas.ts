@@ -626,7 +626,11 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
       thermal.fire > 0.1
         ? mixRgb(palette.primary, thermal.rim, thermal.fire * 0.34)
         : mixRgb(palette.primary, thermal.primary, flightFactor * 0.35);
-    const auraRadius = w * (hovered ? 0.48 : 0.44 + thermal.fire * 0.015);
+    const rawAuraRadius = w * (hovered ? 0.48 : 0.44 + thermal.fire * 0.015);
+    // Keep the radial glow strictly inside the canvas bounds so its alpha fades to zero before
+    // hitting the bottom/left edges (otherwise CSS drop-shadow accentuates a straight clip line).
+    const maxSafeAuraRadius = Math.max(w * 0.1, Math.min(cx - 1, cy - 1, w - cx - 1, h - cy - 1));
+    const auraRadius = Math.min(rawAuraRadius, maxSafeAuraRadius);
     const aura = ctx.createRadialGradient(cx, cy, w * 0.04, cx, cy, auraRadius);
     const pulse = 0.85 + Math.sin(t * (thermal.fire > 0.35 ? 5.5 : mood === 'attention' ? 5.2 : 2.2)) * 0.15;
     const auraStrength = (hovered ? 0.28 : 0.15) + flightFactor * 0.15 + thermal.fire * 0.05;
