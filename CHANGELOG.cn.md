@@ -2,6 +2,11 @@
 
 按版本倒序记录每个版本的变更。当前版本的要点见 [README.cn.md](README.cn.md)。
 
+## V0.18.4
+
+- 修复 Linux 桌面端在 WebKitGTK 下重复提交中文输入的问题，覆盖 fcitx5 + Rime 场景。输入法直接提交的文本只发送给终端一次。[#49](https://github.com/gemron/Termexo/issues/49)
+- 修复 `termexo --version`。原生程序现在打印版本号后直接退出。Linux npm 冒烟测试会在没有图形显示环境时检查 npm 启动器和原生程序。
+
 ## V0.18.3
 
 - **彻底修复远程访问时终端反复初始化与闪屏。** 后台桌面窗口不再在未获得焦点时抢占 PTY 尺寸与光标焦点，ConPTY 跳过同尺寸重复 resize 清屏，远程同步工作区不再回退 `runtimeRevision` 触发终端重建，手机软键盘弹起/收起等仅高度变化不再清屏重放。

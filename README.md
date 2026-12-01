@@ -158,7 +158,7 @@ Keep the token private. Closing Termexo or stopping the PC ends the running proc
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.18.3 release notes](docs/releases/v0.18.3.md) cover remote terminal stability fixes, mobile `/` slash-command suggestions, and restored mobile Work Status panel access.
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.18.4 release notes](docs/releases/v0.18.4.md) cover the Linux duplicate IME commit fix and `termexo --version`.
 [Full changelog](CHANGELOG.md).
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
@@ -506,7 +506,8 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.18.0 | 3D interactive floating HUD, live token telemetry, cross-agent session recovery, and proxy-aware updates | Released |
 | V0.18.1 | Refined floating HUD rotor thermal curve and restrained overdrive glow | Released |
 | V0.18.2 | Floating HUD active-agent & matched-quota flight deck, per-terminal token sparklines, edge docking, and OpenCode v2 / Grok Build live token telemetry | Released |
-| V0.18.3 | Remote terminal re-initialization & focus-fight fixes, mobile `/` slash-command suggestions, and restored mobile Work Status drawer access | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
+| V0.18.3 | Remote terminal re-initialization & focus-fight fixes, mobile `/` slash-command suggestions, and restored mobile Work Status drawer access | Released |
+| V0.18.4 | Linux terminal IME commit fix and headless `termexo --version` | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V1.0 | Stability, security hardening, and recovery experience | Planned |
 
 See [open issues](https://github.com/gemron/Termexo/issues) for ongoing work and

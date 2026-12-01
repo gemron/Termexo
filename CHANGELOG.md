@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.18.4
+
+- Fixed duplicate Chinese input commits on Linux desktops using WebKitGTK, including fcitx5 with Rime. Each direct IME commit is sent to the terminal once. [#49](https://github.com/gemron/Termexo/issues/49)
+- Fixed `termexo --version` so the native executable prints its version and exits without opening the GUI. The Linux npm smoke test now checks both the launcher and the native executable without a display.
+
 ## V0.18.3
 
 - **Eliminated repeated remote terminal re-initialization and focus/size fights.** Background desktop windows no longer claim PTY size or terminal focus without `document.hasFocus()`, ConPTY skips redundant same-size resizes, remote workspace sync preserves the higher `runtimeRevision` without remounting panels, and height-only resizes (such as mobile virtual keyboards) no longer clear and replay the terminal.
