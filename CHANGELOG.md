@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.18.7
+
+- Antigravity (`agy`) installs and updates now download directly from Google's official release manifest with live progress/speed, HTTP `Range` resume, official SHA-512 verification, and no total download timeout, avoiding `agy update`'s internal Go `Client.Timeout` interruptions on slower connections.
+- Fixed an issue on Windows where manually closing Termexo after an in-app update caused the update helper to reopen it automatically.
+
 ## V0.18.6
 
 - Added a live execution output panel to Install & Update Agents showing the active command, elapsed timer, and streaming `stdout`/`stderr` output with one-click copy.
