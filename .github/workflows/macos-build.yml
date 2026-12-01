@@ -31,6 +31,8 @@ jobs:
     env:
       CI: "true"
       CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
       # Ad-hoc signing needs no certificate. These test builds are not notarized.
       APPLE_SIGNING_IDENTITY: "-"
       TARGET: ${{ matrix.target }}
@@ -57,7 +59,8 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: macos-${{ matrix.target }}
+          shared-key: macos-${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
 
       - name: Install frontend dependencies

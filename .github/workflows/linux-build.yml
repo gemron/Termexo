@@ -3,6 +3,11 @@ name: Build and test Linux desktop
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      run_frontend_tests:
+        description: Run the Angular unit test suite inside the Linux job
+        type: boolean
+        default: true
   pull_request:
     paths:
       - ".github/workflows/linux-build.yml"
@@ -26,7 +31,7 @@ jobs:
     timeout-minutes: 60
     env:
       CI: "true"
-      CARGO_BUILD_JOBS: "2"
+      CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       GDK_BACKEND: x11
       # Xvfb has no native DMABUF presentation path.
@@ -44,7 +49,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          key: linux-x86_64
+          shared-key: linux-x86_64
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' }}
       - name: Install native build and desktop test dependencies
         run: |
           sudo apt-get update
@@ -52,7 +58,8 @@ jobs:
             libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev \
             gnome-keyring fontconfig fonts-dejavu-core xdg-utils webkit2gtk-driver xvfb
       - run: npm --prefix apps/desktop-ui ci
-      - run: npm test
+      - if: ${{ inputs.run_frontend_tests != false }}
+        run: npm test
       - run: npm run npm:test
       - run: node --test scripts/linux-real-agent-smoke.test.mjs scripts/bash-command-quoting.test.mjs scripts/browser-executable.test.mjs
       - name: Clean cached desktop bundles
@@ -79,7 +86,7 @@ jobs:
           npm run npm:stage:linux
           npm run npm:pack:linux
       - name: Install the native WebDriver adapter
-        run: cargo install tauri-driver --locked
+        run: command -v tauri-driver >/dev/null 2>&1 || cargo install tauri-driver --locked
       - name: Exercise the real desktop and PTY
         run: |
           dpkg-deb -x src-tauri/target/release/bundle/deb/*.deb "$RUNNER_TEMP/termexo-linux-package"

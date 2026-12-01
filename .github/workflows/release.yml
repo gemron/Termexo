@@ -16,9 +16,9 @@ concurrency:
 
 jobs:
   validate:
-    name: Validate release and test frontend
+    name: Validate release metadata
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -55,6 +55,21 @@ jobs:
           appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\n`);
           console.log(`Validated Termexo ${version}`);
           NODE
+
+  test-frontend:
+    name: Test frontend
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/desktop-ui/package-lock.json
       - run: npm --prefix apps/desktop-ui ci
       - run: npm test
 
@@ -75,10 +90,12 @@ jobs:
     name: Build Linux and test npm installation
     needs: validate
     uses: ./.github/workflows/linux-build.yml
+    with:
+      run_frontend_tests: false
 
   publish:
     name: Publish GitHub Release and npm
-    needs: [validate, windows, macos, linux]
+    needs: [validate, test-frontend, windows, macos, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: npm

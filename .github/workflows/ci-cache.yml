@@ -1,0 +1,133 @@
+name: Warm build caches
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src-tauri/Cargo.toml"
+      - "src-tauri/Cargo.lock"
+      - "crates/*/Cargo.toml"
+      - "apps/desktop-ui/package-lock.json"
+      - ".github/workflows/ci-cache.yml"
+  schedule:
+    # GitHub Actions evicts unused caches after 7 days; refresh weekly on main so tag releases
+    # always inherit warm Rust and npm caches across every platform.
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  warm:
+    name: Warm cache (${{ matrix.label }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x64
+            runner: windows-2022
+            shared_key: windows-x86_64-pc-windows-msvc
+            target: x86_64-pc-windows-msvc
+            use_target_flag: true
+          - label: macOS Apple Silicon
+            runner: macos-15
+            shared_key: macos-aarch64-apple-darwin
+            target: aarch64-apple-darwin
+            use_target_flag: true
+          - label: macOS Intel
+            runner: macos-15-intel
+            shared_key: macos-x86_64-apple-darwin
+            target: x86_64-apple-darwin
+            use_target_flag: true
+          - label: Linux x64
+            runner: ubuntu-24.04
+            shared_key: linux-x86_64
+            target: x86_64-unknown-linux-gnu
+            use_target_flag: false
+    env:
+      CI: "true"
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/desktop-ui/package-lock.json
+
+      - name: Set up MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Set up Rust (targeted)
+        if: matrix.use_target_flag
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Set up Rust (host)
+        if: ${{ !matrix.use_target_flag }}
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Restore and save Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: ${{ matrix.shared_key }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - name: Install Linux native build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev libdbus-1-dev
+
+      - name: Warm npm cache
+        run: npm --prefix apps/desktop-ui ci
+
+      - name: Create frontend stub for tauri-build
+        run: |
+          node -e "const fs = require('node:fs'); fs.mkdirSync('apps/desktop-ui/dist/desktop-ui/browser', { recursive: true }); fs.writeFileSync('apps/desktop-ui/dist/desktop-ui/browser/index.html', '<!doctype html>\n');"
+
+      - name: Compile Rust test and release dependencies (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --locked --target "${{ matrix.target }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --manifest-path src-tauri/Cargo.toml --release --locked --target "${{ matrix.target }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile Rust test and release dependencies (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --locked --target "${{ matrix.target }}"
+          cargo build --manifest-path src-tauri/Cargo.toml --release --locked --target "${{ matrix.target }}"
+
+      - name: Compile Rust test, release dependencies, and tauri-driver (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --locked
+          cargo build --manifest-path src-tauri/Cargo.toml --release --locked
+          command -v tauri-driver >/dev/null 2>&1 || cargo install tauri-driver --locked
