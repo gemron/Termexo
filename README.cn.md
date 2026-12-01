@@ -155,7 +155,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.18.5 发布说明](docs/releases/v0.18.5.md)，了解会话恢复、工作区工具开关和 Windows 悬浮窗改进。
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.18.6 发布说明](docs/releases/v0.18.6.md)，了解 Agent 安装/更新实时输出、取消自动超时与手动停止/重试改进。
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -485,7 +485,8 @@ flowchart LR
 | V0.18.2 | 悬浮窗活动与余量同屏重构、每终端迷你 Token 曲线、贴边缩小及 OpenCode / Grok Build 实时 Token 修复 | 已发布 |
 | V0.18.3 | 远程终端防反复初始化与焦点抢占修复、移动端 `/` 斜杠命令提示及右侧工作状态面板恢复 | 已发布 |
 | V0.18.4 | Linux 终端输入法重复提交与 `termexo --version` 修复 | 已发布 |
-| V0.18.5 | 首次恢复会话选择 Codex、工作区工具开关记忆、Windows 悬浮窗边缘修复 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
+| V0.18.5 | 首次恢复会话选择 Codex、工作区工具开关记忆、Windows 悬浮窗边缘修复 | 已发布 |
+| V0.18.6 | Agent 安装与更新实时输出、取消自动超时、支持手动停止与重试 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V1.0 | 稳定性、安全加固与恢复体验 | 规划中 |
 
 进行中的工作见 [Issues](https://github.com/gemron/Termexo/issues)，实际交付内容见

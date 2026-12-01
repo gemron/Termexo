@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.18.6
+
+- Added a live execution output panel to Install & Update Agents showing the active command, elapsed timer, and streaming `stdout`/`stderr` output with one-click copy.
+- Removed automatic timeouts during agent CLI installs and updates so slow downloads such as Antigravity (`agy`) are no longer cut off mid-run.
+- Added manual Stop (terminating the full child process tree) and Retry support during both check and install/update phases.
+
 ## V0.18.5
 
 - Fixed the first-click selection of Codex when restoring an Antigravity session from Session Center. The selected agent stays in place when installation details refresh.
