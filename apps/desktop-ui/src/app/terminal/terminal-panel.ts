@@ -90,6 +90,7 @@ import { OSC_CLIPBOARD, readClipboardWrite } from './terminal-clipboard';
 import { TerminalQuickKeysComponent } from './terminal-quick-keys';
 import { createTerminalTheme } from './terminal-theme';
 import { decayInertia, TerminalTouchScroller } from './terminal-touch-scroll';
+import { installWebKitIme } from './terminal-webkit-ime';
 
 /** `MouseEvent.button` value for the right button. */
 const RIGHT_MOUSE_BUTTON = 2;
@@ -431,6 +432,10 @@ export class TerminalPanelComponent implements AfterViewInit {
     // through `zone.run`.
     this.zone.runOutsideAngular(() => {
       this.terminal.open(terminalContainer);
+      const textarea = this.terminal.textarea;
+      if (textarea && runtimeMode() === 'desktop' && /\bLinux\b/.test(navigator.userAgent)) {
+        this.destroyRef.onDestroy(installWebKitIme(textarea, (text) => this.terminal.input(text)));
+      }
       void this.enableGpuRenderer();
     });
     this.disableMobileTerminalInput();
