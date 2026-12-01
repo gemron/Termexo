@@ -35,7 +35,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For a specific published release, run `npx termexo@0.18.7`.
+For a specific published release, run `npx termexo@0.19.0`.
 
 ### Linux system libraries
 
@@ -76,6 +76,12 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.19.0
+
+- Choose Tide, Amber, Iris or Pine in Settings → Appearance. Tide pairs deep blue surfaces with a mint accent and is the new default. The workbench, terminals and floating widget share the palette. Workspace accent overrides are optional.
+- Choose an interface font and a text size from 12 to 16 px independently of terminal text. Preferences persist across restarts. Secondary text has higher contrast, and wide, short windows keep terminals side by side.
+- Antigravity CLI versions with `--settings` support now use per-session status-line settings and preserve the user's existing status-line command.
 
 ## Version 0.18.7
 
@@ -131,7 +137,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.18.7)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.19.0)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

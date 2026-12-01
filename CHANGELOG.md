@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.19.0
+
+- Choose Tide, Amber, Iris or Pine in Settings → Appearance. Tide pairs deep blue surfaces with a mint accent and is the new default. The workbench, terminals and floating widget share the palette. Workspace accent overrides are optional.
+- Choose an interface font and a text size from 12 to 16 px independently of terminal text. Preferences persist across restarts. Secondary text has higher contrast, and wide, short windows keep terminals side by side.
+- Antigravity CLI versions with `--settings` support now use per-session status-line settings and preserve the user's existing status-line command.
+
 ## V0.18.7
 
 - Antigravity (`agy`) installs and updates now download directly from Google's official release manifest with live progress/speed, HTTP `Range` resume, official SHA-512 verification, and no total download timeout, avoiding `agy update`'s internal Go `Client.Timeout` interruptions on slower connections.

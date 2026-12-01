@@ -155,7 +155,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.18.7 发布说明](docs/releases/v0.18.7.md)，了解 Antigravity 断点续传直连升级与 Windows 更新后关闭不再自启修复。
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.19.0 发布说明](docs/releases/v0.19.0.md)，了解四套配色主题、界面字体设置与 Antigravity 会话状态栏。
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -487,6 +487,7 @@ flowchart LR
 | V0.18.4 | Linux 终端输入法重复提交与 `termexo --version` 修复 | 已发布 |
 | V0.18.5 | 首次恢复会话选择 Codex、工作区工具开关记忆、Windows 悬浮窗边缘修复 | 已发布 |
 | V0.18.6 | Agent 安装与更新实时输出、取消自动超时、支持手动停止与重试 | 已发布 |
+| V0.19.0 | 四套配色主题、持久化界面字体设置和 Antigravity 会话状态栏 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.18.7 | Antigravity (`agy`) 断点续传直连下载与实时进度、修复 Windows 更新后关闭自启 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V1.0 | 稳定性、安全加固与恢复体验 | 规划中 |
 

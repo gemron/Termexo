@@ -1,6 +1,6 @@
 [package]
 name = "termexo"
-version = "0.18.7"
+version = "0.19.0"
 description = "Local-first AI coding workspace"
 authors = ["Termexo contributors"]
 edition = "2021"
