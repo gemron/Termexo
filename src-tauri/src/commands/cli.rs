@@ -1,13 +1,16 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::cli::{
     self, CliOperationManager, CliOperationPlan, CliOperationRequest, CliOperationResult,
+    CliOutputCallback,
 };
 use crate::config::CredentialStore;
 use crate::database::WorkspaceDatabase;
 use crate::network;
+use crate::remote::{broadcast_event, RemoteEventHub, EVENT_CLI_OPERATION_OUTPUT};
 
 #[tauri::command]
 pub async fn preview_cli_operation(
@@ -27,6 +30,8 @@ pub async fn preview_cli_operation(
 #[tauri::command]
 pub async fn execute_cli_operation(
     request: CliOperationRequest,
+    app: AppHandle,
+    events: State<'_, Arc<RemoteEventHub>>,
     database: State<'_, WorkspaceDatabase>,
     credentials: State<'_, CredentialStore>,
     manager: State<'_, CliOperationManager>,
@@ -35,19 +40,30 @@ pub async fn execute_cli_operation(
         return Err("执行安装或升级前必须明确确认。".into());
     }
     if !manager.try_begin() {
-        return Err("已有 CLI 安装或升级任务正在运行，请等待完成。".into());
+        return Err("已有 CLI 安装或升级任务正在运行，请等待完成或手动停止。".into());
     }
 
+    let cancel = manager.cancel_flag();
+    let hub = Arc::clone(events.inner());
+    let output_callback: CliOutputCallback = Arc::new(move |event| {
+        broadcast_event(&app, &hub, EVENT_CLI_OPERATION_OUTPUT, &event);
+    });
+
     let result = match prepare_operation(&request, &database, &credentials) {
-        Ok((plan, environment)) => {
-            tauri::async_runtime::spawn_blocking(move || cli::execute_operation(plan, environment))
-                .await
-                .unwrap_or_else(|error| Err(error.to_string()))
-        }
+        Ok((plan, environment)) => tauri::async_runtime::spawn_blocking(move || {
+            cli::execute_operation(plan, environment, cancel, Some(output_callback))
+        })
+        .await
+        .unwrap_or_else(|error| Err(error.to_string())),
         Err(error) => Err(error),
     };
     manager.finish();
     result
+}
+
+#[tauri::command]
+pub async fn cancel_cli_operation(manager: State<'_, CliOperationManager>) -> Result<bool, String> {
+    Ok(manager.request_cancel())
 }
 
 fn prepare_operation(

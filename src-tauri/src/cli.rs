@@ -1,3 +1,4 @@
+#[cfg(unix)]
 use crate::platform::shell_quote;
 use std::collections::HashMap;
 use std::env;
@@ -5,6 +6,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -17,10 +19,8 @@ use crate::agent::{
 use crate::config::NetworkProfile;
 use crate::process::{hide_window, terminate_process_tree};
 
-const CLI_OPERATION_TIMEOUT: Duration = Duration::from_secs(300);
-const CLI_PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(45);
-const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
-const MAX_CAPTURED_OUTPUT_BYTES: usize = 32 * 1024;
+const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
+const MAX_CAPTURED_OUTPUT_BYTES: usize = 128 * 1024;
 const NPM_OVERRIDE_ENV: &str = "TERMEXO_NPM_PATH";
 const SCRIPT_SHELL_LABEL: &str = if cfg!(windows) { "PowerShell" } else { "Bash" };
 
@@ -73,8 +73,22 @@ pub struct CliOperationPlan {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CliOperationOutputEvent {
+    pub agent_type: String,
+    /// `"command"`, `"stdout"`, `"stderr"`, or `"status"`.
+    pub stream: String,
+    pub text: String,
+}
+
+pub type CliOutputCallback = Arc<dyn Fn(CliOperationOutputEvent) + Send + Sync>;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CliOperationResult {
     pub success: bool,
+    /// True when the user manually stopped the running installation or update.
+    #[serde(default)]
+    pub cancelled: bool,
     pub plan: CliOperationPlan,
     pub installation: AgentInstallation,
     pub stdout: String,
@@ -92,16 +106,38 @@ pub struct CliOperationResult {
 #[derive(Default)]
 pub struct CliOperationManager {
     running: AtomicBool,
+    cancel_requested: Arc<AtomicBool>,
 }
 
 impl CliOperationManager {
     pub fn try_begin(&self) -> bool {
-        self.running
+        if self
+            .running
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_ok()
+        {
+            self.cancel_requested.store(false, Ordering::Release);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.cancel_requested)
+    }
+
+    pub fn request_cancel(&self) -> bool {
+        if self.running.load(Ordering::Acquire) {
+            self.cancel_requested.store(true, Ordering::Release);
+            true
+        } else {
+            false
+        }
     }
 
     pub fn finish(&self) {
+        self.cancel_requested.store(false, Ordering::Release);
         self.running.store(false, Ordering::Release);
     }
 }
@@ -371,15 +407,36 @@ fn installs_elsewhere(installation: &AgentInstallation, directory: Option<&Path>
     !Path::new(existing).starts_with(directory)
 }
 
+fn emit_output(
+    on_output: &Option<CliOutputCallback>,
+    agent_type: &str,
+    stream: &str,
+    text: impl Into<String>,
+) {
+    let text = text.into();
+    if text.is_empty() {
+        return;
+    }
+    if let Some(callback) = on_output {
+        callback(CliOperationOutputEvent {
+            agent_type: agent_type.to_owned(),
+            stream: stream.to_owned(),
+            text,
+        });
+    }
+}
+
 pub fn execute_operation(
     plan: CliOperationPlan,
     environment: HashMap<String, String>,
+    cancel: Arc<AtomicBool>,
+    on_output: Option<CliOutputCallback>,
 ) -> Result<CliOperationResult, String> {
     if !plan.ready {
         return Err(plan.diagnostic.clone());
     }
     if plan.installer == SCRIPT_INSTALLER {
-        return execute_vendor_operation(plan, environment);
+        return execute_vendor_operation(plan, environment, cancel, on_output);
     }
     let npm_path = plan
         .npm_path
@@ -387,13 +444,37 @@ pub fn execute_operation(
         .map(PathBuf::from)
         .ok_or_else(|| "安装计划缺少 npm 路径。".to_owned())?;
     let started = Instant::now();
+    let agent_type = plan.agent_type.clone();
 
-    let preflight = run_npm_command(
+    emit_output(
+        &on_output,
+        &agent_type,
+        "status",
+        "正在从 npm registry 校验目标版本（不会自动超时，可随时手动停止）...",
+    );
+    emit_output(
+        &on_output,
+        &agent_type,
+        "command",
+        format!("npm view {} version --json", plan.package_spec),
+    );
+    let preflight = run_npm_command_streaming(
         &npm_path,
         &["view", &plan.package_spec, "version", "--json"],
         &environment,
-        CLI_PREFLIGHT_TIMEOUT,
+        None,
+        Some(&cancel),
+        on_output.as_ref(),
+        &agent_type,
     )?;
+    if preflight.cancelled {
+        return Ok(cancelled_result(
+            plan,
+            preflight.stdout,
+            preflight.stderr,
+            started,
+        ));
+    }
     if !preflight.success {
         return Ok(failed_result(
             plan,
@@ -404,15 +485,32 @@ pub fn execute_operation(
         ));
     }
 
-    let install = run_npm_command(
+    emit_output(
+        &on_output,
+        &agent_type,
+        "status",
+        "正在执行 npm 全局安装，请耐心等待（不会自动超时，可随时手动停止）...",
+    );
+    emit_output(&on_output, &agent_type, "command", &plan.command_preview);
+    let install_args = npm_install_arguments(&plan.package_name, &plan.package_spec);
+    let install_arg_refs = install_args.iter().map(String::as_str).collect::<Vec<_>>();
+    let install = run_npm_command_streaming(
         &npm_path,
-        &npm_install_arguments(&plan.package_name, &plan.package_spec)
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>(),
+        &install_arg_refs,
         &environment,
-        CLI_OPERATION_TIMEOUT,
+        None,
+        Some(&cancel),
+        on_output.as_ref(),
+        &agent_type,
     )?;
+    if install.cancelled {
+        return Ok(cancelled_result(
+            plan,
+            install.stdout,
+            install.stderr,
+            started,
+        ));
+    }
     if !install.success {
         return Ok(failed_result_with_rollback(
             plan,
@@ -421,10 +519,18 @@ pub fn execute_operation(
             started,
             &npm_path,
             &environment,
+            &cancel,
+            on_output.as_ref(),
             "npm 安装或升级失败。",
         ));
     }
 
+    emit_output(
+        &on_output,
+        &agent_type,
+        "status",
+        "安装命令已完成，正在验证 CLI 状态...",
+    );
     let installation = detect_agent(&plan.agent_type)?;
     let success = installation.healthy;
     let diagnostic = if success {
@@ -445,12 +551,16 @@ pub fn execute_operation(
             started,
             &npm_path,
             &environment,
+            &cancel,
+            on_output.as_ref(),
             "npm 命令已完成，但 CLI 健康检查失败。",
         ));
     };
 
+    emit_output(&on_output, &agent_type, "status", &diagnostic);
     Ok(CliOperationResult {
         success,
+        cancelled: false,
         plan,
         installation,
         stdout: install.stdout,
@@ -470,6 +580,8 @@ pub fn execute_operation(
 fn execute_vendor_operation(
     plan: CliOperationPlan,
     environment: HashMap<String, String>,
+    cancel: Arc<AtomicBool>,
+    on_output: Option<CliOutputCallback>,
 ) -> Result<CliOperationResult, String> {
     let Some(shell) = find_script_shell() else {
         return Err(format!(
@@ -485,6 +597,19 @@ fn execute_vendor_operation(
     if !native_update && command_on_path("curl").is_none() {
         return Err("未找到 curl，无法下载官方安装脚本。".into());
     }
+
+    let agent_type = plan.agent_type.clone();
+    emit_output(
+        &on_output,
+        &agent_type,
+        "status",
+        if native_update {
+            "正在运行官方升级命令，请耐心等待（不会自动超时，可随时手动停止）..."
+        } else {
+            "正在运行官方安装脚本，请耐心等待（不会自动超时，可随时手动停止）..."
+        },
+    );
+    emit_output(&on_output, &agent_type, "command", &plan.command_preview);
 
     let expression = vendor_expression(script, &plan.package_spec, &plan.action);
     let mut command = Command::new(shell);
@@ -504,7 +629,22 @@ fn execute_vendor_operation(
         // Last, so a script that must not stop to ask cannot be overridden by the proxy
         // environment carrying the same name.
         .envs(script.environment.iter().copied());
-    let install = run_command(command, SCRIPT_SHELL_LABEL, CLI_OPERATION_TIMEOUT)?;
+    let install = run_command_streaming(
+        command,
+        SCRIPT_SHELL_LABEL,
+        None,
+        Some(&cancel),
+        on_output.as_ref(),
+        &agent_type,
+    )?;
+    if install.cancelled {
+        return Ok(cancelled_result(
+            plan,
+            install.stdout,
+            install.stderr,
+            started,
+        ));
+    }
     if !install.success {
         return Ok(failed_result(
             plan,
@@ -519,6 +659,12 @@ fn execute_vendor_operation(
         ));
     }
 
+    emit_output(
+        &on_output,
+        &agent_type,
+        "status",
+        "命令执行完成，正在验证 CLI 状态...",
+    );
     let installation = detect_agent(&plan.agent_type)?;
     if !installation.healthy {
         return Ok(failed_result(
@@ -548,8 +694,10 @@ fn execute_vendor_operation(
             ""
         }
     );
+    emit_output(&on_output, &agent_type, "status", &diagnostic);
     Ok(CliOperationResult {
         success: true,
+        cancelled: false,
         plan,
         installation,
         stdout: install.stdout,
@@ -649,6 +797,7 @@ fn command_on_path(name: &str) -> Option<PathBuf> {
         .find(|path| crate::platform::is_executable_file(path))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn failed_result_with_rollback(
     plan: CliOperationPlan,
     stdout: String,
@@ -656,6 +805,8 @@ fn failed_result_with_rollback(
     started: Instant,
     npm_path: &Path,
     environment: &HashMap<String, String>,
+    cancel: &AtomicBool,
+    on_output: Option<&CliOutputCallback>,
     diagnostic: &str,
 ) -> CliOperationResult {
     let Some(package_spec) = rollback_package_spec(&plan) else {
@@ -668,19 +819,34 @@ fn failed_result_with_rollback(
         );
     };
 
-    let rollback = run_npm_command(
+    let rollback_args = npm_install_arguments(&plan.package_name, &package_spec);
+    let rollback_arg_refs = rollback_args.iter().map(String::as_str).collect::<Vec<_>>();
+    if let Some(callback) = on_output {
+        callback(CliOperationOutputEvent {
+            agent_type: plan.agent_type.clone(),
+            stream: "status".into(),
+            text: format!("正在尝试自动回滚到 {package_spec}..."),
+        });
+        callback(CliOperationOutputEvent {
+            agent_type: plan.agent_type.clone(),
+            stream: "command".into(),
+            text: format!("npm {}", rollback_args.join(" ")),
+        });
+    }
+    let rollback = run_npm_command_streaming(
         npm_path,
-        &npm_install_arguments(&plan.package_name, &package_spec)
-            .iter()
-            .map(String::as_str)
-            .collect::<Vec<_>>(),
+        &rollback_arg_refs,
         environment,
-        CLI_OPERATION_TIMEOUT,
+        None,
+        Some(cancel),
+        on_output,
+        &plan.agent_type,
     );
-    let (rollback_command_succeeded, rollback_stdout, rollback_stderr) = match rollback {
-        Ok(result) => (result.success, result.stdout, result.stderr),
-        Err(error) => (false, String::new(), error),
-    };
+    let (rollback_command_succeeded, rollback_cancelled, rollback_stdout, rollback_stderr) =
+        match rollback {
+            Ok(result) => (result.success, result.cancelled, result.stdout, result.stderr),
+            Err(error) => (false, false, String::new(), error),
+        };
     let installation = detect_agent(&plan.agent_type).unwrap_or_else(|error| AgentInstallation {
         agent_type: plan.agent_type.clone(),
         installed: false,
@@ -698,7 +864,9 @@ fn failed_result_with_rollback(
     let rollback_succeeded = rollback_command_succeeded
         && installation.healthy
         && restored_version.as_deref() == Some(expected_version.as_str());
-    let rollback_diagnostic = if rollback_succeeded {
+    let rollback_diagnostic = if rollback_cancelled {
+        "自动回滚已手动停止。".into()
+    } else if rollback_succeeded {
         format!("已自动恢复原版本 {expected_version}，并通过健康检查。")
     } else {
         format!(
@@ -709,6 +877,7 @@ fn failed_result_with_rollback(
 
     CliOperationResult {
         success: false,
+        cancelled: rollback_cancelled,
         plan,
         installation,
         stdout: append_message(stdout, &rollback_stdout),
@@ -730,6 +899,35 @@ fn rollback_package_spec(plan: &CliOperationPlan) -> Option<String> {
     Some(format!("{}@{version}", plan.package_name))
 }
 
+fn cancelled_result(
+    plan: CliOperationPlan,
+    stdout: String,
+    stderr: String,
+    started: Instant,
+) -> CliOperationResult {
+    let installation = detect_agent(&plan.agent_type).unwrap_or_else(|error| AgentInstallation {
+        agent_type: plan.agent_type.clone(),
+        installed: false,
+        executable_path: None,
+        version: None,
+        healthy: false,
+        diagnostic: error,
+    });
+    CliOperationResult {
+        success: false,
+        cancelled: true,
+        plan,
+        installation,
+        stdout,
+        stderr,
+        duration_ms: started.elapsed().as_millis(),
+        diagnostic: "已手动结束安装或更新操作，你可以随时重试。".into(),
+        rollback_attempted: false,
+        rollback_succeeded: None,
+        rollback_diagnostic: None,
+    }
+}
+
 fn failed_result(
     plan: CliOperationPlan,
     stdout: String,
@@ -747,6 +945,7 @@ fn failed_result(
     });
     CliOperationResult {
         success: false,
+        cancelled: false,
         plan,
         installation,
         stdout,
@@ -912,6 +1111,7 @@ fn read_npm_version(path: &Path) -> Result<String, String> {
 
 struct CommandResult {
     success: bool,
+    cancelled: bool,
     stdout: String,
     stderr: String,
 }
@@ -927,13 +1127,40 @@ fn run_npm_command(
     run_command(command, "npm", timeout)
 }
 
-/// Runs one installer command to completion, capturing its output and killing it on timeout.
-///
-/// `name` only names the program in the errors, so both installers report failures the same way.
+fn run_npm_command_streaming(
+    npm_path: &Path,
+    arguments: &[&str],
+    environment: &HashMap<String, String>,
+    timeout: Option<Duration>,
+    cancel: Option<&AtomicBool>,
+    on_output: Option<&CliOutputCallback>,
+    agent_type: &str,
+) -> Result<CommandResult, String> {
+    let mut command = npm_command(npm_path);
+    command.args(arguments).envs(environment);
+    run_command_streaming(command, "npm", timeout, cancel, on_output, agent_type)
+}
+
+/// Runs one metadata/probe command with a bounded timeout.
 fn run_command(
-    mut command: Command,
+    command: Command,
     name: &str,
     timeout: Duration,
+) -> Result<CommandResult, String> {
+    run_command_streaming(command, name, Some(timeout), None, None, "")
+}
+
+/// Runs one installer command to completion, streaming stdout/stderr live as chunks arrive.
+///
+/// When `timeout` is `None`, the command never auto-times out and instead runs until completion or
+/// until `cancel` is set by the user, at which point the entire process tree is terminated.
+fn run_command_streaming(
+    mut command: Command,
+    name: &str,
+    timeout: Option<Duration>,
+    cancel: Option<&AtomicBool>,
+    on_output: Option<&CliOutputCallback>,
+    agent_type: &str,
 ) -> Result<CommandResult, String> {
     command
         .stdin(Stdio::null())
@@ -953,8 +1180,14 @@ fn run_command(
         .stderr
         .take()
         .ok_or_else(|| format!("无法捕获 {name} 错误输出。"))?;
-    let stdout_reader = thread::spawn(move || read_output(stdout));
-    let stderr_reader = thread::spawn(move || read_output(stderr));
+    let stdout_cb = on_output.cloned();
+    let stderr_cb = on_output.cloned();
+    let stdout_agent = agent_type.to_owned();
+    let stderr_agent = agent_type.to_owned();
+    let stdout_reader =
+        thread::spawn(move || read_output_streaming(stdout, stdout_cb, stdout_agent, "stdout"));
+    let stderr_reader =
+        thread::spawn(move || read_output_streaming(stderr, stderr_cb, stderr_agent, "stderr"));
     let started = Instant::now();
     let status = loop {
         if let Some(status) = child
@@ -963,23 +1196,43 @@ fn run_command(
         {
             break status;
         }
-        if started.elapsed() >= timeout {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            if let Some(callback) = on_output {
+                callback(CliOperationOutputEvent {
+                    agent_type: agent_type.to_owned(),
+                    stream: "status".into(),
+                    text: "收到停止指令，正在终止运行中的进程...".into(),
+                });
+            }
             terminate_process_tree(&mut child);
             let stdout = stdout_reader.join().unwrap_or_default();
             let stderr = stderr_reader.join().unwrap_or_default();
             return Ok(CommandResult {
                 success: false,
+                cancelled: true,
+                stdout,
+                stderr: append_message(stderr, "已手动停止该操作。"),
+            });
+        }
+        if timeout.is_some_and(|limit| started.elapsed() >= limit) {
+            terminate_process_tree(&mut child);
+            let stdout = stdout_reader.join().unwrap_or_default();
+            let stderr = stderr_reader.join().unwrap_or_default();
+            return Ok(CommandResult {
+                success: false,
+                cancelled: false,
                 stdout,
                 stderr: append_message(stderr, &format!("{name} 操作超时，进程已终止。")),
             });
         }
-        thread::sleep(Duration::from_millis(100));
+        thread::sleep(Duration::from_millis(50));
     };
 
     #[cfg(unix)]
     terminate_process_tree(&mut child);
     Ok(CommandResult {
         success: status.success(),
+        cancelled: false,
         stdout: stdout_reader.join().unwrap_or_default(),
         stderr: stderr_reader.join().unwrap_or_default(),
     })
@@ -1016,13 +1269,91 @@ fn npm_install_arguments(package: &str, spec: &str) -> Vec<String> {
     args
 }
 
-fn read_output(mut reader: impl Read) -> String {
-    let mut output = Vec::new();
-    let _ = reader.read_to_end(&mut output);
-    if output.len() > MAX_CAPTURED_OUTPUT_BYTES {
-        output = output.split_off(output.len() - MAX_CAPTURED_OUTPUT_BYTES);
+fn read_output_streaming(
+    mut reader: impl Read,
+    on_output: Option<CliOutputCallback>,
+    agent_type: String,
+    stream: &'static str,
+) -> String {
+    let mut captured = Vec::new();
+    let mut pending_utf8 = Vec::new();
+    let mut buffer = [0u8; 4096];
+
+    loop {
+        let count = match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(_) => break,
+        };
+        let slice = &buffer[..count];
+        captured.extend_from_slice(slice);
+        if captured.len() > MAX_CAPTURED_OUTPUT_BYTES {
+            let drain = captured.len() - MAX_CAPTURED_OUTPUT_BYTES;
+            captured.drain(..drain);
+        }
+
+        if let Some(callback) = on_output.as_ref() {
+            pending_utf8.extend_from_slice(slice);
+            let emitted = drain_complete_utf8(&mut pending_utf8);
+            if !emitted.is_empty() {
+                callback(CliOperationOutputEvent {
+                    agent_type: agent_type.clone(),
+                    stream: stream.to_owned(),
+                    text: emitted,
+                });
+            }
+        }
     }
-    String::from_utf8_lossy(&output).trim().to_owned()
+
+    if let Some(callback) = on_output.as_ref() {
+        if !pending_utf8.is_empty() {
+            let tail = String::from_utf8_lossy(&pending_utf8).into_owned();
+            if !tail.is_empty() {
+                callback(CliOperationOutputEvent {
+                    agent_type,
+                    stream: stream.to_owned(),
+                    text: tail,
+                });
+            }
+        }
+    }
+
+    String::from_utf8_lossy(&captured).trim().to_owned()
+}
+
+/// Decodes as much valid UTF-8 as possible from `pending`, leaving only an incomplete trailing
+/// multi-byte sequence (at most 3 bytes) for the next read chunk.
+fn drain_complete_utf8(pending: &mut Vec<u8>) -> String {
+    let mut out = String::new();
+    loop {
+        match std::str::from_utf8(pending) {
+            Ok(valid) => {
+                out.push_str(valid);
+                pending.clear();
+                break;
+            }
+            Err(error) => {
+                let valid_up_to = error.valid_up_to();
+                if valid_up_to > 0 {
+                    out.push_str(
+                        std::str::from_utf8(&pending[..valid_up_to]).unwrap_or_default(),
+                    );
+                    pending.drain(..valid_up_to);
+                }
+                match error.error_len() {
+                    Some(invalid_len) => {
+                        out.push('\u{FFFD}');
+                        pending.drain(..invalid_len);
+                    }
+                    None => {
+                        // Incomplete multi-byte sequence at end of chunk; wait for more bytes.
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 fn append_message(value: String, message: &str) -> String {
@@ -1589,6 +1920,93 @@ mod tests {
         assert!(
             elapsed < Duration::from_secs(5),
             "terminating the npm process tree took {elapsed:?}"
+        );
+    }
+
+    #[test]
+    fn manager_tracks_cancellation_state_across_runs() {
+        let manager = CliOperationManager::default();
+        assert!(!manager.request_cancel());
+        assert!(manager.try_begin());
+        let flag = manager.cancel_flag();
+        assert!(!flag.load(Ordering::Acquire));
+        assert!(manager.request_cancel());
+        assert!(flag.load(Ordering::Acquire));
+        manager.finish();
+        assert!(!flag.load(Ordering::Acquire));
+        assert!(!manager.request_cancel());
+        assert!(manager.try_begin());
+        assert!(!manager.cancel_flag().load(Ordering::Acquire));
+        manager.finish();
+    }
+
+    #[test]
+    fn drain_complete_utf8_handles_split_multibyte_characters() {
+        let mut buf = Vec::new();
+        let bytes = "正在下载 Antigravity".as_bytes();
+        // Split right inside a 3-byte Chinese character.
+        buf.extend_from_slice(&bytes[..4]);
+        let first = drain_complete_utf8(&mut buf);
+        assert_eq!(first, "正");
+        assert_eq!(buf.len(), 1);
+        buf.extend_from_slice(&bytes[4..]);
+        let second = drain_complete_utf8(&mut buf);
+        assert_eq!(second, "在下载 Antigravity");
+        assert!(buf.is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn manual_cancel_stops_running_command_and_streams_output() {
+        use std::sync::Mutex;
+
+        let script_path =
+            env::temp_dir().join(format!("termexo-cancel-stream-{}.cmd", std::process::id()));
+        fs::write(
+            &script_path,
+            "@echo off\r\necho step-1-ready\r\n%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe -NoProfile -Command \"Start-Sleep -Seconds 30\"\r\n",
+        )
+        .unwrap();
+
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_trigger = Arc::clone(&cancel);
+        let events = Arc::new(Mutex::new(Vec::<CliOperationOutputEvent>::new()));
+        let events_sink = Arc::clone(&events);
+        let callback: CliOutputCallback = Arc::new(move |event| {
+            if event.text.contains("step-1-ready") {
+                cancel_trigger.store(true, Ordering::Release);
+            }
+            events_sink.lock().unwrap().push(event);
+        });
+
+        let started = Instant::now();
+        let result = run_npm_command_streaming(
+            &script_path,
+            &[],
+            &HashMap::new(),
+            None,
+            Some(&cancel),
+            Some(&callback),
+            "antigravity",
+        )
+        .unwrap();
+        let elapsed = started.elapsed();
+        let _ = fs::remove_file(&script_path);
+
+        assert!(!result.success);
+        assert!(result.cancelled);
+        assert!(result.stdout.contains("step-1-ready"), "{}", result.stdout);
+        assert!(result.stderr.contains("已手动停止"), "{}", result.stderr);
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "manual cancel took too long: {elapsed:?}"
+        );
+        let captured = events.lock().unwrap();
+        assert!(
+            captured
+                .iter()
+                .any(|event| event.stream == "stdout" && event.text.contains("step-1-ready")),
+            "expected live stdout event before exit: {captured:?}"
         );
     }
 }

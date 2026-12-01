@@ -87,7 +87,22 @@
         </div>
       </div>
     }
-    @if (failed()) {
+    @if (cancelled()) {
+      <div class="message stopped" role="status">
+        <app-icon name="square" [size]="16" />
+        <div>
+          <strong>{{ 'install.stopped' | t }}</strong>
+          <p>{{ result()?.diagnostic || ('install.stoppedHelp' | t) }}</p>
+          <div class="inline-actions">
+            <button class="secondary" type="button" [disabled]="busy()" (click)="flow.retry()">
+              {{ 'install.retry' | t }}</button
+            ><button class="quiet" type="button" (click)="networkRequested.emit()">
+              {{ 'install.networkSettings' | t }}
+            </button>
+          </div>
+        </div>
+      </div>
+    } @else if (failed()) {
       <div class="message warning" role="alert">
         <app-icon name="shield" [size]="18" />
         <div>
@@ -142,7 +157,18 @@
         }
         {{ primaryLabel() }}
       </button>
-      @if (plan() && !busy() && !result() && !failed()) {
+      @if (busy()) {
+        <button
+          class="stop-btn"
+          type="button"
+          [disabled]="flow.cancelling()"
+          (click)="flow.cancel()"
+        >
+          <app-icon name="square" [size]="12" />
+          {{ (flow.cancelling() ? 'install.stopping' : 'install.stop') | t }}
+        </button>
+      }
+      @if (plan() && !busy() && !result() && !failed() && !cancelled()) {
         <button class="quiet" type="button" (click)="flow.check(request())">
           {{ 'install.check' | t }}
         </button>
@@ -151,6 +177,51 @@
     @if (busy()) {
       <div class="progress" role="progressbar" [attr.aria-label]="primaryLabel()"><i></i></div>
       <p class="background-note" role="status">{{ 'install.background' | t }}</p>
+    }
+    @if (showOutputPanel()) {
+      <section class="execution-log" [attr.data-tone]="outputTone()">
+        <header class="log-head">
+          <div class="log-title">
+            <span class="log-dot" [attr.data-tone]="outputTone()" aria-hidden="true"></span>
+            <strong>{{ 'install.outputTitle' | t }}</strong>
+            <span class="log-badge" [attr.data-tone]="outputTone()">{{
+              outputStatusKey() | t
+            }}</span>
+            <span class="log-elapsed">{{ elapsedLabel() }}</span>
+          </div>
+          <div class="log-actions">
+            @if (outputLines().length > 0) {
+              <button class="log-btn" type="button" (click)="copyOutput()">
+                <app-icon [name]="copied() ? 'check' : 'copy'" [size]="12" />
+                {{ (copied() ? 'install.copied' : 'install.copyOutput') | t }}
+              </button>
+            }
+            <button class="log-btn" type="button" (click)="toggleOutput()">
+              <app-icon [name]="outputExpanded() ? 'chevron-up' : 'chevron-down'" [size]="12" />
+              {{ (outputExpanded() ? 'install.hideOutput' : 'install.showOutput') | t }}
+            </button>
+          </div>
+        </header>
+        @if (outputExpanded()) {
+          <div class="log-body" #logContainer role="log" aria-live="polite">
+            @if (outputLines().length === 0) {
+              @if (plan()?.commandPreview; as cmd) {
+                <div class="log-line" data-stream="command">$ {{ cmd }}</div>
+              }
+              <div class="log-line log-placeholder">{{ 'install.outputWaiting' | t }}</div>
+            } @else {
+              @for (line of outputLines(); track line.id) {
+                <div class="log-line" [attr.data-stream]="line.stream">
+                  @if (line.stream === 'command') {
+                    <span class="log-prefix">$</span>
+                  }
+                  {{ line.text }}
+                </div>
+              }
+            }
+          </div>
+        }
+      </section>
     }
   </section>
 

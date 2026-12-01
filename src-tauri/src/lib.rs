@@ -237,6 +237,7 @@ pub fn run() {
             commands::assets::read_handoff_document,
             commands::cli::preview_cli_operation,
             commands::cli::execute_cli_operation,
+            commands::cli::cancel_cli_operation,
             commands::config::list_model_profiles,
             commands::config::save_model_profile,
             commands::config::delete_model_profile,

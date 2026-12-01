@@ -24,9 +24,9 @@ use crate::remote::settings::RemoteAccessSettings;
 use crate::remote::token::RemoteAuth;
 
 pub use bridge::{
-    broadcast_event, RemoteEventHub, EVENT_AGENT_EVENTS, EVENT_TERMINAL_EXIT,
-    EVENT_TERMINAL_OUTPUT, EVENT_TERMINAL_RESIZED, EVENT_TODO_SNAPSHOT_CHANGED,
-    EVENT_WORKSPACE_CHANGED, EVENT_WORKSPACE_DELETED,
+    broadcast_event, RemoteEventHub, EVENT_AGENT_EVENTS, EVENT_CLI_OPERATION_OUTPUT,
+    EVENT_TERMINAL_EXIT, EVENT_TERMINAL_OUTPUT, EVENT_TERMINAL_RESIZED,
+    EVENT_TODO_SNAPSHOT_CHANGED, EVENT_WORKSPACE_CHANGED, EVENT_WORKSPACE_DELETED,
 };
 pub use qr::QrCodeImage;
 pub use relay::RelayEnrollRequest;

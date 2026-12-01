@@ -72,6 +72,7 @@ describe('AgentInstallPanelComponent', () => {
       Object.fromEntries(Object.keys(states).map((type) => [type, { status: 'complete' }])),
     previewCliOperation: vi.fn(),
     executeCliOperation: vi.fn(),
+    cancelCliOperation: vi.fn(),
     refreshInstallations: vi.fn(),
   };
 
@@ -81,6 +82,7 @@ describe('AgentInstallPanelComponent', () => {
     for (const type of Object.keys(states) as ManagedAgentType[]) states[type].set(installed(type));
     agents.previewCliOperation.mockReset().mockResolvedValue(plan());
     agents.executeCliOperation.mockReset().mockResolvedValue(result());
+    agents.cancelCliOperation.mockReset().mockResolvedValue(true);
     agents.refreshInstallations.mockReset().mockResolvedValue(undefined);
     await TestBed.configureTestingModule({
       imports: [AgentInstallPanelComponent],
@@ -293,5 +295,103 @@ describe('AgentInstallPanelComponent', () => {
     expect(agents.executeCliOperation).toHaveBeenCalledWith(
       expect.objectContaining({ agentType: 'antigravity', confirmed: true }),
     );
+  });
+
+  it('streams live execution output directly in the action card and supports manual stop and retry', async () => {
+    let resolveInstall!: (value: CliOperationResult) => void;
+    agents.previewCliOperation.mockResolvedValue(
+      plan({ agentType: 'antigravity', installer: 'script', resolvedVersion: undefined }),
+    );
+    agents.executeCliOperation.mockReturnValueOnce(
+      new Promise<CliOperationResult>((resolve) => {
+        resolveInstall = resolve;
+      }),
+    );
+
+    click('Antigravity');
+    primary().click();
+    await vi.waitFor(() => expect(flow.stage()).toBe('installing'));
+    fixture.detectChanges();
+
+    flow.pushOutput({
+      agentType: 'antigravity',
+      stream: 'command',
+      text: 'irm https://antigravity.google/cli/install.ps1 | iex',
+    });
+    flow.pushOutput({
+      agentType: 'antigravity',
+      stream: 'stdout',
+      text: 'Downloading agy... 10%\rDownloading agy... 45%\n',
+    });
+    fixture.detectChanges();
+
+    const logPanel = root.querySelector('.execution-log');
+    expect(logPanel).toBeTruthy();
+    expect(logPanel?.textContent).toContain('Downloading agy... 45%');
+    expect(logPanel?.textContent).not.toContain('10%');
+
+    click('停止');
+    expect(agents.cancelCliOperation).toHaveBeenCalledTimes(1);
+
+    resolveInstall(
+      result({
+        success: false,
+        cancelled: true,
+        plan: plan({ agentType: 'antigravity', installer: 'script', resolvedVersion: undefined }),
+        stdout: 'Downloading agy... 45%',
+        stderr: '已手动停止该操作。',
+        diagnostic: '已手动结束安装或更新操作，你可以随时重试。',
+      }),
+    );
+    await settle();
+
+    expect(root.querySelector('.message.stopped')?.textContent).toContain('已手动停止');
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(root.querySelector('.execution-log')?.textContent).toContain('已手动结束安装或更新操作');
+
+    agents.executeCliOperation.mockResolvedValueOnce(
+      result({
+        success: true,
+        cancelled: false,
+        plan: plan({ agentType: 'antigravity', installer: 'script', resolvedVersion: undefined }),
+        installation: installed('antigravity', true),
+        stdout: 'Installed agy 1.3.0',
+        diagnostic: '安装完成，已验证 1.3.0。',
+      }),
+    );
+    click('重试');
+    await settle();
+
+    expect(agents.executeCliOperation).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('.success')).toBeTruthy();
+    expect(root.querySelector('.execution-log')?.textContent).toContain('Installed agy 1.3.0');
+  });
+
+  it('allows manually stopping while checking available version and retrying afterwards', async () => {
+    let resolvePreview!: (value: CliOperationPlan) => void;
+    agents.previewCliOperation.mockReturnValueOnce(
+      new Promise<CliOperationPlan>((resolve) => {
+        resolvePreview = resolve;
+      }),
+    );
+
+    primary().click();
+    fixture.detectChanges();
+    expect(flow.stage()).toBe('checking');
+
+    click('停止');
+    await settle();
+
+    expect(root.querySelector('.message.stopped')?.textContent).toContain('已手动停止');
+    // Late preview response from the cancelled check must be ignored.
+    resolvePreview(plan());
+    await fixture.whenStable();
+    expect(agents.executeCliOperation).not.toHaveBeenCalled();
+
+    agents.previewCliOperation.mockResolvedValueOnce(plan());
+    click('重试');
+    await settle();
+    expect(agents.executeCliOperation).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.success')).toBeTruthy();
   });
 });

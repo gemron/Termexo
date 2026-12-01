@@ -32,6 +32,8 @@ pub const EVENT_TODO_SNAPSHOT_CHANGED: &str = "todo-snapshot-changed";
 pub const EVENT_AGENT_EVENTS: &str = "agent-events";
 /// The size a terminal actually settled on after every viewer's claim was considered.
 pub const EVENT_TERMINAL_RESIZED: &str = "terminal-resized";
+/// Live stdout/stderr/status chunks from an agent CLI installation or update.
+pub const EVENT_CLI_OPERATION_OUTPUT: &str = "cli-operation-output";
 
 pub const REMOTE_EVENTS: &[&str] = &[
     EVENT_TERMINAL_OUTPUT,
@@ -41,6 +43,7 @@ pub const REMOTE_EVENTS: &[&str] = &[
     EVENT_TODO_SNAPSHOT_CHANGED,
     EVENT_AGENT_EVENTS,
     EVENT_TERMINAL_RESIZED,
+    EVENT_CLI_OPERATION_OUTPUT,
 ];
 
 /// Application commands a remote client may invoke.
@@ -92,6 +95,7 @@ pub const REMOTE_ALLOWED: &[&str] = &[
     "collect_git_context",
     "preview_cli_operation",
     "execute_cli_operation",
+    "cancel_cli_operation",
     "list_model_profiles",
     "save_model_profile",
     "delete_model_profile",

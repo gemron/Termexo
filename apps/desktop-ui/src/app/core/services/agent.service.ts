@@ -543,6 +543,11 @@ export class AgentService {
     return result;
   }
 
+  async cancelCliOperation(): Promise<boolean> {
+    if (!hasBackend()) return false;
+    return invoke<boolean>('cancel_cli_operation');
+  }
+
   async saveModelProfile(input: ModelProfileInput): Promise<void> {
     if (!hasBackend()) {
       const { apiKey, clearCredential, ...profile } = input;

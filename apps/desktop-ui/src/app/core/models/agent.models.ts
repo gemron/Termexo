@@ -156,8 +156,17 @@ export interface CliOperationPlan {
   diagnostic: string;
 }
 
+export type CliOperationOutputStream = 'command' | 'stdout' | 'stderr' | 'status';
+
+export interface CliOperationOutputEvent {
+  agentType: ManagedAgentType;
+  stream: CliOperationOutputStream;
+  text: string;
+}
+
 export interface CliOperationResult {
   success: boolean;
+  cancelled?: boolean;
   plan: CliOperationPlan;
   installation: AgentInstallation;
   stdout: string;

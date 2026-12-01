@@ -1,5 +1,6 @@
 import {
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -7,6 +8,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
@@ -23,6 +25,7 @@ import {
 import { AGENT_ICONS, AGENT_LABELS } from '../core/models/workspace.models';
 import { AgentInstallService } from '../core/services/agent-install.service';
 import { AgentService } from '../core/services/agent.service';
+import { writeClipboardText } from '../core/services/clipboard-text';
 import { hasBackend } from '../core/services/tauri-runtime';
 import { ExternalLinkDirective } from '../shared/external-link.directive';
 import { IconComponent } from '../shared/icon/icon';
@@ -79,7 +82,41 @@ export class AgentInstallPanelComponent {
   protected readonly plan = computed(() => (this.matches() ? this.flow.plan() : null));
   protected readonly result = computed(() => (this.matches() ? this.flow.result() : null));
   protected readonly error = computed(() => (this.matches() ? this.flow.error() : null));
-  protected readonly failed = computed(() => !!this.error() || this.result()?.success === false);
+  protected readonly cancelled = computed(
+    () => this.matches() && (this.flow.cancelled() || this.result()?.cancelled === true),
+  );
+  protected readonly failed = computed(
+    () => !this.cancelled() && (!!this.error() || this.result()?.success === false),
+  );
+  protected readonly outputLines = computed(() => (this.matches() ? this.flow.outputLines() : []));
+  protected readonly showOutputPanel = computed(
+    () =>
+      this.matches() &&
+      (this.busy() || this.outputLines().length > 0 || !!this.result() || !!this.error()),
+  );
+  protected readonly outputExpanded = signal(true);
+  protected readonly copied = signal(false);
+  protected readonly logContainer = viewChild<ElementRef<HTMLElement>>('logContainer');
+  protected readonly outputStatusKey = computed(() => {
+    if (this.busy()) return 'install.outputRunning';
+    if (this.cancelled()) return 'install.outputStopped';
+    if (this.failed()) return 'install.outputFailed';
+    return 'install.outputDone';
+  });
+  protected readonly outputTone = computed<'running' | 'success' | 'stopped' | 'failed'>(() => {
+    if (this.busy()) return 'running';
+    if (this.cancelled()) return 'stopped';
+    if (this.failed()) return 'failed';
+    return 'success';
+  });
+  protected readonly elapsedLabel = computed(() => {
+    const totalSeconds = this.busy()
+      ? this.flow.elapsedSeconds()
+      : Math.max(0, Math.round((this.result()?.durationMs ?? 0) / 1000));
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+  });
   protected readonly needsNode = computed(
     () => this.plan()?.installer === 'npm' && !this.plan()?.ready,
   );
@@ -117,6 +154,7 @@ export class AgentInstallPanelComponent {
     return this.i18n.t('install.genericError');
   });
   private initialized = false;
+  private copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     effect(() => {
@@ -135,6 +173,43 @@ export class AgentInstallPanelComponent {
         }
       });
     });
+
+    effect(() => {
+      if (this.busy()) {
+        this.outputExpanded.set(true);
+      }
+    });
+
+    effect(() => {
+      const lines = this.outputLines();
+      const expanded = this.outputExpanded();
+      const container = this.logContainer()?.nativeElement;
+      if (!container || !expanded || lines.length === 0) return;
+      queueMicrotask(() => {
+        container.scrollTop = container.scrollHeight;
+      });
+    });
+  }
+
+  protected toggleOutput(): void {
+    this.outputExpanded.update((value) => !value);
+  }
+
+  protected async copyOutput(): Promise<void> {
+    const lines = this.outputLines();
+    const text = lines
+      .map((line) => (line.stream === 'command' ? `$ ${line.text}` : line.text))
+      .join('\n')
+      .trim();
+    if (!text) return;
+    try {
+      await writeClipboardText(text);
+      this.copied.set(true);
+      if (this.copiedTimer !== null) clearTimeout(this.copiedTimer);
+      this.copiedTimer = setTimeout(() => this.copied.set(false), 1800);
+    } catch {
+      // Ignore clipboard failures in restricted environments.
+    }
   }
 
   protected select(type: ManagedAgentType): void {
