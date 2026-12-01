@@ -4,6 +4,7 @@ import {
   effect,
   ElementRef,
   HostListener,
+  inject,
   input,
   output,
   signal,
@@ -12,6 +13,7 @@ import {
 
 import {
   AGENT_ICONS,
+  DEFAULT_WORKSPACE_THEME_COLOR,
   normalizeWorkspaceThemeColor,
   TERMINAL_STATUS_META,
   TerminalSession,
@@ -23,6 +25,7 @@ import {
   WorkspaceTreeEntry,
   hasSiblingFolderName,
 } from '../core/services/workspace-organization.service';
+import { AppearancePreferencesService } from '../core/services/appearance-preferences.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { IconComponent } from '../shared/icon/icon';
 
@@ -41,6 +44,7 @@ type FolderEditor = {
   styleUrl: './workspace-sidebar.scss',
 })
 export class WorkspaceSidebarComponent {
+  private readonly appearance = inject(AppearancePreferencesService);
   protected readonly agentIcons = AGENT_ICONS;
   protected readonly statusMeta = TERMINAL_STATUS_META;
   readonly workspaces = input.required<Workspace[]>();
@@ -297,7 +301,8 @@ export class WorkspaceSidebarComponent {
   });
 
   protected workspaceColor(workspace: Workspace): string {
-    return normalizeWorkspaceThemeColor(workspace.themeColor);
+    const color = normalizeWorkspaceThemeColor(workspace.themeColor);
+    return color === DEFAULT_WORKSPACE_THEME_COLOR ? this.appearance.presetAccent() : color;
   }
 
   protected workspaceIcon(workspace: Workspace): string {

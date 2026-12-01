@@ -26,7 +26,7 @@ import { IconComponent } from './icon/icon';
     :host { display: block; }
     button { display: flex; width: 100%; align-items: center; gap: 8px; min-height: 36px;
       padding: 0 8px; border: 0; border-radius: 3px; color: var(--text-secondary);
-      background: transparent; font-size: 12px; white-space: nowrap; }
+      background: transparent; font-size: var(--ui-text-12); white-space: nowrap; }
     button:hover, button:focus-visible { color: var(--text); background: var(--surface-2); }
     button:disabled { opacity: .5; cursor: not-allowed; }
     .switch-track { display: inline-flex; align-items: center; width: 24px; height: 14px;

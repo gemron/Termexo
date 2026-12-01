@@ -68,7 +68,7 @@ import { runtimeMode } from '../core/services/tauri-runtime';
     :host.compact { display: inline-flex; flex: none; }
     button { display: flex; width: 100%; align-items: center; gap: 8px; min-height: 36px;
       padding: 0 8px; border: 0; border-radius: 3px; color: var(--text-secondary);
-      background: transparent; font-size: 12px; white-space: nowrap; cursor: pointer; }
+      background: transparent; font-size: var(--ui-text-12); white-space: nowrap; cursor: pointer; }
     button:hover:not(:disabled), button:focus-visible { color: var(--text); background: var(--surface-2); }
     button:disabled { opacity: .5; cursor: not-allowed; }
     .heli-icon { flex: none; opacity: 0.9; }
@@ -89,7 +89,7 @@ import { runtimeMode } from '../core/services/tauri-runtime';
       border: 1px solid var(--border);
       border-radius: 999px;
       background: var(--surface-2);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       font-weight: 550;
       line-height: 1;
       transition:

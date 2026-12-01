@@ -15,7 +15,7 @@
   padding: clamp(18px, 5cqi, 48px) clamp(14px, 3cqi, 26px);
   margin: 0 auto;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--ui-text-13);
 }
 
 .onboarding-head {
@@ -30,7 +30,7 @@
 
   h1 {
     margin: 0 0 4px;
-    font-size: 20px;
+    font-size: var(--ui-text-20);
     font-weight: 650;
     overflow-wrap: anywhere;
   }
@@ -55,11 +55,11 @@ p {
 }
 .project-path {
   overflow-wrap: anywhere;
-  font: 12px/1.5 var(--mono);
+  font: var(--ui-text-12)/1.5 var(--mono);
 }
 h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--ui-text-15);
 }
 strong {
   font-weight: 620;
@@ -127,16 +127,16 @@ strong {
   display: block;
   margin-top: 3px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 .diagnostic {
   margin-top: 4px;
   overflow-wrap: anywhere;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 .configuration-note {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 .preview-note {
   padding: 14px;

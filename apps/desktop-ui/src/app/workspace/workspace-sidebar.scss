@@ -62,7 +62,7 @@
     border: 0;
     color: var(--text);
     background: transparent;
-    font: 12px/1 var(--sans);
+    font: var(--ui-text-12)/1 var(--sans);
 
     &::placeholder {
       color: var(--text-muted);
@@ -118,13 +118,13 @@ nav {
   border-radius: 999px;
   color: var(--text-muted);
   background: var(--surface-1);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   line-height: 1.2;
 
   span {
     color: var(--text-muted);
     opacity: 0.7;
-    font: 9px/1 var(--mono);
+    font: var(--ui-text-9)/1 var(--mono);
   }
 
   &:hover,
@@ -149,13 +149,13 @@ nav {
 
   strong {
     color: var(--text);
-    font-size: 12px;
+    font-size: var(--ui-text-12);
   }
 
   label {
     display: grid;
     gap: 5px;
-    font-size: 11px;
+    font-size: var(--ui-text-11);
   }
 
   input,
@@ -167,7 +167,7 @@ nav {
     border-radius: 4px;
     color: var(--text);
     background: transparent;
-    font: 11px/1.2 var(--sans);
+    font: var(--ui-text-11)/1.2 var(--sans);
   }
 }
 
@@ -181,7 +181,7 @@ nav {
 .folder-error,
 .folder-delete-confirm p {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.5;
 }
 
@@ -201,7 +201,7 @@ nav {
   margin: 0;
   padding: 3px 8px 8px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   line-height: 1.5;
 }
 
@@ -218,7 +218,7 @@ nav {
   flex-basis: 100%;
   padding: 6px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
 
   select {
     width: 100%;
@@ -228,7 +228,7 @@ nav {
     border-radius: 4px;
     color: var(--text);
     background: var(--surface-1);
-    font: 11px/1.4 var(--sans);
+    font: var(--ui-text-11)/1.4 var(--sans);
   }
 }
 
@@ -249,7 +249,7 @@ nav {
   justify-content: flex-start;
   gap: 7px;
   padding: 5px 7px;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 
 .root-drop-target {
@@ -264,7 +264,7 @@ nav {
   border-radius: var(--radius-field);
   color: var(--text-secondary);
   background: color-mix(in srgb, var(--color-primary) 7%, var(--surface-1));
-  font-size: 10px;
+  font-size: var(--ui-text-10);
 
   &:hover {
     color: var(--text);
@@ -359,7 +359,7 @@ nav {
   color: var(--text-secondary);
   text-align: left;
   background: transparent;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 
   &:hover,
   &:focus-visible {
@@ -418,7 +418,7 @@ nav {
   }
 
   strong {
-    font-size: 12px;
+    font-size: var(--ui-text-12);
     font-weight: 620;
   }
 }
@@ -436,7 +436,7 @@ nav {
     border-radius: 999px;
     color: var(--text-muted);
     background: color-mix(in srgb, var(--workspace-color) 9%, var(--surface-2));
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     line-height: 1.35;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -604,6 +604,6 @@ footer {
 
 .app-version {
   color: var(--text-muted);
-  font: 9px/1 var(--mono);
+  font: var(--ui-text-9)/1 var(--mono);
   letter-spacing: 0.02em;
 }

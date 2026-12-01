@@ -14,7 +14,7 @@
 .remote-empty {
   margin: 0;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   line-height: 1.55;
 }
 
@@ -34,7 +34,7 @@
   border-radius: 999px;
   color: var(--text-muted);
   background: var(--surface-2);
-  font-size: 9px;
+  font-size: var(--ui-text-9);
   font-weight: 600;
 
   i {
@@ -70,7 +70,7 @@
   padding: 10px 11px;
   border: 1px solid var(--border);
   border-radius: var(--radius-box);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   line-height: 1.5;
 
   > span {
@@ -101,7 +101,7 @@
   border-radius: var(--radius-field);
   color: var(--text-secondary);
   background: var(--surface-inset);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   line-height: 1.5;
 }
 
@@ -128,7 +128,7 @@
 .remote-runtime {
   flex: 0 0 auto;
   color: var(--text-secondary);
-  font: 10px/1.4 var(--mono);
+  font: var(--ui-text-10)/1.4 var(--mono);
   white-space: nowrap;
 }
 
@@ -173,7 +173,7 @@
 .remote-dirty {
   flex: 0 0 auto;
   color: var(--color-warning);
-  font-size: 9px;
+  font-size: var(--ui-text-9);
 }
 
 /*
@@ -210,7 +210,7 @@
 
   > span {
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     font-weight: 560;
   }
 }
@@ -236,7 +236,7 @@
 
 .remote-relay-since {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: var(--ui-text-9);
 }
 
 .remote-relay-facts {
@@ -254,13 +254,13 @@
 
   dt {
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
   }
 
   dd {
     margin: 0;
     color: var(--text-secondary);
-    font: 10px/1.5 var(--mono);
+    font: var(--ui-text-10)/1.5 var(--mono);
     overflow-wrap: anywhere;
   }
 }
@@ -299,7 +299,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-field);
     background: var(--surface-inset);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
     line-height: 1.5;
     overflow-wrap: anywhere;
   }
@@ -328,7 +328,7 @@
 
   figcaption {
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     line-height: 1.4;
     text-align: center;
   }
@@ -347,7 +347,7 @@
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-field);
     background: var(--surface-inset);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
     line-height: 1.5;
     overflow-wrap: anywhere;
   }
@@ -371,7 +371,7 @@
   margin: 0;
   padding-left: 16px;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   line-height: 1.6;
 
   li + li {

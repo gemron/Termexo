@@ -139,7 +139,7 @@ header[data-tauri-drag-region='deep'] {
     overflow: hidden;
     max-width: 180px;
     color: var(--text);
-    font-size: 12px;
+    font-size: var(--ui-text-12);
     font-weight: 620;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -159,7 +159,7 @@ header[data-tauri-drag-region='deep'] {
   border-radius: var(--radius-field);
   color: var(--text);
   background: var(--surface-inset);
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   font-weight: 620;
 
   &:focus {
@@ -232,7 +232,7 @@ header[data-tauri-drag-region='deep'] {
   flex: 0 0 auto;
   color: var(--text-muted);
   background: transparent;
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   line-height: 1;
   white-space: nowrap;
 
@@ -266,7 +266,7 @@ header[data-tauri-drag-region='deep'] {
     border-radius: var(--radius-selector);
     color: color-mix(in srgb, var(--color-warning) 82%, var(--text));
     background: color-mix(in srgb, var(--color-warning) 10%, transparent);
-    font: 700 8px/1.2 var(--mono);
+    font: 700 var(--ui-text-8)/1.2 var(--mono);
     letter-spacing: 0.05em;
   }
 
@@ -275,7 +275,7 @@ header[data-tauri-drag-region='deep'] {
     max-width: 120px;
     margin-right: 3px;
     color: var(--text-muted);
-    font: 10px/1 var(--mono);
+    font: var(--ui-text-10)/1 var(--mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -296,7 +296,7 @@ header[data-tauri-drag-region='deep'] {
 
     > span {
       overflow: hidden;
-      font: 10px/1 var(--mono);
+      font: var(--ui-text-10)/1 var(--mono);
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -375,7 +375,7 @@ header[data-tauri-drag-region='deep'] {
   gap: 12px;
   background: var(--surface-inset);
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--ui-text-13);
   pointer-events: none;
 }
 
@@ -418,7 +418,7 @@ header[data-tauri-drag-region='deep'] {
   color: color-mix(in srgb, var(--color-warning) 78%, var(--text));
   background: color-mix(in srgb, var(--surface-raised) 94%, var(--color-warning) 6%);
   box-shadow: 0 10px 26px rgb(0 0 0 / 32%);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
 
   span {
     min-width: 0;
@@ -441,7 +441,7 @@ footer {
   border-top: 1px solid var(--border);
   color: var(--text-muted);
   background: var(--surface-inset);
-  font: 10px/1 var(--mono);
+  font: var(--ui-text-10)/1 var(--mono);
 
   span {
     overflow: hidden;

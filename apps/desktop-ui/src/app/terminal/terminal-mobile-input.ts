@@ -171,7 +171,7 @@ registerTranslations({
       gap: 8px;
       padding: 6px 10px;
       border-bottom: 1px solid var(--border);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       color: var(--text-muted);
     }
     .slash-live-btn {
@@ -180,7 +180,7 @@ registerTranslations({
       border-radius: 999px;
       background: var(--surface-2);
       color: var(--accent, var(--text));
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       font-weight: 600;
       line-height: 1.4;
     }
@@ -214,7 +214,7 @@ registerTranslations({
     }
     .slash-pick code {
       flex: 0 0 auto;
-      font: 600 13px/1.2 var(--mono);
+      font: 600 var(--ui-text-13)/1.2 var(--mono);
       color: var(--accent, #58c7a0);
     }
     .slash-pick span {
@@ -222,7 +222,7 @@ registerTranslations({
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       color: var(--text-muted);
     }
     .slash-run {
@@ -233,7 +233,7 @@ registerTranslations({
       border-left: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
       background: transparent;
       color: var(--text-muted);
-      font-size: 13px;
+      font-size: var(--ui-text-13);
     }
     .slash-run:active {
       background: var(--surface-2);
@@ -256,7 +256,7 @@ registerTranslations({
       border-radius: 6px;
       background: var(--surface-0);
       color: var(--accent, var(--text));
-      font: 700 16px/1 var(--mono);
+      font: 700 var(--ui-text-16)/1 var(--mono);
     }
     .slash-toggle.active {
       border-color: var(--accent, #58c7a0);
@@ -268,7 +268,7 @@ registerTranslations({
       min-height: 46px;
       max-height: 110px;
       resize: none;
-      font: 16px/1.4 var(--mono);
+      font: var(--ui-text-16)/1.4 var(--mono);
       color: var(--text);
       background: var(--surface-0);
       padding: 7px 9px;
@@ -288,7 +288,7 @@ registerTranslations({
     small {
       grid-column: 1 / -1;
       color: var(--text-muted);
-      font-size: 10px;
+      font-size: var(--ui-text-10);
     }
   `,
 })

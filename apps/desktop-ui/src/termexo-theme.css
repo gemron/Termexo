@@ -23,18 +23,18 @@
   color-scheme: dark;
 
   /* Hex values keep the theme readable on older WebView2 runtimes without OKLCH support. */
-  --color-base-100: #0b120f;
-  --color-base-200: #101a15;
-  --color-base-300: #1b2621;
-  --color-base-content: #dee7e2;
-  --color-primary: #3ec691;
-  --color-primary-content: #021109;
+  --color-base-100: #111b25;
+  --color-base-200: #17232f;
+  --color-base-300: #283c49;
+  --color-base-content: #e6eef4;
+  --color-primary: #75dfc1;
+  --color-primary-content: #0b1817;
   --color-secondary: #63a8e2;
   --color-secondary-content: #050e17;
-  --color-accent: #3ed0c8;
-  --color-accent-content: #011110;
-  --color-neutral: #1e2924;
-  --color-neutral-content: #dbe3e0;
+  --color-accent: #75dfc1;
+  --color-accent-content: #0b1817;
+  --color-neutral: #21303e;
+  --color-neutral-content: #e6eef4;
   --color-info: #53b2e9;
   --color-info-content: #020f18;
   --color-success: #5fc37c;
@@ -42,7 +42,7 @@
   --color-warning: #ebae42;
   --color-warning-content: #1f1403;
   --color-error: #ee6f61;
-  --color-error-content: #fcf3f1;
+  --color-error-content: #29100f;
 
   --radius-selector: 0.45rem;
   --radius-field: 0.55rem;
@@ -88,7 +88,8 @@
 
 :root {
   color-scheme: dark;
-  --font-ui:
+  --font-ui: var(--ui-font-choice, var(--font-ui-default));
+  --font-ui-default:
     'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei UI',
     'Microsoft YaHei',
     'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
@@ -97,23 +98,24 @@
   --sans: var(--font-ui);
   --mono: var(--font-code);
   /* Literal fallbacks prevent black-on-black UI when modern color functions are unavailable. */
-  --sidebar: #101a15;
-  --surface-0: #0b120f;
-  --surface-1: #101a15;
-  --surface-2: #1b2621;
-  --surface-raised: #17201c;
-  --surface-inset: #080f0c;
+  --sidebar: #17232f;
+  --surface-0: #111b25;
+  --surface-1: #17232f;
+  --surface-2: #283c49;
+  --surface-raised: #21303e;
+  --surface-inset: #0d151e;
   --border: rgba(219, 228, 228, 0.11);
   --border-strong: rgba(222, 231, 227, 0.21);
-  --text: #dee7e2;
+  --text: #e6eef4;
+  --accent-contrast: var(--color-primary-content);
   --text-primary: var(--text);
   --text-secondary: rgba(222, 231, 227, 0.78);
-  --text-muted: rgba(222, 231, 225, 0.54);
-  --accent: #3ec691;
+  --text-muted: rgba(230, 238, 244, 0.66);
+  --accent: #75dfc1;
   --info: #53b2e9;
   --warning: #ebae42;
   --danger: #ee6f61;
-  --primary-soft: #182d23;
+  --primary-soft: #223a41;
   --info-soft: #192b2c;
   --secondary-soft: #1b2733;
   --success-soft: #1a2c21;
@@ -134,8 +136,8 @@
     --border: color-mix(in oklab, var(--color-base-content) 11%, transparent);
     --border-strong: color-mix(in oklab, var(--color-base-content) 21%, transparent);
     --text: var(--color-base-content);
-    --text-secondary: color-mix(in srgb, var(--text) 78%, transparent);
-    --text-muted: color-mix(in srgb, var(--text) 54%, transparent);
+    --text-secondary: color-mix(in srgb, var(--text) 80%, transparent);
+    --text-muted: color-mix(in srgb, var(--text) 66%, transparent);
     --accent: var(--color-primary);
     --info: var(--color-info);
     --warning: var(--color-warning);

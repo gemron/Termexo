@@ -96,9 +96,9 @@ registerTranslations({
   `,
   styles: `
     form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 10px 12px;
-      border-bottom: 1px solid var(--border); background: var(--surface-1); font-size: 12px; }
+      border-bottom: 1px solid var(--border); background: var(--surface-1); font-size: var(--ui-text-12); }
     label { display: grid; gap: 4px; flex: 1 1 180px; }
-    input { min-width: 0; width: 100%; font-size: 16px; }
+    input { min-width: 0; width: 100%; font-size: var(--ui-text-16); }
     input, button { border: 1px solid var(--border); border-radius: 5px; padding: 6px 8px;
       color: var(--text); background: var(--surface-0); }
     button:disabled { opacity: .5; }

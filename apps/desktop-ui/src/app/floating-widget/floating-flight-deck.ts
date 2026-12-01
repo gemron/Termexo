@@ -673,9 +673,9 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border-radius: 20px;
       border: 1px solid rgba(255, 255, 255, 0.1);
       background:
-        radial-gradient(ellipse 115% 42% at 16% -6%, rgba(62, 198, 145, 0.11), transparent 68%),
+        radial-gradient(ellipse 115% 42% at 16% -6%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 68%),
         radial-gradient(ellipse 85% 36% at 92% 104%, rgba(92, 154, 218, 0.08), transparent 66%),
-        linear-gradient(180deg, #121a1e 0%, #0e1418 46%, #0b1014 100%);
+        linear-gradient(180deg, var(--surface-raised) 0%, var(--surface-1) 46%, var(--surface-inset) 100%);
       box-shadow:
         0 0 0 0.5px rgba(0, 0, 0, 0.55),
         inset 0 1px 0 rgba(255, 255, 255, 0.11),
@@ -688,28 +688,28 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       position: absolute;
       inset: 0 24px auto 24px;
       height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(114, 232, 192, 0.36), transparent);
+      background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 36%, transparent), transparent);
       pointer-events: none;
       z-index: 4;
     }
 
     .flight-deck[data-mood='idle'] {
       background:
-        radial-gradient(ellipse 110% 40% at 16% -6%, rgba(128, 184, 170, 0.08), transparent 68%),
-        linear-gradient(180deg, #13191d 0%, #0e1417 48%, #0b1013 100%);
+        radial-gradient(ellipse 110% 40% at 16% -6%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 68%),
+        linear-gradient(180deg, var(--surface-raised) 0%, var(--surface-1) 48%, var(--surface-inset) 100%);
     }
 
     .flight-deck[data-mood='idle']::before {
-      background: linear-gradient(90deg, transparent, rgba(190, 220, 212, 0.22), transparent);
+      background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text-secondary) 22%, transparent), transparent);
     }
 
-    .flight-deck[data-mood='active'] { border-color: rgba(88, 211, 170, 0.24); }
+    .flight-deck[data-mood='active'] { border-color: color-mix(in srgb, var(--accent) 24%, transparent); }
 
     .flight-deck[data-mood='attention'] {
       border-color: rgba(247, 188, 66, 0.3);
       background:
         radial-gradient(ellipse 115% 42% at 16% -6%, rgba(247, 188, 66, 0.12), transparent 68%),
-        linear-gradient(180deg, #181713 0%, #0f1316 48%, #0b1014 100%);
+        linear-gradient(180deg, var(--surface-raised) 0%, var(--surface-1) 48%, var(--surface-inset) 100%);
     }
 
     .flight-deck[data-mood='attention']::before {
@@ -720,7 +720,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border-color: rgba(244, 108, 96, 0.34);
       background:
         radial-gradient(ellipse 115% 42% at 16% -6%, rgba(244, 108, 96, 0.12), transparent 68%),
-        linear-gradient(180deg, #191314 0%, #0f1316 48%, #0b1014 100%);
+        linear-gradient(180deg, var(--surface-raised) 0%, var(--surface-1) 48%, var(--surface-inset) 100%);
     }
 
     .flight-deck[data-mood='danger']::before {
@@ -767,32 +767,32 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
     }
 
     .brand-name {
-      font-size: 10.5px;
+      font-size: var(--ui-text-10-5);
       font-weight: 700;
       letter-spacing: 0.14em;
-      color: #58d3aa;
+      color: var(--accent);
     }
 
     .rpm-chip,
     .burn-chip {
       padding: 1.5px 6px;
       border-radius: 999px;
-      font: 600 9.5px/1.25 var(--font-code, ui-monospace, monospace);
+      font: 600 var(--ui-text-9-5)/1.25 var(--font-code, ui-monospace, monospace);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       flex: none;
     }
 
     .rpm-chip {
-      border: 1px solid rgba(88, 211, 170, 0.25);
-      background: rgba(88, 211, 170, 0.1);
-      color: #8ee5c6;
+      border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+      background: color-mix(in srgb, var(--accent) 10%, transparent);
+      color: var(--accent);
     }
 
     .rpm-chip.parked {
       border-color: rgba(255, 255, 255, 0.12);
       background: rgba(255, 255, 255, 0.05);
-      color: #8ea69c;
+      color: var(--text-muted);
     }
 
     .rpm-chip[data-tier='cool'] {
@@ -824,8 +824,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       align-items: center;
       gap: 6px;
       min-width: 0;
-      font-size: 11.5px;
-      color: #f1fbf6;
+      font-size: var(--ui-text-11-5);
+      color: var(--text);
     }
 
     .status-pill strong {
@@ -863,14 +863,14 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
 
     .deck-counters {
       margin-left: auto;
-      font-size: 10.5px;
-      color: #8da69c;
+      font-size: var(--ui-text-10-5);
+      color: var(--text-muted);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
 
-    .deck-counters b { color: #eef8f3; font-weight: 700; }
-    .deck-counters .tok-total b { color: #6ce8bc; }
+    .deck-counters b { color: var(--text); font-weight: 700; }
+    .deck-counters .tok-total b { color: var(--accent); }
 
     .deck-controls {
       display: flex;
@@ -889,15 +889,15 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border: 1px solid rgba(255, 255, 255, 0.09);
       border-radius: 7px;
       background: rgba(255, 255, 255, 0.04);
-      color: #9cb4aa;
+      color: var(--text-secondary);
       cursor: pointer;
       transition: background 0.16s, color 0.16s, border-color 0.16s;
     }
 
     .icon-btn:hover,
     .refresh-btn:hover {
-      background: rgba(88, 211, 170, 0.16);
-      border-color: rgba(88, 211, 170, 0.35);
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      border-color: color-mix(in srgb, var(--accent) 35%, transparent);
       color: #ffffff;
     }
 
@@ -928,8 +928,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border-radius: 8px;
       border: 1px solid transparent;
       background: transparent;
-      color: #8da69c;
-      font-size: 11px;
+      color: var(--text-muted);
+      font-size: var(--ui-text-11);
       font-weight: 600;
       display: inline-flex;
       align-items: center;
@@ -942,13 +942,13 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
 
     .deck-tab:hover {
       background: rgba(255, 255, 255, 0.05);
-      color: #d9ece4;
+      color: var(--text);
     }
 
     .deck-tab.is-active {
-      background: rgba(88, 211, 170, 0.14);
-      border-color: rgba(88, 211, 170, 0.34);
-      color: #f1fbf6;
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+      color: var(--text);
     }
 
     .deck-tab.notice-tab.is-active[data-tone='attention'] {
@@ -964,18 +964,18 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
     }
 
     .tab-count {
-      font: 700 9.5px/1.3 var(--font-code, ui-monospace, monospace);
+      font: 700 var(--ui-text-9-5)/1.3 var(--font-code, ui-monospace, monospace);
       font-style: normal;
       padding: 0.5px 5px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.08);
-      color: #9cb4aa;
+      color: var(--text-secondary);
       font-variant-numeric: tabular-nums;
     }
 
     .deck-tab.is-active .tab-count {
-      background: rgba(88, 211, 170, 0.24);
-      color: #8ff0cf;
+      background: color-mix(in srgb, var(--accent) 24%, transparent);
+      color: var(--accent);
     }
 
     .tab-count.has-live {
@@ -1069,11 +1069,11 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
     .pane-head h3,
     .section-head h3 {
       margin: 0;
-      font-size: 10.5px;
+      font-size: var(--ui-text-10-5);
       font-weight: 700;
       letter-spacing: 0.07em;
       text-transform: uppercase;
-      color: #84a296;
+      color: var(--text-muted);
       white-space: nowrap;
     }
 
@@ -1095,8 +1095,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       padding: 1px 6px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.07);
-      color: #b7ccc2;
-      font: 600 9.5px/1.4 var(--font-code, ui-monospace, monospace);
+      color: var(--text-secondary);
+      font: 600 var(--ui-text-9-5)/1.4 var(--font-code, ui-monospace, monospace);
       font-variant-numeric: tabular-nums;
     }
 
@@ -1112,11 +1112,11 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       padding: 0;
       border: 0;
       background: transparent;
-      color: #84a296;
+      color: var(--text-muted);
       cursor: pointer;
     }
 
-    .section-toggle:hover h3 { color: #d6ebe2; }
+    .section-toggle:hover h3 { color: var(--text); }
 
     .inline-link-btn,
     .compact-empty-btn,
@@ -1125,8 +1125,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border-radius: 999px;
       border: 1px solid rgba(255, 255, 255, 0.1);
       background: rgba(255, 255, 255, 0.04);
-      color: #93c4b3;
-      font-size: 10px;
+      color: var(--accent);
+      font-size: var(--ui-text-10);
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
@@ -1136,8 +1136,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
     .inline-link-btn:hover,
     .compact-empty-btn:hover,
     .clear-all-btn:hover {
-      background: rgba(88, 211, 170, 0.16);
-      border-color: rgba(88, 211, 170, 0.34);
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      border-color: color-mix(in srgb, var(--accent) 34%, transparent);
       color: #ffffff;
     }
 
@@ -1181,8 +1181,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       padding: 8px 10px;
       border: 1px dashed rgba(255, 255, 255, 0.1);
       border-radius: 10px;
-      color: #7d968c;
-      font-size: 11px;
+      color: var(--text-muted);
+      font-size: var(--ui-text-11);
     }
 
     .empty-note {
@@ -1190,8 +1190,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       padding: 11px;
       border: 1px dashed rgba(255, 255, 255, 0.1);
       border-radius: 11px;
-      color: #7a9288;
-      font-size: 11px;
+      color: var(--text-muted);
+      font-size: var(--ui-text-11);
       line-height: 1.45;
     }
 
@@ -1213,7 +1213,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border: 1px solid rgba(255, 255, 255, 0.075);
       border-radius: 10px;
       background: rgba(255, 255, 255, 0.032);
-      color: #e6f2ec;
+      color: var(--text);
       text-align: start;
       cursor: pointer;
       transition: background 0.16s, border-color 0.16s, opacity 0.16s;
@@ -1232,8 +1232,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
 
     .agent-row:hover,
     .agent-row.is-linked {
-      background: rgba(88, 211, 170, 0.11);
-      border-color: rgba(88, 211, 170, 0.42);
+      background: color-mix(in srgb, var(--accent) 11%, transparent);
+      border-color: color-mix(in srgb, var(--accent) 42%, transparent);
     }
 
     .agent-row[data-tone='attention'] {
@@ -1255,7 +1255,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border-radius: 7px;
       border: 1px solid rgba(255, 255, 255, 0.09);
       background: rgba(255, 255, 255, 0.05);
-      color: #9be5ca;
+      color: var(--accent);
     }
 
     .agent-meta {
@@ -1274,9 +1274,9 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
     }
 
     .agent-name-line strong {
-      font-size: 11.5px;
+      font-size: var(--ui-text-11-5);
       font-weight: 650;
-      color: #f2fbf7;
+      color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1286,8 +1286,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       padding: 1px 5px;
       border-radius: 5px;
       background: rgba(255, 255, 255, 0.06);
-      color: #8ea79d;
-      font-size: 9px;
+      color: var(--text-muted);
+      font-size: var(--ui-text-9);
       flex: none;
       max-width: 62px;
       overflow: hidden;
@@ -1297,8 +1297,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
 
     .agent-sub {
       min-width: 0;
-      font-size: 10px;
-      color: #849f94;
+      font-size: var(--ui-text-10);
+      color: var(--text-muted);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1354,18 +1354,18 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       align-items: center;
       gap: 5px;
       flex: none;
-      font: 600 9px/1 var(--font-code, ui-monospace, monospace);
+      font: 600 var(--ui-text-9)/1 var(--font-code, ui-monospace, monospace);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
 
-    .spark-stats b { color: #b7ded0; font-weight: 700; }
+    .spark-stats b { color: var(--text-secondary); font-weight: 700; }
 
     .spark-rate {
       display: inline-flex;
       align-items: center;
       gap: 3px;
-      color: #6d897f;
+      color: var(--text-muted);
     }
 
     .spark-rate.is-live { color: #79f2f0; }
@@ -1393,10 +1393,10 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       gap: 4px;
       padding: 2px 6.5px;
       border-radius: 999px;
-      font-size: 9.5px;
+      font-size: var(--ui-text-9-5);
       font-weight: 600;
-      background: rgba(88, 211, 170, 0.14);
-      color: #6ce8bc;
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      color: var(--accent);
       white-space: nowrap;
     }
 
@@ -1411,7 +1411,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
     .agent-status-chip[data-tone='danger'] { background: rgba(244, 108, 96, 0.18); color: #ff8a80; }
     .agent-status-chip[data-tone='warning'] { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
     .agent-status-chip[data-tone='success'] { background: rgba(95, 195, 124, 0.16); color: #7ee09b; }
-    .agent-status-chip[data-tone='neutral'] { background: rgba(255, 255, 255, 0.08); color: #9cb2a8; }
+    .agent-status-chip[data-tone='neutral'] { background: rgba(255, 255, 255, 0.08); color: var(--text-secondary); }
     .agent-status-chip[data-tone='muted'] { background: rgba(148, 176, 196, 0.11); color: #8fa6b8; }
     .agent-status-chip.pulse i { animation: dot-pulse 1s ease-in-out infinite; }
 
@@ -1420,7 +1420,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border-radius: 5px;
       background: rgba(94, 231, 183, 0.1);
       color: #6ee7b7;
-      font: 600 9px/1.3 var(--font-code, ui-monospace, monospace);
+      font: 600 var(--ui-text-9)/1.3 var(--font-code, ui-monospace, monospace);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
@@ -1441,13 +1441,13 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
     }
 
     .quota-group-card.is-active-provider {
-      border-color: rgba(88, 211, 170, 0.22);
+      border-color: color-mix(in srgb, var(--accent) 22%, transparent);
     }
 
     .quota-group-card.is-linked,
     .quota-group-card:hover {
-      border-color: rgba(88, 211, 170, 0.44);
-      background: rgba(88, 211, 170, 0.07);
+      border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+      background: color-mix(in srgb, var(--accent) 7%, transparent);
     }
 
     .quota-group-head {
@@ -1459,9 +1459,9 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
     }
 
     .quota-provider-name {
-      font-size: 11.5px;
+      font-size: var(--ui-text-11-5);
       font-weight: 650;
-      color: #eff9f4;
+      color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1475,9 +1475,9 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       max-width: 155px;
       padding: 1.5px 6px;
       border-radius: 999px;
-      background: rgba(88, 211, 170, 0.13);
-      color: #84ecc7;
-      font-size: 9.5px;
+      background: color-mix(in srgb, var(--accent) 13%, transparent);
+      color: var(--accent);
+      font-size: var(--ui-text-9-5);
       font-weight: 600;
       white-space: nowrap;
       overflow: hidden;
@@ -1509,7 +1509,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       align-items: baseline;
       justify-content: space-between;
       gap: 5px;
-      font-size: 9.5px;
+      font-size: var(--ui-text-9-5);
       line-height: 1.3;
       font-variant-numeric: tabular-nums;
     }
@@ -1519,7 +1519,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       align-items: baseline;
       gap: 4px;
       min-width: 0;
-      color: #93afa4;
+      color: var(--text-secondary);
       overflow: hidden;
     }
 
@@ -1535,7 +1535,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border-radius: 4px;
       background: rgba(104, 169, 232, 0.12);
       color: #8cc4f6;
-      font-size: 8.5px;
+      font-size: var(--ui-text-8-5);
       white-space: nowrap;
     }
 
@@ -1547,9 +1547,9 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       white-space: nowrap;
     }
 
-    .val-used { color: #8da69c; font-size: 9.5px; }
+    .val-used { color: var(--text-muted); font-size: var(--ui-text-9-5); }
     .val-sep { font-style: normal; opacity: 0.45; }
-    .val-rem { font-size: 10.5px; font-weight: 700; color: #5ee7b7; }
+    .val-rem { font-size: var(--ui-text-10-5); font-weight: 700; color: #5ee7b7; }
     .val-rem[data-level='warn'] { color: #fbbf24; }
     .val-rem[data-level='critical'] { color: #f87171; }
 
@@ -1581,9 +1581,9 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
 
     .quota-diag {
       margin: 0;
-      font-size: 10px;
+      font-size: var(--ui-text-10);
       line-height: 1.4;
-      color: #8ea59b;
+      color: var(--text-muted);
     }
 
     /* ── Notifications Feed ──────────────────────────────────────────────── */
@@ -1591,8 +1591,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       display: flex;
       align-items: stretch;
       border-radius: 11px;
-      border: 1px solid rgba(88, 211, 170, 0.24);
-      background: rgba(88, 211, 170, 0.06);
+      border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+      background: color-mix(in srgb, var(--accent) 6%, transparent);
       overflow: hidden;
     }
 
@@ -1620,7 +1620,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       padding: 7px 6px 7px 9px;
       border: 0;
       background: transparent;
-      color: #eff9f4;
+      color: var(--text);
       text-align: start;
       cursor: pointer;
     }
@@ -1632,8 +1632,8 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       height: 24px;
       flex: none;
       border-radius: 8px;
-      background: rgba(88, 211, 170, 0.16);
-      color: #6ce8bc;
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+      color: var(--accent);
     }
 
     .notice-icon[data-tone='attention'] { background: rgba(247, 188, 66, 0.22); color: #ffd166; }
@@ -1659,9 +1659,9 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       flex: none;
       padding: 1px 5px;
       border-radius: 5px;
-      background: rgba(88, 211, 170, 0.18);
-      color: #7ee5c4;
-      font-size: 9.5px;
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+      color: var(--accent);
+      font-size: var(--ui-text-9-5);
       font-weight: 700;
     }
 
@@ -1670,17 +1670,17 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
     .notice-tag[data-tone='info'] { background: rgba(104, 169, 232, 0.22); color: #8cc4f6; }
 
     .notice-title-line strong {
-      font-size: 11.5px;
+      font-size: var(--ui-text-11-5);
       font-weight: 650;
-      color: #f3fcf8;
+      color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
 
     .notice-detail {
-      font-size: 10px;
-      color: #93afa4;
+      font-size: var(--ui-text-10);
+      color: var(--text-secondary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -1691,14 +1691,14 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       padding: 2px 6px;
       border-radius: 6px;
       background: rgba(255, 255, 255, 0.07);
-      color: #9de8ce;
-      font-size: 9.5px;
+      color: var(--accent);
+      font-size: var(--ui-text-9-5);
       font-weight: 650;
       white-space: nowrap;
     }
 
     .notice-main:hover .notice-jump-chip {
-      background: rgba(88, 211, 170, 0.24);
+      background: color-mix(in srgb, var(--accent) 24%, transparent);
       color: #ffffff;
     }
 
@@ -1710,7 +1710,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border: 0;
       border-left: 1px solid rgba(255, 255, 255, 0.06);
       background: transparent;
-      color: #7f9a8f;
+      color: var(--text-muted);
       cursor: pointer;
     }
 

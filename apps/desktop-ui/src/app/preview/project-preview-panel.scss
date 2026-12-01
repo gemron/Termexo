@@ -35,7 +35,7 @@ header {
   gap: 9px;
 }
 .preview-title strong {
-  font-size: 13px;
+  font-size: var(--ui-text-13);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -53,7 +53,7 @@ header {
   border: 1px solid var(--border);
   border-radius: 4px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   white-space: nowrap;
 }
 .icon-button,
@@ -73,7 +73,7 @@ header {
   border-radius: 6px;
   color: var(--text-secondary);
   background: transparent;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   white-space: nowrap;
   transition:
     color 120ms ease,
@@ -147,7 +147,7 @@ button[aria-pressed='true'],
   border-radius: 6px;
   background: transparent;
   box-shadow: none;
-  font: 11px var(--mono);
+  font: var(--ui-text-11) var(--mono);
 }
 .address-submit {
   width: 32px;
@@ -164,7 +164,7 @@ button[aria-pressed='true'],
   border-bottom: 1px solid var(--border);
   color: var(--text-secondary);
   background: var(--surface-1);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -175,7 +175,7 @@ button[aria-pressed='true'],
 .notice button {
   flex-shrink: 0;
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 .notice.error {
   color: var(--color-error);
@@ -210,7 +210,7 @@ button[aria-pressed='true'],
 }
 .browser-heading strong {
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   font-weight: 600;
 }
 .browser-actions {
@@ -229,7 +229,7 @@ button[aria-pressed='true'],
   overflow: auto;
   padding: 3px 10px 8px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   scrollbar-width: thin;
 }
 .breadcrumbs button {
@@ -263,7 +263,7 @@ button[aria-pressed='true'],
   outline: 0;
   color: var(--text);
   background: transparent;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 .directory-entries {
   flex: 1;
@@ -297,7 +297,7 @@ button[aria-pressed='true'],
   gap: 7px;
   padding: 5px 7px;
   text-align: left;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   border-radius: 5px;
 }
 .file-entry span {
@@ -323,7 +323,7 @@ button[aria-pressed='true'],
   justify-content: space-between;
   padding: 7px 11px;
   border-top: 1px solid var(--border);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   color: var(--text-muted);
 }
 .directory-summary small {
@@ -333,7 +333,7 @@ button[aria-pressed='true'],
 .browser-empty {
   padding: 10px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.7;
 }
 .browser-notice {
@@ -377,12 +377,12 @@ button[aria-pressed='true'],
 }
 .file-identity strong {
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--ui-text-13);
   font-weight: 600;
 }
 .file-identity small {
   color: var(--text-muted);
-  font: 10px/1.5 var(--mono);
+  font: var(--ui-text-10)/1.5 var(--mono);
 }
 .content-tools {
   display: flex;
@@ -427,7 +427,7 @@ button[aria-pressed='true'],
   border-radius: 5px;
   background: var(--surface-inset);
   color: var(--text);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 .find-bar input {
   flex: 1;
@@ -436,7 +436,7 @@ button[aria-pressed='true'],
 .match-count {
   min-width: 42px;
   color: var(--text-muted);
-  font: 10px var(--mono);
+  font: var(--ui-text-10) var(--mono);
   text-align: center;
   white-space: nowrap;
 }
@@ -455,7 +455,7 @@ button[aria-pressed='true'],
   align-items: center;
   gap: 10px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 .line-bar input {
   width: 100px;
@@ -469,7 +469,7 @@ button[aria-pressed='true'],
   border-top: 1px solid var(--border);
   background: var(--surface-1);
   color: var(--text-muted);
-  font: 10px var(--mono);
+  font: var(--ui-text-10) var(--mono);
 }
 .document,
 .image-body,
@@ -535,7 +535,7 @@ iframe.document {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-secondary);
-  font: 11px var(--mono);
+  font: var(--ui-text-11) var(--mono);
 }
 .empty-state,
 .loading-state {
@@ -563,14 +563,14 @@ iframe.document {
 }
 .empty-state h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--ui-text-15);
   font-weight: 600;
   color: var(--text);
 }
 .empty-state p {
   max-width: 380px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   line-height: 1.8;
 }
 .empty-actions {
@@ -582,10 +582,10 @@ iframe.document {
   justify-content: center;
   gap: 6px 12px;
   margin-top: 12px;
-  font-size: 10px;
+  font-size: var(--ui-text-10);
 }
 .loading-state {
-  font-size: 12px;
+  font-size: var(--ui-text-12);
 }
 @container preview (max-width: 720px) {
   .preview-layout {
@@ -647,7 +647,7 @@ iframe.document {
   .text-button {
     padding-left: 5px;
     padding-right: 5px;
-    font-size: 10px;
+    font-size: var(--ui-text-10);
   }
   .find-bar {
     padding-left: 7px;
@@ -673,7 +673,7 @@ iframe.document {
 .search-layer,
 .gutter {
   font-family: Consolas, 'Courier New', monospace;
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   line-height: 20px;
   tab-size: 4;
   padding: 12px 8px;
@@ -749,7 +749,7 @@ iframe.document {
   flex-shrink: 0;
   padding: 0 12px 6px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 :host ::ng-deep .syntax-layer {
   .hljs-keyword,
@@ -807,7 +807,7 @@ iframe.document {
 }
 .markdown {
   padding: 12px 18px;
-  font-size: 13px;
+  font-size: var(--ui-text-13);
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
@@ -834,16 +834,16 @@ iframe.document {
   h6 {
     font-weight: 600;
     margin: 12px 0 6px;
-    font-size: 13px;
+    font-size: var(--ui-text-13);
   }
   h1 {
-    font-size: 24px;
+    font-size: var(--ui-text-24);
   }
   h2 {
-    font-size: 20px;
+    font-size: var(--ui-text-20);
   }
   h3 {
-    font-size: 16px;
+    font-size: var(--ui-text-16);
   }
   p {
     margin: 8px 0;
@@ -897,7 +897,7 @@ iframe.document {
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12px;
+    font-size: var(--ui-text-12);
   }
   th,
   td {

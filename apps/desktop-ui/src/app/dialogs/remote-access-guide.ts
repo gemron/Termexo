@@ -65,7 +65,7 @@ registerRemoteAccessGuideTranslations();
     h3 {
       margin: 0 0 12px;
       color: var(--text);
-      font-size: 13px;
+      font-size: var(--ui-text-13);
     }
     h4 {
       display: flex;
@@ -73,12 +73,12 @@ registerRemoteAccessGuideTranslations();
       gap: 7px;
       margin: 0;
       color: var(--text-secondary);
-      font-size: 12px;
+      font-size: var(--ui-text-12);
     }
     p {
       margin: 7px 0 0;
       color: var(--text-muted);
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       line-height: 1.65;
     }
     .access-paths,
@@ -106,7 +106,7 @@ registerRemoteAccessGuideTranslations();
       border-radius: var(--radius-field);
       color: var(--accent);
       background: var(--surface-2);
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       text-decoration: none;
     }
     a:hover {
@@ -120,7 +120,7 @@ registerRemoteAccessGuideTranslations();
       display: block;
       margin-top: 6px;
       color: var(--text-secondary);
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       overflow-wrap: anywhere;
       user-select: text;
     }

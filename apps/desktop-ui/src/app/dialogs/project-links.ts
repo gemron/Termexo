@@ -56,7 +56,7 @@ const PROJECT_LINKS = [
       flex: 1;
       margin: 0;
       color: var(--text-muted);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       line-height: 1.4;
     }
     nav {
@@ -74,7 +74,7 @@ const PROJECT_LINKS = [
       border-radius: var(--radius-field);
       color: var(--text-secondary);
       background: var(--surface-2);
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       text-decoration: none;
     }
     a:hover {

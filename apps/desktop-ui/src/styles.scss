@@ -30,13 +30,13 @@
   }
 
   strong {
-    font-size: 11px;
+    font-size: var(--ui-text-11);
   }
 
   div > span {
     margin-top: 5px;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     line-height: 1.5;
   }
 }
@@ -48,13 +48,13 @@
   border-radius: var(--radius-selector);
   color: var(--color-success);
   background: var(--success-soft);
-  font: 9px/1 var(--mono);
+  font: var(--ui-text-9)/1 var(--mono);
 }
 
 .workspace-binding {
   margin: 8px 0 0;
   color: var(--text-muted);
-  font: 9px/1.4 var(--mono);
+  font: var(--ui-text-9)/1.4 var(--mono);
 }
 
 .network-section {
@@ -65,7 +65,7 @@
   h3 {
     margin: 0 0 10px;
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -80,7 +80,7 @@
   display: block;
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.45;
 }
 
@@ -112,14 +112,14 @@
   }
 
   strong {
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     font-weight: 600;
   }
 
   small {
     margin-top: 4px;
     color: var(--text-muted);
-    font: 9px/1.35 var(--mono);
+    font: var(--ui-text-9)/1.35 var(--mono);
   }
 
   &.unavailable {
@@ -147,6 +147,30 @@
   box-sizing: border-box;
 }
 
+// Scale text together while keeping terminal cell metrics under the terminal font settings.
+:root {
+  --ui-text-scale: 1;
+  --ui-text-8: calc(8px * var(--ui-text-scale));
+  --ui-text-8-5: calc(8.5px * var(--ui-text-scale));
+  --ui-text-9: calc(9px * var(--ui-text-scale));
+  --ui-text-9-5: calc(9.5px * var(--ui-text-scale));
+  --ui-text-10: calc(10px * var(--ui-text-scale));
+  --ui-text-10-5: calc(10.5px * var(--ui-text-scale));
+  --ui-text-11: calc(11px * var(--ui-text-scale));
+  --ui-text-11-5: calc(11.5px * var(--ui-text-scale));
+  --ui-text-12: calc(12px * var(--ui-text-scale));
+  --ui-text-12-5: calc(12.5px * var(--ui-text-scale));
+  --ui-text-13: calc(13px * var(--ui-text-scale));
+  --ui-text-13-5: calc(13.5px * var(--ui-text-scale));
+  --ui-text-14: calc(14px * var(--ui-text-scale));
+  --ui-text-15: calc(15px * var(--ui-text-scale));
+  --ui-text-16: calc(16px * var(--ui-text-scale));
+  --ui-text-17: calc(17px * var(--ui-text-scale));
+  --ui-text-18: calc(18px * var(--ui-text-scale));
+  --ui-text-20: calc(20px * var(--ui-text-scale));
+  --ui-text-24: calc(24px * var(--ui-text-scale));
+}
+
 html,
 body {
   width: 100%;
@@ -155,11 +179,11 @@ body {
   height: var(--visual-viewport-height, 100%);
   margin: 0;
   overflow: hidden;
-  color: #dee7e2;
-  background-color: #0b120f;
-  background-image: radial-gradient(circle at 50% -20%, rgba(62, 198, 145, 0.09), transparent 42%);
+  color: var(--text);
+  background-color: var(--surface-inset);
+  background-image: radial-gradient(circle at 50% -20%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 42%);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--ui-text-13);
   font-weight: 400;
   line-height: 1.5;
   letter-spacing: 0.008em;
@@ -223,6 +247,11 @@ button {
   letter-spacing: 0.012em;
 }
 
+::selection {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 36%, var(--surface-inset));
+}
+
 .tabs .tab {
   font-family: var(--font-ui);
   font-weight: 580;
@@ -251,7 +280,7 @@ input[type='radio'] {
   color: var(--text);
   background-color: var(--surface-raised);
   font-family: var(--font-ui);
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease,
@@ -275,7 +304,7 @@ input[type='radio'] {
 }
 
 .modal {
-  background: rgb(7 10 9 / 66%);
+  background: rgb(4 7 12 / 62%);
   backdrop-filter: blur(9px) saturate(115%);
 
   .modal-box {
@@ -316,26 +345,26 @@ summary:focus-visible,
  * reach for these tokens instead of writing pixel sizes of their own.
  */
 .text-2xs {
-  font-size: 10px;
+  font-size: var(--ui-text-10);
 }
 .text-xs {
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.45;
 }
 .text-sm {
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   line-height: 1.45;
 }
 .text-md {
-  font-size: 13px;
+  font-size: var(--ui-text-13);
   line-height: 1.5;
 }
 .text-lg {
-  font-size: 15px;
+  font-size: var(--ui-text-15);
   line-height: 1.4;
 }
 .text-xl {
-  font-size: 17px;
+  font-size: var(--ui-text-17);
   line-height: 1.35;
 }
 
@@ -396,7 +425,7 @@ summary:focus-visible,
   justify-content: center;
   gap: 4px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   height: 30px;
   flex: 0 0 auto;
   place-items: center;
@@ -471,7 +500,7 @@ app-terminal-panel .terminal-host .xterm-viewport {
     max-width: 45%;
     flex: none;
     text-overflow: ellipsis;
-    font-size: 10px;
+    font-size: var(--ui-text-10);
     font-weight: 450;
   }
 }

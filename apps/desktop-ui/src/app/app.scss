@@ -171,7 +171,7 @@ app-inspector-panel {
   }
 
   strong {
-    font-size: 13px;
+    font-size: var(--ui-text-13);
     font-weight: 700;
     letter-spacing: 0.01em;
     white-space: nowrap;
@@ -206,7 +206,7 @@ app-inspector-panel {
   border-radius: 3px;
   color: var(--text-secondary);
   background: transparent;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   font-weight: 600;
   white-space: nowrap;
   transition:
@@ -283,7 +283,7 @@ app-inspector-panel {
   border-radius: var(--radius-field);
   color: var(--text-muted);
   background: transparent;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   font-weight: 580;
   white-space: nowrap;
 
@@ -321,7 +321,7 @@ app-inspector-panel {
     border-radius: 999px;
     color: var(--color-success-content);
     background: var(--color-success);
-    font: 700 9px/1 var(--mono);
+    font: 700 var(--ui-text-9)/1 var(--mono);
   }
 
   &.has-waiting {
@@ -377,14 +377,14 @@ app-inspector-panel {
     }
 
     strong {
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       font-weight: 650;
     }
 
     small {
       margin-top: 2px;
       color: var(--text-muted);
-      font-size: 9px;
+      font-size: var(--ui-text-9);
     }
 
     // Only the icon buttons are square; a labelled one beside them keeps its own width.
@@ -485,14 +485,14 @@ app-inspector-panel {
   }
 
   strong {
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     font-weight: 620;
   }
 
   small {
     margin-top: 3px;
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
   }
 
   em {
@@ -500,7 +500,7 @@ app-inspector-panel {
     border-radius: 999px;
     color: var(--color-success);
     background: color-mix(in srgb, var(--color-success) 11%, transparent);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     font-style: normal;
     white-space: nowrap;
   }
@@ -583,7 +583,7 @@ app-inspector-panel {
     padding: 7px 7px 4px;
     margin: 0;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
     font-weight: 600;
   }
 
@@ -650,7 +650,7 @@ app-inspector-panel {
   strong {
     min-width: 0;
     overflow-wrap: anywhere;
-    font-size: 12px;
+    font-size: var(--ui-text-12);
     font-weight: 620;
   }
 
@@ -658,7 +658,7 @@ app-inspector-panel {
     max-width: 48px;
     overflow-wrap: anywhere;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
     text-align: end;
   }
 }
@@ -704,7 +704,7 @@ app-inspector-panel {
 
   .window-close:hover,
   .window-close:focus-visible {
-    color: #fff;
+    color: var(--color-error-content);
     background: var(--color-error);
   }
 }
@@ -798,7 +798,7 @@ app-inspector-panel {
     border: 0;
     color: var(--text-muted);
     background: transparent;
-    font-size: 10px;
+    font-size: var(--ui-text-10);
     font-weight: 560;
 
     &.visible:not(.active) {
@@ -969,7 +969,7 @@ app-inspector-panel {
   padding: 0 8px;
   border-radius: var(--radius-field);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   text-align: start;
 
   app-icon {
@@ -1064,7 +1064,7 @@ app-inspector-panel {
   border-top: 1px solid var(--border);
   color: var(--text-muted);
   background: color-mix(in srgb, var(--surface-1) 92%, transparent);
-  font: 9px/1 var(--mono);
+  font: var(--ui-text-9)/1 var(--mono);
 
   > span,
   .connection > span {
@@ -1123,7 +1123,7 @@ app-inspector-panel {
   color: var(--text);
   background: color-mix(in oklab, var(--color-primary) 13%, var(--surface-raised));
   box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   font-weight: 560;
   line-height: 1.45;
   pointer-events: auto;
@@ -1312,7 +1312,7 @@ app-inspector-panel {
   }
 }
 
-@container terminal-tabs (max-width: 365px) {
+@container terminal-tabs (max-width: 400px) {
   .workspace-reveal {
     max-width: 32px;
 
@@ -1320,10 +1320,18 @@ app-inspector-panel {
       display: none;
     }
   }
+}
 
+@container terminal-tabs (max-width: 365px) {
   .tab-strip .tab > app-icon {
     // The icon component sets its display inline.
     display: none !important;
+  }
+}
+
+@container terminal-tabs (max-width: 340px) {
+  .tab-row-brand > .app-brand {
+    display: none;
   }
 }
 

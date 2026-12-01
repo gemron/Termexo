@@ -38,7 +38,7 @@ registerRemoteHostsTranslations();
       border-radius: 3px;
       color: var(--text-secondary);
       background: transparent;
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       white-space: nowrap;
     }
 
@@ -54,7 +54,7 @@ registerRemoteHostsTranslations();
       border-radius: 999px;
       color: var(--text-muted);
       background: var(--surface-2);
-      font: 10px/1.2 var(--mono);
+      font: var(--ui-text-10)/1.2 var(--mono);
       font-style: normal;
     }
 

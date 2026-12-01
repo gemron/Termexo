@@ -31,7 +31,7 @@
 
     h2 {
       margin: 0;
-      font-size: 15px;
+      font-size: var(--ui-text-15);
       font-weight: 650;
       letter-spacing: 0.01em;
     }
@@ -39,7 +39,7 @@
     p {
       margin: 5px 0 0;
       color: var(--text-muted);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       line-height: 1.55;
     }
 
@@ -67,7 +67,7 @@
 
     span {
       color: var(--text-secondary);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       font-weight: 560;
     }
 
@@ -79,7 +79,7 @@
       outline: 0;
       color: var(--text);
       background: var(--surface-inset);
-      font: 12px/1.4 var(--sans);
+      font: var(--ui-text-12)/1.4 var(--sans);
 
       &:focus {
         border-color: var(--color-primary);
@@ -97,7 +97,7 @@
       height: 31px;
       padding: 0 13px;
       border-radius: var(--radius-field);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
     }
   }
 }
@@ -163,7 +163,7 @@
       padding: 2px 4px;
       border-radius: 8px;
       color: var(--text-muted);
-      font: 9px/1 var(--mono);
+      font: var(--ui-text-9)/1 var(--mono);
       text-align: center;
       background: var(--surface-2);
     }
@@ -218,14 +218,14 @@
   }
 
   strong {
-    font-size: 12px;
+    font-size: var(--ui-text-12);
     font-weight: 600;
   }
 
   small {
     margin-top: 4px;
     color: var(--text-muted);
-    font: 10px/1.35 var(--sans);
+    font: var(--ui-text-10)/1.35 var(--sans);
   }
 
   .current-tag {
@@ -233,7 +233,7 @@
     border-radius: 999px;
     color: var(--color-primary);
     background: var(--primary-soft);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     line-height: 1;
     white-space: nowrap;
   }
@@ -242,7 +242,7 @@
 .switch-current, .switch-impact {
   margin: 12px 0 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -271,13 +271,13 @@
   }
 
   strong {
-    font: 12px/1 var(--mono);
+    font: var(--ui-text-12)/1 var(--mono);
   }
 
   span {
     margin-top: 4px;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
   }
 }
 
@@ -291,7 +291,7 @@
   display: block;
   margin-top: 4px;
   color: var(--color-error);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.45;
 }
 
@@ -299,7 +299,7 @@
   display: block;
   margin-top: 5px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.45;
 }
 
@@ -309,6 +309,6 @@
 .dialog-hint {
   margin: 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.4;
 }

@@ -185,7 +185,7 @@ interface FontOption extends SystemFont {
     }
 
     .label {
-      font: 9px/1 var(--sans);
+      font: var(--ui-text-9)/1 var(--sans);
       white-space: nowrap;
     }
 
@@ -194,7 +194,7 @@ interface FontOption extends SystemFont {
       flex: 1;
       min-width: 0;
       color: var(--text);
-      font-size: 10px;
+      font-size: var(--ui-text-10);
       text-align: left;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -234,7 +234,7 @@ interface FontOption extends SystemFont {
       border: 0;
       color: var(--text);
       background: transparent;
-      font: 11px/1.3 var(--sans);
+      font: var(--ui-text-11)/1.3 var(--sans);
       outline: none;
     }
 
@@ -274,7 +274,7 @@ interface FontOption extends SystemFont {
     .group {
       padding: 6px 7px 3px;
       color: var(--text-muted);
-      font: 9px/1 var(--sans);
+      font: var(--ui-text-9)/1 var(--sans);
       letter-spacing: 0.04em;
       text-transform: uppercase;
     }
@@ -303,14 +303,14 @@ interface FontOption extends SystemFont {
       overflow: hidden;
       flex: 1;
       min-width: 0;
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     .sample {
       color: var(--text-muted);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       white-space: nowrap;
     }
 
@@ -324,7 +324,7 @@ interface FontOption extends SystemFont {
     .empty {
       padding: 14px 8px;
       color: var(--text-muted);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       text-align: center;
     }
 
@@ -333,7 +333,7 @@ interface FontOption extends SystemFont {
       border-top: 1px solid var(--border);
       margin: 0;
       color: var(--text-muted);
-      font: 9px/1.2 var(--sans);
+      font: var(--ui-text-9)/1.2 var(--sans);
     }
 
     /* The toolbar sheds labels before widths as it narrows, matching its other controls. */

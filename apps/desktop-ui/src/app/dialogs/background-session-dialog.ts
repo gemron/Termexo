@@ -90,13 +90,13 @@ import { IconComponent } from '../shared/icon/icon';
 
     .background-session-list strong {
       display: block;
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       font-weight: 600;
     }
 
     .background-session-list small {
       color: var(--text-muted);
-      font: 9px/1.4 var(--mono);
+      font: var(--ui-text-9)/1.4 var(--mono);
     }
 
     .background-session-mark {

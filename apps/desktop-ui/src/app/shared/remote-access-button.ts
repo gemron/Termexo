@@ -24,7 +24,7 @@ import { IconComponent } from './icon/icon';
       border-radius: 3px;
       color: var(--text-secondary);
       background: transparent;
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       white-space: nowrap;
     }
     button:hover,

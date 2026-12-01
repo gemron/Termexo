@@ -70,6 +70,15 @@ try {
 
   await page.goto(APP_URL, { waitUntil: 'networkidle' });
   await page.locator('.terminal-panel').first().waitFor();
+  // The preview settles into an idle prompt. Exercise the running visual explicitly.
+  await page.waitForFunction(() => {
+    const app = globalThis.ng?.getComponent(document.querySelector('app-root'));
+    return app?.state.activeWorkspace()?.terminals.some((item) => item.status === 'IDLE');
+  });
+  await page.evaluate(() => {
+    const app = globalThis.ng.getComponent(document.querySelector('app-root'));
+    app.state.updateTerminalStatus(app.state.activeWorkspace().terminals[0].id, 'RUNNING');
+  });
   const runningStatus = page
     .locator('.terminal-panel .status-indicator[data-status="RUNNING"]')
     .first();
@@ -114,7 +123,6 @@ try {
     const bodyStyle = getComputedStyle(document.body);
     return {
       documentTheme: document.documentElement.getAttribute('data-theme'),
-      theme: themeRoot?.getAttribute('data-theme'),
       bodyColor: bodyStyle.color,
       bodyBackgroundColor: bodyStyle.backgroundColor,
       primaryColor: shellStyle?.getPropertyValue('--color-primary').trim() ?? '',
@@ -127,7 +135,6 @@ try {
   });
   if (
     uiIntegration.documentTheme !== 'termexo' ||
-    uiIntegration.theme !== 'termexo' ||
     uiIntegration.bodyColor === uiIntegration.bodyBackgroundColor ||
     uiIntegration.bodyColor === 'rgb(0, 0, 0)' ||
     uiIntegration.bodyBackgroundColor === 'rgba(0, 0, 0, 0)' ||
@@ -163,9 +170,7 @@ try {
     throw new Error('workspace directory picker did not infer the workspace name');
   }
   await createWorkspaceDialog
-    .getByText('名称', { exact: true })
-    .locator('..')
-    .locator('input')
+    .getByLabel('工作区名称（选填）', { exact: true })
     .fill('Smoke Workspace');
   await createWorkspaceDialog.getByRole('button', { name: '创建工作区', exact: true }).click();
 
@@ -490,8 +495,7 @@ try {
   }
 
   const globalNoticeTrigger = page.getByRole('button', {
-    name: '全局 Agent 提示',
-    exact: true,
+    name: /^全局 Agent 提示 \(\d+\)$/,
   });
   await globalNoticeTrigger.waitFor();
   await globalNoticeTrigger.click();
@@ -682,6 +686,7 @@ try {
   await assertWithinViewport(modelSwitchDialog, 'model switch dialog');
   await modelSwitchDialog.getByRole('button', { name: '关闭', exact: true }).click();
 
+  await page.getByTestId('terminal-tools-toggle').click();
   await page.getByTitle('网格布局').click();
   await page.locator('.terminal-grid[data-layout="grid"]').waitFor();
   const layout = await page.locator('.terminal-grid').getAttribute('data-layout');
@@ -689,7 +694,6 @@ try {
     throw new Error('terminal layout did not switch to grid');
   }
 
-  await page.getByRole('button', { name: '网格尺寸' }).click();
   const gridDimensions = page.locator('.grid-dimensions');
   const columnOutput = gridDimensions.getByLabel('当前网格列数');
   const rowOutput = gridDimensions.getByLabel('当前网格行数');

@@ -23,7 +23,7 @@
 
   h2 {
     margin: 14px 0 0;
-    font-size: 15px;
+    font-size: var(--ui-text-15);
     font-weight: 650;
   }
 }
@@ -41,7 +41,7 @@
 .remote-gate-status {
   margin: 8px 0 0;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.55;
 }
 
@@ -53,7 +53,7 @@
   border-radius: var(--radius-field);
   color: var(--color-error);
   background: var(--error-soft);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -71,7 +71,7 @@
 
     span {
       color: var(--text-secondary);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       font-weight: 560;
     }
   }
@@ -84,7 +84,7 @@
     outline: 0;
     color: var(--text);
     background: var(--surface-inset);
-    font: 12px/1.4 var(--sans);
+    font: var(--ui-text-12)/1.4 var(--sans);
 
     &:focus {
       border-color: var(--color-primary);
@@ -93,7 +93,7 @@
 
   small {
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     line-height: 1.5;
   }
 }
@@ -114,7 +114,7 @@
   height: 31px;
   padding: 0 13px;
   border-radius: var(--radius-field);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   font-weight: 600;
 }
 

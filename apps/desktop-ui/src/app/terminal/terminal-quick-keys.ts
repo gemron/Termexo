@@ -106,12 +106,12 @@ registerQuickKeyTranslations();
       align-items: center;
       gap: 6px;
       color: var(--text);
-      font-size: 12px;
+      font-size: var(--ui-text-12);
     }
     .quick-key-heading > span {
       margin-left: auto;
       color: var(--text-muted);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
     }
     .quick-key-section {
       margin-top: 10px;
@@ -120,7 +120,7 @@ registerQuickKeyTranslations();
       display: block;
       margin-bottom: 5px;
       color: var(--text-muted);
-      font-size: 10px;
+      font-size: var(--ui-text-10);
     }
     .quick-key-grid {
       display: grid;
@@ -133,7 +133,7 @@ registerQuickKeyTranslations();
       place-items: center;
       border: 1px solid var(--border);
       color: var(--text-secondary);
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       font-weight: 620;
       touch-action: manipulation;
       user-select: none;
@@ -150,12 +150,12 @@ registerQuickKeyTranslations();
       background: var(--surface-2);
     }
     .quick-key-label {
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       white-space: nowrap;
     }
     .quick-key-caption {
       max-width: 100%;
-      font-size: 10px;
+      font-size: var(--ui-text-10);
       font-weight: 450;
       line-height: 1.25;
       overflow-wrap: anywhere;
@@ -163,7 +163,7 @@ registerQuickKeyTranslations();
     .quick-key-hint {
       margin: 8px 0 0;
       color: var(--text-muted);
-      font-size: 10px;
+      font-size: var(--ui-text-10);
       line-height: 1.4;
     }
     .quick-key.destructive {

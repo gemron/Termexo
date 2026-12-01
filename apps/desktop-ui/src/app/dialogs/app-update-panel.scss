@@ -6,7 +6,7 @@
   display: grid;
   gap: 14px;
   padding: clamp(12px, 3vw, 24px);
-  font-size: 13px;
+  font-size: var(--ui-text-13);
 }
 
 .update-heading,
@@ -29,7 +29,7 @@
 
 h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--ui-text-18);
 }
 
 p {

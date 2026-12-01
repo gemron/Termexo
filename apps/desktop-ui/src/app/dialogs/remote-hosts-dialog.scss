@@ -35,7 +35,7 @@
     outline: 0;
     background: transparent;
     color: var(--text);
-    font: 12px/1.4 var(--sans);
+    font: var(--ui-text-12)/1.4 var(--sans);
   }
 }
 
@@ -46,7 +46,7 @@
   border-radius: var(--radius-field);
   background: var(--surface-inset);
   color: var(--text);
-  font: 11px/1.4 var(--sans);
+  font: var(--ui-text-11)/1.4 var(--sans);
 }
 
 .toolbar-actions {
@@ -61,7 +61,7 @@
     height: 32px;
     padding: 0 11px;
     border-radius: var(--radius-field);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     white-space: nowrap;
   }
 }
@@ -73,7 +73,7 @@
   border-radius: var(--radius-field);
   color: var(--color-error);
   background: color-mix(in oklab, var(--color-error) 10%, var(--surface-inset));
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.45;
 
   &.notice {
@@ -106,7 +106,7 @@
 
   h3 {
     margin: 4px 0 0;
-    font-size: 13px;
+    font-size: var(--ui-text-13);
     font-weight: 600;
   }
 
@@ -114,7 +114,7 @@
     max-width: 460px;
     margin: 0;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     line-height: 1.55;
   }
 
@@ -126,7 +126,7 @@
     height: 31px;
     padding: 0 13px;
     border-radius: var(--radius-field);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
   }
 }
 
@@ -172,7 +172,7 @@
   gap: 7px;
 
   strong {
-    font-size: 13px;
+    font-size: var(--ui-text-13);
     font-weight: 620;
     color: var(--text);
   }
@@ -184,7 +184,7 @@
   gap: 4px;
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   line-height: 1.2;
   color: var(--text-secondary);
   background: var(--surface-2);
@@ -223,10 +223,10 @@
   align-items: center;
   gap: 10px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 
   code {
-    font: 11px/1.3 var(--mono);
+    font: var(--ui-text-11)/1.3 var(--mono);
     color: var(--text-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -238,7 +238,7 @@
 .host-error {
   margin: 0;
   color: var(--color-error);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.4;
 }
 
@@ -254,7 +254,7 @@
     height: 29px;
     padding: 0 10px;
     border-radius: var(--radius-field);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     white-space: nowrap;
   }
 
@@ -276,7 +276,7 @@
 
   h3 {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--ui-text-13);
     font-weight: 620;
   }
 }
@@ -296,7 +296,7 @@
 
     span {
       color: var(--text-secondary);
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       font-weight: 560;
     }
 
@@ -308,7 +308,7 @@
       outline: 0;
       color: var(--text);
       background: var(--surface-raised);
-      font: 12px/1.4 var(--sans);
+      font: var(--ui-text-12)/1.4 var(--sans);
 
       &:focus {
         border-color: var(--color-primary);
@@ -341,7 +341,7 @@
   padding: 9px 11px;
   border: 1px solid var(--border);
   border-radius: var(--radius-field);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   line-height: 1.45;
   background: var(--surface-raised);
 
@@ -374,7 +374,7 @@
     height: 31px;
     padding: 0 12px;
     border-radius: var(--radius-field);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
   }
 }
 
@@ -386,5 +386,5 @@
   padding-top: 12px;
   border-top: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }

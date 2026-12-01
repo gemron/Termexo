@@ -29,14 +29,14 @@
 
   > span {
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     font-weight: 560;
   }
 }
 
 .model-type-label {
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: var(--ui-text-9);
   font-weight: 500;
   margin-left: 4px;
 }
@@ -50,7 +50,7 @@ textarea {
   outline: 0;
   color: var(--text);
   background: var(--surface-inset);
-  font: 12px/1.4 var(--sans);
+  font: var(--ui-text-12)/1.4 var(--sans);
 
   &:focus {
     border-color: var(--color-primary);
@@ -82,7 +82,7 @@ textarea {
   gap: 6px;
   padding: 0 13px;
   border-radius: var(--radius-field);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   font-weight: 600;
 }
 
@@ -109,7 +109,7 @@ textarea {
   align-items: center;
   gap: 6px;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
 
   input {
     width: 13px;
@@ -123,7 +123,7 @@ textarea {
 
   small {
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     line-height: 1.35;
   }
 }
@@ -161,12 +161,12 @@ textarea {
   strong {
     margin-top: 10px;
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
   }
 
   span {
     margin-top: 6px;
-    font-size: 9px;
+    font-size: var(--ui-text-9);
   }
 }
 
@@ -211,7 +211,7 @@ textarea {
 
   strong {
     color: var(--text-secondary);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     font-weight: 560;
     white-space: nowrap;
   }
@@ -219,7 +219,7 @@ textarea {
   code {
     overflow: hidden;
     color: var(--color-success);
-    font: 10px/1 var(--mono);
+    font: var(--ui-text-10)/1 var(--mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -315,7 +315,7 @@ textarea {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-field);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   white-space: nowrap;
   background: var(--surface-raised);
 
@@ -345,14 +345,14 @@ textarea {
     border: 0;
     border-radius: calc(var(--radius-field) - 3px);
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
     font-weight: 580;
     white-space: nowrap;
     background: transparent;
 
     span {
       color: inherit;
-      font: 9px/1 var(--mono);
+      font: var(--ui-text-9)/1 var(--mono);
       opacity: 0.72;
     }
 
@@ -395,7 +395,7 @@ textarea {
   padding: 8px 17px;
   border-bottom: 1px solid color-mix(in oklab, var(--color-error) 42%, var(--border));
   color: var(--color-error);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   background: var(--error-soft);
 
   button {
@@ -434,7 +434,7 @@ textarea {
 
   strong {
     color: var(--text-secondary);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
     font-weight: 580;
     white-space: nowrap;
   }
@@ -442,7 +442,7 @@ textarea {
   small {
     overflow: hidden;
     color: var(--text-muted);
-    font: 9px/1 var(--mono);
+    font: var(--ui-text-9)/1 var(--mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -495,14 +495,14 @@ textarea {
 
     strong {
       color: var(--text-primary);
-      font-size: 10px;
+      font-size: var(--ui-text-10);
       font-weight: 620;
     }
 
     small {
       margin-top: 3px;
       color: var(--text-muted);
-      font-size: 9px;
+      font-size: var(--ui-text-9);
       line-height: 1.4;
     }
   }
@@ -525,7 +525,7 @@ textarea {
   color: var(--text-secondary);
   background: transparent;
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   text-align: center;
 
   &:hover {
@@ -550,11 +550,11 @@ textarea {
 
   strong {
     color: var(--text-secondary);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
   }
 
   span {
-    font-size: 9px;
+    font-size: var(--ui-text-9);
   }
 }
 
@@ -584,7 +584,7 @@ textarea {
 
   time {
     color: var(--text-muted);
-    font: 9px/1 var(--mono);
+    font: var(--ui-text-9)/1 var(--mono);
     white-space: nowrap;
   }
 }
@@ -601,7 +601,7 @@ textarea {
   }
 
   > strong {
-    font-size: 12px;
+    font-size: var(--ui-text-12);
     font-weight: 600;
     letter-spacing: 0.004em;
   }
@@ -609,7 +609,7 @@ textarea {
   > small {
     margin-top: 3px;
     color: var(--text-muted);
-    font: 9px/1.25 var(--mono);
+    font: var(--ui-text-9)/1.25 var(--mono);
   }
 }
 
@@ -621,7 +621,7 @@ textarea {
   margin-top: 6px;
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: var(--ui-text-9);
 
   > span {
     overflow: hidden;
@@ -653,7 +653,7 @@ textarea {
   padding: 2px 6px;
   border-radius: var(--radius-selector);
   color: var(--color-primary);
-  font: 9px/1.5 var(--mono);
+  font: var(--ui-text-9)/1.5 var(--mono);
   background: var(--primary-soft);
 }
 
@@ -678,7 +678,7 @@ textarea {
   border: 1px solid color-mix(in oklab, var(--color-primary) 34%, var(--border));
   border-radius: var(--radius-field);
   color: var(--color-primary);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   font-weight: 600;
   white-space: nowrap;
   background: var(--primary-soft);
@@ -699,14 +699,14 @@ textarea {
 
   .session-result-count {
     color: var(--text-secondary);
-    font: 9px/1 var(--mono);
+    font: var(--ui-text-9)/1 var(--mono);
     white-space: nowrap;
   }
 
   .session-read-only {
     overflow: hidden;
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -715,7 +715,7 @@ textarea {
     height: 29px;
     padding: 0 13px;
     border-radius: var(--radius-field);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     font-weight: 600;
   }
 }
@@ -744,13 +744,13 @@ textarea {
   }
 
   strong {
-    font-size: 10px;
+    font-size: var(--ui-text-10);
   }
 
   small {
     margin-top: 3px;
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
   }
 
   &.unavailable {
@@ -781,7 +781,7 @@ textarea {
   small {
     grid-column: 1 / -1;
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     line-height: 1.5;
   }
 }
@@ -817,18 +817,18 @@ textarea {
   }
 
   strong {
-    font-size: 11px;
+    font-size: var(--ui-text-11);
   }
 
   small {
     margin-top: 5px;
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
   }
 
   code {
     color: var(--color-success);
-    font: 10px/1 var(--mono);
+    font: var(--ui-text-10)/1 var(--mono);
   }
 
   // An unavailable CLI must not keep the success palette: the icon and version badge carry
@@ -862,7 +862,7 @@ textarea {
 
   dt {
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
   }
 
   dd {
@@ -871,7 +871,7 @@ textarea {
     color: var(--text-secondary);
     text-overflow: ellipsis;
     white-space: nowrap;
-    font: 10px/1 var(--mono);
+    font: var(--ui-text-10)/1 var(--mono);
   }
 }
 
@@ -891,7 +891,7 @@ textarea {
     margin: 10px 0 3px;
     padding: 0 9px;
     color: var(--text-muted);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     letter-spacing: 0.08em;
     text-transform: uppercase;
 
@@ -911,7 +911,7 @@ textarea {
       border-radius: 999px;
       color: var(--text-secondary);
       background: var(--surface-2);
-      font-size: 9px;
+      font-size: var(--ui-text-9);
       font-style: normal;
     }
   }
@@ -948,14 +948,14 @@ textarea {
     }
 
     strong {
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       font-weight: 620;
     }
 
     small {
       margin-top: 4px;
       color: var(--text-muted);
-      font: 9px/1.25 var(--mono);
+      font: var(--ui-text-9)/1.25 var(--mono);
     }
   }
 
@@ -973,7 +973,7 @@ textarea {
   display: block;
   margin: -4px 0 10px;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
   overflow-wrap: anywhere;
 }
 
@@ -1019,13 +1019,13 @@ textarea {
   }
 
   strong {
-    font-size: 10px;
+    font-size: var(--ui-text-10);
   }
 
   span {
     margin-top: 4px;
     color: var(--text-secondary);
-    font-size: 9px;
+    font-size: var(--ui-text-9);
     line-height: 1.45;
   }
 }
@@ -1064,7 +1064,7 @@ textarea {
     border-radius: var(--radius-selector);
     color: var(--text-muted);
     background: transparent;
-    font-size: 11px;
+    font-size: var(--ui-text-11);
 
     &:hover:not(.active) {
       color: var(--text);

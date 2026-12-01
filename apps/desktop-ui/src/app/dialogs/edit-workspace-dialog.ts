@@ -4,11 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
+  DEFAULT_WORKSPACE_THEME_COLOR,
   normalizeWorkspaceThemeColor,
   Workspace,
   WORKSPACE_ICON_OPTIONS,
   WORKSPACE_THEME_PRESETS,
 } from '../core/models/workspace.models';
+import { AppearancePreferencesService } from '../core/services/appearance-preferences.service';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 import { IconComponent } from '../shared/icon/icon';
 
@@ -75,7 +77,7 @@ export interface WorkspaceAppearanceValue {
                 type="button"
                 class="theme-swatch"
                 [class.selected]="themeColor() === preset.color"
-                [style.--swatch-color]="preset.color"
+                [style.--swatch-color]="swatchColor(preset.color)"
                 [attr.aria-label]="themePresetLabel(preset.color)"
                 [attr.title]="themePresetLabel(preset.color)"
                 [attr.aria-pressed]="themeColor() === preset.color"
@@ -96,11 +98,11 @@ export interface WorkspaceAppearanceValue {
           <input
             id="workspace-theme-color"
             type="color"
-            [value]="themeColor()"
+            [value]="swatchColor(themeColor())"
             (input)="selectThemeColor($event)"
           />
-          <code>{{ themeColor() }}</code>
-          <span class="theme-preview" [style.--preview-color]="themeColor()">
+          <code>{{ swatchColor(themeColor()) }}</code>
+          <span class="theme-preview" [style.--preview-color]="swatchColor(themeColor())">
             <i></i>{{ name().trim() || ('dialog.workspacePreview' | t) }}
           </span>
         </div>
@@ -166,6 +168,7 @@ export interface WorkspaceAppearanceValue {
   styleUrls: ['./dialog.scss', './edit-workspace-dialog.scss'],
 })
 export class EditWorkspaceDialogComponent {
+  private readonly appearance = inject(AppearancePreferencesService);
   private readonly i18n = inject(I18nService);
   readonly workspace = input.required<Workspace>();
   readonly tags = input<string[]>([]);
@@ -198,9 +201,13 @@ export class EditWorkspaceDialogComponent {
     this.themeColor.set(normalizeWorkspaceThemeColor((event.target as HTMLInputElement).value));
   }
 
+  protected swatchColor(color: string): string {
+    return color === DEFAULT_WORKSPACE_THEME_COLOR ? this.appearance.presetAccent() : color;
+  }
+
   protected themePresetLabel(color: string): string {
     const keys: Readonly<Record<string, string>> = {
-      '#58c7a0': 'theme.emerald',
+      [DEFAULT_WORKSPACE_THEME_COLOR]: 'dialog.followTheme',
       '#68a9e8': 'theme.oceanBlue',
       '#a78bfa': 'theme.violet',
       '#e4a35a': 'theme.warmOrange',

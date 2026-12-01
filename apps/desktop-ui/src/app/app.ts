@@ -56,7 +56,6 @@ import {
   MIN_TERMINAL_FONT_SIZE,
   normalizeTerminalFontSize,
   normalizeTerminalGridDimension,
-  normalizeWorkspaceThemeColor,
   ANTIGRAVITY_DEFAULT_MODEL,
   OPENCODE_DEFAULT_MODEL,
   TerminalStatus,
@@ -98,7 +97,7 @@ import {
   isAttentionNotice,
   newGlobalNotices,
 } from './core/models/terminal-notifications';
-import { createAppThemePalette } from './core/models/theme-palette';
+import { AppearancePreferencesService } from './core/services/appearance-preferences.service';
 import { AgentService } from './core/services/agent.service';
 import { AccountLoginFeedbackService } from './core/services/account-login-feedback.service';
 import { AppStateService } from './core/services/app-state.service';
@@ -365,26 +364,11 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
   ],
   templateUrl: './app.html',
   styleUrls: ['./app.scss', './attention-banner.scss'],
-  host: {
-    'data-theme': 'termexo',
-    '[style.--color-primary]': 'workspaceThemePalette().accent',
-    '[style.--color-accent]': 'workspaceThemePalette().accent',
-    '[style.--accent]': 'workspaceThemePalette().accent',
-    '[style.--color-base-100]': 'workspaceThemePalette().surface0',
-    '[style.--color-base-200]': 'workspaceThemePalette().surface1',
-    '[style.--color-base-300]': 'workspaceThemePalette().surface2',
-    '[style.--surface-0]': 'workspaceThemePalette().surface0',
-    '[style.--surface-1]': 'workspaceThemePalette().surface1',
-    '[style.--surface-2]': 'workspaceThemePalette().surface2',
-    '[style.--surface-raised]': 'workspaceThemePalette().surfaceRaised',
-    '[style.--surface-inset]': 'workspaceThemePalette().surfaceInset',
-    '[style.--sidebar]': 'workspaceThemePalette().sidebar',
-    '[style.--primary-soft]': 'workspaceThemePalette().primarySoft',
-  },
 })
 export class App {
   private readonly injector = inject(Injector);
   protected readonly state = inject(AppStateService);
+  private readonly appearance = inject(AppearancePreferencesService);
   protected readonly commonActions = inject(CommonActionsService);
   protected readonly preview = inject(ProjectPreviewService);
   private pendingCommonActionLaunch: string | null = null;
@@ -723,12 +707,6 @@ export class App {
       this.state.workspaces().find((workspace) => workspace.id === this.editingWorkspaceId()) ??
       null,
   );
-  protected readonly workspaceThemeColor = computed(() =>
-    normalizeWorkspaceThemeColor(this.state.activeWorkspace()?.themeColor),
-  );
-  protected readonly workspaceThemePalette = computed(() =>
-    createAppThemePalette(this.workspaceThemeColor()),
-  );
   protected readonly gridColumns = computed(() =>
     normalizeTerminalGridDimension(this.state.activeWorkspace()?.gridColumns),
   );
@@ -763,6 +741,10 @@ export class App {
   });
 
   constructor() {
+    effect(() => {
+      const color = this.state.activeWorkspace()?.themeColor;
+      untracked(() => this.appearance.setWorkspaceColor(color));
+    });
     effect((onCleanup) => {
       const bar = this.tabBar()?.nativeElement;
       const newTab = this.newTabAnchor()?.nativeElement;

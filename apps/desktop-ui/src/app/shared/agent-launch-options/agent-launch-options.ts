@@ -144,7 +144,7 @@ interface AgentLaunchGroup {
 
     strong {
       overflow-wrap: anywhere;
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       font-weight: 620;
     }
 
@@ -152,7 +152,7 @@ interface AgentLaunchGroup {
       overflow-wrap: anywhere;
       margin-top: 3px;
       color: var(--text-muted);
-      font: 11px/1.35 var(--sans);
+      font: var(--ui-text-11)/1.35 var(--sans);
     }
 
     /* Separates the plain terminal from the Agents without spending a divider rule on it. */
@@ -160,7 +160,7 @@ interface AgentLaunchGroup {
       padding: 7px 7px 4px;
       margin: 0;
       color: var(--text-muted);
-      font-size: 9px;
+      font-size: var(--ui-text-9);
       font-weight: 600;
       letter-spacing: 0.04em;
       text-transform: uppercase;

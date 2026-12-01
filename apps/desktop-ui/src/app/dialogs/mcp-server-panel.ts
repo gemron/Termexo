@@ -204,7 +204,7 @@ import { runtimeMode } from '../core/services/tauri-runtime';
     ul {
       margin: 0;
       padding-left: 22px;
-      font-size: 13px;
+      font-size: var(--ui-text-13);
       line-height: 1.7;
     }
     li + li {
@@ -220,13 +220,13 @@ import { runtimeMode } from '../core/services/tauri-runtime';
       margin: 0;
       padding-left: 12px;
       border-left: 3px solid #58c7a0;
-      font-size: 14px;
+      font-size: var(--ui-text-14);
       line-height: 1.7;
       overflow-wrap: anywhere;
     }
     summary {
       cursor: pointer;
-      font-size: 13px;
+      font-size: var(--ui-text-13);
       line-height: 1.6;
     }
     details > section,
@@ -256,7 +256,7 @@ import { runtimeMode } from '../core/services/tauri-runtime';
     }
     .hint,
     header p {
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       opacity: 0.7;
       line-height: 1.6;
     }
@@ -270,7 +270,7 @@ import { runtimeMode } from '../core/services/tauri-runtime';
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       line-height: 1.5;
       opacity: 0.7;
     }
@@ -288,7 +288,7 @@ import { runtimeMode } from '../core/services/tauri-runtime';
     }
     code,
     pre {
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       overflow-wrap: anywhere;
     }
     pre {
@@ -303,7 +303,7 @@ import { runtimeMode } from '../core/services/tauri-runtime';
     }
     .error {
       color: #ef7890;
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       overflow-wrap: anywhere;
     }
     fieldset > button {

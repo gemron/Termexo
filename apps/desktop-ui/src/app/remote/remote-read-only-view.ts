@@ -49,7 +49,7 @@ import { RemoteConnectionBadgeComponent } from './remote-connection-badge';
     label { display: flex; align-items: center; gap: 8px; margin-right: auto; }
     select, button { color: inherit; background: var(--surface-1); border: 1px solid var(--border);
       border-radius: 6px; padding: 6px 10px; max-width: 55vw; }
-    .badge { color: var(--color-success); font-size: 12px; }
+    .badge { color: var(--color-success); font-size: var(--ui-text-12); }
     nav { display: flex; gap: 6px; padding: 8px 12px; overflow-x: auto; flex: 0 0 auto; }
     nav button { white-space: nowrap; }
     nav button.active { border-color: var(--color-primary); }

@@ -70,14 +70,14 @@
   gap: 1px;
 
   strong {
-    font-size: 12.5px;
+    font-size: var(--ui-text-12-5);
     font-weight: 640;
   }
 
   small {
     overflow: hidden;
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -88,7 +88,7 @@
   border-radius: 999px;
   color: var(--attention-accent-content);
   background: var(--attention-accent);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   font-style: normal;
   font-weight: 680;
 }

@@ -172,7 +172,7 @@ registerFullscreenTranslations();
       gap: 8px;
       padding: 0 8px;
       border-radius: var(--radius-field);
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       text-align: start;
     }
 

@@ -44,7 +44,7 @@
   }
 }
 
-@container terminal-workbench (max-height: 420px) and (min-width: 721px) {
+@container terminal-workbench (max-height: 448px) and (min-width: 721px) {
   .terminal-grid[data-layout='rows'],
   .terminal-grid[data-layout='grid'] {
     grid-template-columns: repeat(var(--terminal-count, 1), minmax(280px, 1fr));

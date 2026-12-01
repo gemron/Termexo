@@ -48,6 +48,7 @@ import {
 } from '../core/models/agent.models';
 import { createId } from '../core/models/identifiers';
 import { AppUpdatePanelComponent } from './app-update-panel';
+import { AppearancePanelComponent } from './appearance-panel';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 import { IconComponent } from '../shared/icon/icon';
 import { RemoteAccessPanelComponent } from './remote-access-panel';
@@ -61,6 +62,7 @@ import { isTauriRuntime } from '../core/services/tauri-runtime';
 
 export type SettingsTab =
   | 'diagnostics'
+  | 'appearance'
   | 'updates'
   | 'cli'
   | 'accounts'
@@ -118,6 +120,7 @@ const DEFAULT_ALERT_THRESHOLD = 80;
     ProjectLinksComponent,
     AgentInstallPanelComponent,
     AppUpdatePanelComponent,
+    AppearancePanelComponent,
     TranslatePipe,
   ],
   template: `
@@ -198,6 +201,9 @@ const DEFAULT_ALERT_THRESHOLD = 80;
         }
         <div class="settings-body">
           @switch (tab()) {
+            @case ('appearance') {
+              <app-appearance-panel />
+            }
             @case ('diagnostics') {
               <section class="diagnostic-panel card">
                 <div class="diagnostic-status alert" [class.unavailable]="!installation()?.healthy">
@@ -1398,6 +1404,7 @@ export class AgentSettingsDialogComponent {
         { id: 'models', label: 'settings.tabModels', icon: 'sliders', keywords: 'settings.modelSearchTerms' },
         { id: 'accounts', label: 'settings.tabAccounts', icon: 'users', keywords: 'settings.accountSearchTerms' },
         { id: 'cli', label: 'settings.tabCli', icon: 'download', keywords: 'settings.installSearchTerms' },
+        { id: 'appearance', label: 'appearance.title', icon: 'palette', keywords: 'appearance.search' },
       ],
     },
     {

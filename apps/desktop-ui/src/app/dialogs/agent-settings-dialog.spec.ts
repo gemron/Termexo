@@ -72,11 +72,56 @@ describe('AgentSettingsDialogComponent', () => {
     setQuery('xyzxyzxyz');
     expect(root.querySelector('.settings-navigation [role="status"]')).toBeTruthy();
     const options = Array.from(root.querySelectorAll<HTMLOptionElement>('.settings-category-select option'));
-    expect(options).toHaveLength(11);
+    expect(options).toHaveLength(12);
     expect(options.map((option) => option.value)).toContain('updates');
+    setQuery('字体');
+    expect(root.querySelector('.settings-navigation button')?.textContent?.trim()).toBe('外观');
     search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(root.querySelectorAll('.settings-navigation button')).toHaveLength(options.length);
+  });
+
+  it('restores, applies and resets interface typography from the appearance page', async () => {
+    const key = 'termexo.appearance';
+    const style = document.documentElement.style;
+    localStorage.setItem(key, JSON.stringify({ family: 'Arial', size: 15 }));
+    try {
+      fixture.componentRef.setInput('initialTab', 'appearance');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const panel = root.querySelector('app-appearance-panel')!;
+      const family = panel.querySelector('select')!;
+      expect(family.selectedOptions[0].textContent?.trim()).toBe('Arial');
+      expect(panel.querySelector('[name="ui-font-size"]:checked')?.nextElementSibling?.textContent?.trim()).toBe('15 px');
+      expect(panel.querySelector<HTMLInputElement>('[name="ui-theme"]:checked')?.value).toBe('tide');
+      expect(style.getPropertyValue('--ui-font-choice')).toContain('"Arial"');
+
+      family.selectedIndex = 1;
+      family.dispatchEvent(new Event('change'));
+      const large = Array.from(panel.querySelectorAll<HTMLInputElement>('[name="ui-font-size"]')).at(-1)!;
+      large.click();
+      panel.querySelector<HTMLInputElement>('[name="ui-theme"][value="iris"]')!.click();
+      panel.querySelector<HTMLInputElement>('[type="checkbox"]')!.click();
+      fixture.detectChanges();
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({
+        family: 'system-ui', size: 16, theme: 'iris', useWorkspaceAccent: false,
+      });
+      expect(style.getPropertyValue('--accent')).toBe('#c3abf5');
+      expect(style.getPropertyValue('--ui-text-scale')).toBe(String(16 / 13));
+
+      panel.querySelector('button')!.click();
+      fixture.detectChanges();
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({
+        family: null, size: 13, theme: 'tide', useWorkspaceAccent: true,
+      });
+      expect(style.getPropertyValue('--ui-font-choice')).toBe('');
+      expect(style.getPropertyValue('--ui-text-scale')).toBe('1');
+    } finally {
+      localStorage.removeItem(key);
+      style.removeProperty('--ui-font-choice');
+      style.removeProperty('--ui-text-scale');
+    }
   });
 
   it('does not infer the host credential store from a browser user agent', async () => {

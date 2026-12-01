@@ -335,7 +335,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
     .resume-dialog > footer button {
       height: 34px;
       padding: 0 15px;
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       font-weight: 560;
       gap: 6px;
     }
@@ -393,7 +393,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
     }
 
     .source-copy strong {
-      font-size: 13.5px;
+      font-size: var(--ui-text-13-5);
       font-weight: 650;
       color: var(--text);
       white-space: nowrap;
@@ -406,7 +406,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       align-items: center;
       gap: 6px;
       flex-wrap: wrap;
-      font-size: 11.5px;
+      font-size: var(--ui-text-11-5);
       color: var(--text-muted);
     }
 
@@ -443,7 +443,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       border-color: var(--border-strong);
       background: var(--surface-inset);
       color: var(--text);
-      font-size: 12.5px;
+      font-size: var(--ui-text-12-5);
       transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
     }
 
@@ -460,7 +460,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
     }
 
     .field-label {
-      font-size: 11.5px;
+      font-size: var(--ui-text-11-5);
       font-weight: 620;
       color: var(--text-secondary);
       letter-spacing: 0.01em;
@@ -481,7 +481,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       border-radius: 10px;
       background: color-mix(in oklab, var(--surface-2) 56%, var(--surface-inset));
       color: var(--text-secondary);
-      font-size: 12px;
+      font-size: var(--ui-text-12);
       font-weight: 540;
       text-align: left;
       cursor: pointer;
@@ -520,7 +520,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       background: color-mix(in oklab, var(--color-primary) 16%, transparent);
       color: var(--color-primary);
       font-style: normal;
-      font-size: 9.5px;
+      font-size: var(--ui-text-9-5);
       font-weight: 620;
       line-height: 1.2;
       flex: none;
@@ -565,7 +565,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       border: 1px dashed var(--border-strong);
       border-radius: 9px;
       background: color-mix(in oklab, var(--surface-inset) 70%, transparent);
-      font-size: 11.5px;
+      font-size: var(--ui-text-11-5);
       color: var(--text-muted);
     }
 
@@ -609,13 +609,13 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
     }
 
     .auto-confirm-copy strong {
-      font-size: 12.5px;
+      font-size: var(--ui-text-12-5);
       font-weight: 620;
       color: var(--text);
     }
 
     .auto-confirm-copy small {
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       line-height: 1.45;
       color: var(--text-muted);
     }
@@ -713,14 +713,14 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
 
     .strategy-banner strong {
       display: block;
-      font-size: 12.5px;
+      font-size: var(--ui-text-12-5);
       font-weight: 650;
       color: var(--text);
     }
 
     .strategy-banner p {
       margin: 4px 0 0;
-      font-size: 11.5px;
+      font-size: var(--ui-text-11-5);
       line-height: 1.55;
       color: var(--text-secondary);
     }

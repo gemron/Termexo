@@ -62,7 +62,7 @@ import { IconComponent } from '../icon/icon';
     }
     span {
       min-width: 18px;
-      font-size: 10px;
+      font-size: var(--ui-text-10);
       font-weight: 700;
       text-align: center;
     }

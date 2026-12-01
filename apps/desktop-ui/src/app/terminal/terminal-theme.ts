@@ -1,14 +1,14 @@
 import type { ITheme } from '@xterm/xterm';
 
-import { createAppThemePalette, mixThemeColor } from '../core/models/theme-palette';
+import { createAppThemePalette, mixThemeColor, type ThemeId } from '../core/models/theme-palette';
 
-export function createTerminalTheme(color: string | undefined): ITheme {
-  const palette = createAppThemePalette(color);
-  const background = mixThemeColor('#070a09', palette.accent, 0.075);
+export function createTerminalTheme(color?: string, theme?: ThemeId): ITheme {
+  const palette = createAppThemePalette(color, theme);
+  const background = palette.surfaceInset;
 
   return {
     background,
-    foreground: mixThemeColor('#d5dcda', palette.accent, 0.055),
+    foreground: palette.text,
     cursor: palette.accent,
     cursorAccent: background,
     selectionBackground: mixThemeColor(background, palette.accent, 0.34),

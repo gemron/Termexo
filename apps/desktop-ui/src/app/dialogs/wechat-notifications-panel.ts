@@ -164,12 +164,12 @@ import { ThirdPartyNotificationsService } from '../core/services/third-party-not
         background: var(--surface-inset);
       }
       legend {
-        font-size: 12px;
+        font-size: var(--ui-text-12);
         font-weight: 600;
         padding: 0 5px;
       }
       summary {
-        font-size: 12px;
+        font-size: var(--ui-text-12);
         color: var(--text-secondary);
         cursor: pointer;
         margin: 12px 0;
@@ -187,13 +187,13 @@ import { ThirdPartyNotificationsService } from '../core/services/third-party-not
       }
       h3,
       h4 {
-        font-size: 16px;
+        font-size: var(--ui-text-16);
         font-weight: 600;
         margin-bottom: 12px;
       }
       p,
       small {
-        font-size: 12px;
+        font-size: var(--ui-text-12);
         line-height: 1.7;
         color: var(--text-secondary);
       }
@@ -201,7 +201,7 @@ import { ThirdPartyNotificationsService } from '../core/services/third-party-not
         display: flex;
         align-items: center;
         gap: 8px;
-        font-size: 13px;
+        font-size: var(--ui-text-13);
         margin: 12px 0;
         flex-wrap: wrap;
       }

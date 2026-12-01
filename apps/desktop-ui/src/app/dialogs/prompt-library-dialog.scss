@@ -24,7 +24,7 @@
     border-top: 1px solid var(--border);
     border-bottom: 0;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
   }
 }
 
@@ -49,13 +49,13 @@
   }
 
   h2 {
-    font-size: 15px;
+    font-size: var(--ui-text-15);
   }
 
   p {
     margin-top: 3px;
     color: var(--text-muted);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
   }
 }
 
@@ -104,7 +104,7 @@
       border-radius: var(--radius-field);
       color: var(--text-muted);
       background: transparent;
-      font-size: 10px;
+      font-size: var(--ui-text-10);
 
       &.active {
         border-color: color-mix(in oklab, var(--color-primary) 45%, var(--border));
@@ -158,7 +158,7 @@
   align-items: center;
   gap: 7px;
   color: var(--text-muted);
-  font-size: 9px;
+  font-size: var(--ui-text-9);
 
   b,
   em,
@@ -176,7 +176,7 @@
   strong {
     overflow: hidden;
     color: var(--text-secondary);
-    font-size: 10px;
+    font-size: var(--ui-text-10);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -199,7 +199,7 @@
 .asset-text {
   display: -webkit-box;
   overflow: hidden;
-  font: 11px/1.55 var(--mono);
+  font: var(--ui-text-11)/1.55 var(--mono);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   -webkit-box-orient: vertical;
@@ -241,7 +241,7 @@
     height: 28px;
     padding: 0 9px;
     gap: 5px;
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     color: var(--color-primary-content);
   }
 
@@ -254,7 +254,7 @@
     margin: 0;
 
     span {
-      font-size: 11px;
+      font-size: var(--ui-text-11);
       color: var(--text-secondary);
       white-space: nowrap;
     }
@@ -263,7 +263,7 @@
       width: auto;
       height: 24px;
       padding: 0 9px;
-      font-size: 11px;
+      font-size: var(--ui-text-11);
     }
   }
 }
@@ -277,11 +277,11 @@
 
   strong {
     color: var(--text-secondary);
-    font-size: 12px;
+    font-size: var(--ui-text-12);
   }
 
   span {
-    font-size: 10px;
+    font-size: var(--ui-text-10);
   }
 }
 

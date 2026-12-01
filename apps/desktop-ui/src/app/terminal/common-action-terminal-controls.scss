@@ -25,7 +25,7 @@
 
   code {
     overflow: hidden;
-    font-size: 11px;
+    font-size: var(--ui-text-11);
     text-overflow: ellipsis;
     white-space: nowrap;
   }

@@ -65,14 +65,14 @@ button:disabled {
 }
 .git-title h1 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--ui-text-14);
   font-weight: 700;
 }
 .git-title p {
   margin: 3px 0 0;
   overflow: hidden;
   color: var(--text-muted);
-  font: 11px/1.25 var(--mono);
+  font: var(--ui-text-11)/1.25 var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -105,7 +105,7 @@ button:disabled {
   border-radius: 999px;
   color: color-mix(in srgb, var(--accent) 76%, var(--text));
   background: color-mix(in srgb, var(--accent) 9%, var(--surface-2));
-  font: 600 10px/1 var(--mono);
+  font: 600 var(--ui-text-10)/1 var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -145,7 +145,7 @@ button:disabled {
   border-bottom: 1px solid color-mix(in srgb, var(--color-warning) 35%, var(--border));
   color: color-mix(in srgb, var(--color-warning) 78%, var(--text));
   background: color-mix(in srgb, var(--color-warning) 8%, var(--surface-1));
-  font-size: 12px;
+  font-size: var(--ui-text-12);
 }
 
 .git-content {
@@ -209,7 +209,7 @@ button:disabled {
   border-radius: 5px;
   color: var(--text-secondary);
   background: transparent;
-  font-size: 12px;
+  font-size: var(--ui-text-12);
 }
 .sidebar-tabs button.active {
   border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
@@ -222,7 +222,7 @@ button:disabled {
   border-radius: 9px;
   text-align: center;
   background: var(--surface-inset);
-  font: 600 10px/1 var(--mono);
+  font: 600 var(--ui-text-10)/1 var(--mono);
 }
 .baseline-strip {
   display: flex;
@@ -248,7 +248,7 @@ button:disabled {
   margin: 0;
   padding: 5px 10px 7px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   line-height: 1.4;
 }
 .change-list,
@@ -284,7 +284,7 @@ button:disabled {
 }
 .status-code {
   color: #e4a35a;
-  font: 800 10px/1 var(--mono);
+  font: 800 var(--ui-text-10)/1 var(--mono);
   text-align: center;
 }
 .status-code[data-status='A'],
@@ -308,12 +308,12 @@ button:disabled {
   white-space: nowrap;
 }
 .file-copy strong {
-  font: 550 12px/1.3 var(--mono);
+  font: 550 var(--ui-text-12)/1.3 var(--mono);
 }
 .file-copy small {
   margin-top: 2px;
   color: var(--text-muted);
-  font: 10px/1.2 var(--mono);
+  font: var(--ui-text-10)/1.2 var(--mono);
 }
 .change-tag {
   grid-column: 3;
@@ -321,7 +321,7 @@ button:disabled {
   border-radius: 3px;
   color: #68a9e8;
   background: rgb(104 169 232 / 10%);
-  font: 650 9px/1 var(--mono);
+  font: 650 var(--ui-text-9)/1 var(--mono);
 }
 .change-tag.pre-existing {
   color: var(--color-warning);
@@ -357,7 +357,7 @@ button:disabled {
     outline: 0;
     color: var(--text);
     background: transparent;
-    font: 12px/1 var(--mono);
+    font: var(--ui-text-12)/1 var(--mono);
   }
   input::-webkit-search-cancel-button { display: none; }
 }
@@ -376,7 +376,7 @@ button:disabled {
 }
 .clear-filter:hover,
 .copy-path:hover { color: var(--text); background: var(--surface-2); }
-.filter-results { margin: 0; padding: 4px 7px 7px; color: var(--text-muted); font-size: 11px; }
+.filter-results { margin: 0; padding: 4px 7px 7px; color: var(--text-muted); font-size: var(--ui-text-11); }
 .view-toggle {
   display: grid;
   width: 26px;
@@ -405,7 +405,7 @@ button:disabled {
   color: var(--text-secondary);
   background: transparent;
   text-align: left;
-  font: 600 11px/1.2 var(--mono);
+  font: 600 var(--ui-text-11)/1.2 var(--mono);
 
   &:hover {
     background: var(--surface-2);
@@ -424,7 +424,7 @@ button:disabled {
     white-space: nowrap;
   }
   em {
-    font: normal 10px/1 var(--mono);
+    font: normal var(--ui-text-10)/1 var(--mono);
     color: var(--text-muted);
   }
 }
@@ -447,7 +447,7 @@ button:disabled {
   align-items: center;
   gap: 7px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--ui-text-12);
 
   app-icon,
   span {
@@ -469,7 +469,7 @@ button:disabled {
 .history-toolbar small {
   flex: none;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
 }
 
 .history-body {
@@ -514,7 +514,7 @@ button:disabled {
   border-bottom: 1px solid var(--border);
   color: var(--text-muted);
   background: var(--surface-1);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   font-weight: 600;
 }
 
@@ -604,14 +604,14 @@ button:disabled {
 }
 
 .commit-copy strong {
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   font-weight: 600;
 }
 
 .commit-author,
 .commit-time {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 
 .commit-hash {
@@ -624,7 +624,7 @@ button:disabled {
   border-radius: var(--radius-field);
   color: var(--text-secondary);
   background: var(--surface-inset);
-  font: 11px/1.35 var(--mono);
+  font: var(--ui-text-11)/1.35 var(--mono);
   cursor: copy;
 
   &:is(:hover, :focus-visible) {
@@ -646,7 +646,7 @@ button:disabled {
   border-radius: var(--radius-field);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 9%, var(--surface-1));
-  font: normal 9px/1 var(--mono);
+  font: normal var(--ui-text-9)/1 var(--mono);
 }
 
 @container git-history (max-width: 620px) {
@@ -670,7 +670,7 @@ button:disabled {
   gap: 8px;
   padding: 8px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 
 .history-pagination.error {
@@ -699,7 +699,7 @@ button:disabled {
   gap: 6px;
   padding: 4px 8px 4px 10px;
   border-bottom: 1px solid var(--border);
-  font-size: 12px;
+  font-size: var(--ui-text-12);
 }
 
 .commit-metadata {
@@ -708,12 +708,12 @@ button:disabled {
   padding: 8px 10px;
   overflow: auto;
   overflow-wrap: anywhere;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 
 .commit-metadata h2 {
   margin: 0 0 4px;
-  font-size: 13px;
+  font-size: var(--ui-text-13);
   font-weight: 650;
 }
 
@@ -776,7 +776,7 @@ button:disabled {
   gap: 10px;
   padding: 3px 10px 8px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 
 .comparison-summary span {
@@ -830,7 +830,7 @@ button:disabled {
 .diff-file strong {
   min-width: 0;
   overflow: hidden;
-  font: 550 12px/1 var(--mono);
+  font: 550 var(--ui-text-12)/1 var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -840,7 +840,7 @@ button:disabled {
   gap: 7px;
 }
 .diff-meta b {
-  font: 700 11px/1 var(--mono);
+  font: 700 var(--ui-text-11)/1 var(--mono);
 }
 .diff-meta b.added {
   color: #8fd9b8;
@@ -850,7 +850,7 @@ button:disabled {
 }
 .diff-file span {
   color: var(--color-warning);
-  font-size: 8px;
+  font-size: var(--ui-text-8);
 }
 .diff-layout {
   flex: none;
@@ -873,7 +873,7 @@ button:disabled {
   min-width: 32px;
   color: var(--text-muted);
   text-align: center;
-  font: 11px/1 var(--mono);
+  font: var(--ui-text-11)/1 var(--mono);
 }
 .diff-nav button {
   display: flex;
@@ -901,7 +901,7 @@ button:disabled {
   padding: 4px 8px 4px 12px;
   border-top: 1px solid var(--border);
   background: var(--surface-1);
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 .copy-feedback {
   min-width: 0;
@@ -939,7 +939,7 @@ button:focus-visible,
   border-radius: 3px;
   color: var(--text-muted);
   background: transparent;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
 }
 .diff-layout button.active {
   color: var(--text);
@@ -975,7 +975,7 @@ button:focus-visible,
   border-bottom: 1px solid var(--border);
   color: var(--text-muted);
   background: var(--surface-1);
-  font: 10px/1 var(--mono);
+  font: var(--ui-text-10)/1 var(--mono);
 }
 .split-head + .split-head {
   border-left: 1px solid var(--border);
@@ -983,7 +983,7 @@ button:focus-visible,
 
 .diff-line {
   min-height: 20px;
-  font: 12px/20px var(--mono);
+  font: var(--ui-text-12)/20px var(--mono);
   white-space: pre;
 }
 .diff-line code {
@@ -1058,7 +1058,7 @@ button:focus-visible,
   color: var(--text-muted);
   background: color-mix(in srgb, var(--surface-2) 36%, transparent);
   cursor: pointer;
-  font: 11px/22px var(--mono);
+  font: var(--ui-text-11)/22px var(--mono);
   text-align: left;
 
   &:hover {
@@ -1110,11 +1110,11 @@ button:focus-visible,
   padding: 20px;
   color: var(--text-muted);
   text-align: center;
-  font-size: 12px;
+  font-size: var(--ui-text-12);
 }
 .empty-state strong {
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--ui-text-13);
 }
 .empty-state.compact {
   min-height: 90px;
@@ -1136,7 +1136,7 @@ button:focus-visible,
   border-radius: 6px;
   color: var(--text-secondary);
   background: var(--surface-2);
-  font-size: 10px;
+  font-size: var(--ui-text-10);
 }
 .retry-button:hover {
   color: var(--text);

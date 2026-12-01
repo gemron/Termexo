@@ -6,14 +6,14 @@
   display: grid;
   gap: 18px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--ui-text-13);
 }
 h3,
 p {
   margin: 0;
 }
 h3 {
-  font-size: 16px;
+  font-size: var(--ui-text-16);
   font-weight: 650;
 }
 p {
@@ -91,11 +91,11 @@ a:focus-visible {
     min-width: 0;
   }
   strong {
-    font-size: 12px;
+    font-size: var(--ui-text-12);
   }
   small {
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
   }
   small.ready {
     color: var(--color-success);
@@ -124,7 +124,7 @@ a:focus-visible {
   gap: 13px;
   align-items: center;
   h3 {
-    font-size: 20px;
+    font-size: var(--ui-text-20);
     margin-bottom: 4px;
   }
 }
@@ -141,7 +141,7 @@ a:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 10px 24px;
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   color: var(--text-muted);
   strong {
     margin-left: 8px;
@@ -234,7 +234,7 @@ a:focus-visible {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   strong {
     font-weight: 600;
     color: var(--text);
@@ -260,7 +260,7 @@ a:focus-visible {
 .log-badge {
   padding: 2px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   font-weight: 500;
   color: var(--color-success);
   background: color-mix(in srgb, var(--color-success) 12%, transparent);
@@ -278,7 +278,7 @@ a:focus-visible {
   }
 }
 .log-elapsed {
-  font: 500 11px/1 var(--font-code, ui-monospace, monospace);
+  font: 500 var(--ui-text-11)/1 var(--font-code, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
@@ -291,7 +291,7 @@ a:focus-visible {
 .log-btn {
   padding: 4px 8px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--ui-text-11);
   color: var(--text-muted);
   background: transparent;
   &:hover:not(:disabled) {
@@ -303,7 +303,7 @@ a:focus-visible {
   max-height: 220px;
   overflow: auto;
   padding: 10px 12px;
-  font: 11.5px/1.55 var(--font-code, ui-monospace, monospace);
+  font: var(--ui-text-11-5)/1.55 var(--font-code, ui-monospace, monospace);
   color: var(--text);
   user-select: text;
 }
@@ -346,7 +346,7 @@ a {
 .background-note,
 .muted,
 .preview-note {
-  font-size: 12px;
+  font-size: var(--ui-text-12);
 }
 .advanced {
   border: 1px solid var(--border);
@@ -369,7 +369,7 @@ a {
   label {
     display: grid;
     gap: 7px;
-    font-size: 12px;
+    font-size: var(--ui-text-12);
     color: var(--text-muted);
   }
   select,
@@ -388,7 +388,7 @@ a {
   min-width: 0;
   display: grid;
   gap: 7px;
-  font-size: 12px;
+  font-size: var(--ui-text-12);
   code,
   pre {
     display: block;
@@ -401,7 +401,7 @@ a {
     border-radius: 6px;
     background: var(--surface-inset);
     color: var(--text-muted);
-    font-size: 11px;
+    font-size: var(--ui-text-11);
   }
 }
 .spinner {

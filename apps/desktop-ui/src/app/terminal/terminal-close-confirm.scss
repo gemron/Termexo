@@ -13,7 +13,7 @@
   color: var(--text);
   background: var(--surface-raised);
   box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
-  font-size: 13px;
+  font-size: var(--ui-text-13);
   line-height: 1.5;
 
   p {

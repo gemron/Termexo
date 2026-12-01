@@ -89,6 +89,7 @@ import {
 import { OSC_CLIPBOARD, readClipboardWrite } from './terminal-clipboard';
 import { TerminalQuickKeysComponent } from './terminal-quick-keys';
 import { createTerminalTheme } from './terminal-theme';
+import { AppearancePreferencesService } from '../core/services/appearance-preferences.service';
 import { decayInertia, TerminalTouchScroller } from './terminal-touch-scroll';
 import { installWebKitIme } from './terminal-webkit-ime';
 
@@ -135,6 +136,7 @@ const RUNTIME_ISSUE_NOTICE_KEYS: Readonly<
 export class TerminalPanelComponent implements AfterViewInit {
   protected readonly readOnly = inject(RemoteConnectionService).readOnly;
   private readonly gateway = inject(TerminalGatewayService);
+  private readonly appearance = inject(AppearancePreferencesService);
   private readonly loginFeedback = inject(AccountLoginFeedbackService);
   private readonly ptyBackend = inject(PtyBackendService);
   private readonly i18n = inject(I18nService);
@@ -152,7 +154,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     smoothScrollDuration: 0,
     minimumContrastRatio: 4.5,
     allowTransparency: true,
-    theme: createTerminalTheme(undefined),
+    theme: createTerminalTheme(undefined, this.appearance.theme()),
   });
   private readonly fitAddon = new FitAddon();
   /** Absent whenever the GPU renderer is unavailable or its context was lost. */
@@ -361,7 +363,8 @@ export class TerminalPanelComponent implements AfterViewInit {
       }
     });
     effect(() => {
-      const theme = createTerminalTheme(this.themeColor());
+      const color = this.appearance.useWorkspaceAccent() ? this.themeColor() : undefined;
+      const theme = createTerminalTheme(color, this.appearance.theme());
       this.terminal.options.theme = theme;
       if (this.viewReady && this.visible()) {
         this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1));
