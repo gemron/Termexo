@@ -276,6 +276,55 @@ describe('SessionCenterDialogComponent', () => {
     );
   });
 
+  it('keeps Codex selected on the first click when reopening a previously launched Antigravity session', async () => {
+    const session: AgentSession = {
+      ...SESSIONS[0],
+      id: 'antigravity:agy-session',
+      nativeSessionId: 'agy-session',
+      agentType: 'antigravity',
+      modelName: 'gemini-3.1-pro',
+      accountProfileId: undefined,
+      title: 'Antigravity session',
+    };
+    fixture.componentRef.setInput('sessions', [session]);
+    fixture.componentRef.setInput('sessionLaunchProfiles', () => ({ model: session.modelName }));
+    fixture.detectChanges();
+
+    const resumed: ResumeSessionValue[] = [];
+    component.resumed.subscribe((value) => resumed.push(value));
+
+    await openResumeModalFor(session.title);
+    expect(root.querySelector('.strategy-banner')?.getAttribute('data-mode')).toBe('native');
+
+    const codexChip = root.querySelector<HTMLButtonElement>('.agent-chip[data-agent="codex"]')!;
+    expect(codexChip.disabled).toBe(false);
+    codexChip.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(codexChip.getAttribute('aria-checked')).toBe('true');
+    expect(root.querySelector('.strategy-banner')?.getAttribute('data-mode')).toBe('cross_agent');
+
+    fixture.componentRef.setInput('antigravityInstallation', {
+      ...GROK_INSTALLATION,
+      agentType: 'antigravity',
+      version: 'refreshed',
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(codexChip.getAttribute('aria-checked')).toBe('true');
+
+    await confirmResumeModal();
+    expect(resumed).toEqual([
+      expect.objectContaining({
+        session,
+        targetAgentType: 'codex',
+        profileId: CLI_NATIVE_PROFILE_ID,
+        accountProfileId: 'codex-default-acct',
+      }),
+    ]);
+  });
+
   it('carries Codex model and automatic confirmation from the prompt dialog', async () => {
     const resumed: ResumeSessionValue[] = [];
     component.resumed.subscribe((value) => resumed.push(value));

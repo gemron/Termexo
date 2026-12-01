@@ -1,4 +1,14 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import '../core/i18n/session-resume.i18n';
@@ -94,12 +104,12 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
 
         <div class="source-card">
           <span class="source-agent-icon" [attr.data-agent]="session().agentType">
-            <app-icon [name]="agentIcon(session().agentType)" [size]="15" />
+            <app-icon [name]="agentIcon(session().agentType)" [size]="16" />
           </span>
           <div class="source-copy">
             <strong [title]="session().title">{{ session().title }}</strong>
             <small>
-              <span>{{ agentName(session().agentType) }}</span>
+              <span class="source-meta-tag">{{ agentName(session().agentType) }}</span>
               @if (session().modelName) {
                 <i>·</i>
                 <span>{{ session().modelName }}</span>
@@ -130,8 +140,10 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
                 "
                 (click)="selectTargetAgent(agent)"
               >
-                <app-icon [name]="agentIcon(agent)" [size]="14" />
-                <span>{{ agentName(agent) }}</span>
+                <span class="agent-chip-icon">
+                  <app-icon [name]="agentIcon(agent)" [size]="14" />
+                </span>
+                <span class="agent-chip-name">{{ agentName(agent) }}</span>
                 @if (agent === session().agentType) {
                   <em>{{ 'sessionResume.previousBadge' | t }}</em>
                 }
@@ -244,23 +256,28 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
           </div>
         }
 
-        <label class="checkbox-control auto-confirm-row">
-          <input
-            type="checkbox"
-            data-testid="resume-auto-confirm"
-            [disabled]="busy()"
-            [ngModel]="autoConfirm()"
-            (ngModelChange)="autoConfirm.set($event)"
-          />
-          <span>
-            <strong>{{ 'launch.autoConfirm' | t }}</strong>
-            <small>{{ 'launch.autoConfirmHelp' | t }}</small>
-          </span>
-        </label>
+        <div class="auto-confirm-section">
+          <label class="auto-confirm-card" [class.enabled]="autoConfirm()" [class.disabled]="busy()">
+            <span class="auto-confirm-copy">
+              <strong>{{ 'launch.autoConfirm' | t }}</strong>
+              <small>{{ 'launch.autoConfirmHelp' | t }}</small>
+            </span>
+            <input
+              type="checkbox"
+              class="switch-input"
+              data-testid="resume-auto-confirm"
+              [disabled]="busy()"
+              [ngModel]="autoConfirm()"
+              (ngModelChange)="autoConfirm.set($event)"
+            />
+          </label>
+        </div>
 
         <div class="strategy-banner" [attr.data-mode]="resumeStrategy()">
-          <app-icon [name]="strategyIcon()" [size]="15" />
-          <div>
+          <span class="strategy-icon">
+            <app-icon [name]="strategyIcon()" [size]="15" />
+          </span>
+          <div class="strategy-copy">
             <strong>{{ strategyTitle() }}</strong>
             <p>{{ strategyBody() }}</p>
           </div>
@@ -292,44 +309,93 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
   styleUrls: ['./dialog.scss', './launch-dialog.scss'],
   styles: `
     .resume-dialog {
-      width: min(560px, calc(100vw - 28px));
+      width: min(568px, calc(100vw - 28px));
+      padding: 0 20px 18px;
       display: flex;
       flex-direction: column;
       gap: 14px;
+      border-color: color-mix(in oklab, var(--border-strong) 82%, var(--color-primary) 18%);
+      box-shadow:
+        0 26px 78px rgb(0 0 0 / 54%),
+        inset 0 1px 0 color-mix(in oklab, white 7%, transparent);
+    }
+
+    .resume-dialog > header {
+      min-height: 66px;
+      padding: 4px 0;
+    }
+
+    .resume-dialog > footer {
+      margin-top: 4px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      gap: 8px;
+    }
+
+    .resume-dialog > footer button {
+      height: 34px;
+      padding: 0 15px;
+      font-size: 12px;
+      font-weight: 560;
+      gap: 6px;
     }
 
     .source-card {
       display: flex;
       align-items: center;
-      gap: 11px;
-      padding: 10px 12px;
+      gap: 12px;
+      padding: 12px 14px;
       border: 1px solid var(--border);
-      border-radius: var(--radius-lg, 10px);
-      background: var(--surface-inset, rgba(255, 255, 255, 0.03));
+      border-radius: 12px;
+      background: linear-gradient(
+        135deg,
+        color-mix(in oklab, var(--surface-inset) 84%, var(--surface-2)),
+        color-mix(in oklab, var(--surface-inset) 95%, transparent)
+      );
+      box-shadow: inset 0 1px 0 color-mix(in oklab, white 4%, transparent);
     }
 
     .source-agent-icon {
       display: grid;
       place-items: center;
-      width: 30px;
-      height: 30px;
+      width: 36px;
+      height: 36px;
       flex: none;
-      border-radius: 8px;
-      background: var(--primary-soft, rgba(62, 198, 145, 0.14));
-      color: var(--accent, #3ec691);
+      border-radius: 10px;
+      border: 1px solid color-mix(in oklab, var(--color-primary) 26%, var(--border));
+      background: color-mix(in oklab, var(--color-primary) 14%, var(--surface-2));
+      color: var(--color-primary);
+    }
+
+    .source-agent-icon[data-agent='claude'] {
+      border-color: rgba(235, 145, 80, 0.34);
+      background: rgba(235, 145, 80, 0.14);
+      color: #f2a96b;
+    }
+
+    .source-agent-icon[data-agent='codex'] {
+      border-color: rgba(62, 198, 145, 0.34);
+      background: rgba(62, 198, 145, 0.14);
+      color: #4fdca5;
+    }
+
+    .source-agent-icon[data-agent='antigravity'] {
+      border-color: rgba(105, 165, 250, 0.34);
+      background: rgba(105, 165, 250, 0.14);
+      color: #7eb8ff;
     }
 
     .source-copy {
       min-width: 0;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 4px;
     }
 
     .source-copy strong {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--text-primary);
+      font-size: 13.5px;
+      font-weight: 650;
+      color: var(--text);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -338,15 +404,23 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
     .source-copy small {
       display: flex;
       align-items: center;
-      gap: 5px;
+      gap: 6px;
       flex-wrap: wrap;
-      font-size: 11px;
+      font-size: 11.5px;
       color: var(--text-muted);
+    }
+
+    .source-meta-tag {
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      font-weight: 540;
     }
 
     .source-copy i {
       font-style: normal;
-      opacity: 0.5;
+      opacity: 0.45;
     }
 
     .resume-field {
@@ -361,35 +435,79 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       gap: 6px;
     }
 
+    .resume-field select,
+    .resume-field input[type='text'] {
+      width: 100%;
+      height: 36px;
+      border-radius: 9px;
+      border-color: var(--border-strong);
+      background: var(--surface-inset);
+      color: var(--text);
+      font-size: 12.5px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+
+    .resume-field select:hover:not(:disabled),
+    .resume-field input[type='text']:hover:not(:disabled) {
+      border-color: color-mix(in oklab, var(--border-strong) 65%, var(--text-secondary));
+    }
+
+    .resume-field select:focus,
+    .resume-field input[type='text']:focus {
+      outline: none;
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 16%, transparent);
+    }
+
     .field-label {
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 620;
       color: var(--text-secondary);
+      letter-spacing: 0.01em;
     }
 
     .agent-grid {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 7px;
+      gap: 8px;
     }
 
     .agent-chip {
       display: flex;
       align-items: center;
-      gap: 6px;
-      padding: 7px 9px;
+      gap: 8px;
+      padding: 8px 10px;
       border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--surface-raised, rgba(255, 255, 255, 0.03));
+      border-radius: 10px;
+      background: color-mix(in oklab, var(--surface-2) 56%, var(--surface-inset));
       color: var(--text-secondary);
       font-size: 12px;
-      font-weight: 500;
+      font-weight: 540;
+      text-align: left;
       cursor: pointer;
-      transition: border-color 0.15s, background 0.15s, color 0.15s;
+      transition:
+        border-color 0.16s ease,
+        background 0.16s ease,
+        color 0.16s ease,
+        box-shadow 0.16s ease,
+        transform 0.12s ease;
       min-width: 0;
     }
 
-    .agent-chip span {
+    .agent-chip-icon {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      flex: none;
+      border-radius: 6px;
+      background: color-mix(in oklab, var(--surface-inset) 80%, transparent);
+      color: var(--text-secondary);
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+
+    .agent-chip-name {
+      min-width: 0;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -397,111 +515,213 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
 
     .agent-chip em {
       margin-left: auto;
-      padding: 1px 5px;
+      padding: 2px 6px;
       border-radius: 999px;
-      background: rgba(62, 198, 145, 0.14);
-      color: var(--accent, #3ec691);
+      background: color-mix(in oklab, var(--color-primary) 16%, transparent);
+      color: var(--color-primary);
       font-style: normal;
       font-size: 9.5px;
-      font-weight: 600;
+      font-weight: 620;
+      line-height: 1.2;
       flex: none;
     }
 
     .agent-chip:hover:not(:disabled) {
       border-color: var(--border-strong);
-      color: var(--text-primary);
+      background: color-mix(in oklab, var(--surface-2) 86%, var(--surface-inset));
+      color: var(--text);
+      transform: translateY(-1px);
     }
 
     .agent-chip.selected {
-      border-color: var(--accent, #3ec691);
-      background: var(--primary-soft, rgba(62, 198, 145, 0.15));
-      color: var(--text-primary);
+      border-color: color-mix(in oklab, var(--color-primary) 72%, var(--border));
+      background: linear-gradient(
+        145deg,
+        color-mix(in oklab, var(--color-primary) 18%, var(--surface-2)),
+        color-mix(in oklab, var(--color-primary) 9%, var(--surface-raised))
+      );
+      color: var(--text);
+      font-weight: 620;
+      box-shadow:
+        0 4px 14px color-mix(in oklab, var(--color-primary) 14%, transparent),
+        inset 0 1px 0 color-mix(in oklab, white 8%, transparent);
+    }
+
+    .agent-chip.selected .agent-chip-icon {
+      background: color-mix(in oklab, var(--color-primary) 20%, transparent);
+      color: var(--color-primary);
     }
 
     .agent-chip.unavailable {
-      opacity: 0.42;
+      opacity: 0.4;
       cursor: not-allowed;
     }
 
     .self-managed-note {
       display: flex;
       align-items: center;
-      gap: 7px;
-      padding: 8px 10px;
-      border: 1px dashed var(--border);
-      border-radius: 8px;
+      gap: 8px;
+      padding: 9px 12px;
+      border: 1px dashed var(--border-strong);
+      border-radius: 9px;
+      background: color-mix(in oklab, var(--surface-inset) 70%, transparent);
       font-size: 11.5px;
       color: var(--text-muted);
     }
 
-    .auto-confirm-row {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      cursor: pointer;
+    .auto-confirm-section {
+      display: block;
     }
 
-    .auto-confirm-row span {
+    .auto-confirm-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      background: color-mix(in oklab, var(--surface-2) 48%, var(--surface-inset));
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .auto-confirm-card:hover:not(.disabled) {
+      border-color: var(--border-strong);
+      background: color-mix(in oklab, var(--surface-2) 72%, var(--surface-inset));
+    }
+
+    .auto-confirm-card.enabled {
+      border-color: color-mix(in oklab, var(--color-warning, #ebae42) 48%, var(--border));
+      background: color-mix(in oklab, var(--color-warning, #ebae42) 9%, var(--surface-raised));
+    }
+
+    .auto-confirm-card.disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .auto-confirm-copy {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 3px;
+      min-width: 0;
     }
 
-    .auto-confirm-row strong {
-      font-size: 12px;
-      color: var(--text-primary);
+    .auto-confirm-copy strong {
+      font-size: 12.5px;
+      font-weight: 620;
+      color: var(--text);
     }
 
-    .auto-confirm-row small {
+    .auto-confirm-copy small {
       font-size: 11px;
+      line-height: 1.45;
       color: var(--text-muted);
+    }
+
+    .switch-input {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      flex: none;
+      width: 38px;
+      height: 22px;
+      margin: 0;
+      padding: 0;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-inset);
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .switch-input::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 999px;
+      background: var(--text-secondary);
+      box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+    }
+
+    .switch-input:checked {
+      border-color: var(--color-warning, #ebae42);
+      background: var(--color-warning, #ebae42);
+    }
+
+    .switch-input:checked::after {
+      transform: translateX(16px);
+      background: #14191c;
+    }
+
+    .switch-input:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 28%, transparent);
     }
 
     .strategy-banner {
       display: flex;
       align-items: flex-start;
-      gap: 10px;
-      padding: 10px 12px;
-      border-radius: 10px;
+      gap: 11px;
+      padding: 12px 14px;
+      border-radius: 12px;
       border: 1px solid rgba(62, 198, 145, 0.3);
-      background: rgba(62, 198, 145, 0.08);
-      color: var(--text-primary);
+      background: linear-gradient(135deg, rgba(62, 198, 145, 0.11), rgba(62, 198, 145, 0.04));
+      color: var(--text);
     }
 
     .strategy-banner[data-mode='cross_account'] {
-      border-color: rgba(235, 174, 66, 0.36);
-      background: rgba(235, 174, 66, 0.09);
+      border-color: rgba(235, 174, 66, 0.38);
+      background: linear-gradient(135deg, rgba(235, 174, 66, 0.12), rgba(235, 174, 66, 0.04));
     }
 
     .strategy-banner[data-mode='cross_agent'] {
       border-color: rgba(83, 178, 233, 0.38);
-      background: rgba(83, 178, 233, 0.1);
+      background: linear-gradient(135deg, rgba(83, 178, 233, 0.13), rgba(83, 178, 233, 0.04));
     }
 
-    .strategy-banner app-icon {
-      margin-top: 2px;
+    .strategy-icon {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
       flex: none;
+      margin-top: 1px;
+      border-radius: 8px;
+      background: rgba(62, 198, 145, 0.16);
       color: var(--accent, #3ec691);
     }
 
-    .strategy-banner[data-mode='cross_account'] app-icon {
+    .strategy-banner[data-mode='cross_account'] .strategy-icon {
+      background: rgba(235, 174, 66, 0.16);
       color: var(--warning, #ebae42);
     }
 
-    .strategy-banner[data-mode='cross_agent'] app-icon {
+    .strategy-banner[data-mode='cross_agent'] .strategy-icon {
+      background: rgba(83, 178, 233, 0.18);
       color: var(--info, #53b2e9);
+    }
+
+    .strategy-copy {
+      min-width: 0;
     }
 
     .strategy-banner strong {
       display: block;
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 12.5px;
+      font-weight: 650;
+      color: var(--text);
     }
 
     .strategy-banner p {
-      margin: 3px 0 0;
+      margin: 4px 0 0;
       font-size: 11.5px;
-      line-height: 1.45;
+      line-height: 1.55;
       color: var(--text-secondary);
     }
 
@@ -533,12 +753,26 @@ export class SessionResumeDialogComponent {
   protected readonly agentOrder = TARGET_AGENT_ORDER;
   protected readonly officialPrefix = OFFICIAL_MODEL_PREFIX;
 
-  protected readonly targetAgent = signal<NativeAgentType>('claude');
+  private readonly chosenAgent = linkedSignal<AgentSession, NativeAgentType | null>({
+    source: this.session,
+    computation: () => null,
+  });
+  protected readonly targetAgent = computed(() => {
+    const chosen = this.chosenAgent();
+    if (chosen) return chosen;
+    const source = this.session().agentType;
+    return this.isAgentHealthy(source)
+      ? source
+      : (TARGET_AGENT_ORDER.find((agent) => this.isAgentHealthy(agent)) ?? source);
+  });
   protected readonly profileChoice = signal<string>(OFFICIAL_MODEL_PREFIX);
   protected readonly freeformModel = signal<string>('');
   protected readonly selectedAccountProfileId = signal<string>('');
   protected readonly selectedMcpProfileId = signal<string>('');
-  protected readonly autoConfirm = signal<boolean>(false);
+  protected readonly autoConfirm = linkedSignal({
+    source: this.session,
+    computation: () => untracked(() => Boolean(this.previousProfiles()?.autoConfirm)),
+  });
 
   private readonly codexModels = signal<Array<{ id: string; name: string }>>([]);
   private readonly antigravityModels = signal<AntigravityModel[]>([]);
@@ -674,16 +908,12 @@ export class SessionResumeDialogComponent {
   protected readonly canConfirm = computed(() => this.isAgentHealthy(this.targetAgent()));
 
   constructor() {
-    // Initialize form state from the selected session and its prior launch profiles.
+    // Apply defaults when the session or target changes. Background refreshes must not
+    // reapply the defaults over the user's selections.
     effect(() => {
-      const sess = this.session();
-      const prev = this.previousProfiles();
-      const initialAgent = this.isAgentHealthy(sess.agentType)
-        ? sess.agentType
-        : (TARGET_AGENT_ORDER.find((agent) => this.isAgentHealthy(agent)) ?? sess.agentType);
-      this.targetAgent.set(initialAgent);
-      this.autoConfirm.set(Boolean(prev?.autoConfirm));
-      this.applyDefaultsForTarget(initialAgent);
+      this.session();
+      const agent = this.targetAgent();
+      untracked(() => this.applyDefaultsForTarget(agent));
     });
 
     // Dynamically load Codex models for the currently selected Codex account.
@@ -749,8 +979,7 @@ export class SessionResumeDialogComponent {
 
   protected selectTargetAgent(agent: NativeAgentType): void {
     if (!this.isAgentHealthy(agent) || this.targetAgent() === agent) return;
-    this.targetAgent.set(agent);
-    this.applyDefaultsForTarget(agent);
+    this.chosenAgent.set(agent);
   }
 
   private applyDefaultsForTarget(agent: NativeAgentType): void {
