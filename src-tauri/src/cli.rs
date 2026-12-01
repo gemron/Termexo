@@ -2,7 +2,8 @@
 use crate::platform::shell_quote;
 use std::collections::HashMap;
 use std::env;
-use std::io::Read;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha512};
 
 use crate::agent::{
     AgentAdapter, AgentInstallation, AntigravityAdapter, ClaudeCodeAdapter, CodexCliAdapter,
@@ -355,7 +357,7 @@ fn build_script_plan_for_installation(
     } else if !download_ready {
         "未找到 curl，无法下载官方安装脚本。".into()
     } else if native_update {
-        format!("将运行 {} 的官方升级命令 agy update，检查并更新到最新版本。完成后请重启正在运行的 CLI。", definition.display_name)
+        format!("将从 {} 官方发布源直接下载校验并更新到最新版本（支持断点续传，无自动超时）。完成后请重启正在运行的 CLI。", definition.display_name)
     } else {
         let elsewhere = installs_elsewhere(&installation, directory.as_deref());
         let base = format!(
@@ -436,6 +438,9 @@ pub fn execute_operation(
         return Err(plan.diagnostic.clone());
     }
     if plan.installer == SCRIPT_INSTALLER {
+        if plan.agent_type == "antigravity" {
+            return execute_antigravity_operation(plan, environment, cancel, on_output);
+        }
         return execute_vendor_operation(plan, environment, cancel, on_output);
     }
     let npm_path = plan
@@ -571,6 +576,747 @@ pub fn execute_operation(
         rollback_succeeded: None,
         rollback_diagnostic: None,
     })
+}
+
+const ANTIGRAVITY_MANIFEST_BASE_URL: &str =
+    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
+
+#[derive(Debug, Clone, Deserialize)]
+struct AntigravityManifest {
+    version: String,
+    url: String,
+    sha512: String,
+}
+
+enum DirectDownloadOutcome {
+    Completed { bytes: u64 },
+    Cancelled { downloaded: u64 },
+    Failed(String),
+}
+
+fn antigravity_platform_name() -> Result<&'static str, String> {
+    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
+    {
+        Ok("windows_amd64")
+    }
+    #[cfg(all(target_os = "windows", target_arch = "aarch64"))]
+    {
+        Ok("windows_arm64")
+    }
+    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    {
+        Ok("darwin_amd64")
+    }
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        Ok("darwin_arm64")
+    }
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        if Path::new("/lib/libc.musl-x86_64.so.1").exists() {
+            Ok("linux_amd64_musl")
+        } else {
+            Ok("linux_amd64")
+        }
+    }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        if Path::new("/lib/libc.musl-aarch64.so.1").exists() {
+            Ok("linux_arm64_musl")
+        } else {
+            Ok("linux_arm64")
+        }
+    }
+    #[cfg(not(any(
+        all(target_os = "windows", any(target_arch = "x86_64", target_arch = "aarch64")),
+        all(target_os = "macos", any(target_arch = "x86_64", target_arch = "aarch64")),
+        all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64"))
+    )))]
+    {
+        Err("当前操作系统或 CPU 架构暂不支持直接下载 Antigravity CLI。".into())
+    }
+}
+
+fn antigravity_staging_dir() -> Result<PathBuf, String> {
+    #[cfg(windows)]
+    {
+        let root = env::var_os("LOCALAPPDATA")
+            .ok_or_else(|| "无法确定 LOCALAPPDATA 目录。".to_owned())?;
+        Ok(PathBuf::from(root).join("antigravity").join("staging"))
+    }
+    #[cfg(not(windows))]
+    {
+        let home = env::var_os("HOME").ok_or_else(|| "无法确定 HOME 目录。".to_owned())?;
+        Ok(PathBuf::from(home)
+            .join(".cache")
+            .join("antigravity")
+            .join("staging"))
+    }
+}
+
+fn build_antigravity_http_client(
+    environment: &HashMap<String, String>,
+    allow_system_proxy: bool,
+) -> Result<reqwest::Client, String> {
+    // Only bound the TCP/TLS connect phase; never set a total body download timeout so large
+    // (~235 MB) Antigravity binaries finish cleanly on slow links without `context deadline exceeded`.
+    let mut builder = reqwest::Client::builder().connect_timeout(Duration::from_secs(30));
+
+    let mut env_https = environment
+        .get("HTTPS_PROXY")
+        .or_else(|| environment.get("https_proxy"))
+        .or_else(|| environment.get("ALL_PROXY"))
+        .or_else(|| environment.get("all_proxy"))
+        .cloned();
+    let mut env_http = environment
+        .get("HTTP_PROXY")
+        .or_else(|| environment.get("http_proxy"))
+        .or_else(|| environment.get("ALL_PROXY"))
+        .or_else(|| environment.get("all_proxy"))
+        .cloned();
+    let mut env_no_proxy = environment
+        .get("NO_PROXY")
+        .or_else(|| environment.get("no_proxy"))
+        .cloned();
+
+    if allow_system_proxy && env_https.is_none() && env_http.is_none() {
+        if let Ok(discovered) = crate::system_proxy::discover() {
+            env_https = discovered.https_proxy.or_else(|| discovered.all_proxy.clone());
+            env_http = discovered.http_proxy.or(discovered.all_proxy);
+            if env_no_proxy.is_none() {
+                env_no_proxy = discovered.no_proxy;
+            }
+        }
+    }
+
+    if !allow_system_proxy {
+        builder = builder.no_proxy();
+    } else if env_https.is_some() || env_http.is_some() {
+        let bypass = env_no_proxy
+            .as_deref()
+            .and_then(reqwest::NoProxy::from_string)
+            .or_else(reqwest::NoProxy::from_env);
+        if let Some(url) = env_http {
+            let proxy = reqwest::Proxy::http(&url)
+                .map_err(|error| format!("HTTP 代理地址无效（{url}）：{error}"))?;
+            builder = builder.proxy(proxy.no_proxy(bypass.clone()));
+        }
+        if let Some(url) = env_https {
+            let proxy = reqwest::Proxy::https(&url)
+                .map_err(|error| format!("HTTPS 代理地址无效（{url}）：{error}"))?;
+            builder = builder.proxy(proxy.no_proxy(bypass));
+        }
+    }
+
+    builder
+        .build()
+        .map_err(|error| format!("无法初始化下载客户端：{error}"))
+}
+
+fn sha512_file_hex(path: &Path) -> Result<String, String> {
+    let mut file = File::open(path).map_err(|error| format!("无法打开已下载文件进行校验：{error}"))?;
+    let mut hasher = Sha512::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file
+            .read(&mut buffer)
+            .map_err(|error| format!("读取已下载文件失败：{error}"))?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut hex, "{byte:02x}");
+    }
+    Ok(hex)
+}
+
+fn format_mb(bytes: u64) -> String {
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+fn format_speed(bytes_per_sec: f64) -> String {
+    if bytes_per_sec >= 1024.0 * 1024.0 {
+        format!("{:.2} MB/s", bytes_per_sec / (1024.0 * 1024.0))
+    } else if bytes_per_sec >= 1024.0 {
+        format!("{:.0} KB/s", bytes_per_sec / 1024.0)
+    } else {
+        format!("{:.0} B/s", bytes_per_sec.max(0.0))
+    }
+}
+
+async fn run_cancellable<F, T>(cancel: &AtomicBool, future: F) -> Option<T>
+where
+    F: std::future::Future<Output = T>,
+{
+    if cancel.load(Ordering::Acquire) {
+        return None;
+    }
+    tokio::pin!(future);
+    let mut ticker = tokio::time::interval(Duration::from_millis(120));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            output = &mut future => return Some(output),
+            _ = ticker.tick() => {
+                if cancel.load(Ordering::Acquire) {
+                    return None;
+                }
+            }
+        }
+    }
+}
+
+async fn fetch_antigravity_manifest(
+    client: &reqwest::Client,
+    manifest_url: &str,
+    cancel: &AtomicBool,
+) -> Result<Option<AntigravityManifest>, String> {
+    let Some(response) = run_cancellable(cancel, client.get(manifest_url).send()).await else {
+        return Ok(None);
+    };
+    let response = response.map_err(|error| format!("无法连接 Antigravity 官方发布源：{error}"))?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "Antigravity 官方发布源返回异常状态码：{}",
+            response.status()
+        ));
+    }
+    let Some(manifest) = run_cancellable(cancel, response.json::<AntigravityManifest>()).await
+    else {
+        return Ok(None);
+    };
+    let manifest = manifest.map_err(|error| format!("解析 Antigravity 版本清单失败：{error}"))?;
+    if manifest.version.trim().is_empty()
+        || manifest.url.trim().is_empty()
+        || manifest.sha512.trim().len() != 128
+    {
+        return Err("Antigravity 版本清单缺少版本、下载地址或 SHA-512 校验值。".into());
+    }
+    Ok(Some(manifest))
+}
+
+/// Downloads an Antigravity release payload with HTTP Range resume, live progress streaming,
+/// instant cancellation (preserving `.part` for the next retry), and official SHA-512 verification.
+async fn download_file_resumable(
+    client: &reqwest::Client,
+    url: &str,
+    version: &str,
+    expected_sha512: &str,
+    part_path: &Path,
+    cancel: &AtomicBool,
+    on_output: &Option<CliOutputCallback>,
+) -> DirectDownloadOutcome {
+    if let Some(parent) = part_path.parent() {
+        if let Err(error) = fs::create_dir_all(parent) {
+            return DirectDownloadOutcome::Failed(format!("无法创建下载缓存目录：{error}"));
+        }
+    }
+
+    let expected_hex = expected_sha512.trim().to_ascii_lowercase();
+    let mut existing_bytes = fs::metadata(part_path).map(|m| m.len()).unwrap_or(0);
+
+    // If a previous run already finished writing every byte before an interrupted verification,
+    // accept the verified file immediately without hitting the network again.
+    if existing_bytes > 0 && sha512_file_hex(part_path).ok().as_deref() == Some(expected_hex.as_str())
+    {
+        emit_output(
+            on_output,
+            "antigravity",
+            "stdout",
+            format!("✓ 检测到完整缓存（{}），SHA-512 校验通过。", format_mb(existing_bytes)),
+        );
+        return DirectDownloadOutcome::Completed {
+            bytes: existing_bytes,
+        };
+    }
+
+    let mut request = client.get(url);
+    if existing_bytes > 0 {
+        request = request.header(reqwest::header::RANGE, format!("bytes={existing_bytes}-"));
+        emit_output(
+            on_output,
+            "antigravity",
+            "status",
+            format!(
+                "检测到已下载的断点缓存（{}），正在续传 Antigravity {version}...",
+                format_mb(existing_bytes)
+            ),
+        );
+    }
+
+    let Some(response_res) = run_cancellable(cancel, request.send()).await else {
+        return DirectDownloadOutcome::Cancelled {
+            downloaded: existing_bytes,
+        };
+    };
+    let mut response = match response_res {
+        Ok(response) => response,
+        Err(error) => {
+            return DirectDownloadOutcome::Failed(format!(
+                "下载 Antigravity 失败：{error}（已保留 {} 断点缓存，可直接重试续传）",
+                format_mb(existing_bytes)
+            ));
+        }
+    };
+
+    // Stale or oversized `.part` file causes HTTP 416; clear it and restart cleanly from byte 0.
+    if response.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && existing_bytes > 0 {
+        let _ = fs::remove_file(part_path);
+        existing_bytes = 0;
+        let Some(retry_res) = run_cancellable(cancel, client.get(url).send()).await else {
+            return DirectDownloadOutcome::Cancelled { downloaded: 0 };
+        };
+        response = match retry_res {
+            Ok(resp) => resp,
+            Err(error) => {
+                return DirectDownloadOutcome::Failed(format!("重新开始下载 Antigravity 失败：{error}"));
+            }
+        };
+    }
+
+    if !response.status().is_success() {
+        return DirectDownloadOutcome::Failed(format!(
+            "下载服务器返回异常状态码：{}",
+            response.status()
+        ));
+    }
+
+    let resuming = response.status() == reqwest::StatusCode::PARTIAL_CONTENT && existing_bytes > 0;
+    let start_offset = if resuming { existing_bytes } else { 0 };
+    let total_bytes = response.content_length().map(|len| start_offset + len);
+
+    let mut file = match if resuming {
+        OpenOptions::new().create(true).append(true).open(part_path)
+    } else {
+        File::create(part_path)
+    } {
+        Ok(file) => file,
+        Err(error) => {
+            return DirectDownloadOutcome::Failed(format!("无法写入下载缓存文件：{error}"));
+        }
+    };
+
+    let mut downloaded = start_offset;
+    let transfer_started = Instant::now();
+    let mut last_emit = Instant::now() - Duration::from_secs(1);
+
+    loop {
+        let Some(chunk_res) = run_cancellable(cancel, response.chunk()).await else {
+            let _ = file.flush();
+            return DirectDownloadOutcome::Cancelled { downloaded };
+        };
+        match chunk_res {
+            Ok(Some(chunk)) => {
+                if let Err(error) = file.write_all(&chunk) {
+                    let _ = file.flush();
+                    return DirectDownloadOutcome::Failed(format!("写入下载缓存失败：{error}"));
+                }
+                downloaded += chunk.len() as u64;
+                if last_emit.elapsed() >= Duration::from_millis(350) {
+                    let elapsed_secs = transfer_started.elapsed().as_secs_f64().max(0.001);
+                    let speed = (downloaded.saturating_sub(start_offset)) as f64 / elapsed_secs;
+                    let progress = match total_bytes {
+                        Some(total) if total > 0 => {
+                            let pct = ((downloaded as f64 / total as f64) * 100.0).min(100.0);
+                            format!(
+                                "\r正在下载 Antigravity {version}: {} / {} ({pct:.1}%) · {}",
+                                format_mb(downloaded),
+                                format_mb(total),
+                                format_speed(speed)
+                            )
+                        }
+                        _ => format!(
+                            "\r正在下载 Antigravity {version}: {} · {}",
+                            format_mb(downloaded),
+                            format_speed(speed)
+                        ),
+                    };
+                    emit_output(on_output, "antigravity", "stdout", progress);
+                    last_emit = Instant::now();
+                }
+            }
+            Ok(None) => break,
+            Err(error) => {
+                let _ = file.flush();
+                return DirectDownloadOutcome::Failed(format!(
+                    "下载中途中断：{error}（已保留 {} 断点缓存，点击「重试」可从断点继续下载）",
+                    format_mb(downloaded)
+                ));
+            }
+        }
+    }
+
+    if let Err(error) = file.flush() {
+        return DirectDownloadOutcome::Failed(format!("刷新下载缓存失败：{error}"));
+    }
+    drop(file);
+
+    emit_output(
+        on_output,
+        "antigravity",
+        "stdout",
+        format!("\r正在下载 Antigravity {version}: {} (100%)\n", format_mb(downloaded)),
+    );
+    emit_output(on_output, "antigravity", "status", "正在校验 SHA-512 完整性...");
+    match sha512_file_hex(part_path) {
+        Ok(actual) if actual == expected_hex => {
+            emit_output(
+                on_output,
+                "antigravity",
+                "stdout",
+                "✓ 下载完成，SHA-512 校验通过。\n",
+            );
+            DirectDownloadOutcome::Completed { bytes: downloaded }
+        }
+        Ok(_) => {
+            let _ = fs::remove_file(part_path);
+            DirectDownloadOutcome::Failed(
+                "下载文件 SHA-512 校验不匹配，已清理损坏缓存，请点击「重试」重新下载。".into(),
+            )
+        }
+        Err(error) => DirectDownloadOutcome::Failed(error),
+    }
+}
+
+fn install_antigravity_binary(
+    part_path: &Path,
+    download_url: &str,
+    target_path: &Path,
+) -> Result<(), String> {
+    let target_dir = target_path
+        .parent()
+        .ok_or_else(|| "无法确定 Antigravity 安装目录。".to_owned())?;
+    fs::create_dir_all(target_dir)
+        .map_err(|error| format!("无法创建安装目录 {}：{error}", target_dir.display()))?;
+
+    let staged_new = target_dir.join(if cfg!(windows) {
+        "agy.exe.new"
+    } else {
+        "agy.new"
+    });
+    let _ = fs::remove_file(&staged_new);
+
+    if download_url.contains(".tar.gz") {
+        let archive_file =
+            File::open(part_path).map_err(|error| format!("无法打开安装包归档：{error}"))?;
+        let decoder = flate2::read::GzDecoder::new(archive_file);
+        let mut archive = tar::Archive::new(decoder);
+        let mut extracted = false;
+        for entry in archive
+            .entries()
+            .map_err(|error| format!("解析 tar.gz 归档失败：{error}"))?
+        {
+            let mut entry = entry.map_err(|error| format!("读取归档条目失败：{error}"))?;
+            let path = entry
+                .path()
+                .map_err(|error| format!("读取归档路径失败：{error}"))?;
+            if path.file_name().and_then(|name| name.to_str()) == Some("antigravity") {
+                entry
+                    .unpack(&staged_new)
+                    .map_err(|error| format!("解压 Antigravity 可执行文件失败：{error}"))?;
+                extracted = true;
+                break;
+            }
+        }
+        if !extracted {
+            return Err("安装包归档中未找到 antigravity 可执行文件。".into());
+        }
+    } else {
+        fs::copy(part_path, &staged_new)
+            .map_err(|error| format!("复制 Antigravity 到安装目录失败：{error}"))?;
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&staged_new, fs::Permissions::from_mode(0o755));
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let _ = Command::new("xattr")
+            .args(["-d", "com.apple.quarantine"])
+            .arg(&staged_new)
+            .output();
+    }
+
+    #[cfg(windows)]
+    {
+        // Windows refuses overwriting a running executable directly, but allows renaming it
+        // aside so the new binary can take its place immediately.
+        let backup = target_dir.join("agy.exe.old");
+        let _ = fs::remove_file(&backup);
+        if target_path.exists() {
+            if let Err(rename_err) = fs::rename(target_path, &backup) {
+                let _ = fs::remove_file(&staged_new);
+                return Err(format!(
+                    "无法替换 {}（文件可能被运行中的 agy 占用，请关闭相关终端后重试）：{rename_err}",
+                    target_path.display()
+                ));
+            }
+        }
+        if let Err(install_err) = fs::rename(&staged_new, target_path) {
+            let _ = fs::rename(&backup, target_path);
+            let _ = fs::remove_file(&staged_new);
+            return Err(format!(
+                "无法写入 {}：{install_err}",
+                target_path.display()
+            ));
+        }
+        let _ = fs::remove_file(&backup);
+    }
+
+    #[cfg(not(windows))]
+    {
+        fs::rename(&staged_new, target_path).map_err(|error| {
+            let _ = fs::remove_file(&staged_new);
+            format!("无法替换 {}：{error}", target_path.display())
+        })?;
+    }
+
+    Ok(())
+}
+
+/// Installs or updates Antigravity directly from Google's official release manifest with
+/// resumable streaming downloads, SHA-512 verification, and zero total download timeout.
+///
+/// Running `agy update` directly hits Go's hardcoded `http.Client.Timeout` inside `auto_updater.go`
+/// when downloading the ~235 MB binary over slow connections.
+fn execute_antigravity_operation(
+    plan: CliOperationPlan,
+    environment: HashMap<String, String>,
+    cancel: Arc<AtomicBool>,
+    on_output: Option<CliOutputCallback>,
+) -> Result<CliOperationResult, String> {
+    let started = Instant::now();
+    let script = definition("antigravity")?
+        .script
+        .ok_or_else(|| "Antigravity 缺少官方安装配置。".to_owned())?;
+    let platform = antigravity_platform_name()?;
+    let manifest_url = format!("{ANTIGRAVITY_MANIFEST_BASE_URL}/{platform}.json");
+    let client = build_antigravity_http_client(&environment, true)?;
+
+    emit_output(
+        &on_output,
+        "antigravity",
+        "status",
+        "正在从 Antigravity 官方发布源查询最新版本（支持断点续传，无自动超时，可随时手动停止）...",
+    );
+    emit_output(
+        &on_output,
+        "antigravity",
+        "command",
+        format!("GET {manifest_url}"),
+    );
+
+    let handle = tokio::runtime::Handle::current();
+    let manifest = match handle.block_on(fetch_antigravity_manifest(&client, &manifest_url, &cancel))
+    {
+        Ok(Some(manifest)) => manifest,
+        Ok(None) => {
+            return Ok(cancelled_result(
+                plan,
+                String::new(),
+                "已手动停止该操作。".into(),
+                started,
+            ));
+        }
+        Err(error) => {
+            return Ok(failed_result(
+                plan,
+                String::new(),
+                error.clone(),
+                started,
+                &error,
+            ));
+        }
+    };
+
+    emit_output(
+        &on_output,
+        "antigravity",
+        "stdout",
+        format!("官方最新版本：{}\n", manifest.version),
+    );
+
+    let current_bare = plan.current_version.as_deref().map(extract_version);
+    if plan.action == "upgrade" && current_bare.as_deref() == Some(manifest.version.as_str()) {
+        let installation = detect_agent("antigravity")?;
+        let diagnostic = format!("Antigravity 已是最新版本 {}，无需重复下载。", manifest.version);
+        emit_output(&on_output, "antigravity", "status", &diagnostic);
+        return Ok(CliOperationResult {
+            success: true,
+            cancelled: false,
+            plan,
+            installation,
+            stdout: format!("官方最新版本：{}\n{diagnostic}", manifest.version),
+            stderr: String::new(),
+            duration_ms: started.elapsed().as_millis(),
+            diagnostic,
+            rollback_attempted: false,
+            rollback_succeeded: None,
+            rollback_diagnostic: None,
+        });
+    }
+
+    let staging_dir = antigravity_staging_dir()?;
+    let ext = if manifest.url.contains(".tar.gz") {
+        ".tar.gz"
+    } else if cfg!(windows) {
+        ".exe"
+    } else {
+        ""
+    };
+    let safe_version: String = manifest
+        .version
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+        .collect();
+    let part_path = staging_dir.join(format!("agy-{safe_version}{ext}.part"));
+
+    emit_output(
+        &on_output,
+        "antigravity",
+        "command",
+        format!("GET {}", manifest.url),
+    );
+
+    match handle.block_on(download_file_resumable(
+        &client,
+        &manifest.url,
+        &manifest.version,
+        &manifest.sha512,
+        &part_path,
+        &cancel,
+        &on_output,
+    )) {
+        DirectDownloadOutcome::Completed { bytes } => {
+            let default_dir = script
+                .directory()
+                .ok_or_else(|| "无法确定 Antigravity 默认安装目录。".to_owned())?;
+            let binary_name = if cfg!(windows) { "agy.exe" } else { "agy" };
+            let target_path = if plan.action == "upgrade" && !plan.package_spec.trim().is_empty() {
+                PathBuf::from(&plan.package_spec)
+            } else {
+                default_dir.join(binary_name)
+            };
+
+            emit_output(
+                &on_output,
+                "antigravity",
+                "status",
+                format!("正在安装到 {}...", target_path.display()),
+            );
+            if let Err(error) = install_antigravity_binary(&part_path, &manifest.url, &target_path) {
+                return Ok(failed_result(
+                    plan,
+                    format!("已下载 {}（{}），SHA-512 校验通过。", manifest.version, format_mb(bytes)),
+                    error.clone(),
+                    started,
+                    &error,
+                ));
+            }
+            let _ = fs::remove_file(&part_path);
+
+            // Mirror the official installer's post-install setup handoff (`agy install`), absorbing
+            // non-fatal setup warnings just like install.ps1 / install.sh do.
+            emit_output(
+                &on_output,
+                "antigravity",
+                "status",
+                "正在配置环境变量与 CLI 环境...",
+            );
+            let mut setup_cmd = Command::new(&target_path);
+            setup_cmd.arg("install").envs(&environment);
+            if let Some(parent) = target_path.parent() {
+                if parent != default_dir {
+                    setup_cmd.arg("--dir").arg(parent);
+                }
+            }
+            let _ = run_command_streaming(
+                setup_cmd,
+                "agy",
+                Some(Duration::from_secs(30)),
+                Some(&cancel),
+                on_output.as_ref(),
+                "antigravity",
+            );
+
+            emit_output(
+                &on_output,
+                "antigravity",
+                "status",
+                "正在验证 Antigravity CLI 状态...",
+            );
+            let installation = detect_agent("antigravity")?;
+            if !installation.healthy {
+                return Ok(failed_result(
+                    plan,
+                    format!("已安装 {} 到 {}", manifest.version, target_path.display()),
+                    installation.diagnostic.clone(),
+                    started,
+                    "文件已写入，但 Antigravity CLI 健康检查失败。",
+                ));
+            }
+            let diagnostic = format!(
+                "{}完成，已验证 {}。{}",
+                if plan.action == "upgrade" {
+                    "升级"
+                } else {
+                    "安装"
+                },
+                installation.version.as_deref().unwrap_or(&manifest.version),
+                if plan.action == "upgrade" {
+                    "请重启正在运行的 CLI 以使用新版本。"
+                } else {
+                    ""
+                }
+            );
+            emit_output(&on_output, "antigravity", "status", &diagnostic);
+            Ok(CliOperationResult {
+                success: true,
+                cancelled: false,
+                plan,
+                installation,
+                stdout: format!(
+                    "已下载并验证 Antigravity {}（{}），安装路径：{}",
+                    manifest.version,
+                    format_mb(bytes),
+                    target_path.display()
+                ),
+                stderr: String::new(),
+                duration_ms: started.elapsed().as_millis(),
+                diagnostic,
+                rollback_attempted: false,
+                rollback_succeeded: None,
+                rollback_diagnostic: None,
+            })
+        }
+        DirectDownloadOutcome::Cancelled { downloaded } => {
+            let note = if downloaded > 0 {
+                format!(
+                    "已手动停止下载（已保留 {} 断点缓存，下次重试将继续下载）。",
+                    format_mb(downloaded)
+                )
+            } else {
+                "已手动停止该操作。".into()
+            };
+            emit_output(&on_output, "antigravity", "status", &note);
+            Ok(cancelled_result(plan, String::new(), note, started))
+        }
+        DirectDownloadOutcome::Failed(error) => Ok(failed_result(
+            plan,
+            String::new(),
+            error.clone(),
+            started,
+            &error,
+        )),
+    }
 }
 
 /// Runs the vendor's installer or native updater and checks the CLI afterwards.
@@ -1570,9 +2316,6 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
-    use std::fs;
-
     #[test]
     fn accepts_latest_tags_and_exact_versions() {
         assert_eq!(normalize_target_version(None).unwrap(), "latest");
@@ -2008,5 +2751,176 @@ mod tests {
                 .any(|event| event.stream == "stdout" && event.text.contains("step-1-ready")),
             "expected live stdout event before exit: {captured:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn antigravity_direct_download_resumes_from_partial_file_and_verifies_sha512() {
+        use axum::{
+            http::{header, HeaderMap, StatusCode},
+            response::IntoResponse,
+            routing::get,
+            Router,
+        };
+
+        let payload: Vec<u8> = (0..131_072u32).map(|i| (i % 251) as u8).collect();
+        let expected_sha512 = {
+            let mut hasher = Sha512::new();
+            hasher.update(&payload);
+            let digest = hasher.finalize();
+            let mut hex = String::with_capacity(128);
+            for byte in digest {
+                use std::fmt::Write as _;
+                let _ = write!(&mut hex, "{byte:02x}");
+            }
+            hex
+        };
+
+        let served = Arc::new(payload.clone());
+        let seen_range = Arc::new(std::sync::Mutex::new(None::<String>));
+        let seen_range_route = Arc::clone(&seen_range);
+
+        let app = Router::new().route(
+            "/agy.bin",
+            get(move |headers: HeaderMap| {
+                let bytes = Arc::clone(&served);
+                let seen = Arc::clone(&seen_range_route);
+                async move {
+                    if let Some(range_val) = headers.get(header::RANGE).and_then(|v| v.to_str().ok())
+                    {
+                        *seen.lock().unwrap() = Some(range_val.to_owned());
+                        if let Some(start) = range_val
+                            .strip_prefix("bytes=")
+                            .and_then(|s| s.strip_suffix('-'))
+                            .and_then(|s| s.parse::<usize>().ok())
+                        {
+                            if start < bytes.len() {
+                                return (StatusCode::PARTIAL_CONTENT, bytes[start..].to_vec())
+                                    .into_response();
+                            }
+                            return StatusCode::RANGE_NOT_SATISFIABLE.into_response();
+                        }
+                    }
+                    (StatusCode::OK, (*bytes).clone()).into_response()
+                }
+            }),
+        );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        let part_path = dir.path().join("agy-1.5.20.part");
+        let split_at = 40_000usize;
+        fs::write(&part_path, &payload[..split_at]).unwrap();
+
+        let client = build_antigravity_http_client(&HashMap::new(), false).unwrap();
+        let cancel = AtomicBool::new(false);
+        let url = format!("http://{addr}/agy.bin");
+
+        let outcome = download_file_resumable(
+            &client,
+            &url,
+            "1.5.20",
+            &expected_sha512,
+            &part_path,
+            &cancel,
+            &None,
+        )
+        .await;
+
+        match outcome {
+            DirectDownloadOutcome::Completed { bytes } => assert_eq!(bytes, payload.len() as u64),
+            DirectDownloadOutcome::Cancelled { .. } => panic!("unexpected cancel"),
+            DirectDownloadOutcome::Failed(error) => panic!("unexpected failure: {error}"),
+        }
+        assert_eq!(
+            seen_range.lock().unwrap().as_deref(),
+            Some("bytes=40000-")
+        );
+        assert_eq!(fs::read(&part_path).unwrap(), payload);
+
+        // Verify tampered SHA-512 rejects and deletes the corrupted `.part` file.
+        let bad_part = dir.path().join("agy-bad.part");
+        let bad_outcome = download_file_resumable(
+            &client,
+            &url,
+            "1.5.20",
+            &"0".repeat(128),
+            &bad_part,
+            &cancel,
+            &None,
+        )
+        .await;
+        assert!(matches!(bad_outcome, DirectDownloadOutcome::Failed(msg) if msg.contains("SHA-512")));
+        assert!(!bad_part.exists());
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn antigravity_direct_download_cancel_preserves_partial_cache() {
+        use axum::{body::Body, routing::get, Router};
+
+        let app = Router::new().route(
+            "/slow.bin",
+            get(|| async {
+                let stream = futures_util::stream::unfold(0u32, |step| async move {
+                    if step == 0 {
+                        Some((Ok::<Vec<u8>, std::io::Error>(vec![b'a'; 16_384]), 1))
+                    } else {
+                        tokio::time::sleep(Duration::from_secs(30)).await;
+                        None
+                    }
+                });
+                Body::from_stream(stream)
+            }),
+        );
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        let part_path = dir.path().join("agy-slow.part");
+        let client = build_antigravity_http_client(&HashMap::new(), false).unwrap();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let cancel_trigger = Arc::clone(&cancel);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            cancel_trigger.store(true, Ordering::Release);
+        });
+
+        let started = Instant::now();
+        let outcome = download_file_resumable(
+            &client,
+            &format!("http://{addr}/slow.bin"),
+            "1.5.20",
+            &"f".repeat(128),
+            &part_path,
+            &cancel,
+            &None,
+        )
+        .await;
+        let elapsed = started.elapsed();
+
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "cancellation took too long: {elapsed:?}"
+        );
+        match outcome {
+            DirectDownloadOutcome::Cancelled { downloaded } => {
+                assert_eq!(downloaded, 16_384);
+            }
+            DirectDownloadOutcome::Completed { .. } => panic!("expected cancellation"),
+            DirectDownloadOutcome::Failed(error) => panic!("expected cancellation, got: {error}"),
+        }
+        assert_eq!(fs::metadata(&part_path).unwrap().len(), 16_384);
+
+        server.abort();
     }
 }

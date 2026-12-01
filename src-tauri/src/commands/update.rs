@@ -124,6 +124,67 @@ pub async fn install_downloaded_update(
     Ok(method)
 }
 
+// Pass paths by environment rather than interpolating file names into PowerShell source.
+// The helper waits for the running executable to unlock, waits strictly for the installer PID
+// (never for child processes such as a newly launched Termexo), and reports failures after exit.
+#[cfg(windows)]
+const WINDOWS_UPDATE_HELPER_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+$termexoUpdatePid = [int]$env:TERMEXO_UPDATE_PID
+$termexoPackage = $env:TERMEXO_UPDATE_PACKAGE
+$termexoProcessName = if ($env:TERMEXO_UPDATE_PROCESS_NAME) { $env:TERMEXO_UPDATE_PROCESS_NAME } else { 'termexo' }
+$termexoLog = Join-Path (Split-Path -Parent $termexoPackage) 'install.log'
+$termexoFailed = $false
+$termexoShouldRelaunch = $true
+try {
+    Wait-Process -Id $termexoUpdatePid -Timeout 60 -ErrorAction SilentlyContinue
+    if (Get-Process -Id $termexoUpdatePid -ErrorAction SilentlyContinue) {
+        throw 'Termexo did not exit in time.'
+    }
+    switch ($env:TERMEXO_UPDATE_MODE) {
+        'npm' {
+            & npm.cmd install --global --offline --ignore-scripts --no-audit --no-fund --prefix $env:TERMEXO_UPDATE_PREFIX $termexoPackage *> $termexoLog
+            if ($LASTEXITCODE -ne 0) { throw "npm exited with code $LASTEXITCODE." }
+        }
+        'exe' {
+            $termexoInstaller = Start-Process -FilePath $termexoPackage -WindowStyle Normal -PassThru
+            $null = $termexoInstaller.Handle
+            $termexoInstaller.WaitForExit()
+            if ($termexoInstaller.ExitCode -eq 0) {
+                # The NSIS finish page owns launching the newly installed app; do not relaunch
+                # again after the user later closes it or unchecks "Run Termexo".
+                $termexoShouldRelaunch = $false
+            } elseif ($termexoInstaller.ExitCode -notin @(1, 2)) {
+                throw "Installer exited with code $($termexoInstaller.ExitCode)."
+            }
+        }
+        'msi' {
+            $termexoInstaller = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') -ArgumentList ('/i "' + $termexoPackage + '"') -WindowStyle Normal -PassThru
+            $null = $termexoInstaller.Handle
+            $termexoInstaller.WaitForExit()
+            if ($termexoInstaller.ExitCode -notin @(0, 1602, 1641, 3010)) {
+                throw "Windows Installer exited with code $($termexoInstaller.ExitCode)."
+            }
+        }
+    }
+} catch {
+    $termexoFailed = $true
+    $termexoShouldRelaunch = $true
+    Add-Content -LiteralPath $termexoLog -Value ([string]$_) -ErrorAction SilentlyContinue
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.MessageBox]::Show("Termexo update failed.$([Environment]::NewLine)$([string]$_)$([Environment]::NewLine)$termexoLog", 'Termexo') | Out-Null
+} finally {
+    if ($termexoShouldRelaunch -and (Test-Path -LiteralPath $env:TERMEXO_UPDATE_EXE) -and !(Get-Process -Name $termexoProcessName -ErrorAction SilentlyContinue)) {
+        Start-Process -FilePath $env:TERMEXO_UPDATE_EXE -WindowStyle Normal
+    }
+    Remove-Item -LiteralPath $termexoPackage -ErrorAction SilentlyContinue
+    if (!$termexoFailed) {
+        Remove-Item -LiteralPath $termexoLog -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath (Split-Path -Parent $termexoPackage) -ErrorAction SilentlyContinue
+    }
+}
+"#;
+
 #[cfg(windows)]
 fn launch_installer(
     file: &std::path::Path,
@@ -162,53 +223,6 @@ fn launch_installer(
         _ => return Err("当前平台无法运行此安装包。".into()),
     };
 
-    // Pass paths by environment rather than interpolating file names into PowerShell source.
-    // The helper waits for the running executable to unlock and reports failures after exit.
-    let script = r#"
-$ErrorActionPreference = 'Stop'
-$termexoUpdatePid = [int]$env:TERMEXO_UPDATE_PID
-$termexoPackage = $env:TERMEXO_UPDATE_PACKAGE
-$termexoLog = Join-Path (Split-Path -Parent $termexoPackage) 'install.log'
-$termexoFailed = $false
-try {
-    Wait-Process -Id $termexoUpdatePid -Timeout 60 -ErrorAction SilentlyContinue
-    if (Get-Process -Id $termexoUpdatePid -ErrorAction SilentlyContinue) {
-        throw 'Termexo did not exit in time.'
-    }
-    switch ($env:TERMEXO_UPDATE_MODE) {
-        'npm' {
-            & npm.cmd install --global --offline --ignore-scripts --no-audit --no-fund --prefix $env:TERMEXO_UPDATE_PREFIX $termexoPackage *> $termexoLog
-            if ($LASTEXITCODE -ne 0) { throw "npm exited with code $LASTEXITCODE." }
-        }
-        'exe' {
-            $termexoInstaller = Start-Process -FilePath $termexoPackage -WindowStyle Normal -PassThru -Wait
-            if ($termexoInstaller.ExitCode -notin @(0, 1, 2)) {
-                throw "Installer exited with code $($termexoInstaller.ExitCode)."
-            }
-        }
-        'msi' {
-            $termexoInstaller = Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\msiexec.exe') -ArgumentList ('/i "' + $termexoPackage + '"') -WindowStyle Normal -PassThru -Wait
-            if ($termexoInstaller.ExitCode -notin @(0, 1602, 1641, 3010)) {
-                throw "Windows Installer exited with code $($termexoInstaller.ExitCode)."
-            }
-        }
-    }
-} catch {
-    $termexoFailed = $true
-    Add-Content -LiteralPath $termexoLog -Value ([string]$_) -ErrorAction SilentlyContinue
-    Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.MessageBox]::Show("Termexo update failed.$([Environment]::NewLine)$([string]$_)$([Environment]::NewLine)$termexoLog", 'Termexo') | Out-Null
-} finally {
-    if ((Test-Path -LiteralPath $env:TERMEXO_UPDATE_EXE) -and !(Get-Process -Name 'termexo' -ErrorAction SilentlyContinue)) {
-        Start-Process -FilePath $env:TERMEXO_UPDATE_EXE -WindowStyle Normal
-    }
-    Remove-Item -LiteralPath $termexoPackage -ErrorAction SilentlyContinue
-    if (!$termexoFailed) {
-        Remove-Item -LiteralPath $termexoLog -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath (Split-Path -Parent $termexoPackage) -ErrorAction SilentlyContinue
-    }
-}
-"#;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     helper
         .args([
@@ -216,7 +230,7 @@ try {
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            script,
+            WINDOWS_UPDATE_HELPER_SCRIPT,
         ])
         .env("TERMEXO_UPDATE_PID", std::process::id().to_string())
         .env("TERMEXO_UPDATE_MODE", mode)
@@ -285,4 +299,152 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
 #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub(crate) fn open_url(_url: &str) -> Result<(), String> {
     Err("当前平台不支持打开发布页面。".into())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::WINDOWS_UPDATE_HELPER_SCRIPT;
+    use std::fs;
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    fn exited_dummy_pid() -> u32 {
+        let mut child = Command::new("cmd.exe")
+            .args(["/D", "/C", "exit", "/b", "0"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .expect("dummy process should spawn");
+        let pid = child.id();
+        let _ = child.wait();
+        pid
+    }
+
+    #[test]
+    fn windows_exe_update_helper_does_not_wait_for_spawned_app_or_reopen_after_close() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let stage_dir = dir.path().join("staged");
+        fs::create_dir_all(&stage_dir).expect("stage dir");
+
+        let reopened_marker = dir.path().join("reopened.marker");
+        let fake_exe = dir.path().join("fake-termexo.cmd");
+        let fake_installer = stage_dir.join("Termexo_test_x64-setup.cmd");
+
+        fs::write(
+            &fake_exe,
+            format!("@echo off\r\necho reopened > \"{}\"\r\n", reopened_marker.display()),
+        )
+        .expect("write fake exe");
+
+        // Simulates NSIS launching the newly installed Termexo (which stays open for 15s)
+        // right before the NSIS installer process itself exits with code 0.
+        let installer_done = dir.path().join("installer.done");
+        fs::write(
+            &fake_installer,
+            format!(
+                "@echo off\r\nstart \"\" /B ping.exe -n 16 127.0.0.1 >nul\r\necho done > \"{}\"\r\nexit /b 0\r\n",
+                installer_done.display()
+            ),
+        )
+        .expect("write fake installer");
+
+        let dummy_pid = exited_dummy_pid();
+        let started = Instant::now();
+        let status = Command::new("powershell.exe")
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                WINDOWS_UPDATE_HELPER_SCRIPT,
+            ])
+            .env("TERMEXO_UPDATE_PID", dummy_pid.to_string())
+            .env("TERMEXO_UPDATE_MODE", "exe")
+            .env("TERMEXO_UPDATE_PACKAGE", &fake_installer)
+            .env("TERMEXO_UPDATE_EXE", &fake_exe)
+            .env("TERMEXO_UPDATE_PROCESS_NAME", "termexo-nonexistent-test-proc")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .expect("run helper script");
+        let elapsed = started.elapsed();
+
+        assert!(
+            installer_done.exists(),
+            "fake installer should have run to completion"
+        );
+        assert!(status.success(), "helper failed with status {status:?}");
+        assert!(
+            elapsed < Duration::from_secs(10),
+            "helper waited for child process spawned by installer: took {elapsed:?}"
+        );
+        assert!(
+            !reopened_marker.exists(),
+            "helper must not relaunch Termexo after a successful NSIS install"
+        );
+        assert!(
+            !fake_installer.exists(),
+            "temporary installer package should be cleaned up"
+        );
+    }
+
+    #[test]
+    fn windows_exe_update_helper_relaunches_app_when_installer_is_cancelled() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let stage_dir = dir.path().join("staged");
+        fs::create_dir_all(&stage_dir).expect("stage dir");
+
+        let relaunched_marker = dir.path().join("relaunched.marker");
+        let fake_exe = dir.path().join("fake-termexo.cmd");
+        let fake_installer = stage_dir.join("Termexo_test_x64-setup.cmd");
+
+        fs::write(
+            &fake_exe,
+            format!(
+                "@echo off\r\necho relaunched > \"{}\"\r\n",
+                relaunched_marker.display()
+            ),
+        )
+        .expect("write fake exe");
+        // NSIS returns exit code 2 when the user cancels the installation wizard.
+        fs::write(&fake_installer, "@echo off\r\nexit /b 2\r\n").expect("write fake installer");
+
+        let dummy_pid = exited_dummy_pid();
+        let output = Command::new("powershell.exe")
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                WINDOWS_UPDATE_HELPER_SCRIPT,
+            ])
+            .env("TERMEXO_UPDATE_PID", dummy_pid.to_string())
+            .env("TERMEXO_UPDATE_MODE", "exe")
+            .env("TERMEXO_UPDATE_PACKAGE", &fake_installer)
+            .env("TERMEXO_UPDATE_EXE", &fake_exe)
+            .env("TERMEXO_UPDATE_PROCESS_NAME", "termexo-nonexistent-test-proc")
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .expect("run helper script");
+
+        assert!(
+            output.status.success(),
+            "helper failed: stdout={} stderr={}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !relaunched_marker.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            relaunched_marker.exists(),
+            "helper should relaunch Termexo when the user cancels the NSIS installer"
+        );
+    }
 }
