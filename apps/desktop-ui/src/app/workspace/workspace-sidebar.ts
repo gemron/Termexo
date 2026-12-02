@@ -54,10 +54,12 @@ export class WorkspaceSidebarComponent {
     workspaces: {},
   });
   readonly activeWorkspaceId = input<string | null>(null);
+  readonly activeTerminalId = input<string | null>(null);
   /** Empty in browser preview, where the footer is left out entirely. */
   readonly appVersion = input('');
 
   readonly workspaceSelected = output<string>();
+  readonly terminalSelected = output<{ workspaceId: string; terminalId: string }>();
   readonly favoriteToggled = output<string>();
   readonly editRequested = output<string>();
   readonly directoryOpenRequested = output<string>();

@@ -11,6 +11,7 @@ import { terminalCommonAction, type CommonActionTerminalRequest } from './core/m
 import type { ProfileSaveCompleted, SettingsProfileKind } from './dialogs/profile-drafts';
 import { ModelCatalogService } from './core/services/model-catalog.service';
 import {
+  afterNextRender,
   Component,
   computed,
   effect,
@@ -22,6 +23,7 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 
 import {
@@ -437,6 +439,7 @@ export class App {
   protected readonly tabMinWidth = 124;
   protected readonly tabOverflowWidth = 32;
   private readonly tabBar = viewChild<ElementRef<HTMLElement>>('tabBar');
+  private readonly workbenches = viewChildren(TerminalWorkbenchComponent);
   private readonly newTabAnchor = viewChild<ElementRef<HTMLElement>>('newTabAnchor');
   private readonly tabAvailableWidth = signal<number | null>(null);
   private readonly workbenchTabs = computed<WorkbenchTab[]>(() => [
@@ -3003,6 +3006,27 @@ export class App {
     this.state.selectWorkspace(workspaceId);
     const workspace = this.state.activeWorkspace();
     if (workspace) this.todos.ensureWorkspace(workspace);
+  }
+
+  protected selectSidebarTerminal(target: { workspaceId: string; terminalId: string }): void {
+    const { workspaceId, terminalId } = target;
+    const alreadyActive =
+      this.state.activeWorkspace()?.id === workspaceId && this.activeTerminalId() === terminalId;
+    if (this.state.activeWorkspace()?.id !== workspaceId) this.selectWorkspace(workspaceId);
+    this.selectTerminal(terminalId);
+    if (this.phoneLayout()) this.closeOverlayPanels();
+
+    // A newly active panel focuses itself. A second click on the same panel has no state change.
+    if (alreadyActive) {
+      afterNextRender(
+        () => {
+          if (this.workspaceView() === 'terminal' && this.activeTerminalId() === terminalId) {
+            this.workbenches().find((bench) => bench.workspaceId() === workspaceId)?.focusActiveTerminal();
+          }
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   protected openGlobalTerminalNotice(notice: GlobalTerminalNotice): void {

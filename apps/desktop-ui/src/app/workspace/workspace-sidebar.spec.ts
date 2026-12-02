@@ -302,4 +302,38 @@ describe('WorkspaceSidebarComponent', () => {
     expect(indicators[1].title).toBe('Renamed window');
     expect(indicators[1].getAttribute('aria-label')).toContain('Renamed window');
   });
+
+  it('selects the exact agent window independently of the workspace button', () => {
+    const codex: Workspace['terminals'][number] = {
+      id: 'review', name: 'Codex', agentType: 'codex', status: 'IDLE',
+      workingDirectory: workspaces[1].projectPath, shell: 'pwsh', model: '', branch: 'main',
+    };
+    const workspace = {
+      ...workspaces[1],
+      terminals: [codex, { ...codex, id: 'implement' }],
+    };
+    fixture.componentRef.setInput('workspaces', [workspaces[0], workspace]);
+    fixture.componentRef.setInput('activeWorkspaceId', workspaces[0].id);
+    fixture.detectChanges();
+    const terminalSelected = vi.fn();
+    const workspaceSelected = vi.fn();
+    fixture.componentInstance.terminalSelected.subscribe(terminalSelected);
+    fixture.componentInstance.workspaceSelected.subscribe(workspaceSelected);
+    const icons = root.querySelectorAll<HTMLButtonElement>('button.workspace-agent-status');
+    expect(icons).toHaveLength(2);
+    icons[1].click();
+    expect(terminalSelected).toHaveBeenCalledExactlyOnceWith({
+      workspaceId: workspace.id, terminalId: 'implement',
+    });
+    expect(workspaceSelected).not.toHaveBeenCalled();
+
+    fixture.componentRef.setInput('activeWorkspaceId', workspace.id);
+    fixture.componentRef.setInput('activeTerminalId', 'implement');
+    fixture.detectChanges();
+    expect(icons[0].hasAttribute('aria-current')).toBe(false);
+    expect(icons[1].getAttribute('aria-current')).toBe('true');
+    root.querySelectorAll<HTMLButtonElement>('.workspace-item')[1].click();
+    expect(workspaceSelected).toHaveBeenCalledExactlyOnceWith(workspace.id);
+    expect(terminalSelected).toHaveBeenCalledTimes(1);
+  });
 });

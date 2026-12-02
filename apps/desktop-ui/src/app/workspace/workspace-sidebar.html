@@ -297,53 +297,66 @@
             (dragover)="dragOverEntry($event, 'workspace', workspace.id)"
             (drop)="dropOnWorkspace($event, workspace.id)"
           >
-            <button
-              type="button"
-              class="workspace-item"
-              draggable="true"
-              [style.padding-inline-start.px]="8 + entry.level * 14"
+            <div
+              class="workspace-card"
               [class.active]="workspace.id === activeWorkspaceId()"
-              [attr.aria-keyshortcuts]="'Alt+ArrowUp Alt+ArrowDown'"
-              (click)="openActions.set(null); workspaceSelected.emit(workspace.id)"
-              (keydown)="moveWorkspaceWithKeyboard($event, workspace.id)"
-              (dragstart)="startEntryDrag($event, 'workspace', workspace.id)"
-              (dragend)="endDrag()"
+              [style.--workspace-indent]="(8 + entry.level * 14) + 'px'"
             >
-              <span class="workspace-glyph">
-                <app-icon [name]="workspaceIcon(workspace)" [size]="15" />
-              </span>
-              <span class="workspace-copy">
-                <strong>{{ workspace.name }}</strong>
-                @if (workspaceTags(workspace).length) {
-                  <span class="workspace-tags">
-                    @for (tag of workspaceTags(workspace); track tag) {
-                      <span>{{ tag }}</span>
-                    }
-                  </span>
-                }
-                @let agents = agentTerminals(workspace);
-                @if (agents.length) {
-                  <span class="workspace-agent-statuses">
-                    @for (terminal of agents; track terminal.id) {
-                      <span
-                        class="workspace-agent-status"
-                        [attr.data-status]="terminal.status"
-                        [title]="terminal.name"
-                        role="img"
-                        [attr.aria-label]="
-                          terminal.name + ': ' + (statusMeta[terminal.status].labelKey | t)
-                        "
-                      >
-                        <app-icon [name]="agentIcons[terminal.agentType]" [size]="15" />
-                        @if (terminal.status === 'COMPLETED') {
-                          <app-icon class="status-check" name="check" [size]="9" />
-                        }
-                      </span>
-                    }
-                  </span>
-                }
-              </span>
-            </button>
+              <button
+                type="button"
+                class="workspace-item"
+                draggable="true"
+                [class.active]="workspace.id === activeWorkspaceId()"
+                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                (click)="openActions.set(null); workspaceSelected.emit(workspace.id)"
+                (keydown)="moveWorkspaceWithKeyboard($event, workspace.id)"
+                (dragstart)="startEntryDrag($event, 'workspace', workspace.id)"
+                (dragend)="endDrag()"
+              >
+                <span class="workspace-glyph">
+                  <app-icon [name]="workspaceIcon(workspace)" [size]="15" />
+                </span>
+                <span class="workspace-copy">
+                  <strong>{{ workspace.name }}</strong>
+                  @if (workspaceTags(workspace).length) {
+                    <span class="workspace-tags">
+                      @for (tag of workspaceTags(workspace); track tag) {
+                        <span>{{ tag }}</span>
+                      }
+                    </span>
+                  }
+                </span>
+              </button>
+              @let agents = agentTerminals(workspace);
+              @if (agents.length) {
+                <div class="workspace-agent-statuses">
+                  @for (terminal of agents; track terminal.id) {
+                    <button
+                      type="button"
+                      class="workspace-agent-status"
+                      [attr.data-status]="terminal.status"
+                      [attr.aria-current]="
+                        terminal.id === activeTerminalId() && workspace.id === activeWorkspaceId()
+                          ? 'true' : null
+                      "
+                      [title]="terminal.name"
+                      [attr.aria-label]="
+                        terminal.name + ': ' + (statusMeta[terminal.status].labelKey | t)
+                      "
+                      (click)="
+                        closeMenus();
+                        terminalSelected.emit({ workspaceId: workspace.id, terminalId: terminal.id })
+                      "
+                    >
+                      <app-icon [name]="agentIcons[terminal.agentType]" [size]="15" />
+                      @if (terminal.status === 'COMPLETED') {
+                        <app-icon class="status-check" name="check" [size]="9" />
+                      }
+                    </button>
+                  }
+                </div>
+              }
+            </div>
             <button
               class="workspace-more"
               type="button"

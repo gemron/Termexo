@@ -314,20 +314,13 @@ nav {
   }
 }
 
-.workspace-list .workspace-item {
-  display: grid;
-  width: 100%;
+.workspace-list .workspace-card {
+  position: relative;
+  display: block;
   min-width: 0;
-  min-height: 42px;
-  grid-template-columns: 24px minmax(0, 1fr);
-  align-items: center;
-  justify-content: stretch;
-  gap: 8px;
-  padding: 6px 34px 6px 8px;
-  border: 0;
+  padding: 0;
   border-radius: var(--radius-field);
   color: var(--text-secondary);
-  text-align: left;
   background: transparent;
   cursor: default;
   transition:
@@ -343,6 +336,34 @@ nav {
       color: var(--workspace-color);
     }
   }
+}
+
+.workspace-item {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 6px 34px 6px var(--workspace-indent);
+  border: 0;
+  border-radius: inherit;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+
+  // Keep the empty space around the agent buttons part of the workspace's click and drag target.
+  &::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+}
+
+.workspace-card:has(.workspace-agent-statuses) .workspace-item {
+  min-height: 30px;
+  padding-bottom: 0;
 }
 
 .folder-item {
@@ -394,7 +415,7 @@ nav {
   margin-left: 14px;
 }
 
-.workspace-entry:hover .workspace-item:not(.active) {
+.workspace-entry:hover .workspace-card:not(.active) {
   color: var(--text);
   background: var(--surface-raised);
 }
@@ -446,19 +467,34 @@ nav {
 .workspace-agent-statuses {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
+  gap: 2px;
+  padding: 2px 6px 5px calc(var(--workspace-indent) + 32px);
 }
 
 .workspace-agent-status {
   position: relative;
   display: inline-flex;
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
   align-items: center;
   justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-field);
   color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+
+  &:hover,
+  &[aria-current='true'] {
+    background: color-mix(in srgb, var(--workspace-color) 18%, var(--surface-1));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--workspace-color);
+    outline-offset: -2px;
+  }
 
   app-icon {
     flex: 0 0 auto;
@@ -466,8 +502,8 @@ nav {
 
   .status-check {
     position: absolute;
-    right: -3px;
-    bottom: -2px;
+    right: 0;
+    bottom: 0;
     border-radius: 50%;
     background: var(--sidebar);
   }

@@ -1,4 +1,4 @@
-import { Component, computed, input, output, type TemplateRef } from '@angular/core';
+import { Component, computed, input, output, type TemplateRef, viewChildren } from '@angular/core';
 
 import { AccountProfile, ManagedAgentType, terminalAccountName } from '../core/models/agent.models';
 import { terminalCommonAction, type CommonActionTerminalRequest } from '../core/models/common-action';
@@ -24,6 +24,7 @@ import type { TerminalCloseRequest } from './terminal-close-request';
   styleUrl: './terminal-workbench.scss',
 })
 export class TerminalWorkbenchComponent {
+  private readonly panels = viewChildren(TerminalPanelComponent);
   readonly terminals = input.required<TerminalSession[]>();
   readonly commonActions = input<CommonAction[]>([]);
   readonly commonActionBusy = input(false);
@@ -80,6 +81,10 @@ export class TerminalWorkbenchComponent {
 
   protected isVisible(terminalId: string): boolean {
     return this.visibleTerminalIds().includes(terminalId);
+  }
+
+  focusActiveTerminal(): void {
+    this.panels().find((panel) => panel.active() && panel.visible())?.focus();
   }
 
   protected accountName(terminal: TerminalSession): string {
