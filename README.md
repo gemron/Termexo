@@ -24,6 +24,7 @@
 <p align="center">
   <a href="https://www.termexo.com">Website</a> ·
   <a href="https://www.termexo.com/demo/">Try the live demo</a> ·
+  <a href="https://www.termexo.com/#demo-highlights">Feature demos</a> ·
   <a href="./CONTRIBUTING.md">Contribute</a> ·
   <a href="https://github.com/gemron/Termexo/releases/latest">Download</a> ·
   <a href="https://www.npmjs.com/package/termexo">npm</a>

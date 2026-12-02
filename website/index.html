@@ -70,8 +70,8 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     />
     <link rel="stylesheet" href="styles.css?v=1e0dd8dad523" />
-    <link rel="stylesheet" href="home.css?v=575a1f31f3c4" />
-    <script src="app.js?v=0a7f60890b6a" defer></script>
+    <link rel="stylesheet" href="home.css?v=f4202310f39b" />
+    <script src="app.js?v=e9543e293bfd" defer></script>
     <script src="analytics.js" defer></script>
   </head>
   <body class="home-page">
@@ -92,7 +92,7 @@
           aria-label="Main navigation"
           data-nav
         >
-          <a href="#workbench" data-i18n="navWorkbench">Workbench</a>
+          <a href="#demo-highlights" data-i18n="navDemos">Demos</a>
           <a href="#ai-control" data-i18n="navMcp">MCP control</a>
           <a href="#fleet" data-i18n="navFleet">Fleet</a>
           <a href="#remote-relay" data-i18n="navRelay">Remote relay</a>
@@ -175,7 +175,7 @@
               </a>
               <a class="launch-button launch-secondary" href="https://www.termexo.com/demo/" data-magnetic>
                 <span class="launch-play" aria-hidden="true"></span>
-                <span data-i18n="heroDemo">Try the workbench</span>
+                <span data-i18n="heroDemo">Try the live demo</span>
               </a>
             </div>
             <div class="launch-install">
@@ -231,9 +231,9 @@
           </figure>
 
           <div class="launch-bottom">
-            <a class="launch-explore" href="#ai-control">
+            <a class="launch-explore" href="#demo-highlights">
               <span aria-hidden="true">↓</span>
-              <span data-i18n="heroMcp">Explore MCP control</span>
+              <span data-i18n="heroHighlights">Explore feature demos</span>
             </a>
             <button
               class="motion-toggle launch-motion"
@@ -301,6 +301,40 @@
             </li>
           </ul>
         </div>
+      </section>
+
+      <section class="demo-highlights shell" id="demo-highlights" aria-labelledby="highlights-title">
+        <header>
+          <h2 id="highlights-title" data-i18n="highlightsHeading">Feature demos</h2>
+          <a href="https://www.termexo.com/demo/" data-i18n="highlightsTry">Open the live workbench</a>
+        </header>
+        <div class="tour-grid">
+          <a class="tour-card" href="#fleet-promo">
+            <img src="assets/demo-fleet-thumb.webp" width="640" height="360" loading="lazy" alt="">
+            <div>
+              <small data-i18n="fleetTourType">Fleet · 45 s video</small>
+              <h3 data-i18n="fleetTourTitle">Follow a mission across agents</h3>
+              <p data-i18n="fleetTourDesc">Track routing, then open the terminal behind a worker.</p>
+            </div>
+          </a>
+          <a class="tour-card" href="#floating-hud-promo">
+            <img src="assets/demo-hud-thumb.webp" width="640" height="360" loading="lazy" alt="">
+            <div>
+              <small data-i18n="hudTourType">Floating HUD · 29 s video</small>
+              <h3 data-i18n="hudTourTitle">See which agent needs attention</h3>
+              <p data-i18n="hudTourDesc">Watch live activity, inspect quotas and dock the HUD at the screen edge.</p>
+            </div>
+          </a>
+          <a class="tour-card" href="#ai-control">
+            <img src="assets/demo-mcp-thumb.webp" width="640" height="360" loading="lazy" alt="">
+            <div>
+              <small data-i18n="mcpTourType">MCP · Interactive example</small>
+              <h3 data-i18n="mcpTourTitle">Send a prompt from another agent</h3>
+              <p data-i18n="mcpTourDesc">Select Connect, Send and Read to see the command and response at each step.</p>
+            </div>
+          </a>
+        </div>
+        <a class="first-issue-link" href="https://github.com/gemron/Termexo/issues?q=is%3Aissue%20is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22" data-i18n="highlightsIssues">Find an unassigned first issue</a>
       </section>
 
       <section class="section shell mcp-section" id="ai-control" aria-labelledby="mcp-title">

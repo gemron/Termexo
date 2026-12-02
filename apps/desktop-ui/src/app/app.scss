@@ -1099,6 +1099,13 @@ app-inspector-panel {
   flex: 1;
 }
 
+.demo-tours-link {
+  flex: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .app-toast-region {
   z-index: var(--z-toast);
   right: 18px;

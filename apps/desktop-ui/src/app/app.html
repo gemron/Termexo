@@ -796,6 +796,10 @@
     </section>
 
     <footer class="statusbar">
+      @if (previewMode) {
+        <a class="demo-tours-link" href="https://www.termexo.com/#demo-highlights"
+          target="_blank" rel="noopener">{{ 'preview.tours' | t }}</a>
+      }
       <span
         class="connection"
         [class.preview]="previewMode"

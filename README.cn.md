@@ -24,6 +24,7 @@
 <p align="center">
   <a href="https://www.termexo.com">官方网站</a> ·
   <a href="https://www.termexo.com/demo/">免安装在线体验</a> ·
+  <a href="https://www.termexo.com/#demo-highlights">亮点功能演示</a> ·
   <a href="./CONTRIBUTING.cn.md">参与贡献</a> ·
   <a href="https://github.com/gemron/Termexo/releases/latest">下载安装</a> ·
   <a href="https://www.npmjs.com/package/termexo">npm</a>

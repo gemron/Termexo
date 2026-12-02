@@ -27,6 +27,22 @@ vm.runInContext(
 );
 const dictionaries = vm.runInContext("translations", dictionaryContext);
 
+test("feature demos link to playable tours, the interactive example and open starter tasks", () => {
+  const gallery = html.match(/<section[^>]*id="demo-highlights"[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.match(hero, /href="#demo-highlights"/);
+  for (const id of ["fleet-promo", "floating-hud-promo"]) {
+    assert.ok(gallery.includes(`href="#${id}"`));
+    const figure = html.match(new RegExp(`<figure[^>]*id="${id}"[\\s\\S]*?</figure>`))?.[0];
+    assert.match(figure ?? "", /<video\s+controls/);
+  }
+  assert.match(gallery, /href="#ai-control"/);
+  assert.match(gallery, /href="https:\/\/www\.termexo\.com\/demo\/"/);
+  assert.match(gallery, /is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22/);
+  for (const [, key] of gallery.matchAll(/data-i18n="([^"]+)"/g)) {
+    for (const lang of ["en", "zh"]) assert.ok(dictionaries[lang][key]?.trim(), key);
+  }
+});
+
 test("desktop and phone workflow have complete bilingual copy and honest boundaries", () => {
   assert.ok(hero.length > 0);
   const keys = [...hero.matchAll(/data-i18n="([^"]+)"/g)].map(

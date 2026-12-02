@@ -71,6 +71,12 @@ registerFullscreenTranslations();
               {{ 'update.view' | t }}
             </button>
           }
+          @if (previewMode) {
+            <a href="https://www.termexo.com/#demo-highlights" target="_blank" rel="noopener" (click)="close(trigger)">
+              <app-icon name="external" [size]="15" />
+              {{ 'preview.tours' | t }}
+            </a>
+          }
           @if (localApp) {
             <app-remote-hosts-button (opened)="close(trigger); remoteHostsOpened.emit()" />
           }
@@ -164,6 +170,7 @@ registerFullscreenTranslations();
     }
 
     .overflow-menu button,
+    .overflow-menu a,
     .language-row {
       display: flex;
       width: 100%;
@@ -176,7 +183,7 @@ registerFullscreenTranslations();
       text-align: start;
     }
 
-    .overflow-menu button:is(:hover, :focus-visible) {
+    .overflow-menu :is(button, a):is(:hover, :focus-visible) {
       color: var(--text);
       background: var(--surface-2);
     }
@@ -209,6 +216,7 @@ export class TopbarOverflowMenuComponent {
   private readonly i18n = inject(I18nService);
   protected readonly open = signal(false);
   protected readonly localApp = runtimeMode() !== 'remote';
+  protected readonly previewMode = runtimeMode() === 'preview';
   /**
    * A phone browser loses a strip of its height to the address bar and toolbar, which the terminal
    * needs. The desktop app is already a window of its own, and Safari on iPhone cannot take a page

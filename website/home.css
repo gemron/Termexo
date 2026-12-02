@@ -1019,6 +1019,50 @@ html {
   animation: none !important;
 }
 
+.demo-highlights {
+  padding-block: clamp(40px, 6vw, 80px) 12px;
+  scroll-margin-top: 72px;
+}
+.demo-highlights header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px 24px;
+  margin-bottom: 20px;
+}
+.demo-highlights h2 {
+  margin: 0;
+  font-size: clamp(28px, 3.4vw, 44px);
+  line-height: 1.15;
+}
+.demo-highlights header a, .first-issue-link {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.tour-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 16px;
+}
+.tour-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  text-decoration: none;
+}
+.tour-card:is(:hover, :focus-visible) { border-color: var(--green); }
+.tour-card img { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; }
+.tour-card div { padding: 16px; }
+.tour-card small { color: var(--green); }
+.tour-card h3 { margin: 6px 0; font-size: 20px; line-height: 1.25; }
+.tour-card p { margin: 0; color: var(--text-soft); line-height: 1.5; }
+.first-issue-link { display: inline-block; margin-top: 16px; }
+#fleet-promo, #floating-hud-promo { scroll-margin-top: 84px; }
+
 /* ── Global Editorial Rhythm & Section Headings ──────────────────────────── */
 
 .home-page .section {
