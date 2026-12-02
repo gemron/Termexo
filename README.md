@@ -11,6 +11,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/gemron/Termexo/actions/workflows/release.yml"><img alt="Release build status" src="https://github.com/gemron/Termexo/actions/workflows/release.yml/badge.svg?event=push"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/gemron/Termexo"></a>
   <a href="https://github.com/gemron/Termexo/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/gemron/Termexo?label=stable%20release&amp;color=58c7a0"></a>
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows">
   <img alt="macOS" src="https://img.shields.io/badge/platform-macOS-222222?logo=apple">
@@ -21,6 +23,8 @@
 
 <p align="center">
   <a href="https://www.termexo.com">Website</a> ·
+  <a href="https://www.termexo.com/demo/">Try the live demo</a> ·
+  <a href="./CONTRIBUTING.md">Contribute</a> ·
   <a href="https://github.com/gemron/Termexo/releases/latest">Download</a> ·
   <a href="https://www.npmjs.com/package/termexo">npm</a>
 </p>
@@ -33,6 +37,8 @@
   <img src="website/assets/agent-grok.svg" alt="Grok Build" title="Grok Build" width="26" height="26">
   <img src="website/assets/agent-pi.svg" alt="Pi Agent" title="Pi Agent" width="26" height="26">
 </p>
+
+In the [browser demo](https://www.termexo.com/demo/), click a sample terminal, type `help`, then try `git status`. Both commands use simulated output.
 
 **Use MCP to let AI operate Claude Code, Codex, OpenCode, Pi Agent, Grok Build, and Antigravity terminals.**
 
@@ -548,9 +554,7 @@ npm run capture:readme
 
 ## Contributing
 
-Use [Issues](https://github.com/gemron/Termexo/issues) to report bugs, discuss design
-decisions, or propose features. Before submitting code, make sure the change fits the
-current release scope and add tests for behavior changes.
+Start with the [contributor guide](CONTRIBUTING.md) for a browser-only setup, checks for each part of the project, and the pull request workflow. [Find an open good first issue](https://github.com/gemron/Termexo/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
 
 ## Code signing policy
 

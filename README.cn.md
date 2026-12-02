@@ -11,6 +11,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/gemron/Termexo/actions/workflows/release.yml"><img alt="发布构建状态" src="https://github.com/gemron/Termexo/actions/workflows/release.yml/badge.svg?event=push"></a>
+  <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/github/license/gemron/Termexo"></a>
   <a href="https://github.com/gemron/Termexo/releases/latest"><img alt="最新稳定版" src="https://img.shields.io/github/v/release/gemron/Termexo?label=stable%20release&amp;color=58c7a0"></a>
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows">
   <img alt="macOS" src="https://img.shields.io/badge/platform-macOS-222222?logo=apple">
@@ -21,6 +23,8 @@
 
 <p align="center">
   <a href="https://www.termexo.com">官方网站</a> ·
+  <a href="https://www.termexo.com/demo/">免安装在线体验</a> ·
+  <a href="./CONTRIBUTING.cn.md">参与贡献</a> ·
   <a href="https://github.com/gemron/Termexo/releases/latest">下载安装</a> ·
   <a href="https://www.npmjs.com/package/termexo">npm</a>
 </p>
@@ -33,6 +37,8 @@
   <img src="website/assets/agent-grok.svg" alt="Grok Build" title="Grok Build" width="26" height="26">
   <img src="website/assets/agent-pi.svg" alt="Pi Agent" title="Pi Agent" width="26" height="26">
 </p>
+
+打开[在线工作台](https://www.termexo.com/demo/)，点进示例终端，输入 `help` 并回车，再试试 `git status`。这两个命令都会返回模拟输出。
 
 **让 AI 通过 MCP 操控 Claude Code、Codex、OpenCode、Pi Agent、Grok Build 和 Antigravity 的终端。**
 
@@ -524,8 +530,7 @@ npm run capture:readme
 
 ## 参与贡献
 
-欢迎通过 [Issues](https://github.com/gemron/Termexo/issues) 报告问题、讨论设计或提出功能建议。
-提交代码前，请确认改动属于当前版本范围，并为行为变化补充相应测试。
+从[中文贡献指南](CONTRIBUTING.cn.md)开始，了解如何运行浏览器预览、验证改动和提交 PR。[查看开放的入门任务](https://github.com/gemron/Termexo/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)。
 
 ## 许可证
 

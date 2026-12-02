@@ -6,6 +6,19 @@ GitHub Pages 从 `gh-pages` 分支根目录发布。仅修改 `main` 下的 `web
 修改首页脚本、样式或指南样式后，先运行 `node scripts/version-website-assets.mjs` 更新三个 HTML 页面引用的内容版本，
 再将这些页面与对应资源一起发布，避免回访用户拿到新页面和缓存中的旧脚本或样式。
 
+## 在线工作台 Demo
+
+[在线体验](https://www.termexo.com/demo/) 使用桌面应用的 Angular 浏览器预览模式，终端命令返回示例数据。访客可以输入 `help`、`git status`，切换工作区或主题。
+
+在要发布的源码版本根目录运行：
+
+```sh
+npm --prefix apps/desktop-ui ci
+npm --prefix apps/desktop-ui run build:demo
+```
+
+将 `apps/desktop-ui/dist/demo/browser/` 的内容同步到 `gh-pages` 的 `demo/`，同时复制构建目录中的 `3rdpartylicenses.txt` 到 `demo/`。构建已将资源基址设为 `/demo/`。发布后打开上方网址，输入 `help`，并刷新页面确认仍能加载。首页与指南按原流程独立更新。
+
 ## 公开访问计数器
 
 使用[不蒜子原版服务](https://busuanzi.ibruce.info/)，无需注册、站点 ID 或 API 密钥。

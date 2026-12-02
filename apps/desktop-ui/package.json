@@ -5,6 +5,7 @@
     "ng": "node scripts/run-angular.mjs",
     "start": "node scripts/run-angular.mjs serve",
     "build": "node scripts/run-angular.mjs build",
+    "build:demo": "node scripts/run-angular.mjs build desktop-ui --base-href /demo/ --output-path dist/demo",
     "capture:readme": "node scripts/capture-readme.mjs",
     "capture:demo": "node scripts/capture-demo.mjs",
     "watch": "node scripts/run-angular.mjs build --watch --configuration development",

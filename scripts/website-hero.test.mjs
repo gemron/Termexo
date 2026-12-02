@@ -48,7 +48,7 @@ test("desktop and phone workflow have complete bilingual copy and honest boundar
   assert.match(dictionaries.zh.heroLead, /MCP.*读回实际输出/);
   assert.match(dictionaries.en.heroLead, /MCP.*read their real output/i);
   assert.match(hero, /data-i18n="heroDownload"/);
-  assert.match(hero, /href="#workbench-demo"/);
+  assert.match(hero, /href="https:\/\/www\.termexo\.com\/demo\/"/);
   assert.doesNotMatch(
     hero,
     /termexo agent status|7 agents active|Nothing leaves your PC/,
