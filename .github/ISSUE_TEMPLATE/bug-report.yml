@@ -1,0 +1,64 @@
+name: Bug report / 缺陷报告
+description: Report a problem you can reproduce. 报告可以复现的问题。
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the steps in English or Chinese, whichever is easier.
+        步骤用中文或英文描述均可。
+
+        This is a public issue. Remove access tokens, pairing codes, QR codes, API keys, private project content and personal details from logs and screenshots before posting.
+        此处内容公开，请先从日志和截图中删除访问令牌、配对码、二维码、API Key、私人项目内容和个人资料。
+  - type: input
+    id: version
+    attributes:
+      label: Termexo version / Termexo 版本
+      description: Run `termexo --version`, or give the release you installed. For the online demo, write "demo"; for a source build, the commit. 运行 `termexo --version` 或填写安装的版本；在线演示填 "demo"，源码构建填 commit。
+      placeholder: "e.g. 0.19.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system / 操作系统
+      placeholder: "e.g. Windows 11 24H2, macOS 15.5 (Apple silicon), Ubuntu 24.04"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where did it happen? / 在哪里出现？
+      options:
+        - Desktop app / 桌面应用
+        - Remote access in a browser or on a phone / 远程访问（浏览器或手机）
+        - Browser mode or the online demo / 浏览器模式或在线演示
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result / 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result / 实际结果
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs (optional) / 截图或日志（选填）
+      description: Remove credentials and private details first. 请先删除凭据和隐私信息。
