@@ -2,6 +2,8 @@
 
 社区维护的非官方修订版，基于官方《使用说明》V0.12.1（2026-11-04）与 GitHub 发布记录 v0.13.0–v0.19.0 整理，用于在 Termexo v0.19.0 上查阅。
 
+官网已将本修订的内容纳入 v0.19.0 指南，并同步生成 PDF。[官网中文指南](https://www.termexo.com/guide.html) · [官网英文指南](https://www.termexo.com/guide.en.html)。
+
 ## 文件
 
 | 文件 | 说明 |
@@ -11,7 +13,7 @@
 
 ## 为什么单独提供
 
-官方 `website/guide.html` 与下载 PDF 目前仍为 V0.12.1，而最新发布为 v0.19.0。本修订把 v0.13.0–v0.19.0 的功能与行为变化并入原有章节，并为每项功能标注最低适用版本。
+提交本修订时，官网指南和 PDF 仍为 V0.12.1。本修订把 v0.13.0–v0.19.0 的功能与行为变化并入原有章节，并为每项功能标注最低适用版本。
 
 ## 版本标注规则
 
@@ -34,9 +36,9 @@
 
 - 本文为非官方修订版，不替代官网使用说明与官方 PDF。
 - 内容依据发布记录整理；如与应用内界面或 GitHub Releases 冲突，以后两者为准。
-- 官方指南与英文版仍为 V0.12.1，本修订仅覆盖简体中文。
+- 此目录保留贡献者提交的简体中文原稿。
 - 原文版权归 Termexo contributors，按 MIT 许可证使用。
 
 ## English
 
-A community-maintained, unofficial Chinese revision of the Termexo user guide, aligned with v0.19.0 and based on the official v0.12.1 guide plus release notes v0.13.0–v0.19.0. It does not replace the official guide.
+A community-maintained Chinese revision based on the official v0.12.1 guide and release notes v0.13.0–v0.19.0. The official v0.19.0 guides now incorporate this contribution. [Chinese guide](https://www.termexo.com/guide.html) · [English guide](https://www.termexo.com/guide.en.html).
