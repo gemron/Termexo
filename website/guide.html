@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="文档导航">
           <a href="./">返回官网</a>
-          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.12.1.pdf">下载 PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.19.0.pdf">下载 PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="文档语言">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English">EN</a>
@@ -55,17 +55,18 @@
           <a href="#remote">07　手机与远程访问</a>
           <a href="#faq">08　常见问题</a>
           <a href="#privacy">09　数据与安全</a>
+          <a href="#versions">功能版本速查</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux 桌面版<br />V0.12.1 · 简体中文</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux 桌面版<br />V0.19.0 · 简体中文</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="zh-CN">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>使用说明</h1>
           <p class="guide-lead">从第一个工作空间开始，把终端、Agent 和项目进度放在一起。</p>
-          <p class="guide-meta">适用版本 V0.12.1 · 更新日期 2026-11-04 · Windows x64 / macOS Apple Silicon、Intel / Linux x64</p>
+          <p class="guide-meta">适用版本 V0.19.0 · 更新日期 2026-12-02 · Windows x64 / macOS Apple Silicon、Intel / Linux x64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.12.1.pdf">下载使用说明 · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.19.0.pdf">下载使用说明 · PDF</a>
             <a class="button secondary" href="#quick-start">开始阅读 ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>PDF 与本页内容同步，可离线阅读。本文以中文界面为例；其他版本的按钮位置可能略有不同。</p>
@@ -94,10 +95,23 @@
             <li><strong>新建终端。</strong>点击标签栏的「新建」，选择 Agent，确认工作目录、账号与模型，启动后输入任务。也可以先选择普通终端，检查项目目录与命令环境。</li>
           </ol>
           <p class="guide-callout">先用一条小任务验证环境，例如「阅读这个项目，说明如何运行测试，先不要修改文件」。确认目录、账号和连接正确后，再安排修改代码的任务。</p>
-
+          <h3>应用更新（v0.15.0+）</h3>
+          <ul>
+            <li>新版提醒中点击「查看更新」，进入「设置 → 应用更新」，查看当前版本和本次更新内容；提醒收起后，更多菜单仍保留提示。</li>
+            <li>更新采用<strong>先下载、后安装</strong>：下载时可继续工作，界面显示进度与校验状态。Windows 下载完成后可选择「退出并安装」，macOS 和 Debian 系 Linux 可打开系统安装包。</li>
+            <li>下载源可选<strong>自动、中国大陆加速、官方源</strong>；简体中文界面会自动优先使用国内镜像。镜像未同步、下载失败或校验不通过时，会尝试官方源。</li>
+            <li>自动与中国大陆加速模式会优先使用「全局默认代理」中配置的代理（含 SOCKS）、TLS 与 npm 镜像源；选择官方源则跳过已配置的镜像源（v0.18.0+）。</li>
+          </ul>
+          <h3>Agent 安装与更新的增强（v0.18.6+）</h3>
+          <ul>
+            <li>「安装和更新 Agent」卡片直接展示当前执行的命令、运行耗时和实时 stdout/stderr，支持一键复制日志。</li>
+            <li>取消安装与更新的 5 分钟自动超时，慢速网络下不再被强行中断。</li>
+            <li>检查或安装过程中可随时点击「停止」，立即终止整个子进程树；查看输出后可一键重试或调整网络设置。</li>
+            <li>Antigravity（agy）安装与升级支持断点续传与实时进度：从官方发布清单流式下载并校验 SHA-512，显示已下载体积、百分比与网速，中途停止或网络波动后可从断点继续（v0.18.7+）。</li>
+          </ul>
         </section>
 
-        <section id="workbench" class="guide-section" data-pdf-page>
+        <section id="workbench" class="guide-section">
           <h2>02 / 工作空间与终端</h2>
           <p>一个工作空间对应一组项目目录、终端标签和布局。不同项目可以分别创建工作空间，并为它们改名、换色；拖拽工作区条目调整顺序，鼠标悬停或键盘聚焦时可打开更多菜单。切换项目不必重新排列所有终端。</p>
           <figure>
@@ -110,6 +124,13 @@
             <li>打开多个标签后，选择要显示的终端，再调整网格行列；支持 1 至 6 行/列以及最大化查看。拖动标签可以调整顺序。</li>
             <li>每个终端运行独立的真实进程。多个 Agent 在同一目录中修改文件会相互影响；需要隔离改动时，请使用不同目录或 Git worktree。</li>
           </ul>
+          <p><strong>紧凑标签栏（v0.13.0+）。</strong>「新建」可打开常用操作、任务、Git 和会话中心。设置与远程工具位于「…」菜单。终端标题栏的「最大化终端」隐藏侧栏与标签栏，「占满布局」保留工作台栏位，按 <code>Shift+Esc</code> 恢复。</p>
+          <p><strong>标签和工具（v0.14.0+）。</strong>从「新建」旁的下拉菜单找到放不下的标签；终端工具面板集中显示终端数量、提示词、交接、字体和分屏。按住 <code>Ctrl</code> 点击跨行文件路径，可在项目目录中查找并预览文件。</p>
+          <h3>外观与阅读舒适度（v0.19.0+）</h3>
+          <ul>
+            <li>在「设置 → 外观」中选择<strong>潮汐、琥珀、鸢尾或松林</strong>主题；默认的潮汐以深海蓝搭配薄荷绿。主题同步到工作台、终端和悬浮窗，也可以保留各工作区的自定义强调色。</li>
+            <li>界面字体与 <strong>12–16 px</strong> 字号可独立调整，选择会在下次启动时恢复；辅助文字对比度与矮窗口中的终端分栏也已优化。</li>
+          </ul>
           <h3>看懂状态提醒</h3>
           <ul>
             <li><strong>运行 / 思考：</strong>Agent 正在处理任务或执行工具。</li>
@@ -118,10 +139,15 @@
           </ul>
           <p class="guide-callout">自动确认会减少逐次授权提示，也会扩大 Agent 自动执行操作的范围。首次使用或处理敏感项目时，建议保留人工确认；不要把 AUTO 标记理解成安全审查。</p>
           <p>工作区按终端顺序显示带状态颜色的 Agent 图标，悬停可查看最新窗口名称。Agent 已完成时，可在对应终端点击「确认完成」清除提醒；这不代替任务验收。当前选中终端的分支由 Git 确认，未确认或非 Git 目录时留空。</p>
-
+          <h3>3D 悬浮窗与 Token 遥测（v0.18.0+）</h3>
+          <ul>
+            <li>新增置顶透明 3D 悬浮窗，可在「工作状态」标题栏或顶栏菜单一键开关。实时显示运行中的 Agent 状态、Token 消耗与速率、余量，以及通知消息一键跳转；3D 小飞机支持鼠标互动，空闲时停止旋转，运行数量越多、Token 速率越高转速越快，并按转速呈现冷蓝到高速的热力效果。</li>
+            <li>展开视图提供「活动 / 全部 / 通知」三个标签；默认「活动」同屏展示活跃终端与当前消耗的供应商余量卡片，支持行内余量胶囊与双向悬停联动高亮（v0.18.2+）。</li>
+            <li>每个终端行内嵌实时滚动的 SVG 迷你 Token 曲线，可对比各 Agent 的吞吐走势、总消耗与实时速率；悬浮窗可拖至屏幕左右边缘自动吸附，或一键缩小为竖向边缘胶囊，并记住贴边方向（v0.18.2+）。</li>
+          </ul>
         </section>
 
-        <section id="sessions" class="guide-section" data-pdf-page>
+        <section id="sessions" class="guide-section">
           <h2>03 / 恢复会话</h2>
           <ol>
             <li>打开「会话中心」，搜索本机已有的 Claude Code、Codex、OpenCode、Pi Agent、Antigravity 或 Grok Build 会话；可结合项目、账号等条件筛选。</li>
@@ -130,12 +156,22 @@
           </ol>
           <p>Termexo 只读发现原生会话记录，不通过改写历史来伪造恢复。能否继续上下文取决于原生会话文件、对应账号、CLI 版本和项目路径是否仍可用。</p>
           <p class="guide-callout">恢复工作空间布局，不等于让已经退出的进程原地继续。退出应用或重启电脑后，普通 Shell 中未保存的工作不能靠布局恢复找回；Agent 历史上下文应通过原生会话恢复。</p>
+          <h3>恢复配置与跨 Agent 接管（v0.18.0+）</h3>
+          <ul>
+            <li>恢复会话时弹出目标 Agent、模型与账号选择窗口，默认沿用原会话配置。</li>
+            <li>跨 Agent 或跨账号恢复时，Termexo 会自动提取 6 个 Agent 的本地会话历史，由新会话读取并接管上下文。</li>
+            <li>在终端内切换账号或模型时，会优先原生续聊；无法续聊时自动导出上下文继续对话。</li>
+            <li>从 Antigravity 恢复时，首次点击即可正确选中 Codex，后台刷新 Agent 安装信息时也会保留你的选择（v0.18.5+）。</li>
+          </ul>
+          <h3>Antigravity 的自动恢复（v0.17.1+）</h3>
+          <p>重启 Termexo 后，Antigravity 终端会自动按已记录的会话 ID（<code>--conversation</code>）或最近对话（<code>--continue</code>）恢复。会话中心恢复和任务流启动时也会传递分支。</p>
         </section>
 
         <section id="profiles" class="guide-section">
           <h2>04 / 账号、模型与网络</h2>
           <h3>登录账号</h3>
           <p>在设置中管理隔离的登录账号，按对应 CLI 的提示完成授权。启动终端时选定账号；终端标题栏会显示当前账号。切换标题栏账号会重启该终端并开始新会话，先保存或交接当前工作。</p>
+          <p>从 v0.16.0 起，可在「设置 → 账号管理」为 OpenCode、Pi Agent 和 Grok Build 创建隔离账号。启动时选择账号、按账号扫描历史会话，或在终端标题栏切换。Termexo 会优先尝试原生续聊，必要时使用交接上下文（v0.18.0+）。</p>
           <h3>模型 Profile</h3>
           <ol>
             <li>打开模型配置，创建 Profile，填写名称、模型标识、Endpoint 和 API Key。按供应商提供的真实参数填写，不要使用文档示例当作凭据。</li>
@@ -143,14 +179,15 @@
             <li>保存后，在启动或恢复终端时选择 Profile，先发起一条简短请求验证。切换现有终端前，阅读界面提示并确认当前任务可以中断。</li>
           </ol>
           <p>API Key 由 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service保存。余量面板按 Profile 显示支持查询的额度，Antigravity 的余量直接通过 HTTP Quota 接口查询。Grok Build 用量卡片可识别免费额度已用尽；若没有可用百分比，会显示无法查询，不会把未知额度当成 0% 已使用。界面标为估算或不可用的数据，不应当作官方账单。</p>
+          <p>可从终端标题栏切换 Claude Code 或 Codex 的模型（v0.13.0+）。在「设置 → 模型」点击「从 API 拉取可用模型」，通过当前工作区代理查询 Anthropic 或 OpenAI 兼容接口的 <code>/v1/models</code>（v0.16.0+）。</p>
           <h3>Antigravity 的模型与状态回传</h3>
           <p>Antigravity 不使用 Termexo 的模型 Profile。它的模型与推理强度在新建终端的对话框里选择，可选项由本机的 agy 自己提供。</p>
-          <p>它也没有按次启动的配置方式，所以要让终端知道它在思考、在跑工具还是在等你回答，Termexo 需要写入 agy 自己设置里的状态行。这一项默认开启，可以在设置中关闭；关闭时会还原你原本的状态行。Termexo 只认自己写的那一段，不会动你自己配置的状态行。</p>
+          <p>状态回传默认启用。启动或重连 Antigravity 终端时，Termexo 自动刷新配置，用于识别思考、运行工具和等待回答等状态（v0.17.1+）。支持 <code>--settings</code> 的 Antigravity CLI 使用会话专属配置，同时保留你已有的状态栏命令（v0.19.0+）。</p>
           <h3>代理与 npm 网络</h3>
           <p>需要代理时，在网络配置中创建全局或工作空间 Profile，按实际环境填写代理和 npm registry，测试连接后再启动终端或安装 CLI。工作空间配置优先于全局配置；调整后应重新启动相关终端，使新环境生效。</p>
         </section>
 
-        <section id="tasks" class="guide-section" data-pdf-page>
+        <section id="tasks" class="guide-section">
           <h2>05 / 任务、Git 与项目工具</h2>
           <h3>把任务交给 Agent</h3>
           <ol>
@@ -162,6 +199,11 @@
           <p>选中对应终端后打开 Git 视图，查看分支、提交和文件 Diff；可切换单栏/双栏显示。Git 视图跟随当前终端的工作目录，以该终端启动时的 HEAD 为会话基线。</p>
           <p>文件改动较多时，用工具栏的上下箭头按变更位置翻动（快捷键 <code>Alt+↑</code> / <code>Alt+↓</code>）。一次跳过一处连续改动，而不是一行一行走；跳到的位置会被标出，并保留引出这处改动的上文。</p>
           <p class="guide-callout">「会话改动」是这段时间里观察到的仓库差异，不是该 Agent 独占的操作记录。编辑器、其他终端和其他 Agent 的同期修改也可能出现。提交前仍应逐项审查。</p>
+          <ul>
+            <li>在「提交图谱」查看本地或已获取的远程分支。彩色连线显示分叉与合并（v0.14.0+）。</li>
+            <li>选中提交查看元数据、变更文件和具体增删；合并提交以第一个父提交为基准。选择「加载更早提交」继续查看（v0.17.0+）。</li>
+            <li>用「分支对比」查看两边独有的提交数量，以及基准到目标的逐文件差异。可交换对比方向（v0.17.0+）。</li>
+          </ul>
           <h3>复用提示词与交接上下文</h3>
           <ul>
             <li>提示词资产可保存、搜索、收藏和复用已提交的提示词；草稿按终端分别恢复。复用前检查路径、账号和任务背景。</li>
@@ -173,11 +215,13 @@
           <p>从标签栏新建内容预览，可同时打开多个文件、图片或网站标签，并拖动调整预览宽度。代码只添加语法高亮，保留原始换行、空格和缩进；Agent 也可通过 MCP 打开项目或网页预览。</p>
           <p>常用操作在同一窗口完成 Agent 选择或启动、识别与审核，支持全选、逐项编辑和自动去重，确认按钮固定在底部。</p>
           <p>保存常用命令时可指定工作目录和环境变量；运行时按该命令的配置启动。环境变量可能包含敏感值，分享命令前先检查内容。</p>
+          <p>预览利用右侧工作状态栏的空间。返回终端时，状态栏恢复原来的展开状态（v0.17.0+）。Termexo 会记住各工作区中打开的常用操作、任务、Git 和会话中心，重启后也可恢复（v0.18.5+）。</p>
           <h3>通知与提醒</h3>
           <p>Windows 使用系统通知与任务栏提醒，macOS 使用通知中心；实际显示受系统设置影响。顶部的第三方通知开关统一暂停或恢复已配置渠道，消息包含时间与会话信息。桌面微信通知仅在 Windows 上提供，各渠道仍需单独启用。</p>
+          <p>等待输入与异常提醒缩在顶部，终端和任务看板仍可继续使用。通知列表在铃铛下方展开，按 Esc 或点击列表外部关闭（v0.15.0+）。</p>
         </section>
 
-        <section id="ai-control" class="guide-section" data-pdf-page>
+        <section id="ai-control" class="guide-section">
           <h2>06 / AI 操控（MCP）</h2>
           <p><strong>让一个 AI 操作另一个 AI，少做传话和复制粘贴。</strong>MCP 是 AI 与 Termexo 之间的连接。连好后，你在一个 Agent 中说出要求，它就能找到其他终端、发送消息、提交回车并读取回复。支持 Claude Code、Codex、OpenCode、Pi Agent、Grok Build 和 Antigravity CLI 这 6 种 Agent；日常使用不用写代码，也不用记工具名。</p>
           <h3>第一次用：只需 3 步</h3>
@@ -200,7 +244,12 @@
             <li><strong>设置：</strong>「把 Termexo 的终端字号改为 18。」需要单独开启设置权限，才能修改语言、字号及已有模型 / 网络配置。</li>
           </ul>
           <p>终端和任务权限默认允许执行。任务看板支持 Claude Code、Codex、OpenCode、Pi Agent、Grok Build；Antigravity 可通过已有终端收发消息，但不是任务执行器。新建普通终端得到 Shell，不会自动变成已配置的 Agent。多个匹配时说清名称；指定模型前先配好账号和模型。</p>
-          <h3 data-pdf-page>没成功？先看这里</h3>
+          <h3>MCP 的新增能力（v0.17.2+）</h3>
+          <ul>
+            <li>通过 MCP 创建或更新任务时，可选择单个任务使用的 Agent 账号及 MCP 工具配置。</li>
+            <li>MCP 服务可按需开启局域网访问；连接仍需访问令牌，不要直接暴露给不可信网络。</li>
+          </ul>
+          <h3>没成功？先看这里</h3>
           <ul>
             <li><strong>AI 找不到工具：</strong>确认服务「运行中」、自动连接已勾选，再从 Termexo 重新启动 AI 会话。</li>
             <li><strong>提示无权限：</strong>勾选对应权限，点击「应用」，重新连接 AI 以刷新工具列表；AI 客户端自己的工具审批也需要在那里处理。</li>
@@ -215,10 +264,10 @@
             <li>重新连接或重启该 AI 应用，发送上面的测试消息。复制内容已包含访问令牌，请妥善保管；修改端口或重新生成令牌后，手动配置需重新复制并更新。</li>
           </ol>
           <p>「AI 操控（MCP）」让 AI 操作 Termexo；「MCP Profile」给 AI 接入其他外部工具，两者独立。Grok 和 Antigravity 的自动连接会添加用户级配置条目，关闭自动连接或服务并应用后会移除 Termexo 自己添加的条目。</p>
-          <p class="guide-callout">本地 MCP 只供本机使用，远程工作台不提供此入口。完整工具和技术参考见 <a href="https://github.com/gemron/Termexo/blob/main/docs/mcp-server.md">MCP 使用说明</a>。</p>
+          <p class="guide-callout">桌面远程访问与 MCP 使用不同的连接方式。MCP 默认只监听本机，需要时可显式开启局域网访问。完整工具列表与技术参考见 <a href="https://github.com/gemron/Termexo/blob/v0.19.0/docs/mcp-server.md">MCP 使用指南</a>。</p>
         </section>
 
-        <section id="remote" class="guide-section" data-pdf-page>
+        <section id="remote" class="guide-section">
           <h2>07 / 手机与远程访问</h2>
           <p>远程访问默认关闭。打开后，手机、平板或另一台电脑通过浏览器操作桌面端同一批工作空间和终端；不需要在手机上重新安装 Agent。</p>
           <p>如果只需分享查看，可使用只读访问链接。只读连接不允许发送终端输入、执行操作或修改设置；需要操作时使用完整权限的连接。电脑仍需保持开机且 Termexo 持续运行。</p>
@@ -231,7 +280,7 @@
             <li>连接成功后，复制中继访问链接或扫描二维码。手机使用 HTTPS 打开入口，按提示完成中继登录和桌面访问令牌校验；二者独立。级联中继会显示多个可用地址及转发路径。</li>
           </ol>
           <p>v2 握手后，会话帧采用 AES-256-GCM 加密，中继转发加密的终端会话。浏览器拒绝通过 HTTP 中继入口发送访问令牌。若连接失败，先检查中继地址、HTTPS 证书、设备登记状态和两端网络可达性。</p>
-          <h3 data-pdf-page>局域网 / VPN：直接连接桌面</h3>
+          <h3>局域网 / VPN：直接连接桌面</h3>
           <ol>
             <li>打开设置中的「远程访问」，开启总开关。根据界面提示设置并保存监听地址与端口，默认端口为 <code>7420</code>。</li>
             <li>供同一局域网设备使用时，选择可达的局域网监听地址，或监听所有网卡；仅监听 <code>127.0.0.1</code> 时只能本机访问。保留默认 HTTPS。</li>
@@ -239,6 +288,12 @@
             <li>手机连接同一局域网或可达该电脑的 VPN，在浏览器打开链接，按页面要求使用访问令牌连接。所填写的工作目录始终是运行桌面端那台电脑上的路径。</li>
           </ol>
           <p>默认使用自签名 HTTPS，首次访问时浏览器可能提示证书不受信任。先核对确实是自己的电脑、正确地址和可信网络，再按浏览器规则处理；不要忽略其他网站的证书警告。</p>
+          <h3>远程主机与手机操作</h3>
+          <ul>
+            <li>保存远程主机后，可以检查连接状态并在独立窗口打开（v0.13.0+）。窄窗口把远程连接状态收成图标（v0.15.0+）。</li>
+            <li>连接手机后，使用终端的「/」按钮查找斜杠命令。支持六种 Agent、中英文搜索，可以直接发送或先填入终端（v0.18.3+）。</li>
+            <li>在手机窄屏布局中，可从顶栏右侧打开工作状态面板。手机软键盘弹起或收起时，终端会保留画面（v0.18.3+）。</li>
+          </ul>
           <h3>访问不了时，按顺序检查</h3>
           <ul>
             <li>桌面应用是否仍在运行，电脑是否休眠，远程服务是否显示错误。</li>
@@ -252,7 +307,7 @@
           <p class="guide-callout">访问令牌和二维码相当于远程控制凭证：持有者可能操作终端并影响电脑文件。不要发到公开群、Issue 或截图中。跨网络使用受管理的 HTTPS 中继；直连使用可信局域网或受控 VPN，不要直接暴露桌面监听端口。</p>
         </section>
 
-        <section id="faq" class="guide-section" data-pdf-page>
+        <section id="faq" class="guide-section">
           <h2>08 / 常见问题</h2>
           <h3>安装 Agent 的 CLI</h3>
           <p>在「设置 → 安装与更新」选择 Agent：未安装时一键安装，已有版本先检查。关闭设置后仍可查看结果。指定版本、命令和日志在高级选项中。</p>
@@ -269,12 +324,19 @@
           <h3>手机能看终端，但复制粘贴受限？</h3>
           <p>浏览器剪贴板受安全上下文和权限限制。使用 HTTPS，按浏览器提示授权；仍不可用时手动选择复制或粘贴。窄屏终端可用手指拖拽滚动。</p>
           <h3>如何更新 Termexo？</h3>
-          <p>macOS 和 Linux 当前通过新版安装包或 npm 手动更新，应用内不提供自动更新；Windows 系统代理导入不适用于这两个平台。桌面微信窗口自动化仅支持 Windows。</p>
+          <p>打开「设置 → 应用更新」，查看版本和下载进度。下载完成后再选择安装；自动和中国大陆加速模式可使用全局代理与 npm 镜像（v0.18.0+）。用 <code>termexo --version</code> 查询版本时无需图形桌面（v0.18.4+）。</p>
           <p>v0.12.1 已移除内置 One Ring 工作流入口及其运行时，以减小安装包体积；普通 Agent 终端、任务看板和公开 MCP 功能继续提供。原工作流终端重新打开时按普通 Agent 启动，已有工作流数据保留在本机。</p>
           <p>安装包用户从 <a href="https://github.com/gemron/Termexo/releases/latest">最新版本页面</a>下载安装；npm 用户运行 <code>npx termexo@latest</code>，或更新全局安装。更新前保存文件，结束或交接正在运行的任务。应用更新与 Agent CLI 升级是两件事，CLI 在相应管理入口单独升级。</p>
+          <h3>已修复的已知问题</h3>
+          <ul>
+            <li>Linux（WebKitGTK + fcitx5/Rime）中文重复提交已修复，输入法提交只会发送一次（v0.18.4+）。</li>
+            <li><code>termexo --version</code> 可在无图形显示环境打印版本并退出（v0.18.4+）。</li>
+            <li>Windows 更新安装后手动关闭软件会再次自动打开的问题已修复（v0.18.7+）。</li>
+            <li>Windows 透明悬浮窗在 125%、150% 等显示缩放下的边缘裁切已修复（v0.18.5+）。</li>
+          </ul>
         </section>
 
-        <section id="privacy" class="guide-section" data-pdf-page>
+        <section id="privacy" class="guide-section">
           <h2>09 / 数据与安全</h2>
           <ul>
             <li>Termexo 默认本地工作，没有 Termexo 账号或强制云同步；工作空间等状态保存在本机，API Key 由 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service保存。</li>
@@ -286,10 +348,103 @@
           <p>遇到问题可在 <a href="https://github.com/gemron/Termexo/issues">GitHub Issues</a> 提交：注明 Termexo、操作系统、芯片架构与 CLI 版本、复现步骤、预期和实际结果，附脱敏后的错误信息。提交前遮盖账号、密钥、令牌、二维码与敏感路径。</p>
           <p>在线最新版：<a href="https://www.termexo.com/guide.html">https://www.termexo.com/guide.html</a><br />版本更新记录：<a href="https://github.com/gemron/Termexo/releases">GitHub Releases</a></p>
         </section>
+
+        <section id="versions" class="guide-section">
+          <h2>功能版本速查</h2>
+          <p>版本号表示对应功能首次发布或修复的版本。升级建议以 <a href="https://github.com/gemron/Termexo/releases">发布记录</a> 为准。版本索引来自 <a href="https://github.com/gemron/Termexo/pull/55">jombLiu 提交的中文指南修订</a>。</p>
+          <h3>v0.13.0</h3>
+          <ul>
+            <li>紧凑标签栏、「…」菜单</li>
+            <li>最大化终端 / 占满布局</li>
+            <li>标题栏切换模型</li>
+            <li>保存远程主机</li>
+          </ul>
+          <h3>v0.14.0</h3>
+          <ul>
+            <li>标签溢出下拉菜单</li>
+            <li>终端工具面板</li>
+            <li>Ctrl+点击跨行长路径</li>
+            <li>Git 提交图谱</li>
+          </ul>
+          <h3>v0.15.0</h3>
+          <ul>
+            <li>应用更新页</li>
+            <li>先下载后安装</li>
+            <li>下载源与国内加速</li>
+            <li>通知不遮挡工作区</li>
+            <li>窄窗口适配</li>
+          </ul>
+          <h3>v0.16.0</h3>
+          <ul>
+            <li>OpenCode / Pi / Grok 多账号</li>
+            <li>从 API 拉取模型列表</li>
+          </ul>
+          <h3>v0.17.0</h3>
+          <ul>
+            <li>提交图密度与加载更早</li>
+            <li>提交详情</li>
+            <li>分支对比</li>
+            <li>内容预览铺满</li>
+          </ul>
+          <h3>v0.17.1</h3>
+          <ul>
+            <li>Antigravity 状态回传默认启用</li>
+            <li>Antigravity 自动恢复会话</li>
+          </ul>
+          <h3>v0.17.2</h3>
+          <ul>
+            <li>MCP 任务指定账号与工具</li>
+            <li>MCP 局域网访问</li>
+            <li>远程终端刷新稳定</li>
+          </ul>
+          <h3>v0.18.0</h3>
+          <ul>
+            <li>3D 悬浮窗与 Token 遥测</li>
+            <li>跨 Agent 恢复接管</li>
+            <li>六 Agent 状态追踪</li>
+            <li>更新走全局代理与镜像</li>
+          </ul>
+          <h3>v0.18.2</h3>
+          <ul>
+            <li>悬浮窗三视图与迷你曲线</li>
+          </ul>
+          <h3>v0.18.3</h3>
+          <ul>
+            <li>远程闪屏修复</li>
+            <li>移动端「/」斜杠命令</li>
+            <li>移动端工作状态面板</li>
+          </ul>
+          <h3>v0.18.4</h3>
+          <ul>
+            <li>Linux 中文重复提交修复</li>
+            <li>termexo --version 修复</li>
+          </ul>
+          <h3>v0.18.5</h3>
+          <ul>
+            <li>会话中心首次选 Codex 修复</li>
+            <li>工作区工具开关记忆</li>
+          </ul>
+          <h3>v0.18.6</h3>
+          <ul>
+            <li>Agent 安装实时输出</li>
+            <li>取消安装超时与停止/重试</li>
+          </ul>
+          <h3>v0.18.7</h3>
+          <ul>
+            <li>agy 断点续传</li>
+            <li>Windows 更新后自动打开修复</li>
+          </ul>
+          <h3>v0.19.0</h3>
+          <ul>
+            <li>外观主题</li>
+            <li>界面字体与 12–16 px 字号</li>
+            <li>Antigravity --settings 状态栏</li>
+          </ul>
+        </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.12.1</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.12.1.pdf">下载 PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.19.0</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.19.0.pdf">下载 PDF</a></div>
       <div class="shell site-counter">
         <p><span>官网累计访问量（PV）：</span> <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>第三方统计仅记录官网访问；“-”表示暂不可用。</p>

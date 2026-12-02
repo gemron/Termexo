@@ -9,7 +9,8 @@ const pdfs = { zh: 'termexo-user-guide.pdf', en: 'termexo-user-guide-en.pdf' };
 const locales = { zh: 'zh-CN', en: 'en' };
 const guides = Object.fromEntries(Object.entries(pages).map(([lang, name]) => [lang, readFileSync(new URL(name, site), 'utf8')]));
 const source = readFileSync(new URL('guide.js', site), 'utf8');
-const chapters = ['quick-start', 'workbench', 'sessions', 'profiles', 'tasks', 'ai-control', 'remote', 'faq', 'privacy'];
+const chapters = ['quick-start', 'workbench', 'sessions', 'profiles', 'tasks', 'ai-control', 'remote', 'faq', 'privacy', 'versions'];
+const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map((match) => [match[1], match[2]]));
 const languageLinks = (html) => [...html.matchAll(/<a\b[^>]*data-lang="[^"]+"[^>]*>/g)].map((match) => attributes(match[0]));
 
@@ -58,7 +59,10 @@ for (const lang of ['zh', 'en']) {
     assert.doesNotMatch(html, /data-guide-language-switch|aria-pressed|data-guide-i18n/);
     const downloads = [...html.matchAll(/<a\b[^>]*download="[^"]+"[^>]*>/g)].map((match) => attributes(match[0]));
     assert.equal(downloads.length, 3);
-    downloads.forEach((link) => assert.equal(link.href, 'downloads/' + pdfs[lang]));
+    downloads.forEach((link) => {
+      assert.equal(link.href, 'downloads/' + pdfs[lang]);
+      assert.ok(link.download.includes('v' + version), link.download);
+    });
     const pdf = readFileSync(new URL('downloads/' + pdfs[lang], site));
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
     assert.ok(pdf.length > 10000);
@@ -88,7 +92,8 @@ for (const lang of ['zh', 'en']) {
 test('English is a complete translated article, not just translated menus', () => {
   const sections = (html) => [...html.matchAll(/<section\b[^>]*>([\s\S]*?)<\/section>/g)].map((match) => match[1]);
   const chinese = sections(guides.zh), english = sections(guides.en);
-  assert.equal(english.length, 9);
+  assert.equal(english.length, chapters.length);
+  assert.equal(chinese.length, chapters.length);
   const structure = (section) => [...section.matchAll(/<(h2|h3|p|li|pre|figcaption)\b/g)].map((match) => match[1]);
   english.forEach((section, index) => {
     assert.deepEqual(structure(section), structure(chinese[index]));
@@ -97,6 +102,16 @@ test('English is a complete translated article, not just translated menus', () =
   assert.match(guides.en, /Restoring a workspace layout does not bring an exited process back to life/);
   assert.match(guides.en, /without exposing its listening port to the internet/);
   assert.match(guides.en, /Automatic redaction cannot guarantee removal of every secret/);
+});
+
+test('both feature version references cover the same releases', () => {
+  const reference = (html) => html.split('id="versions"')[1].split('</section>')[0];
+  const entries = (html) => [...reference(html).matchAll(/<h3>(v[\d.]+)<\/h3>\s*<ul>([\s\S]*?)<\/ul>/g)]
+    .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
+  const chinese = entries(guides.zh);
+  assert.deepEqual(entries(guides.en), chinese);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 43);
+  assert.ok(reference(guides.en).includes('https://github.com/gemron/Termexo/pull/55'));
 });
 
 test('explicit guide URLs win over stale preferences and remember the selected language', () => {
