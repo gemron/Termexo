@@ -1,0 +1,857 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Termexo 使用说明 v0.19.0 修订版</title>
+<meta name="description" content="Termexo v0.19.0 修订版使用说明：安装、工作空间、多 Agent 终端、会话恢复、模型配置、任务看板、MCP 与远程访问，并标注每项功能的最低适用版本。">
+<meta name="color-scheme" content="light">
+<style>
+  :root{
+    --ink:#152b35;
+    --muted:#5b7380;
+    --line:#dbe6ea;
+    --accent:#0d5c63;
+    --mint:#2f9e86;
+    --wash:#f1f8f7;
+    --warn:#8a4b12;
+    --warn-wash:#fdf6ec;
+    --blue:#103f57;
+    --bg:#f5f9f9;
+    --surface:#ffffff;
+    --radius:12px;
+    --shadow:0 10px 30px rgba(16,63,87,.08);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  html,body{max-width:100%;overflow-x:hidden}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Source Han Sans SC",sans-serif;
+    line-height:1.8;padding-top:64px;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  :focus-visible{outline:2px solid var(--mint);outline-offset:3px;border-radius:4px}
+  .skip-link{position:absolute;left:-9999px;top:0;background:var(--blue);color:#fff;padding:10px 16px;z-index:100}
+  .skip-link:focus{left:12px;top:12px}
+
+  /* 顶部阅读进度 */
+  .progress{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--accent),var(--mint));z-index:80;transition:width .1s linear}
+
+  /* 顶栏 */
+  .topbar{
+    position:fixed;top:0;left:0;right:0;z-index:60;
+    background:rgba(255,255,255,.96);backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .topbar-inner{
+    max-width:1220px;margin:0 auto;padding:0 24px;height:64px;
+    display:flex;align-items:center;gap:18px;min-width:0;
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;white-space:nowrap;min-width:0;overflow:hidden}
+  .brand strong{font-size:.82rem;letter-spacing:.18em;color:var(--blue)}
+  .brand span{font-size:.78rem;color:var(--muted)}
+  .top-actions{margin-left:auto;display:flex;align-items:center;gap:10px}
+  .ver-chip{font-size:.72rem;color:var(--accent);background:var(--wash);border:1px solid #cfe6e1;border-radius:99px;padding:3px 10px;white-space:nowrap}
+  .btn{
+    display:inline-flex;align-items:center;gap:6px;
+    font-size:.82rem;font-weight:600;border-radius:9px;padding:8px 14px;
+    border:1px solid transparent;cursor:pointer;font-family:inherit;line-height:1.2;white-space:nowrap;
+  }
+  .btn-primary{background:var(--accent);color:#fff}
+  .btn-primary:hover{background:#0a4a50;text-decoration:none}
+  .btn-ghost{background:#fff;border-color:var(--line);color:var(--ink)}
+  .btn-ghost:hover{border-color:var(--mint);color:var(--accent);text-decoration:none}
+  .menu-btn{display:none;background:none;border:1px solid var(--line);border-radius:9px;width:40px;height:38px;font-size:1.1rem;cursor:pointer;color:var(--ink)}
+
+  /* 布局 */
+  .layout{max-width:1220px;margin:0 auto;padding:0 24px;display:grid;grid-template-columns:248px minmax(0,1fr);gap:44px}
+  .sidebar{
+    position:fixed;top:64px;z-index:20;
+    left:max(24px, calc((100% - 1220px) / 2 + 24px));
+    width:248px;max-height:calc(100vh - 64px);overflow-y:auto;
+    padding:30px 0 40px;
+  }
+  .nav-title{font-size:.72rem;letter-spacing:.18em;color:var(--muted);font-weight:700;margin:0 0 12px 12px}
+  .sidebar ol{list-style:none;margin:0;padding:0}
+  .sidebar li{margin:2px 0}
+  .sidebar a{
+    display:flex;align-items:baseline;gap:10px;
+    padding:8px 12px;border-radius:9px;color:#33525f;font-size:.88rem;line-height:1.45;
+  }
+  .sidebar a:hover{background:#eaf4f2;text-decoration:none;color:var(--accent)}
+  .sidebar a.active{background:var(--wash);color:var(--accent);font-weight:700;box-shadow:inset 3px 0 0 var(--mint)}
+  .nav-no{font-size:.72rem;color:var(--muted);min-width:20px;font-variant-numeric:tabular-nums}
+  .sidebar a.active .nav-no{color:var(--mint)}
+  .nav-side-meta{margin:20px 12px 0;padding-top:16px;border-top:1px solid var(--line);font-size:.75rem;color:var(--muted);line-height:1.8}
+  .nav-side-meta b{color:var(--ink);font-weight:600}
+
+  .content{max-width:830px;padding:0 0 90px;min-width:0;grid-column:2}
+  section.chapter{scroll-margin-top:88px;padding:30px 0 10px}
+  h3{scroll-margin-top:88px}
+
+  /* 封面 / 首屏 */
+  .cover{
+    min-height:auto;display:block;padding:64px 0 44px;
+    page-break-after:always;
+  }
+  .cover .kicker{font-size:.72rem;letter-spacing:.22em;color:var(--muted);text-transform:uppercase}
+  .cover h1{font-size:clamp(2.15rem,5vw,3.4rem);line-height:1.12;margin:.4em 0 .22em;color:var(--blue);font-weight:800;letter-spacing:.03em}
+  .cover .sub{font-size:1.1rem;color:var(--muted);margin:0 0 1.4em}
+  .cover .rule{height:5px;width:120px;background:linear-gradient(90deg,var(--accent),var(--mint));border-radius:99px;margin:24px 0}
+  .cover .meta{font-size:.85rem;color:var(--muted);line-height:2}
+  .cover .meta b{color:var(--ink);font-weight:600}
+  .cover .notice{
+    margin-top:26px;padding:14px 18px;border-left:4px solid var(--mint);
+    background:var(--surface);border-radius:0 var(--radius) var(--radius) 0;
+    font-size:.86rem;box-shadow:var(--shadow);
+  }
+  .cover .footer{margin-top:28px}
+
+  /* 正文元素 */
+  .chapter-no{display:block;font-size:.72rem;letter-spacing:.18em;color:var(--mint);font-weight:700;margin-bottom:8px}
+  h2.chapter{font-size:clamp(1.5rem,3vw,1.85rem);color:var(--blue);margin:0 0 .15em;letter-spacing:.02em;page-break-after:avoid}
+  .chapter-meta{font-size:.8rem;color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:22px}
+  .chapter-meta b{color:var(--accent);font-weight:600}
+  h3{font-size:1.16rem;margin:2em 0 .55em;color:var(--ink);page-break-after:avoid}
+  h4{font-size:1rem;margin:1.3em 0 .4em;color:var(--blue)}
+  p{margin:.6em 0}
+  ul,ol{margin:.5em 0;padding-left:1.5em}
+  li{margin:.34em 0}
+  code{font-family:Consolas,"Cascadia Mono",monospace;font-size:.86em;background:#e9f2f1;border:1px solid #d5e4e3;border-radius:4px;padding:.08em .35em;overflow-wrap:anywhere}
+  pre{font-family:Consolas,"Cascadia Mono",monospace;font-size:.82rem;line-height:1.65;background:#0f2b33;color:#d9f2ec;border-radius:var(--radius);padding:15px 17px;overflow:auto;page-break-inside:avoid}
+  pre code{background:none;border:0;color:inherit;padding:0;font-size:1em}
+  .ver{
+    display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.02em;
+    color:#0b5a4c;background:#dff3ec;border:1px solid #b7e2d6;border-radius:99px;
+    padding:1px 8px;margin-left:5px;vertical-align:1px;white-space:nowrap;
+  }
+  .nb{white-space:nowrap}
+  .note{background:var(--wash);border-left:4px solid var(--mint);padding:12px 16px;border-radius:0 var(--radius) var(--radius) 0;margin:18px 0;font-size:.9rem;page-break-inside:avoid}
+  .warn{background:var(--warn-wash);border-left:4px solid #d08a2e;padding:12px 16px;border-radius:0 var(--radius) var(--radius) 0;margin:18px 0;font-size:.9rem;color:#5c3a12;page-break-inside:avoid}
+  .table-wrap{overflow-x:auto;margin:16px 0;border-radius:var(--radius);border:1px solid var(--line)}
+  table{width:100%;border-collapse:collapse;font-size:.84rem;min-width:520px;margin:0}
+  th,td{border-bottom:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#e8f2f1;color:var(--blue);font-weight:700;white-space:nowrap}
+  tbody tr:nth-child(even){background:#f8fbfb}
+  tbody tr:hover{background:#f1f8f7}
+  .tbl-ver td:nth-child(1){white-space:nowrap;font-weight:600;color:var(--accent)}
+  .toc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 30px;margin:16px 0}
+  .toc-grid a{color:var(--ink);border-bottom:1px dotted var(--line);display:flex;justify-content:space-between;padding:7px 0;font-size:.9rem}
+  .toc-grid a span{color:var(--muted);font-size:.78rem}
+  .lead{font-size:1.02rem;color:#33525f}
+  .small{font-size:.82rem;color:var(--muted)}
+  .footer{margin-top:40px;padding-top:12px;border-top:1px solid var(--line);font-size:.75rem;color:var(--muted);display:flex;justify-content:space-between;gap:16px}
+
+  /* 返回顶部 */
+  .to-top{
+    position:fixed;right:22px;bottom:22px;z-index:70;
+    width:44px;height:44px;border-radius:50%;border:1px solid var(--line);
+    background:#fff;color:var(--accent);font-size:1.1rem;cursor:pointer;
+    box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s;
+  }
+  .to-top.show{opacity:1;pointer-events:auto}
+
+  /* 移动端 */
+  @media (max-width:920px){
+    .layout{display:block;padding:0 18px}
+    .sidebar{
+      position:fixed;top:64px;left:0;bottom:0;width:min(78vw,300px);
+      background:#fff;z-index:55;padding:22px 14px 40px;max-height:none;
+      transform:translateX(-105%);transition:transform .22s ease;
+      box-shadow:var(--shadow);overflow:auto;
+    }
+    body.nav-open .sidebar{transform:translateX(0)}
+    body.nav-open::after{
+      content:"";position:fixed;inset:64px 0 0;background:rgba(16,45,58,.35);z-index:54;
+    }
+    .menu-btn{display:block}
+    .content{max-width:none;padding-bottom:70px}
+    .cover{padding:40px 0 30px}
+    .toc-grid{grid-template-columns:1fr}
+    .top-actions .btn-ghost{display:none}
+    .topbar-inner{padding:0 16px;gap:10px}
+    .brand span{display:none}
+    th,td{padding:8px 9px}
+  }
+  @media (max-width:640px){
+    .top-actions .btn{padding:7px 10px;font-size:.78rem}
+    #printBtn{display:none}
+    .brand strong{font-size:.74rem}
+    .topbar-inner{gap:10px;padding:0 12px}
+    .cover .meta{font-size:.8rem}
+    .note,.warn{font-size:.86rem}
+  }
+  @media (max-width:520px){
+    .ver-chip{display:none}
+    .cover .meta{line-height:1.9}
+    .footer{flex-direction:column}
+  }
+
+  /* 打印：保留 A4 手册样式 */
+  @page{size:A4;margin:17mm 16mm 16mm}
+  @media print{
+    html{font-size:13.2px;scroll-behavior:auto}
+    body{background:#fff;padding-top:0}
+    .topbar,.sidebar,.progress,.to-top,.menu-btn,.skip-link{display:none!important}
+    .layout{display:block;max-width:none;padding:0}
+    .content{max-width:none;padding:0}
+    .cover{min-height:auto;height:calc(100vh - 34mm);padding-top:10mm;display:flex;flex-direction:column;justify-content:space-between}
+    section.chapter{page-break-before:always;scroll-margin-top:0}
+    section.chapter.first{page-break-before:auto}
+    .table-wrap{overflow:visible;border:0;border-radius:0}
+    table{min-width:0}
+    a{color:inherit;text-decoration:none}
+    .note,.warn,pre,tr,.table-wrap{page-break-inside:avoid}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *{transition:none!important;animation:none!important}
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#c00">跳转到正文</a>
+<div class="progress" id="progress" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <button class="menu-btn" id="menuBtn" aria-label="打开目录" aria-expanded="false" aria-controls="sidebar">☰</button>
+    <div class="brand"><strong>TERMEXO</strong><span>USER GUIDE · 修订版</span></div>
+    <div class="top-actions">
+      <span class="ver-chip">V0.19.0 · 2026-12-02</span>
+      <a class="btn btn-primary" href="termexo-user-guide-v0.19.0-zh.pdf" download>下载 PDF</a>
+      <button class="btn btn-ghost" id="printBtn" type="button">打印</button>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="文档目录">
+    <div class="nav-title">目录</div>
+    <ol>
+        <li><a href="#c00" data-target="c00"><span class="nav-no">00</span><span class="nav-label">阅读指南</span></a></li>
+        <li><a href="#c01" data-target="c01"><span class="nav-no">01</span><span class="nav-label">安装与第一次运行</span></a></li>
+        <li><a href="#c02" data-target="c02"><span class="nav-no">02</span><span class="nav-label">工作空间与终端</span></a></li>
+        <li><a href="#c03" data-target="c03"><span class="nav-no">03</span><span class="nav-label">恢复会话</span></a></li>
+        <li><a href="#c04" data-target="c04"><span class="nav-no">04</span><span class="nav-label">账号、模型与网络</span></a></li>
+        <li><a href="#c05" data-target="c05"><span class="nav-no">05</span><span class="nav-label">任务、Git 与项目工具</span></a></li>
+        <li><a href="#c06" data-target="c06"><span class="nav-no">06</span><span class="nav-label">AI 操控（MCP）</span></a></li>
+        <li><a href="#c07" data-target="c07"><span class="nav-no">07</span><span class="nav-label">手机与远程访问</span></a></li>
+        <li><a href="#c08" data-target="c08"><span class="nav-no">08</span><span class="nav-label">常见问题</span></a></li>
+        <li><a href="#c09" data-target="c09"><span class="nav-no">09</span><span class="nav-label">数据与安全</span></a></li>
+        <li><a href="#cA" data-target="cA"><span class="nav-no">A</span><span class="nav-label">功能—最低版本索引</span></a></li>
+    </ol>
+    <div class="nav-side-meta">
+      <div><b>文档基准</b>　V0.19.0</div>
+      <div><b>底稿</b>　官方 V0.12.1</div>
+      <div><b>增补</b>　v0.13.0 – v0.19.0</div>
+      <div style="margin-top:8px">未标注功能自 v0.12.1 起可用；<span class="ver">v0.13.0+</span> 表示需该版本或更高。</div>
+    </div>
+  </nav>
+
+  <main class="content" id="main">
+
+
+<!-- ================= 封面 ================= -->
+<div class="cover">
+  <div>
+    <div class="kicker">Termexo / User Guide · Revised Edition</div>
+    <h1>使用说明<br>v0.19.0 修订版</h1>
+    <p class="sub">从第一个工作空间开始，把终端、Agent 和项目进度放在一起。</p>
+    <div class="rule"></div>
+    <div class="meta">
+      <div><b>文档基准版本</b>　V0.19.0</div>
+      <div><b>修订日期</b>　2026-12-02</div>
+      <div><b>平台</b>　Windows x64 / macOS Apple Silicon、Intel / Linux x64</div>
+      <div><b>底稿</b>　官方《使用说明》V0.12.1（2026-11-04）</div>
+      <div><b>增补来源</b>　GitHub 发布记录 v0.13.0 – v0.19.0</div>
+      <div><b>最低适用版本</b>　基础功能 v0.12.1；逐项标注见正文与附录 A</div>
+    </div>
+  </div>
+  <div>
+    <div class="notice">
+      <b>版本标注规则：</b>文中未标注的功能自 v0.12.1 起可用；标有
+      <span class="ver">v0.13.0+</span> 的条目表示需要该版本或更高版本。每章标题下方的「最低适用版本」指该章核心内容的最低版本，章内更高版本的功能另行标注。本文为基于官方发布记录整理的修订版，如与应用内界面或 GitHub Releases 冲突，以后两者为准。
+    </div>
+    <div class="footer">
+      <span>Termexo 使用说明 · v0.19.0 修订版</span>
+      <span>www.termexo.com</span>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 目录与速览 ================= -->
+<section class="chapter first" id="c00">
+  <span class="chapter-no">00 / 阅读指南</span>
+  <h2 class="chapter">本文如何使用</h2>
+  <p class="lead">官方在线说明与 PDF 目前仍停留在 V0.12.1。本文以该指南为底稿，按 v0.13.0 – v0.19.0 的发布记录逐章增补，并为每项功能标注最低适用版本，便于在 v0.19.0 上对照使用。</p>
+
+  <h3>目录</h3>
+  <div class="toc-grid">
+    <a href="#c01">01 安装与第一次运行 <span>v0.12.1+</span></a>
+    <a href="#c02">02 工作空间与终端 <span>v0.12.1+</span></a>
+    <a href="#c03">03 恢复会话 <span>v0.12.1+</span></a>
+    <a href="#c04">04 账号、模型与网络 <span>v0.12.1+</span></a>
+    <a href="#c05">05 任务、Git 与项目工具 <span>v0.12.1+</span></a>
+    <a href="#c06">06 AI 操控（MCP） <span>v0.12.1+</span></a>
+    <a href="#c07">07 手机与远程访问 <span>v0.12.1+</span></a>
+    <a href="#c08">08 常见问题 <span>v0.12.1+</span></a>
+    <a href="#c09">09 数据与安全 <span>v0.12.1+</span></a>
+    <a href="#cA">附录 A 功能—最低版本索引 <span>速查</span></a>
+  </div>
+
+  <h3>版本速览（v0.13.0 – v0.19.0）</h3>
+  <table class="tbl-ver">
+    <thead><tr><th>版本</th><th>主题</th><th>关键变化</th></tr></thead>
+    <tbody>
+      <tr><td>v0.13.0</td><td>界面与模型</td><td>紧凑标签栏、「⋯」菜单、最大化/占满布局、标题栏切换模型、远程主机保存</td></tr>
+      <tr><td>v0.14.0</td><td>查找与 Git</td><td>标签溢出菜单、终端工具面板、Ctrl+点击长路径、Git 提交图谱</td></tr>
+      <tr><td>v0.15.0</td><td>更新与提醒</td><td>应用更新页、下载源与国内加速、通知不遮挡工作区、窄窗口适配</td></tr>
+      <tr><td>v0.16.0</td><td>账号与模型</td><td>OpenCode / Pi / Grok Build 多账号、从 API 拉取模型列表</td></tr>
+      <tr><td>v0.17.0</td><td>Git 与预览</td><td>提交图密度、提交详情、分支对比、内容预览铺满</td></tr>
+      <tr><td>v0.17.1</td><td>Antigravity</td><td>状态回传默认启用（独立开关移除）、重启自动恢复会话</td></tr>
+      <tr><td>v0.17.2</td><td>MCP 与远程</td><td>MCP 任务指定账号/工具、MCP 局域网访问、远程刷新稳定、OpenCode 首条指令重发</td></tr>
+      <tr><td>v0.18.0</td><td>悬浮窗与接管</td><td>3D 悬浮窗、实时 Token 遥测、跨 Agent 恢复接管、状态追踪、更新走代理</td></tr>
+      <tr><td>v0.18.1</td><td>悬浮窗</td><td>螺旋桨热力与起火阈值调优</td></tr>
+      <tr><td>v0.18.2</td><td>悬浮窗</td><td>活动/全部/通知三视图、每终端迷你曲线、拖拽贴边缩小</td></tr>
+      <tr><td>v0.18.3</td><td>移动端</td><td>远程闪屏修复、移动端「/」斜杠命令、恢复工作状态面板</td></tr>
+      <tr><td>v0.18.4</td><td>修复</td><td>Linux 中文重复提交、无图形环境下的 --version</td></tr>
+      <tr><td>v0.18.5</td><td>修复</td><td>会话中心首次选 Codex、工作区工具开关记忆、悬浮窗边缘</td></tr>
+      <tr><td>v0.18.6</td><td>安装</td><td>Agent 安装实时输出、取消 5 分钟超时、停止与重试</td></tr>
+      <tr><td>v0.18.7</td><td>安装</td><td>agy 断点续传与 SHA-512 校验、Windows 更新后自动打开修复</td></tr>
+      <tr><td>v0.19.0</td><td>外观</td><td>潮汐/琥珀/鸢尾/松林主题、界面字体与 12–16 px 字号、Antigravity 会话专属状态栏</td></tr>
+    </tbody>
+  </table>
+
+  <h3>相对 V0.12.1 指南的主要修订</h3>
+  <ol>
+    <li>设置与远程工具的入口移到「⋯」菜单；常用操作、任务、Git、会话中心集中在「新建」<span class="ver">v0.13.0+</span>。</li>
+    <li>终端标题栏新增「最大化终端」「占满布局」，Shift+Esc <span class="nb">恢复<span class="ver">v0.13.0+</span>。</span></li>
+    <li>Antigravity 状态回传改为默认启用，V0.12.1 指南中「可在设置中关闭」的说<span class="nb">法已不再适用<span class="ver">v0.17.1+</span>。</span></li>
+    <li>会话恢复支持重新选择 Agent、模型与账号，并可跨 Agent <span class="nb">接管上下文<span class="ver">v0.18.0+</span>。</span></li>
+    <li>MCP 可创建/更新带账号与工具配置的任务，并可按需开启局域网访问（仍需令牌）<span class="ver">v0.17.2+</span>。</li>
+    <li>更新入口为「设置 → 应用更新」，支持先下载后安装、国内加<span class="nb">速与镜像回退<span class="ver">v0.15.0+</span>。</span></li>
+    <li>新增 3D 悬浮窗与实时 Token 遥测<span class="ver">v0.18.0+</span>，以及外观主题、界<span class="nb">面字体与字号<span class="ver">v0.19.0+</span>。</span></li>
+    <li>移动端新增「/」斜杠命令，并修复远程终端反复<span class="nb">初始化与闪屏<span class="ver">v0.18.3+</span>。</span></li>
+  </ol>
+</section>
+
+<!-- ================= 01 ================= -->
+<section class="chapter" id="c01">
+  <span class="chapter-no">01</span>
+  <h2 class="chapter">安装与第一次运行</h2>
+  <div class="chapter-meta">最低适用版本：<b>v0.12.1</b>　｜　应用更新 <b>v0.15.0+</b>　｜　安装增强 <b>v0.18.6+</b></div>
+
+  <p>Termexo 是管理真实终端与编程 Agent 的 Windows / macOS / Linux 工作台。无需注册 Termexo 账号；使用 Agent 时，仍需对应 CLI 及其登录账号或供应商 API Key。</p>
+
+  <h3>选择一种安装方式</h3>
+  <ul>
+    <li><b>下载安装包：</b>打开 GitHub 最新版本，在 Assets 中选择 Windows EXE/MSI、Apple Silicon（aarch64）或 Intel（x64）的 Mac DMG，或 Linux x64 的 .deb。Windows 需要 WebView2，Mac 需要 macOS 12+，Linux 需要 glibc、GTK 3、WebKitGTK 4.1 和图形桌面；安装包使用者不需要 Rust 或源码开发工具。</li>
+    <li><b>通过 npm 运行：</b>安装 Node.js 18.18 或更高版本后，在 Windows、macOS 或 Linux 终端中执行以下命令。同一个 npm 包包含三个操作系统的四种完整应用构建，启动时自动选择对应版本。</li>
+  </ul>
+  <pre><code>npx termexo@latest</code></pre>
+  <p>如习惯全局命令，也可执行 <code>npm install --global termexo</code>，之后运行 <code>termexo</code>。更新全局安装时再次执行安装命令。</p>
+  <p>Mac 通过 npm 启动时，会将对应架构的完整应用缓存到 <code>~/Library/Caches/Termexo/npm/</code>，保留可执行权限和应用资源。macOS 采用 ad-hoc 临时签名，尚未公证，首次打开可能需要在「隐私与安全性」中允许运行；Windows 安装包的签名取<span class="nb">决于构建配置<span class="ver">v0.15.0+</span>。</span></p>
+
+  <h3>Linux 通过 npm 启动前</h3>
+  <p>npm 不会安装系统库或执行 sudo。Ubuntu 24.04 及以上版本可先运行下面的命令；其他发行版需安装对应依赖。保存 API Key 需要已解锁的 Secret Service 钥匙环。目前不包含 Linux ARM 或 Alpine/musl 构建，也不能在无图形桌面的环境启动界面。</p>
+  <pre><code>sudo apt-get install libwebkit2gtk-4.1-0 libgtk-3-0t64 \
+libayatana-appindicator3-1 libsecret-1-0 \
+gnome-keyring fontconfig xdg-utils</code></pre>
+
+  <h3>第一次使用：完成这三步</h3>
+  <ol>
+    <li><b>创建工作空间。</b>在首次启动引导中创建工作空间，填写项目名称并选择这台电脑上实际存在的项目目录。</li>
+    <li><b>准备 Agent。</b>在「设置 → 安装与更新」检查六种 Agent 的状态，选择未安装的 Agent 后点击「安装最新版本」，按提示登录或配置模型。启动对话框中的「去安装」也会打开对应 Agent 的安装界面。</li>
+    <li><b>新建终端。</b>点击标签栏的「新建」，选择 Agent，确认工作目录、账号与模型，启动后输入任务；也可以先选择普通终端，检查项目目录与命令环境。</li>
+  </ol>
+  <div class="note">先用一条小任务验证环境，例如「阅读这个项目，说明如何运行测试，先不要修改文件」。确认目录、账号和连接正确后，再安排修改代码的任务。</div>
+
+  <h3>应用更新<span class="ver">v0.15.0+</span></h3>
+  <ul>
+    <li>新版提醒中点击「查看更新」，进入「设置 → 应用更新」，查看当前版本和本次更新内容；提醒收起后，更多菜单仍保留提示。</li>
+    <li>更新采用<b>先下载、后安装</b>：下载时可继续工作，界面显示进度与校验状态。Windows 下载完成后可选择「退出并安装」，macOS 和 Debian 系 Linux 可打开系统安装包。</li>
+    <li>下载源可选<b>自动、中国大陆加速、官方源</b>；简体中文界面会自动优先使用国内镜像。镜像未同步、下载失败或校验不通过时，会尝试官方源。</li>
+    <li>自动与中国大陆加速模式会优先使用「全局默认代理」中配置的代理（含 SOCKS）、TLS 与 npm 镜像源；选择官方源则跳过已<span class="nb">配置的镜像源<span class="ver">v0.18.0+</span>。</span></li>
+  </ul>
+
+  <h3>Agent 安装与更新的增强<span class="ver">v0.18.6+</span></h3>
+  <ul>
+    <li>「安装和更新 Agent」卡片直接展示当前执行的命令、运行耗时和实时 stdout/stderr，支持一键复制日志。</li>
+    <li>取消安装与更新的 5 分钟自动超时，慢速网络下不再被强行中断。</li>
+    <li>检查或安装过程中可随时点击「停止」，立即终止整个子进程树；查看输出后可一键重试或调整网络设置。</li>
+    <li>Antigravity（agy）安装与升级支持断点续传与实时进度：从官方发布清单流式下载并校验 SHA-512，显示已下载体积、百分比与网速，中途停止或网络波动后<span class="nb">可从断点继续<span class="ver">v0.18.7+</span>。</span></li>
+  </ul>
+</section>
+
+<!-- ================= 02 ================= -->
+<section class="chapter" id="c02">
+  <span class="chapter-no">02</span>
+  <h2 class="chapter">工作空间与终端</h2>
+  <div class="chapter-meta">最低适用版本：<b>v0.12.1</b>　｜　紧凑标签栏与布局操作 <b>v0.13.0+</b>　｜　终端工具面板 <b>v0.14.0+</b>　｜　外观 <b>v0.19.0+</b></div>
+
+  <p>一个工作空间对应一组项目目录、终端标签和布局。不同项目可以分别创建工作空间，并为它们改名、换色；拖拽工作区条目调整顺序，鼠标悬停或键盘聚焦时可打开更多菜单。切换项目不必重新排列所有终端。</p>
+
+  <h3>安排你的工作台</h3>
+  <ul>
+    <li>从标签栏「新建」启动普通 Shell、Claude Code、Codex、OpenCode、Pi Agent、Antigravity 或 Grok Build。工作目录指向本机文件夹，不是 GitHub 网页地址。</li>
+    <li>打开多个标签后，选择要显示的终端，再调整网格行列；支持 1 至 6 行/列以及最大化查看。拖动标签可以调整顺序。</li>
+    <li><b>紧凑标签栏：</b>「新建」集中打开常用操作、任务、Git 和会话中心；应用设置与远程工具移入「⋯」<span class="nb">菜单<span class="ver">v0.13.0+</span>。</span></li>
+    <li><b>布局操作：</b>终端标题栏提供「最大化终端」（隐藏工作区、工作状态和标签栏）与「占满布局」（保留工作台栏位）；点击标题栏按钮或按 <code>Shift+Esc</code> <span class="nb">恢复<span class="ver">v0.13.0+</span>。</span></li>
+    <li><b>标签溢出：</b>顶栏放不下的标签收进「新建」旁的下拉菜单；点选后标签回到顶栏，并以底色、粗体和<span class="nb">高亮底边标出<span class="ver">v0.14.0+</span>。</span></li>
+    <li><b>终端工具面板：</b>点击顶栏的滑块图标，面板在按钮下方展开，可查看终端数量、打开提示词和交接、调整字<span class="nb">体或切换分屏<span class="ver">v0.14.0+</span>。</span></li>
+    <li>每个终端运行独立的真实进程。多个 Agent 在同一目录中修改文件会相互影响；需要隔离改动时，请使用不同目录或 Git worktree。</li>
+  </ul>
+
+  <h3>外观与阅读舒适度<span class="ver">v0.19.0+</span></h3>
+  <ul>
+    <li>在「设置 → 外观」中选择<b>潮汐、琥珀、鸢尾或松林</b>主题；默认的潮汐以深海蓝搭配薄荷绿。主题同步到工作台、终端和悬浮窗，也可以保留各工作区的自定义强调色。</li>
+    <li>界面字体与 <b>12–16 px</b> 字号可独立调整，选择会在下次启动时恢复；辅助文字对比度与矮窗口中的终端分栏也已优化。</li>
+  </ul>
+
+  <h3>看懂状态提醒</h3>
+  <ul>
+    <li><b>运行 / 思考：</b>Agent 正在处理任务或执行工具。</li>
+    <li><b>等待输入 / 等待授权：</b>定位到对应终端阅读请求。Windows 上的等待输入、授权及任务完成提醒会让任务栏图标持续闪动，直到确认或清除；切回窗口不会自动取消提醒。</li>
+    <li><b>已完成 / 失败 / 已停止：</b>检查终端输出和文件变更，决定验收、排错或重新启动。状态提示不等于代码已经验证通过。</li>
+    <li>六个 Agent 的启动、运行、等待与空闲状态识别在 v0.18.0 得到修正；悬浮窗与主界面<span class="nb">状态保持一致<span class="ver">v0.18.0+</span>。</span></li>
+  </ul>
+  <div class="note">自动确认会减少逐次授权提示，也会扩大 Agent 自动执行操作的范围。首次使用或处理敏感项目时，建议保留人工确认；不要把 AUTO 标记理解成安全审查。</div>
+  <p>工作区按终端顺序显示带状态颜色的 Agent 图标，悬停可查看最新窗口名称。Agent 已完成时，可在对应终端点击「确认完成」清除提醒；这不代替任务验收。当前选中终端的分支由 Git 确认，未确认或非 Git 目录时留空。</p>
+
+  <h3>3D 悬浮窗与 Token 遥测<span class="ver">v0.18.0+</span></h3>
+  <ul>
+    <li>新增置顶透明 3D 悬浮窗，可在「工作状态」标题栏或顶栏菜单一键开关。实时显示运行中的 Agent 状态、Token 消耗与速率、余量，以及通知消息一键跳转；3D 小飞机支持鼠标互动，空闲时停止旋转，运行数量越多、Token 速率越高转速越快，并按转速呈现冷蓝到高速的热力效果。</li>
+    <li>展开视图提供「活动 / 全部 / 通知」三个标签；默认「活动」同屏展示活跃终端与当前消耗的供应商余量卡片，支持行内余量胶囊与双向<span class="nb">悬停联动高亮<span class="ver">v0.18.2+</span>。</span></li>
+    <li>每个终端行内嵌实时滚动的 SVG 迷你 Token 曲线，可对比各 Agent 的吞吐走势、总消耗与实时速率；悬浮窗可拖至屏幕左右边缘自动吸附，或一键缩小为竖向边缘胶囊，并<span class="nb">记住贴边方向<span class="ver">v0.18.2+</span>。</span></li>
+  </ul>
+
+  <h3>从终端打开文件<span class="ver">v0.14.0+</span></h3>
+  <p>按住 <code>Ctrl</code> 点击终端中的路径，预览会尝试在项目目录内找到跨行输出的完整文件名。这修复了长路径跨行时只带入前半段、导致预览提示找不到文件的问题。</p>
+</section>
+
+<!-- ================= 03 ================= -->
+<section class="chapter" id="c03">
+  <span class="chapter-no">03</span>
+  <h2 class="chapter">恢复会话</h2>
+  <div class="chapter-meta">最低适用版本：<b>v0.12.1</b>　｜　恢复配置与跨 Agent 接管 <b>v0.18.0+</b></div>
+
+  <ol>
+    <li>打开「会话中心」，搜索本机已有的 Claude Code、Codex、OpenCode、Pi Agent、Antigravity 或 Grok Build 会话；可结合项目、账号等条件筛选。</li>
+    <li>查看会话的目录、Agent、账号与最近活动，确认是要继续的那一次。</li>
+    <li>选择恢复，确认启动选项。Termexo 调用 CLI 的原生会话恢复能力，再在终端中继续对话。</li>
+  </ol>
+  <p>Termexo 只读发现原生会话记录，不通过改写历史来伪造恢复。能否继续上下文取决于原生会话文件、对应账号、CLI 版本和项目路径是否仍可用。</p>
+
+  <h3>恢复配置与跨 Agent 接管<span class="ver">v0.18.0+</span></h3>
+  <ul>
+    <li>恢复会话时弹出目标 Agent、模型与账号选择窗口，默认沿用原会话配置。</li>
+    <li>跨 Agent 或跨账号恢复时，Termexo 会自动提取 6 个 Agent 的本地会话历史，由新会话读取并接管上下文。</li>
+    <li>在终端内切换账号或模型时，会优先原生续聊；无法续聊时自动导出上下文继续对话。</li>
+    <li>从 Antigravity 恢复时，首次点击即可正确选中 Codex，后台刷新 Agent 安装信息时也会<span class="nb">保留你的选择<span class="ver">v0.18.5+</span>。</span></li>
+  </ul>
+
+  <h3>Antigravity 的自动恢复<span class="ver">v0.17.1+</span></h3>
+  <p>重启 Termexo 后，Antigravity 终端会自动按已记录的会话 ID（<code>--conversation</code>）或最近对话（<code>--continue</code>）恢复；会话中心恢复和任务流启动 Antigravity 时的分支遗漏也已修复。</p>
+
+  <div class="note">恢复工作空间布局，不等于让已经退出的进程原地继续。退出应用或重启电脑后，普通 Shell 中未保存的工作不能靠布局恢复找回；Agent 历史上下文应通过原生会话恢复。</div>
+</section>
+
+<!-- ================= 04 ================= -->
+<section class="chapter" id="c04">
+  <span class="chapter-no">04</span>
+  <h2 class="chapter">账号、模型与网络</h2>
+  <div class="chapter-meta">最低适用版本：<b>v0.12.1</b>　｜　标题栏切换模型 <b>v0.13.0+</b>　｜　多账号扩展与 API 拉取模型 <b>v0.16.0+</b></div>
+
+  <h3>登录账号</h3>
+  <p>在设置中管理隔离的登录账号，按对应 CLI 的提示完成授权。启动终端时选定账号；终端标题栏会显示当前账号。切换标题栏账号会重启该终端并开始新会话，先保存或交接当前工作。</p>
+  <ul>
+    <li><b>多账号范围扩展：</b>在「设置 → 账号管理」中，可为 OpenCode（<code>XDG_DATA_HOME</code>）、Pi Agent（<code>PI_CODING_AGENT_DIR</code>）和 Grok Build（<code>GROK_HOME</code>）创建独立隔离账号，支持启动弹窗选账号、按账号扫描会话，以及在终端顶部<span class="nb">标签直接切换<span class="ver">v0.16.0+</span>。</span></li>
+    <li>多账号登录与切换的稳定性同步修复：Windows 登录终端完成后按 CLI 退出码退出并回读状态；系统账号与重连登录终端不再混入模型 API Key 或运行时 Hook；已退出终端也能切换账号；删除默认账号时会恢复系统账号并<span class="nb">清理托管目录<span class="ver">v0.16.0+</span>。</span></li>
+  </ul>
+
+  <h3>模型 Profile</h3>
+  <ol>
+    <li>打开模型配置，创建 Profile，填写名称、模型标识、Endpoint 和 API Key。按供应商提供的真实参数填写，不要使用文档示例当作凭据。</li>
+    <li>确认协议与所选 Agent 相匹配。Claude Code 的兼容后端需要支持相应 Anthropic 接口；不是任意模型地址都能直接使用。</li>
+    <li>保存后，在启动或恢复终端时选择 Profile，先发起一条简短请求验证。切换现有终端前，阅读界面提示并确认当前任务可以中断。</li>
+  </ol>
+  <ul>
+    <li><b>标题栏切换模型：</b>可直接从终端标题栏切换 Claude Code 或 Codex 会话的模型，模型设置与启<span class="nb">动选项更集中<span class="ver">v0.13.0+</span>。</span></li>
+    <li><b>从 API 拉取模型：</b>在「设置 → 模型」中点击「从 API 拉取可用模型」，查询 Anthropic 或 OpenAI 兼容接口的 <code>/v1/models</code>，并在下拉框直接选择；支持当前输入的 API Key 或系统凭据库中已保存的 Key，并自动走当<span class="nb">前工作区代理<span class="ver">v0.16.0+</span>。</span></li>
+  </ul>
+  <p>API Key 由 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service 保存。余量面板按 Profile 显示支持查询的额度，Antigravity 的余量通过 HTTP Quota 接口查询。Grok Build 用量卡片可识别免费额度已用尽；若没有可用百分比，会显示无法查询，不会把未知额度当成 0% 已使用。界面标为估算或不可用的数据，不应当作官方账单。</p>
+
+  <h3>Antigravity 的模型与状态回传</h3>
+  <p>Antigravity 不使用 Termexo 的模型 Profile。它的模型与推理强度在新建终端的对话框里选择，可选项由本机的 agy 提供。</p>
+  <ul>
+    <li>状态回传默认启用：启动或重连 Antigravity 终端时，Termexo 自动安装并刷新状态回传配置，开箱即可追踪思考、运行工具与等<span class="nb">待回答的状态<span class="ver">v0.17.1+</span>。</span>V0.12.1 指南中「可在设置中关闭」的独立开关已被移除。</li>
+    <li>Termexo 只认自己写入的那一段状态行，不会改动你自己配置的状态行。</li>
+    <li>支持 <code>--settings</code> 的 Antigravity CLI 使用会话专属配置接入状态栏，同时保留用户已有<span class="nb">的状态栏命令<span class="ver">v0.19.0+</span>。</span></li>
+  </ul>
+
+  <h3>代理与 npm 网络</h3>
+  <p>需要代理时，在网络配置中创建全局或工作空间 Profile，按实际环境填写代理和 npm registry，测试连接后再启动终端或安装 CLI。工作空间配置优先于全局配置；调整后应重新启动相关终端，使新环境生效。应用更新的自动与大陆加速模式也会优先使用全局默认代理（含 SOCKS）、TLS 与 npm <span class="nb">镜像源<span class="ver">v0.18.0+</span>。</span></p>
+</section>
+
+<!-- ================= 05 ================= -->
+<section class="chapter" id="c05">
+  <span class="chapter-no">05</span>
+  <h2 class="chapter">任务、Git 与项目工具</h2>
+  <div class="chapter-meta">最低适用版本：<b>v0.12.1</b>　｜　提交图谱 <b>v0.14.0+</b>　｜　提交详情与分支对比 <b>v0.17.0+</b></div>
+
+  <h3>把任务交给 Agent</h3>
+  <ol>
+    <li>进入任务看板，新建任务，写清目标、项目目录、优先级和验收标准，例如「新增搜索框；空输入显示全部；测试通过」。</li>
+    <li>选择 Agent 与模型后启动执行。任务会关联一个真实终端，并切回终端视图，便于检查启动状态和处理授权。</li>
+    <li>跟踪待办、执行中、已完成、已验收等状态。Agent 完成后，检查实际输出和验收标准；不符合时补充反馈继续处理，通过后再验收。</li>
+  </ol>
+  <p>通过 MCP 创建或更新任务时，可以为单个任务指定 Agent 账号及要加载的 MCP <span class="nb">工具配置<span class="ver">v0.17.2+</span>。</span>OpenCode 启动后输入框仍为空时，Termexo 会再尝试发送一次，减少<span class="nb">首条指令丢失<span class="ver">v0.17.2+</span>。</span></p>
+
+  <h3>检查 Git 改动</h3>
+  <p>选中对应终端后打开 Git 视图，查看分支、提交和文件 Diff；可切换单栏/双栏显示。Git 视图跟随当前终端的工作目录，以该终端启动时的 HEAD 为会话基线。</p>
+  <ul>
+    <li>文件改动较多时，用工具栏的上下箭头按变更位置翻动（快捷键 <code>Alt+↑ / Alt+↓</code>）。一次跳过一处连续改动，而不是一行一行走；跳到的位置会被标出，并保留引出这处改动的上文。</li>
+    <li><b>提交图谱：</b>在 Git 标签中打开「提交图谱」，选择本地分支或已同步的远程分支；彩色连线显示分叉和合并，提交说明、作者、时间和<span class="nb">哈希分列显示<span class="ver">v0.14.0+</span>。</span></li>
+    <li>提交图行高由 48 px 缩至 32 px，一屏可看更多记录；点「加载更早提交」可继续查看当前筛选<span class="nb">范围内的历史<span class="ver">v0.17.0+</span>。</span></li>
+    <li><b>提交详情：</b>点选一条提交即可查看说明、作者、时间、哈希和变更文件，选择文件查看具体增删；合并提交的文件变化以第一<span class="nb">父提交为基准<span class="ver">v0.17.0+</span>。</span></li>
+    <li><b>分支对比：</b>选择本地分支或已获取的远程分支，查看两边各自独有的提交数，以及从基准分支到目标分支的逐文件差异；支持<span class="nb">交换对比方向<span class="ver">v0.17.0+</span>。</span></li>
+  </ul>
+  <div class="warn">「会话改动」是这段时间里观察到的仓库差异，不是该 Agent 独占的操作记录。编辑器、其他终端和其他 Agent 的同期修改也可能出现。提交前仍应逐项审查。</div>
+
+  <h3>复用提示词与交接上下文</h3>
+  <ul>
+    <li>提示词资产可保存、搜索、收藏和复用已提交的提示词；草稿按终端分别恢复。复用前检查路径、账号和任务背景。</li>
+    <li>会话交接可按终端或工作空间整理任务、提示词、终端输出和 Git 信息，并控制 Token 预算。</li>
+    <li>先预览交接包，核对目标、已做事项、验证结果、风险和下一步，再导出 Markdown/JSON，或交给另一 Agent 继续。</li>
+    <li>提示词、交接与字体、分屏等入口集中在终<span class="nb">端工具面板中<span class="ver">v0.14.0+</span>。</span></li>
+  </ul>
+  <div class="warn">自动脱敏不能保证覆盖所有秘密。分享前人工检查 API Key、访问令牌、内部地址、客户数据和源代码权限。交接包是上下文文档，不是原生会话文件的无损转换。</div>
+
+  <h3>内容预览与常用操作</h3>
+  <p>从标签栏新建内容预览，可同时打开多个文件、图片或网站标签，并拖动调整预览宽度。代码只添加语法高亮，保留原始换行、空格和缩进；Agent 也可通过 MCP 打开项目或网页预览。切到预览时，预览会使用右侧工作状态栏让出的空间；切回终端时状态栏恢<span class="nb">复原展开状态<span class="ver">v0.17.0+</span>。</span></p>
+  <p>常用操作在同一窗口完成 Agent 选择或启动、识别与审核，支持全选、逐项编辑和自动去重，确认按钮固定在底部。保存常用命令时可指定工作目录和环境变量；运行时按该命令的配置启动。环境变量可能包含敏感值，分享命令前先检查内容。各工作区打开的工具（常用操作、任务、Git、会话中心）会被记住，<span class="nb">重启后恢复<span class="ver">v0.18.5+</span>。</span></p>
+
+  <h3>通知与提醒</h3>
+  <p>Windows 使用系统通知与任务栏提醒，macOS 使用通知中心；实际显示受系统设置影响。顶部的第三方通知开关统一暂停或恢复已配置渠道，消息包含时间与会话信息。桌面微信通知仅在 Windows 上提供，各渠道仍需单独启用。</p>
+  <p>等待输入和异常提醒缩在工作区顶部，不再盖住工作区；终端和任务看板可继续使用。通知列表在铃铛下方展开，按 Esc 或<span class="nb">点击外部关闭<span class="ver">v0.15.0+</span>。</span>窄窗口下，通知和远程连接状态会缩成紧凑图标，为当前标签与新建<span class="nb">按钮留出位置<span class="ver">v0.15.0+</span>。</span></p>
+</section>
+
+<!-- ================= 06 ================= -->
+<section class="chapter" id="c06">
+  <span class="chapter-no">06</span>
+  <h2 class="chapter">AI 操控（MCP）</h2>
+  <div class="chapter-meta">最低适用版本：<b>v0.12.1</b>　｜　任务账号/工具与局域网访问 <b>v0.17.2+</b></div>
+
+  <p>让一个 AI 操作另一个 AI，少做传话和复制粘贴。MCP 是 AI 与 Termexo 之间的连接。连好后，你在一个 Agent 中说出要求，它就能找到其他终端、发送消息、提交回车并读取回复。支持 Claude Code、Codex、OpenCode、Pi Agent、Grok Build 和 Antigravity CLI 这 6 种 Agent；日常使用不用写代码，也不用记工具名。</p>
+
+  <h3>第一次用：只需 3 步</h3>
+  <p>先添加项目工作区，安装并登录 Agent CLI，确认它能正常启动。MCP 不代替 Agent 的账号、模型或额度。使用期间保持 Termexo 运行。</p>
+  <ol>
+    <li><b>开启：</b>在桌面「设置 → AI 操控（MCP）」开启本地服务，保留自动连接，勾选终端权限；需要任务看板时再确认任务权限。点击「应用」，看到「运行中」。通常不用改端口。</li>
+    <li><b>重启 Agent：</b>在 Termexo 中新开或重新启动 AI 终端，让它读取连接配置。以上 6 种 Agent 均支持自动连接；Claude attach 会话要重启原进程。</li>
+    <li><b>说话：</b>复制下方示例到刚启动的 AI 终端，按回车发送。AI 会自己选择工具。不要粘贴到普通 PowerShell 或 CMD 命令行。</li>
+  </ol>
+  <pre><code>请通过 Termexo MCP 列出我的工作区和终端，告诉我哪些正在运行。先不要修改任何内容。</code></pre>
+  <div class="note">成功标志：AI 调用 Termexo 工具，返回你电脑上的真实工作区和终端。只回答「我可以」还不能说明已连接；「运行中」只表示服务就绪。自动连接无需手填地址、令牌或配置文件。</div>
+
+  <h3>第一次操控另一个 Agent：发送 hi</h3>
+  <p>先在 Termexo 打开一个 OpenCode 终端，等待它能接收消息。再把下面的话发给已连接 MCP 的 Codex、Claude Code 或其他 Agent：</p>
+  <pre><code>请通过 Termexo MCP 找到当前工作区中正在运行的 OpenCode 终端，发送 hi 并提交回车，然后读取它的回复。如果有多个匹配的终端，先列出名称让我选择。</code></pre>
+  <p>把 OpenCode 换成其他 Agent 名称，就能操作对应的已有终端。提示词进入输入框只是送达；提交回车后还要读取真实输出，不能把「已发送」或「已启动」当作「已完成」。</p>
+
+  <h3>还可以这样说</h3>
+  <ul>
+    <li><b>终端：</b>「在当前工作区开一个普通终端，运行 git status，并告诉我结果。」需要终端权限，允许 AI 开关终端、发命令、读输出。</li>
+    <li><b>任务：</b>「创建一个 Claude Code 任务，标题是‘梳理项目结构’，先保存，不要执行。」需要任务权限；还可以要求执行、停止、继续任务。</li>
+    <li><b>设置：</b>「把 Termexo 的终端字号改为 18。」需要单独开启设置权限，才能修改语言、字号及已有模型 / 网络配置。</li>
+  </ul>
+  <p>终端和任务权限默认允许执行。任务看板支持 Claude Code、Codex、OpenCode、Pi Agent、Grok Build；Antigravity 可通过已有终端收发消息，但不是任务执行器。新建普通终端得到 Shell，不会自动变成已配置的 Agent。多个匹配时说清名称；指定模型前先配好账号和模型。</p>
+
+  <h3>MCP 的新增能力<span class="ver">v0.17.2+</span></h3>
+  <ul>
+    <li>通过 MCP 创建或更新任务时，可选择单个任务使用的 Agent 账号及 MCP 工具配置。</li>
+    <li>MCP 服务可按需开启局域网访问；连接仍需访问令牌，不要直接暴露给不可信网络。</li>
+  </ul>
+
+  <h3>没成功？先看这里</h3>
+  <ul>
+    <li><b>AI 找不到工具：</b>确认服务「运行中」、自动连接已勾选，再从 Termexo 重新启动 AI 会话。</li>
+    <li><b>提示无权限：</b>勾选对应权限，点击「应用」，重新连接 AI 以刷新工具列表；AI 客户端自己的工具审批也需要在那里处理。</li>
+    <li><b>提示登录过期：</b>Claude Code 输入 <code>/login</code>，按提示登录后再发消息。这是 AI 账号的问题。</li>
+    <li><b>没结果或超时：</b>让 AI 先读取终端输出或任务状态，再决定是否重试。提示词还在输入框时，需要提交回车。</li>
+  </ul>
+
+  <h3>进阶：连接 Termexo 外的 AI 应用</h3>
+  <p>仅当你使用这台电脑上、在 Termexo 外启动的 AI 应用时才需要手动配置。它须支持 Streamable HTTP MCP。浏览器里的云端 AI 不能直接访问这个本机地址。</p>
+  <ol>
+    <li>确认服务「运行中」，展开设置面板的「进阶」。默认地址是 <code>http://127.0.0.1:7421/mcp</code>；端口被占用时可修改，再点击「应用」。</li>
+    <li>在目标 AI 应用中找到 MCP 设置。接受 mcpServers JSON 的应用用「复制 JSON 配置」；Codex 的 config.toml 用「复制 TOML 配置」。合并 Termexo 条目，保留已有服务，不要粘贴到聊天输入框。</li>
+    <li>重新连接或重启该 AI 应用，发送上面的测试消息。复制内容已包含访问令牌，请妥善保管；修改端口或重新生成令牌后，手动配置需重新复制并更新。</li>
+  </ol>
+  <p>「AI 操控（MCP）」让 AI 操作 Termexo；「MCP Profile」给 AI 接入其他外部工具，两者独立。Grok 和 Antigravity 的自动连接会添加用户级配置条目，关闭自动连接或服务并应用后会移除 Termexo 自己添加的条目。</p>
+  <div class="note">完整工具与技术参考见仓库 <code>docs/mcp-server.md</code>（v0.19.0 分支）。</div>
+</section>
+
+<!-- ================= 07 ================= -->
+<section class="chapter" id="c07">
+  <span class="chapter-no">07</span>
+  <h2 class="chapter">手机与远程访问</h2>
+  <div class="chapter-meta">最低适用版本：<b>v0.12.1</b>　｜　远程主机管理 <b>v0.13.0+</b>　｜　移动端增强 <b>v0.18.3+</b></div>
+
+  <p>远程访问默认关闭。打开后，手机、平板或另一台电脑通过浏览器操作桌面端同一批工作空间和终端；不需要在手机上重新安装 Agent。</p>
+  <p>如果只需分享查看，可使用只读访问链接。只读连接不允许发送终端输入、执行操作或修改设置；需要操作时使用完整权限的连接。电脑仍需保持开机且 Termexo 持续运行。</p>
+
+  <h3>跨网络：通过自建中继连接</h3>
+  <p>桌面主动连接中继，无需公网 IP 或路由器端口映射。电脑需保持开机、Termexo 运行并连接中继；手机操作的仍是电脑上的终端。</p>
+  <ol>
+    <li>按 <code>termexo-relay</code> 文档部署双方可达的 HTTPS 中继，或获取管理员提供的入口。中继支持 Linux、macOS、Windows 的 x64 / arm64 和容器部署。</li>
+    <li>在桌面「设置 → 远程访问」中开启总开关，填写中继地址，通过注册码或中继账号登记设备。</li>
+    <li>若中继使用自签名证书，先核对管理员提供的 SHA-256 证书指纹，再填写界面中的指纹字段；不要填入不明来源的指纹。</li>
+    <li>连接成功后，复制中继访问链接或扫描二维码。手机使用 HTTPS 打开入口，按提示完成中继登录和桌面访问令牌校验；二者独立。级联中继会显示多个可用地址及转发路径。</li>
+  </ol>
+  <p>v2 握手后，会话帧采用 AES-256-GCM 加密，中继转发加密的终端会话。浏览器拒绝通过 HTTP 中继入口发送访问令牌。若连接失败，先检查中继地址、HTTPS 证书、设备登记状态和两端网络可达性。</p>
+
+  <h3>局域网 / VPN：直接连接桌面</h3>
+  <ol>
+    <li>打开设置中的「远程访问」，开启总开关。根据界面提示设置并保存监听地址与端口，默认端口为 7420。</li>
+    <li>供同一局域网设备使用时，选择可达的局域网监听地址，或监听所有网卡；仅监听 127.0.0.1 时只能本机访问。保留默认 HTTPS。</li>
+    <li>确认服务状态正常，在地址选择中选取当前可达的电脑地址，复制界面生成的访问链接，或显示二维码供自己的设备扫描。</li>
+    <li>手机连接同一局域网或可达该电脑的 VPN，在浏览器打开链接，按页面要求使用访问令牌连接。所填写的工作目录始终是运行桌面端那台电脑上的路径。</li>
+  </ol>
+  <p>默认使用自签名 HTTPS，首次访问时浏览器可能提示证书不受信任。先核对确实是自己的电脑、正确地址和可信网络，再按浏览器规则处理；不要忽略其他网站的证书警告。</p>
+
+  <h3>远程主机与连接状态<span class="ver">v0.13.0+</span></h3>
+  <p>可保存远程主机、检查连接状态，并在独立窗口打开主机。窄窗口下，远程连接状态会<span class="nb">缩成紧凑图标<span class="ver">v0.15.0+</span>。</span></p>
+
+  <h3>远程与移动端的改进</h3>
+  <ul>
+    <li>远程网页终端刷新更稳定：清屏指令先到时，终端会短暂保留原画面，等新内容到达后一起刷新，<span class="nb">减少闪屏<span class="ver">v0.17.2+</span>。</span></li>
+    <li>修复远程访问时终端反复初始化与闪屏：桌面窗口在后台时不再抢占 PTY 尺寸或焦点，软键盘高度变化不再触发<span class="nb">全屏清屏重放<span class="ver">v0.18.3+</span>。</span></li>
+    <li>移动端底部输入栏新增「/」按钮与实时斜杠命令提示浮层，覆盖 6 个 Agent，支持中英文搜索、点击填入、一键发送，以及「直发 / 到终端」唤起 CLI <span class="nb">原生菜单<span class="ver">v0.18.3+</span>。</span></li>
+    <li>恢复手机端顶栏右侧「工作状态」一键展开图标，修复软键盘高度变化导致菜单自<span class="nb">动关闭的问题<span class="ver">v0.18.3+</span>。</span></li>
+  </ul>
+
+  <h3>访问不了时，按顺序检查</h3>
+  <ul>
+    <li>桌面应用是否仍在运行，电脑是否休眠，远程服务是否显示错误。</li>
+    <li>链接是否用了实际局域网 IP。0.0.0.0 是监听设置，不是手机应打开的地址；手机上的 localhost 指的是手机自身。</li>
+    <li>两端网络是否可互通，访客 Wi-Fi 是否启用了设备隔离，Windows 或 macOS 防火墙是否允许所选端口在可信网络中访问。不要为此关闭整个防火墙。</li>
+    <li>端口或 IP 是否已改变，令牌是否已更换，HTTPS 与链接协议是否匹配。</li>
+  </ul>
+
+  <h3>使用边界与退出</h3>
+  <p>终端尺寸跟随当前正在操作的一端；手机窄屏会收为单终端，其他客户端可能需要横向查看。同一个终端上的输入会影响同一进程，避免两端同时输入。</p>
+  <p>远程页面不提供全部桌面本地文件导入导出或应用自更新能力。完成后可在电脑设置中关闭远程访问；更换访问令牌会使旧令牌失效，并断开已有连接。</p>
+  <div class="warn">访问令牌和二维码相当于远程控制凭证：持有者可能操作终端并影响电脑文件。不要发到公开群、Issue 或截图中。跨网络使用受管理的 HTTPS 中继；直连使用可信局域网或受控 VPN，不要直接暴露桌面监听端口。</div>
+</section>
+
+<!-- ================= 08 ================= -->
+<section class="chapter" id="c08">
+  <span class="chapter-no">08</span>
+  <h2 class="chapter">常见问题</h2>
+  <div class="chapter-meta">最低适用版本：<b>v0.12.1</b>　｜　各版本修复按条目标注</div>
+
+  <h3>安装 Agent 的 CLI</h3>
+  <p>在「设置 → 安装与更新」选择 Agent：未安装时一键安装，已有版本先检查。关闭设置后仍可查看结果。指定版本、命令和日志在高级选项中。</p>
+  <ul>
+    <li><b>官方 npm 包：</b>可以指定版本，失败时自动回滚到原来的版本；需要本机的 Node.js 与 npm，并使用当前生效的代理与 registry。</li>
+    <li><b>厂商安装与升级：</b>macOS 使用厂商提供的 shell 安装与更新脚本；Windows 上 Claude Code、Codex CLI 和 Antigravity 可使用官方安装方式，不支持指定版本或失败回滚。已安装的 Antigravity 点击「检查并更新」运行官方升级；OpenCode、Pi Agent 与 Grok Build 使用 npm。</li>
+    <li>安装与更新现在实时显示命令、耗时和输出，并可随时停止或重试<span class="ver">v0.18.6+</span>；agy 支持断点续传与 SHA-512 <span class="nb">校验<span class="ver">v0.18.7+</span>。</span></li>
+  </ul>
+
+  <h3>提示未检测到 Agent，或命令无法启动？</h3>
+  <p>先在设置中确认安装状态，再检查对应 CLI 是否能在系统终端启动。安装后重新检测；核对 PATH、Node/npm 环境、工作目录和网络配置。用 npm 装不上时可以改用厂商官方脚本，但两种方式装的是两份可执行文件，同时存在时实际运行哪一份由 PATH 决定。Antigravity 的命令行工具不在 PATH 上，Termexo 会到它安装器的固定位置去找。登录失败时，确认当前选择的隔离账号已完成授权。</p>
+
+  <h3>会话中心找不到历史，或恢复时提示会话无效？</h3>
+  <p>确认使用的是原账号与原项目目录，原生会话文件仍在，CLI 可以读取。更换账号、删除 CLI 数据或移动项目都可能影响恢复。不要手动修改原生会话 ID；必要时新建会话，并用经过检查的交接包继续。跨 Agent 或跨账号恢复时，Termexo 会尝试自动提取本地历史<span class="nb">并接管上下文<span class="ver">v0.18.0+</span>。</span></p>
+
+  <h3>模型请求失败，提示认证或接口错误？</h3>
+  <p>核对所选 Profile、模型名称、API Key、Endpoint 协议与路径；查看供应商是否支持该 CLI 所需接口。再检查余额与代理，保留错误码排查，但不要公开完整请求头或密钥。可用「从 API 拉取可用模型」直接<span class="nb">核对模型标识<span class="ver">v0.16.0+</span>。</span></p>
+
+  <h3>手机能看终端，但复制粘贴受限？</h3>
+  <p>浏览器剪贴板受安全上下文和权限限制。使用 HTTPS，按浏览器提示授权；仍不可用时手动选择复制或粘贴。窄屏终端可用手指拖拽滚动。移动端可用「/」按钮快速<span class="nb">调用斜杠命令<span class="ver">v0.18.3+</span>。</span></p>
+
+  <h3>如何更新 Termexo？</h3>
+  <ul>
+    <li>在「设置 → 应用更新」查看当前版本与更新内容，先下载再<span class="nb">决定何时安装<span class="ver">v0.15.0+</span>。</span>下载源可选自动、中国大陆加速或官方源，失败时回退官方源。</li>
+    <li>安装包用户也可从最新版本页面下载安装；npm 用户运行 <code>npx termexo@latest</code> 或更新全局安装。</li>
+    <li>v0.12.1 已移除内置 One Ring 工作流入口及其运行时，以减小安装包体积；普通 Agent 终端、任务看板和公开 MCP 功能继续提供。原工作流终端重新打开时按普通 Agent 启动，已有工作流数据保留在本机。</li>
+    <li>更新前保存文件，结束或交接正在运行的任务。<b>应用更新与 Agent CLI 升级是两件事</b>，CLI 在相应管理入口单独升级。</li>
+  </ul>
+
+  <h3>已修复的已知问题</h3>
+  <ul>
+    <li>Linux（WebKitGTK + fcitx5/Rime）中文重复提交已修复，输入法提交<span class="nb">只会发送一次<span class="ver">v0.18.4+</span>。</span></li>
+    <li><code>termexo --version</code> 可在无图形显示环境打<span class="nb">印版本并退出<span class="ver">v0.18.4+</span>。</span></li>
+    <li>Windows 更新安装后手动关闭软件会再次自动打开<span class="nb">的问题已修复<span class="ver">v0.18.7+</span>。</span></li>
+    <li>Windows 透明悬浮窗在 125%、150% 等显示缩放下的边<span class="nb">缘裁切已修复<span class="ver">v0.18.5+</span>。</span></li>
+  </ul>
+</section>
+
+<!-- ================= 09 ================= -->
+<section class="chapter" id="c09">
+  <span class="chapter-no">09</span>
+  <h2 class="chapter">数据与安全</h2>
+  <div class="chapter-meta">最低适用版本：<b>v0.12.1</b></div>
+
+  <ul>
+    <li>Termexo 默认本地工作，没有 Termexo 账号或强制云同步；工作空间等状态保存在本机，API Key 由 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service 保存。</li>
+    <li>设置里的「存储」面板说明数据目录在哪、里面有哪些文件、各占多大，以及当前运行的可执行文件路径与版本。数据库是最值得关注的一项。</li>
+    <li>数据目录可以迁移到别的磁盘：选一个空目录，Termexo 会把内容复制过去并记录下来，下次启动使用新位置。迁移不会删除原来的副本，面板会告诉你它在哪，确认无误后再由你自行清理。目标目录必须为空。</li>
+    <li>Agent CLI 仍会按你选择的模型服务发送请求。哪些代码和上下文会离开电脑，取决于 CLI、供应商配置及其隐私政策。</li>
+    <li>官网有独立的第三方访问统计；它不是桌面应用或远程工作台的会话统计，也不代表下载量。</li>
+  </ul>
+  <div class="note">遇到问题可在 GitHub Issues 提交：注明 Termexo、操作系统、芯片架构与 CLI 版本、复现步骤、预期和实际结果，附脱敏后的错误信息。提交前遮盖账号、密钥、令牌、二维码与敏感路径。</div>
+  <p class="small">在线最新版：https://www.termexo.com/guide.html　｜　版本更新记录：https://github.com/gemron/Termexo/releases</p>
+</section>
+
+<!-- ================= 附录 A ================= -->
+<section class="appendix" id="cA">
+  <span class="chapter-no">附录 A</span>
+  <h2 class="chapter">功能—最低版本索引</h2>
+  <div class="chapter-meta">未列出的功能自 <b>v0.12.1</b> 起可用；以下为 v0.13.0 – v0.19.0 新增或显著变更的功能。</div>
+
+  <table>
+    <thead><tr><th>功能 / 变更</th><th>最低版本</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>紧凑标签栏、「⋯」菜单</td><td>v0.13.0</td><td>设置与远程工具移入「⋯」；常用操作/任务/Git/会话中心收进「新建」</td></tr>
+      <tr><td>最大化终端 / 占满布局</td><td>v0.13.0</td><td>终端标题栏按钮，Shift+Esc 恢复</td></tr>
+      <tr><td>标题栏切换模型</td><td>v0.13.0</td><td>Claude Code / Codex 会话</td></tr>
+      <tr><td>保存远程主机</td><td>v0.13.0</td><td>检查连接状态、独立窗口打开</td></tr>
+      <tr><td>标签溢出下拉菜单</td><td>v0.14.0</td><td>放不下的标签收进「新建」旁菜单</td></tr>
+      <tr><td>终端工具面板</td><td>v0.14.0</td><td>终端数量、提示词/交接、字体、分屏</td></tr>
+      <tr><td>Ctrl+点击跨行长路径</td><td>v0.14.0</td><td>在项目目录内查找完整文件名并预览</td></tr>
+      <tr><td>Git 提交图谱</td><td>v0.14.0</td><td>按本地或已同步远程分支查看</td></tr>
+      <tr><td>应用更新页</td><td>v0.15.0</td><td>查看当前版本与更新内容</td></tr>
+      <tr><td>先下载后安装</td><td>v0.15.0</td><td>下载时可继续工作，显示进度与校验</td></tr>
+      <tr><td>下载源与国内加速</td><td>v0.15.0</td><td>自动 / 中国大陆加速 / 官方源，失败回退</td></tr>
+      <tr><td>通知不遮挡工作区</td><td>v0.15.0</td><td>提示条缩在顶部，铃铛列表 Esc 关闭</td></tr>
+      <tr><td>窄窗口适配</td><td>v0.15.0</td><td>保留当前标签，状态缩为图标</td></tr>
+      <tr><td>OpenCode / Pi / Grok 多账号</td><td>v0.16.0</td><td>XDG_DATA_HOME / PI_CODING_AGENT_DIR / GROK_HOME</td></tr>
+      <tr><td>从 API 拉取模型列表</td><td>v0.16.0</td><td>Anthropic / OpenAI 兼容 /v1/models</td></tr>
+      <tr><td>提交图密度与加载更早</td><td>v0.17.0</td><td>行高 48→32 px</td></tr>
+      <tr><td>提交详情</td><td>v0.17.0</td><td>文件增删；合并提交以第一父提交为基准</td></tr>
+      <tr><td>分支对比</td><td>v0.17.0</td><td>独有提交数、逐文件差异、交换方向</td></tr>
+      <tr><td>内容预览铺满</td><td>v0.17.0</td><td>使用右侧工作状态栏空间</td></tr>
+      <tr><td>Antigravity 状态回传默认启用</td><td>v0.17.1</td><td>独立开关移除；启动/重连自动刷新</td></tr>
+      <tr><td>Antigravity 自动恢复会话</td><td>v0.17.1</td><td>--conversation 或 --continue</td></tr>
+      <tr><td>MCP 任务指定账号与工具</td><td>v0.17.2</td><td>创建/更新任务时选择 Agent 账号与 MCP 工具配置</td></tr>
+      <tr><td>MCP 局域网访问</td><td>v0.17.2</td><td>按需开启，连接仍需令牌</td></tr>
+      <tr><td>远程终端刷新稳定</td><td>v0.17.2</td><td>清屏指令先到时保留画面</td></tr>
+      <tr><td>3D 悬浮窗与 Token 遥测</td><td>v0.18.0</td><td>置顶透明、状态/速率/余量、通知跳转</td></tr>
+      <tr><td>跨 Agent 恢复接管</td><td>v0.18.0</td><td>选择目标 Agent/模型/账号，自动提取本地历史</td></tr>
+      <tr><td>六 Agent 状态追踪</td><td>v0.18.0</td><td>启动/运行/等待/空闲识别修正</td></tr>
+      <tr><td>更新走全局代理与镜像</td><td>v0.18.0</td><td>含 SOCKS、TLS、npm 镜像；官方源跳过镜像</td></tr>
+      <tr><td>悬浮窗三视图与迷你曲线</td><td>v0.18.2</td><td>活动/全部/通知；每终端 SVG Token 曲线；贴边缩小</td></tr>
+      <tr><td>远程闪屏修复</td><td>v0.18.3</td><td>后台不抢 PTY 尺寸/焦点，软键盘变化不清屏</td></tr>
+      <tr><td>移动端「/」斜杠命令</td><td>v0.18.3</td><td>6 个 Agent，中英文搜索、直发/到终端</td></tr>
+      <tr><td>移动端工作状态面板</td><td>v0.18.3</td><td>恢复顶栏右侧入口</td></tr>
+      <tr><td>Linux 中文重复提交修复</td><td>v0.18.4</td><td>WebKitGTK + fcitx5/Rime</td></tr>
+      <tr><td>termexo --version 修复</td><td>v0.18.4</td><td>无图形环境可用</td></tr>
+      <tr><td>会话中心首次选 Codex 修复</td><td>v0.18.5</td><td>从 Antigravity 恢复时</td></tr>
+      <tr><td>工作区工具开关记忆</td><td>v0.18.5</td><td>常用操作/任务/Git/会话中心，重启恢复</td></tr>
+      <tr><td>Agent 安装实时输出</td><td>v0.18.6</td><td>命令、耗时、stdout/stderr、复制日志</td></tr>
+      <tr><td>取消安装超时与停止/重试</td><td>v0.18.6</td><td>终止子进程树</td></tr>
+      <tr><td>agy 断点续传</td><td>v0.18.7</td><td>SHA-512 校验，显示体积/百分比/网速</td></tr>
+      <tr><td>Windows 更新后自动打开修复</td><td>v0.18.7</td><td>更新助手只等待安装器进程</td></tr>
+      <tr><td>外观主题</td><td>v0.19.0</td><td>潮汐 / 琥珀 / 鸢尾 / 松林</td></tr>
+      <tr><td>界面字体与 12–16 px 字号</td><td>v0.19.0</td><td>独立于终端文字，重启恢复</td></tr>
+      <tr><td>Antigravity --settings 状态栏</td><td>v0.19.0</td><td>会话专属配置，保留用户原有命令</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note" style="margin-top:22px">
+    <b>关于「最低适用版本」：</b>表中版本指该功能首次可用的 Termexo 版本，依据 GitHub 仓库 <code>docs/releases/</code> 的发布记录整理。补丁版本（如 v0.18.1）只调整既有功能，不改变最低版本要求。若同一功能在后续版本继续修复，以最后一次修复版本作为“完整可用”的参考。
+  </div>
+
+  <div class="footer">
+    <span>Termexo 使用说明 · v0.19.0 修订版 · 2026-12-02</span>
+    <span>依据官方 V0.12.1 与 v0.13.0–v0.19.0 发布记录整理</span>
+  </div>
+</section>
+
+
+  </main>
+</div>
+
+<button class="to-top" id="toTop" aria-label="返回顶部" title="返回顶部">↑</button>
+
+<script>
+(function(){
+  var progress = document.getElementById('progress');
+  var toTop = document.getElementById('toTop');
+  var menuBtn = document.getElementById('menuBtn');
+  var sidebar = document.getElementById('sidebar');
+
+  function onScroll(){
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - doc.clientHeight;
+    var pct = max > 0 ? (doc.scrollTop / max) * 100 : 0;
+    progress.style.width = pct.toFixed(2) + '%';
+    toTop.classList.toggle('show', doc.scrollTop > 600);
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+
+  toTop.addEventListener('click', function(){
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
+
+  function closeNav(){
+    document.body.classList.remove('nav-open');
+    menuBtn.setAttribute('aria-expanded','false');
+  }
+  menuBtn.addEventListener('click', function(){
+    var open = document.body.classList.toggle('nav-open');
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('click', function(e){
+    if (!document.body.classList.contains('nav-open')) return;
+    if (sidebar.contains(e.target) || menuBtn.contains(e.target)) return;
+    closeNav();
+  });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape') closeNav();
+  });
+  sidebar.addEventListener('click', function(e){
+    if (e.target.closest('a') && window.innerWidth <= 920) closeNav();
+  });
+
+  // 表格横向滚动容器
+  document.querySelectorAll('.content table').forEach(function(t){
+    if (t.parentElement.classList.contains('table-wrap')) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'table-wrap';
+    t.parentNode.insertBefore(wrap, t);
+    wrap.appendChild(t);
+  });
+
+  // 侧栏高亮
+  var links = Array.prototype.slice.call(document.querySelectorAll('.sidebar a[data-target]'));
+  var map = {};
+  links.forEach(function(a){ map[a.getAttribute('data-target')] = a; });
+  var sections = Array.prototype.slice.call(document.querySelectorAll('section.chapter[id]'));
+  if ('IntersectionObserver' in window) {
+    var visible = new Set();
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if (en.isIntersecting) visible.add(en.target.id);
+        else visible.delete(en.target.id);
+      });
+      var current = null;
+      sections.forEach(function(s){ if (visible.has(s.id)) current = s.id; });
+      if (!current) return;
+      links.forEach(function(a){ a.classList.toggle('active', a.getAttribute('data-target') === current); });
+    }, {rootMargin:'-15% 0px -70% 0px', threshold:0});
+    sections.forEach(function(s){ io.observe(s); });
+  }
+
+  document.getElementById('printBtn').addEventListener('click', function(){ window.print(); });
+})();
+</script>
+</body>
+</html>
