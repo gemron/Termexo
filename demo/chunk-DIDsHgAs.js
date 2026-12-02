@@ -1,0 +1,2 @@
+import {a8 as l}from'./chunk-BsZmZRxF.js';import'./chunk-Clv3pH-s.js';import'./main-NJEYWNAE.js';import'./chunk-CAar9I_4.js';import'./chunk-CZ2cRC01.js';var n={escape:"\x1B",tab:"	",shiftTab:"\x1B[Z",enter:"\r",ctrlC:"",ctrlO:"",ctrlR:"",ctrlT:"",ctrlP:"",ctrlL:"\f",ctrlJ:`
+`,ctrlXThenM:"m",pageUp:"\x1B[5~",pageDown:"\x1B[6~",home:"\x1B[H",end:"\x1B[F"};function o(e){return e in l(false)}function E(e,t){return e==="shiftLeft"?"\x1B[1;2D":o(e)?l(t)[e]:n[e]}export{E as quickKeySequence};
