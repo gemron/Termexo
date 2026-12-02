@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="Guide navigation">
           <a href="./">Home</a>
-          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.12.1-en.pdf">Download PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.19.0-en.pdf">Download PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="Guide language">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English" aria-current="page" class="active">EN</a>
@@ -55,17 +55,18 @@
           <a href="#remote">07　Mobile &amp; remote access</a>
           <a href="#faq">08　FAQ</a>
           <a href="#privacy">09　Data &amp; security</a>
+          <a href="#versions">Feature version reference</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux desktop edition<br />V0.12.1 · English</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux desktop edition<br />V0.19.0 · English</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="en">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>User guide</h1>
           <p class="guide-lead">Start with your first workspace. Keep your terminals, Agents and project progress together.</p>
-          <p class="guide-meta">For V0.12.1 · Updated 2026-11-04 · Windows x64 / macOS Apple Silicon and Intel / Linux x64</p>
+          <p class="guide-meta">For V0.19.0 · Updated 2026-12-02 · Windows x64 / macOS Apple Silicon and Intel / Linux x64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.12.1-en.pdf">Download English guide · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.19.0-en.pdf">Download English guide · PDF</a>
             <a class="button secondary" href="#quick-start">Start reading ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>The English PDF matches this page and works offline. Labels and button locations may vary by app language or version. The workbench screenshot shows the Chinese interface.</p>
@@ -94,10 +95,23 @@
             <li><strong>Open a terminal.</strong> Click New on the tab bar, select an Agent, and confirm the working folder, account and model. Start it and enter a task. You can also open a regular terminal first to check the project path and command environment.</li>
           </ol>
           <p class="guide-callout">Start with a small check, such as: "Read this project and explain how to run its tests. Do not change any files yet." Confirm the folder, account and connection before assigning code changes.</p>
-
+          <h3>Update Termexo (v0.15.0+)</h3>
+          <ul>
+            <li>From an update notice choose View update, or go to Settings → App updates to check the current version and release notes.</li>
+            <li>Download first and install when ready. You can work while the download runs and follow verification in Settings. On Windows choose Quit and install. On macOS or Debian-based Linux, open the downloaded installer.</li>
+            <li>Choose Automatic, Mainland China acceleration or Official as the download source. Automatic prefers the accelerated mirror for Simplified Chinese. Termexo falls back to the official source if the mirror is out of date or validation fails.</li>
+            <li>Automatic and Mainland China acceleration use the global default proxy settings, including SOCKS, TLS and the configured npm registry when applicable (v0.18.0+). The Official source bypasses the custom mirror.</li>
+          </ul>
+          <h3>Agent installation and updates (v0.18.6+)</h3>
+          <ul>
+            <li>Open Settings → Install and update Agents to see the command, elapsed time and live output. You can copy the log.</li>
+            <li>Slow installations and updates can run beyond five minutes.</li>
+            <li>Stop the installer and its child processes from that panel. Review the log, adjust the network profile if needed, and retry.</li>
+            <li>Antigravity (agy) downloads report size, progress and speed, support resuming an interrupted transfer, and verify the installer using SHA-512 (v0.18.7+).</li>
+          </ul>
         </section>
 
-        <section id="workbench" class="guide-section" data-pdf-page>
+        <section id="workbench" class="guide-section">
           <h2>02 / Workspaces and terminals</h2>
           <p>A workspace groups a project folder, terminal tabs and a layout. Create separate workspaces for different projects, then rename or color-code them. Drag workspace rows to reorder projects; the row menu appears on hover or keyboard focus. Switching projects does not require rearranging every terminal.</p>
           <figure>
@@ -110,6 +124,13 @@
             <li>Open several tabs, select the terminals to display, and adjust the grid. Choose 1 to 6 rows/columns or maximize a terminal. Drag tabs to reorder them.</li>
             <li>Each terminal runs a separate real process. Agents editing the same folder can affect each other's work. Use separate directories or Git worktrees when changes need isolation.</li>
           </ul>
+          <p><strong>Compact tab bar (v0.13.0+).</strong> Use New to open Common Actions, Tasks, Git and Session Center. Settings and remote tools are under More. Maximize terminal hides the sidebars and tabs. Fill layout keeps the workbench controls visible. Press <code>Shift+Esc</code> to restore the layout.</p>
+          <p><strong>Tabs and tools (v0.14.0+).</strong> Find tabs that no longer fit in the menu beside New. The Terminal tools panel makes terminal count, prompts, handoffs, fonts and split controls available together. Hold <code>Ctrl</code> and click a wrapped file path to find and preview it in the project folder.</p>
+          <h3>Appearance and readability (v0.19.0+)</h3>
+          <ul>
+            <li>In Settings → Appearance, choose <strong>Tide, Amber, Iris or Pine</strong>. Tide is the default, with deep blue surfaces and a mint accent. Workbench, terminals and the floating widget share the palette. You can keep a custom workspace accent.</li>
+            <li>Choose the interface font and text size from <strong>12–16 px</strong> separately from terminal text. Preferences persist across restarts. Secondary text has higher contrast, and wide, short windows can keep terminals side by side.</li>
+          </ul>
           <h3>Understand status alerts</h3>
           <ul>
             <li><strong>Running / thinking:</strong> the Agent is processing a task or using tools.</li>
@@ -118,10 +139,15 @@
           </ul>
           <p class="guide-callout">Automatic confirmation reduces approval prompts and expands what an Agent may execute without asking each time. Keep manual confirmation for unfamiliar or sensitive projects. An AUTO badge is not a security review.</p>
           <p>Workspace Agent icons follow terminal order and use state colors; hover to see the latest window name. When an Agent finishes, Confirm completion clears its notice; it does not replace task verification. Git confirms the selected terminal's branch; an unconfirmed branch or a non-Git folder stays blank.</p>
-
+          <h3>3D floating widget and token activity (v0.18.0+)</h3>
+          <ul>
+            <li>Open the always-on-top widget from the Work Status header or the top-bar menu. See Agent state, token consumption, rate and available quota. Click a notification to return to its terminal. The interactive 3D plane spins faster as active Agents consume more tokens.</li>
+            <li>Use Activity, All and Notifications. The default Activity view shows active terminals next to their provider quotas. Hover to highlight the associated terminal or quota card (v0.18.2+).</li>
+            <li>Compare token rates and totals with per-terminal charts. Drag the widget to either screen edge or collapse it into an edge tab. It remembers the side you chose (v0.18.2+).</li>
+          </ul>
         </section>
 
-        <section id="sessions" class="guide-section" data-pdf-page>
+        <section id="sessions" class="guide-section">
           <h2>03 / Resume sessions</h2>
           <ol>
             <li>Open the Session Center and search for local Claude Code, Codex, OpenCode, Pi Agent, Antigravity or Grok Build sessions. Narrow the list by project, account or other available filters.</li>
@@ -130,12 +156,22 @@
           </ol>
           <p>Termexo discovers native session records read-only; it does not rewrite history to simulate recovery. Resuming context depends on the original session files, account, CLI version and project path still being available.</p>
           <p class="guide-callout">Restoring a workspace layout does not bring an exited process back to life. After closing the app or restarting the computer, unsaved work in a regular shell cannot be recovered from the layout. Use native session recovery for an Agent's saved context.</p>
+          <h3>Resume settings and cross-Agent handoff (v0.18.0+)</h3>
+          <ul>
+            <li>Choose the target Agent, model and account in the resume dialog. The previous configuration is selected by default.</li>
+            <li>For sessions from any of the six supported Agents, Termexo can extract local conversation history and pass it to the new session when changing Agent or account.</li>
+            <li>When switching account or model from a terminal, Termexo tries native resume first and exports context when necessary.</li>
+            <li>When resuming from Antigravity, the dialog accepts Codex on the first selection and keeps the selection during background availability checks (v0.18.5+).</li>
+          </ul>
+          <h3>Automatic Antigravity resume (v0.17.1+)</h3>
+          <p>After restarting Termexo, an Antigravity terminal uses the recorded session ID (<code>--conversation</code>) or the most recent conversation (<code>--continue</code>). Session Center and the task flow also pass the branch when starting Antigravity.</p>
         </section>
 
         <section id="profiles" class="guide-section">
           <h2>04 / Accounts, models and network</h2>
           <h3>Sign-in accounts</h3>
           <p>Manage isolated sign-in accounts in Settings and follow the corresponding CLI's authorization flow. Select an account when launching a terminal; its header shows the current account. Switching accounts there restarts the terminal with a new session, so save or hand off current work first.</p>
+          <p>In v0.16.0 and later, Account Management supports isolated profiles for OpenCode, Pi Agent and Grok Build. Choose a profile at launch, find sessions by account or switch profiles in the terminal header. Termexo tries native resume and falls back to a context handoff when needed (v0.18.0+).</p>
           <h3>Model profiles</h3>
           <ol>
             <li>Open model settings and create a profile with a name, model identifier, endpoint and API key. Use the actual values provided by your supplier; documentation examples are not credentials.</li>
@@ -143,14 +179,15 @@
             <li>Save the profile, select it when starting or resuming a terminal, and send a short test request. Before switching an existing terminal, read the app's notice and make sure the current task can be interrupted.</li>
           </ol>
           <p>API keys are stored in Windows Credential Manager, macOS Keychain or Linux Secret Service. The allowance panel shows reported quota for supported profiles, with Antigravity queried directly through its HTTP Quota endpoint. Grok Build's usage card recognizes an exhausted free allowance; an unavailable percentage is shown as unavailable, not as 0% used. Values marked as estimates or unavailable are not official billing data.</p>
+          <p>Switch Claude Code or Codex models from the terminal header (v0.13.0+). In Settings → Models, choose Fetch available models to query an Anthropic or OpenAI-compatible <code>/v1/models</code> endpoint using the current workspace proxy (v0.16.0+).</p>
           <h3>Antigravity's models and status feed</h3>
           <p>Antigravity does not use Termexo's model profiles. Its model and reasoning effort are chosen in the new-terminal dialog, from what the agy on this machine offers.</p>
-          <p>It also has no per-launch configuration of any kind, so for a terminal to know whether it is thinking, running a tool or waiting for an answer, Termexo writes into the status line in agy's own settings. This is on by default and can be turned off in Settings, which puts back whatever status line you had. Termexo only recognises the block it wrote itself and never touches one of your own.</p>
+          <p>Status reporting is enabled by default. Termexo refreshes the configuration on launch or reconnect so it can recognize when Antigravity is thinking, running tools or waiting for input (v0.17.1+). With Antigravity CLI versions that support <code>--settings</code>, Termexo uses per-session settings and preserves your existing status-line command (v0.19.0+).</p>
           <h3>Proxies and npm networking</h3>
           <p>If you need a proxy, create a global or workspace network profile. Enter the real proxy and npm registry settings, test connectivity, then start terminals or install CLIs. Workspace settings take precedence over global settings. Restart affected terminals after changing the profile so they receive the new environment.</p>
         </section>
 
-        <section id="tasks" class="guide-section" data-pdf-page>
+        <section id="tasks" class="guide-section">
           <h2>05 / Tasks, Git and project tools</h2>
           <h3>Assign a task to an Agent</h3>
           <ol>
@@ -162,6 +199,11 @@
           <p>Select the relevant terminal and open the Git view to inspect branches, commits and file diffs, in a single-column or side-by-side layout. The Git view follows the active terminal's working folder and uses the HEAD recorded when that terminal started as the session baseline.</p>
           <p>In a file with many edits, the arrows in the toolbar step through the changes (<code>Alt+Up</code> and <code>Alt+Down</code>), one run of changed lines at a time rather than line by line. Where a jump lands is marked, and the lines leading into the change stay in view.</p>
           <p class="guide-callout">Session changes are repository differences observed during that period, not an exclusive record of this Agent's actions. Edits from an editor, other terminals or other Agents may also appear. Review each change before committing.</p>
+          <ul>
+            <li>Open Commit graph for local or fetched remote branches. Colored lines show branch splits and merges (v0.14.0+).</li>
+            <li>Select a commit to see its metadata, changed files and diffs. Merge commits use their first parent as the baseline. Select Load earlier commits for more history (v0.17.0+).</li>
+            <li>Use Branch comparison to see each branch's unique commit count and file-by-file differences from base to target. You can reverse the comparison (v0.17.0+).</li>
+          </ul>
           <h3>Reuse prompts and hand off context</h3>
           <ul>
             <li>Prompt assets let you save, search, favorite and reuse submitted prompts. Drafts are restored per terminal. Check paths, accounts and task context before reusing a prompt.</li>
@@ -173,11 +215,13 @@
           <p>Create content preview tabs from the tab bar. Open several files, images or websites, adjust the preview width, and highlight code while preserving its original lines, spaces and indentation. Agents can also open project and web previews through MCP.</p>
           <p>Saved actions keep Agent selection or startup, discovery and review in one window. Select all, edit individual entries and remove duplicates before confirming from the fixed footer.</p>
           <p>Saved commands can include a working directory and environment variables, which are applied when the command starts. Check environment values before sharing a command, as they may contain sensitive data.</p>
+          <p>Previews use the space normally taken by Work Status. The panel returns to its previous state when you switch to a terminal (v0.17.0+). Termexo remembers open Common Actions, Tasks, Git and Session Center tabs per workspace and restores them after restart (v0.18.5+).</p>
           <h3>Notifications</h3>
           <p>Windows uses system notifications and taskbar attention; macOS uses Notification Center, subject to system settings. The toolbar master switch pauses or resumes configured third-party channels. Messages include time and session context. Desktop WeChat delivery is available on Windows, and each channel still requires its own opt-in.</p>
+          <p>Input and error notices stay in a compact strip above the workbench so you can keep using the terminal and task board. Open the full list from the bell. Press Esc or click outside to close it (v0.15.0+).</p>
         </section>
 
-        <section id="ai-control" class="guide-section" data-pdf-page>
+        <section id="ai-control" class="guide-section">
           <h2>06 / AI control (MCP)</h2>
           <p><strong>Let one AI operate another and spend less time carrying messages.</strong> MCP connects AI to Termexo. A connected Agent can find another terminal, send a prompt, submit Enter and read the reply. This works with Claude Code, Codex, OpenCode, Pi Agent, Grok Build and Antigravity CLI. Use everyday language; no code or tool names to memorize.</p>
           <h3>First time? Follow these 3 steps</h3>
@@ -200,7 +244,12 @@
             <li><strong>Settings:</strong> “Set the Termexo terminal font size to 18.” Enable settings access separately to change language, font size and existing model/network profiles.</li>
           </ul>
           <p>Terminal and task access allow execution by default. The task board runs Claude Code, Codex, OpenCode, Pi Agent and Grok Build. Antigravity accepts messages through an existing terminal but is not a task executor. Creating a plain terminal opens a Shell, not a configured Agent. Name the target if several match, and configure the account and model before requesting a particular model.</p>
-          <h3 data-pdf-page>Not working? Check these first</h3>
+          <h3>Task profiles and LAN access (v0.17.2+)</h3>
+          <ul>
+            <li>When creating or updating a task through MCP, choose the Agent account and MCP tool profile for that task.</li>
+            <li>LAN connections are available when explicitly enabled. They still require the access token. Keep the service off untrusted networks.</li>
+          </ul>
+          <h3>Not working? Check these first</h3>
           <ul>
             <li><strong>AI cannot find tools:</strong> Check Running and automatic connection, then restart the AI session from Termexo.</li>
             <li><strong>Permission denied:</strong> Enable the relevant permission, click Apply and reconnect AI to refresh its tools. Respond to tool approval prompts in that AI client too.</li>
@@ -215,10 +264,10 @@
             <li>Reconnect or restart that AI app, then send the example above. Copied configuration includes your access token; keep it private. After changing the port or regenerating the token, copy again and update manual configuration.</li>
           </ol>
           <p>AI control (MCP) lets AI operate Termexo; MCP profiles connect AI to other external tools. They are separate. Automatic connection for Grok and Antigravity adds a user-level entry; disabling automatic connection or the server and applying removes Termexo-owned entries.</p>
-          <p class="guide-callout">Local MCP is available only on this PC; remote workbench access does not expose it. See the <a href="https://github.com/gemron/Termexo/blob/main/docs/mcp-server.md">MCP user guide</a> for the full tool list and technical reference.</p>
+          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.19.0/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
         </section>
 
-        <section id="remote" class="guide-section" data-pdf-page>
+        <section id="remote" class="guide-section">
           <h2>07 / Mobile and remote access</h2>
           <p>Remote access is off by default. When enabled, a phone, tablet or another computer can operate the desktop's existing workspaces and terminals in a browser. You do not need to install the Agents on your phone.</p>
           <p>For viewing only, use a read-only access link. Read-only connections cannot send terminal input, run actions or change settings. Use a full-access connection when you need to operate the workbench. The host must stay on with Termexo running.</p>
@@ -231,7 +280,7 @@
             <li>Once connected, copy the relay access link or scan its QR code. Open the HTTPS entry point on your phone and complete the required relay login and desktop access-token check; these are independent. Cascaded relays list available addresses and forwarding routes.</li>
           </ol>
           <p>After the v2 handshake, session frames use AES-256-GCM; the relay forwards encrypted terminal sessions. The browser refuses to send the access token through an HTTP relay entry point. If connection fails, check the relay URL, HTTPS certificate, enrollment status and network reachability.</p>
-          <h3 data-pdf-page>LAN / VPN: connect directly to the desktop</h3>
+          <h3>LAN / VPN: connect directly to the desktop</h3>
           <ol>
             <li>Open Remote Access in Settings and turn on the main switch. Follow the UI to configure and save the listening address and port. The default port is <code>7420</code>.</li>
             <li>For devices on your LAN, choose a reachable LAN listening address or listen on all interfaces. Listening only on <code>127.0.0.1</code> limits access to the host itself. Keep HTTPS enabled.</li>
@@ -239,6 +288,12 @@
             <li>Connect your phone to the same LAN or a VPN that can reach the computer. Open the link in a browser and use the access token as prompted. Any working folder you enter refers to a path on the computer running the desktop app.</li>
           </ol>
           <p>HTTPS uses a self-signed certificate by default, so the browser may warn that it is not trusted on first access. Confirm that this is your own computer, the correct address and a trusted network before handling the warning according to your browser's rules. Do not ignore certificate warnings on unrelated websites.</p>
+          <h3>Saved remote hosts and phone controls</h3>
+          <ul>
+            <li>Save a remote host, check its connection and open it in a separate window (v0.13.0+). Narrow layouts show connection status as an icon (v0.15.0+).</li>
+            <li>On a phone, tap the terminal's slash button to search slash commands for all six Agents in English or Chinese. Send immediately or insert into the terminal first (v0.18.3+).</li>
+            <li>Open Work Status from the right side of the top bar on a narrow phone layout. The terminal retains its screen as the soft keyboard opens or closes (v0.18.3+).</li>
+          </ul>
           <h3>If you cannot connect, check in this order</h3>
           <ul>
             <li>Is the desktop app still running? Is the computer asleep? Does the remote service show an error?</li>
@@ -252,7 +307,7 @@
           <p class="guide-callout">The token and QR code are remote-control credentials. Anyone holding them may operate terminals and affect files on the host. Never post them in public chats, Issues or screenshots. Use a managed HTTPS relay across networks; keep direct desktop access on a trusted LAN or controlled VPN without exposing its listening port to the internet.</p>
         </section>
 
-        <section id="faq" class="guide-section" data-pdf-page>
+        <section id="faq" class="guide-section">
           <h2>08 / Frequently asked questions</h2>
           <h3>Installing an Agent's CLI</h3>
           <p>Use Settings → Install & update. Install a missing Agent with one click or check an existing version. Close settings and return to see the result. Versions, commands and logs are in Advanced options & details.</p>
@@ -269,12 +324,19 @@
           <h3>I can see the terminal on my phone, but cannot copy or paste.</h3>
           <p>Browser clipboard access depends on a secure context and permissions. Use HTTPS and grant permission when prompted. If it remains unavailable, select text to copy or paste manually. Drag with a finger to scroll the terminal on a narrow screen.</p>
           <h3>How do I update Termexo?</h3>
-          <p>On macOS and Linux, update manually through a new installer or npm; in-app automatic updates are not provided on these platforms. Windows system-proxy discovery does not apply, and desktop WeChat window automation is Windows-only.</p>
-          <p>v0.12.1 removes the built-in One Ring workflow entry and runtime to reduce package size. Ordinary Agent terminals, the task board and public MCP tools remain available. Previously managed workflow terminals reopen as ordinary Agent sessions; saved workflow data remains on the host.</p>
+          <p>Open Settings → App updates to check your version and download progress. Choose when to install after the download. Automatic and Mainland China acceleration support the global proxy and npm mirror (v0.18.0+). Run <code>termexo --version</code> to check the version without a graphical desktop (v0.18.4+).</p>
+          <p>v0.12.1 removed the built-in One Ring workflow entry and runtime to reduce package size. Ordinary Agent terminals, the task board and public MCP tools remain available. Previously managed workflow terminals reopen as ordinary Agent sessions; saved workflow data remains on the host.</p>
           <p>Installer users can download from the <a href="https://github.com/gemron/Termexo/releases/latest">latest release page</a>. npm users can run <code>npx termexo@latest</code> or update the global installation. Save files and finish or hand off running tasks before updating. Updating Termexo and updating an Agent CLI are separate operations; upgrade CLIs in their own management entry.</p>
+          <h3>Fixes for earlier releases</h3>
+          <ul>
+            <li>Chinese IME composition submitted twice on Linux with WebKitGTK and fcitx5/Rime (fixed in v0.18.4).</li>
+            <li><code>termexo --version</code> depended on a graphical session (fixed in v0.18.4).</li>
+            <li>The Windows floating widget could clip at display scales such as 125% and 150% (fixed in v0.18.5).</li>
+            <li>Termexo could reopen after being closed manually following a Windows update (fixed in v0.18.7).</li>
+          </ul>
         </section>
 
-        <section id="privacy" class="guide-section" data-pdf-page>
+        <section id="privacy" class="guide-section">
           <h2>09 / Data and security</h2>
           <ul>
             <li>Termexo works locally by default, with no Termexo account or mandatory cloud sync. Workspace state stays on the host, and API keys are stored in Windows Credential Manager, macOS Keychain or Linux Secret Service.</li>
@@ -286,10 +348,103 @@
           <p>Report problems through <a href="https://github.com/gemron/Termexo/issues">GitHub Issues</a>. Include your Termexo, operating system, CPU architecture and CLI versions, reproduction steps, expected and actual behavior, and redacted error details. Hide accounts, keys, tokens, QR codes and sensitive paths before submitting.</p>
           <p>Latest online guide: <a href="https://www.termexo.com/guide.en.html">https://www.termexo.com/guide.en.html</a><br />Release history: <a href="https://github.com/gemron/Termexo/releases">GitHub Releases</a></p>
         </section>
+
+        <section id="versions" class="guide-section">
+          <h2>Feature version reference</h2>
+          <p>These versions indicate when each feature or fix shipped. See the <a href="https://github.com/gemron/Termexo/releases">release notes</a> for upgrade details. The index is based on <a href="https://github.com/gemron/Termexo/pull/55">jombLiu’s Chinese guide revision</a>.</p>
+          <h3>v0.13.0</h3>
+          <ul>
+            <li>Compact tab bar and More menu</li>
+            <li>Maximize terminal and fill layout</li>
+            <li>Model switching from the terminal header</li>
+            <li>Saved remote hosts</li>
+          </ul>
+          <h3>v0.14.0</h3>
+          <ul>
+            <li>Tab overflow menu</li>
+            <li>Terminal tools panel</li>
+            <li>Click wrapped terminal file paths</li>
+            <li>Git commit graph</li>
+          </ul>
+          <h3>v0.15.0</h3>
+          <ul>
+            <li>App updates page</li>
+            <li>Download before installing</li>
+            <li>Download source and Mainland China acceleration</li>
+            <li>Compact workbench notices</li>
+            <li>Compact controls for narrow windows</li>
+          </ul>
+          <h3>v0.16.0</h3>
+          <ul>
+            <li>Multiple accounts for OpenCode, Pi Agent and Grok Build</li>
+            <li>Fetch models from provider APIs</li>
+          </ul>
+          <h3>v0.17.0</h3>
+          <ul>
+            <li>Denser commit graph and earlier history</li>
+            <li>Commit details and per-file diffs</li>
+            <li>Branch comparison</li>
+            <li>Full-width content previews</li>
+          </ul>
+          <h3>v0.17.1</h3>
+          <ul>
+            <li>Antigravity status reporting enabled by default</li>
+            <li>Automatic Antigravity session restore</li>
+          </ul>
+          <h3>v0.17.2</h3>
+          <ul>
+            <li>MCP task accounts and tool profiles</li>
+            <li>MCP LAN access</li>
+            <li>Stable remote terminal refresh</li>
+          </ul>
+          <h3>v0.18.0</h3>
+          <ul>
+            <li>3D floating widget and token telemetry</li>
+            <li>Cross-Agent session handoff</li>
+            <li>State tracking for six Agents</li>
+            <li>Global proxy and mirror for app updates</li>
+          </ul>
+          <h3>v0.18.2</h3>
+          <ul>
+            <li>Widget views, token charts and screen-edge collapse</li>
+          </ul>
+          <h3>v0.18.3</h3>
+          <ul>
+            <li>Fix remote screen flashing</li>
+            <li>Mobile slash commands</li>
+            <li>Mobile Work Status panel</li>
+          </ul>
+          <h3>v0.18.4</h3>
+          <ul>
+            <li>Fix duplicate Chinese input on Linux</li>
+            <li>Version query without a graphical desktop</li>
+          </ul>
+          <h3>v0.18.5</h3>
+          <ul>
+            <li>Fix first Codex selection when resuming from Antigravity</li>
+            <li>Restore workspace tool tabs</li>
+          </ul>
+          <h3>v0.18.6</h3>
+          <ul>
+            <li>Live Agent installer output</li>
+            <li>Installer stop and retry without an automatic timeout</li>
+          </ul>
+          <h3>v0.18.7</h3>
+          <ul>
+            <li>Resume Antigravity installer downloads</li>
+            <li>Fix Windows app reopening after update</li>
+          </ul>
+          <h3>v0.19.0</h3>
+          <ul>
+            <li>Appearance themes</li>
+            <li>Interface fonts and sizes from 12 to 16 px</li>
+            <li>Per-session Antigravity status-line settings</li>
+          </ul>
+        </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.12.1</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.12.1-en.pdf">Download PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.19.0</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.19.0-en.pdf">Download PDF</a></div>
       <div class="shell site-counter">
         <p>Website visits (PV): <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>Third-party website statistics only; “-” means unavailable.</p>
