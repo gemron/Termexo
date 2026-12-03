@@ -165,7 +165,7 @@ Keep the token private. Closing Termexo or stopping the PC ends the running proc
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.19.0 release notes](docs/releases/v0.19.0.md) cover four color themes, interface typography and per-session Antigravity status lines.
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.20.0 release notes](docs/releases/v0.20.0.md) cover full Kimi Code CLI integration, a refined terminal tab strip and pane header, and workspace agent-icon terminal switching.
 [Full changelog](CHANGELOG.md).
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
@@ -517,8 +517,9 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.18.4 | Linux terminal IME commit fix and headless `termexo --version` | Released |
 | V0.18.5 | First-click Codex session restore, persistent workspace tool switches, and the Windows HUD edge fix | Released |
 | V0.18.6 | Live agent install/update output, no automatic timeout, and manual stop & retry | Released |
-| V0.19.0 | Four color themes, interface typography and per-session Antigravity status lines | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
-| V0.18.7 | Resumable direct Antigravity (`agy`) downloads with live progress and Windows post-update reopen fix | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
+| V0.18.7 | Resumable direct Antigravity (`agy`) downloads with live progress and Windows post-update reopen fix | Released |
+| V0.19.0 | Four color themes, interface typography and per-session Antigravity status lines | Released |
+| V0.20.0 | Full Kimi Code CLI integration, refined terminal tab strip & pane header, and workspace agent-icon switching | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V1.0 | Stability, security hardening, and recovery experience | Planned |
 
 See [open issues](https://github.com/gemron/Termexo/issues) for ongoing work and

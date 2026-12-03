@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.20.0
+
+- **Full Kimi Code CLI (`kimi`) integration**: Added automatic detection, npm (`@moonshot-ai/kimi-code`) and official script install/update, isolated multi-account `KIMI_CODE_HOME` profiles with interactive `/login`, reversible lifecycle hooks (`config.toml`), automatic MCP wiring (`mcp.json`), session scanning and cross-agent context handoff, launch dialog, slash commands, and Task Board execution.
+- **Refined terminal tab strip and pane header**: Redesigned the tab bar with floating pill tabs, hover-fading dividers, non-cramped active captions, a `+N` overflow badge with inline status dots and quick-close buttons, and a cleaner single-accent pane header with unified status pills, model badges, and separated pane controls.
+- **Workspace agent icon switching & test hardening**: Clicking agent icons in workspace sidebar cards jumps directly to the matching terminal; added MCP enum validation and terminal theme preset tests alongside updated bilingual guides and architecture documentation.
+
 ## V0.19.0
 
 - Choose Tide, Amber, Iris or Pine in Settings → Appearance. Tide pairs deep blue surfaces with a mint accent and is the new default. The workbench, terminals and floating widget share the palette. Workspace accent overrides are optional.
