@@ -398,7 +398,10 @@ export class McpDesktopService {
       case 'model_profile_update': {
         const profile = this.agents.modelProfiles().find((item) => item.id === args['profileId']);
         if (!profile) throw new Error('Model profile not found');
-        const { profileId: _id, ...patch } = args;
+        const { profileId: _id, ...rawPatch } = args;
+        const patch: Arguments = { ...rawPatch };
+        if (patch['claudeEffort'] === 'default') patch['claudeEffort'] = '';
+        if (patch['codexReasoningEffort'] === 'default') patch['codexReasoningEffort'] = '';
         const { credentialTarget: _target, hasCredential: _has, ...input } = profile;
         await this.agents.saveModelProfile({
           ...input,
@@ -480,7 +483,8 @@ export class McpDesktopService {
       agentType === 'opencode' ||
       agentType === 'grok' ||
       agentType === 'pi' ||
-      agentType === 'antigravity';
+      agentType === 'antigravity' ||
+      agentType === 'kimi';
     const retainedProfile = existing?.agentType === agentType ? existing.profileId : undefined;
     const profiles = ownsModel
       ? []

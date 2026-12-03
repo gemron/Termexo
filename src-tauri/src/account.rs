@@ -9,7 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::agent::{
     AgentAdapter, AgentInstallation, ClaudeCodeAdapter, CodexCliAdapter, GrokBuildAdapter,
-    OpenCodeAdapter, PiAdapter,
+    KimiAdapter, OpenCodeAdapter, PiAdapter,
 };
 use crate::config::{AccountLoginMethod, AccountProfile};
 
@@ -39,6 +39,7 @@ const CLAUDE_PORTABLE_ENTRIES: &[&str] = &[
 const CODEX_PORTABLE_ENTRIES: &[&str] = &["config.toml", "AGENTS.md", "skills", "plugins", "rules"];
 const PI_PORTABLE_ENTRIES: &[&str] = &["settings.json", "models-store.json"];
 const GROK_PORTABLE_ENTRIES: &[&str] = &["config.toml", "hooks", "installed-plugins"];
+const KIMI_PORTABLE_ENTRIES: &[&str] = &["config.toml", "tui.toml", "mcp.json", "skills"];
 const OPENCODE_PORTABLE_ENTRIES: &[&str] = &[];
 
 /// Names copied under a portable directory are still filtered, so a plugin cache cannot smuggle
@@ -61,7 +62,8 @@ pub fn validate_agent_type(agent_type: &str) -> Result<&str, String> {
         "opencode" => Ok("opencode"),
         "pi" => Ok("pi"),
         "grok" => Ok("grok"),
-        _ => Err("账号类型必须是 Claude、ChatGPT/Codex、OpenCode、Pi 或 Grok。".into()),
+        "kimi" => Ok("kimi"),
+        _ => Err("账号类型必须是 Claude、ChatGPT/Codex、OpenCode、Pi、Grok 或 Kimi。".into()),
     }
 }
 
@@ -260,6 +262,7 @@ pub fn environment(profile: &AccountProfile) -> HashMap<String, String> {
             "opencode" => "XDG_DATA_HOME",
             "pi" => "PI_CODING_AGENT_DIR",
             "grok" => "GROK_HOME",
+            "kimi" => "KIMI_CODE_HOME",
             _ => return environment,
         };
         environment.insert(key.into(), config_dir.into());
@@ -331,6 +334,9 @@ pub fn refresh_status(mut profile: AccountProfile) -> AccountProfile {
         }
         "grok" => {
             refresh_grok_status(&mut profile);
+        }
+        "kimi" => {
+            refresh_kimi_status(&mut profile);
         }
         _ => {
             profile.diagnostic = "不支持的账号类型".into();
@@ -445,6 +451,57 @@ fn refresh_grok_status(profile: &mut AccountProfile) {
     };
 }
 
+fn refresh_kimi_status(profile: &mut AccountProfile) {
+    let dir = match resolve_config_dir(profile) {
+        Ok(dir) => dir,
+        Err(error) => {
+            profile.authenticated = false;
+            profile.diagnostic = error;
+            return;
+        }
+    };
+    for candidate in ["auth.json", "credentials.json"] {
+        let auth_path = dir.join(candidate);
+        if auth_path.is_file() {
+            let (authenticated, diagnostic) = read_provider_auth_json(&auth_path, "Kimi Code");
+            if authenticated {
+                profile.authenticated = true;
+                profile.diagnostic = diagnostic;
+                return;
+            }
+        }
+    }
+    let config_path = dir.join("config.toml");
+    if let Ok(text) = fs::read_to_string(&config_path) {
+        if let Ok(parsed) = toml::from_str::<toml::Value>(&text) {
+            let has_provider_credential = parsed
+                .get("providers")
+                .and_then(toml::Value::as_table)
+                .is_some_and(|providers| {
+                    providers.values().any(|provider| {
+                        provider.as_table().is_some_and(|table| {
+                            ["api_key", "oauth_token", "access_token", "token"]
+                                .iter()
+                                .any(|key| {
+                                    table
+                                        .get(*key)
+                                        .and_then(toml::Value::as_str)
+                                        .is_some_and(|value| !value.trim().is_empty())
+                                })
+                        })
+                    })
+                });
+            if has_provider_credential {
+                profile.authenticated = true;
+                profile.diagnostic = "已配置 Kimi Code 凭据".into();
+                return;
+            }
+        }
+    }
+    profile.authenticated = false;
+    profile.diagnostic = "尚未登录".into();
+}
+
 fn read_provider_auth_json(path: &Path, label: &str) -> (bool, String) {
     let Ok(bytes) = fs::read(path) else {
         return (false, "尚未登录".into());
@@ -508,6 +565,10 @@ pub fn resolve_config_dir(profile: &AccountProfile) -> Result<PathBuf, String> {
             Some(dir) if !dir.is_empty() => PathBuf::from(dir),
             _ => home.join(".grok"),
         },
+        "kimi" => match std::env::var_os("KIMI_CODE_HOME") {
+            Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+            _ => home.join(".kimi-code"),
+        },
         other => return Err(format!("不支持的账号类型：{other}")),
     };
     Ok(default_dir)
@@ -543,6 +604,7 @@ pub fn copy_configuration(
         "codex" => CODEX_PORTABLE_ENTRIES,
         "pi" => PI_PORTABLE_ENTRIES,
         "grok" => GROK_PORTABLE_ENTRIES,
+        "kimi" => KIMI_PORTABLE_ENTRIES,
         "opencode" => OPENCODE_PORTABLE_ENTRIES,
         _ => return Err("不支持的账号类型。".into()),
     };
@@ -631,6 +693,7 @@ fn login_arguments(agent_type: &str, method: AccountLoginMethod) -> Result<&'sta
         ("grok", AccountLoginMethod::Browser) => Ok("login"),
         ("grok", AccountLoginMethod::DeviceCode) => Ok("login --device-auth"),
         ("pi", AccountLoginMethod::Interactive) => Ok(""),
+        ("kimi", AccountLoginMethod::Interactive) => Ok(""),
         _ => Err(format!(
             "{agent_type} 不支持 {} 登录方式。",
             method.as_str()
@@ -680,6 +743,9 @@ fn detect(agent_type: &str) -> Result<AgentInstallation, String> {
             .detect()
             .map_err(|error| error.to_string()),
         "grok" => GrokBuildAdapter::new()
+            .detect()
+            .map_err(|error| error.to_string()),
+        "kimi" => KimiAdapter::new()
             .detect()
             .map_err(|error| error.to_string()),
         other => Err(format!("不支持的账号类型：{other}")),

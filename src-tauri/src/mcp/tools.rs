@@ -200,4 +200,57 @@ mod tests {
             assert!(validate_arguments(schema, &bad).is_err());
         }
     }
+
+    #[test]
+    fn catalog_enums_never_contain_empty_strings() {
+        fn assert_no_empty_enum(schema: &Value, path: &str) {
+            if let Some(items) = schema.get("enum").and_then(Value::as_array) {
+                for (index, item) in items.iter().enumerate() {
+                    assert_ne!(
+                        item.as_str(),
+                        Some(""),
+                        "{path}.enum[{index}] must not be empty"
+                    );
+                }
+            }
+            if let Some(properties) = schema.get("properties").and_then(Value::as_object) {
+                for (name, property) in properties {
+                    assert_no_empty_enum(property, &format!("{path}.properties[{name}]"));
+                }
+            }
+            if let Some(items) = schema.get("items") {
+                assert_no_empty_enum(items, &format!("{path}.items"));
+            }
+        }
+
+        for tool in catalog() {
+            let name = tool["name"].as_str().unwrap_or("unknown");
+            assert_no_empty_enum(&tool["inputSchema"], name);
+        }
+
+        let update = catalog()
+            .into_iter()
+            .find(|tool| tool["name"] == "model_profile_update")
+            .unwrap();
+        let schema = &update["inputSchema"];
+        assert!(validate_arguments(
+            schema,
+            &json!({
+                "profileId": "model",
+                "claudeEffort": "default",
+                "codexReasoningEffort": "default"
+            })
+        )
+        .is_ok());
+        assert!(validate_arguments(
+            schema,
+            &json!({"profileId": "model", "claudeEffort": ""})
+        )
+        .is_err());
+        assert!(validate_arguments(
+            schema,
+            &json!({"profileId": "model", "codexReasoningEffort": ""})
+        )
+        .is_err());
+    }
 }

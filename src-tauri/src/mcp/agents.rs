@@ -140,7 +140,7 @@ pub(super) fn inject(
                     .map_err(|e| e.to_string())?,
             );
         }
-        Some(agent @ ("grok" | "antigravity")) => {
+        Some(agent @ ("grok" | "antigravity" | "kimi")) => {
             let home = || {
                 environment
                     .get(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
@@ -156,6 +156,14 @@ pub(super) fn inject(
                     .map(PathBuf::from)
                     .unwrap_or(home()?.join(".grok"))
                     .join("config.toml")
+            } else if agent == "kimi" {
+                environment
+                    .get("KIMI_CODE_HOME")
+                    .cloned()
+                    .or_else(|| std::env::var("KIMI_CODE_HOME").ok())
+                    .map(PathBuf::from)
+                    .unwrap_or(home()?.join(".kimi-code"))
+                    .join("mcp.json")
             } else {
                 home()?.join(".gemini/config/mcp_config.json")
             };
@@ -252,7 +260,7 @@ fn update_global(
     }
     let updated = if agent == "grok" {
         merge_grok(previous.as_deref().unwrap_or(""), database, executable)?
-    } else if agent == "antigravity" {
+    } else if agent == "antigravity" || agent == "kimi" {
         merge_antigravity(previous.as_deref().unwrap_or("{}"), database, executable)?
     } else {
         return Err("Unknown managed MCP config type".into());

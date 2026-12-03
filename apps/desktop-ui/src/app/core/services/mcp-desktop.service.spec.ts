@@ -434,10 +434,21 @@ describe('McpDesktopService', () => {
       },
     ]);
     expect(settings.mcpProfiles).toEqual([{ id: 'mcp-fleet', name: 'Termexo Fleet' }]);
-    await service.execute('model_profile_update', { profileId: 'model', codexModel: 'updated' });
+    await service.execute('model_profile_update', {
+      profileId: 'model',
+      codexModel: 'updated',
+      claudeEffort: 'default',
+      codexReasoningEffort: 'default',
+    });
     const agents = TestBed.inject(AgentService);
     expect(agents.saveModelProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'model', codexModel: 'updated', clearCredential: false }),
+      expect.objectContaining({
+        id: 'model',
+        codexModel: 'updated',
+        claudeEffort: '',
+        codexReasoningEffort: '',
+        clearCredential: false,
+      }),
     );
     expect(vi.mocked(agents.saveModelProfile).mock.calls[0][0].apiKey).toBeUndefined();
     expect(profile.credentialTarget).toBe('secret-location');

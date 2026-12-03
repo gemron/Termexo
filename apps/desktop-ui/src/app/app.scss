@@ -7,7 +7,7 @@
   --workspace-sidebar-track: clamp(152px, var(--workspace-sidebar-width, 208px), 30vw);
   --inspector-track: clamp(240px, var(--inspector-width, 280px), 32vw);
   // One row for the tab strip, workspace header and window controls.
-  --panel-header-height: 36px;
+  --panel-header-height: 38px;
   --statusbar-height: 22px;
 
   display: grid;
@@ -146,8 +146,8 @@ app-inspector-panel {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
-  padding-inline: 8px 2px;
+  gap: 6px;
+  padding-inline: 2px;
 }
 
 .app-brand {
@@ -720,11 +720,10 @@ app-inspector-panel {
   min-width: 0;
   height: var(--panel-header-height);
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  padding-inline: 6px 4px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
-
+  background: color-mix(in oklab, var(--surface-1) 92%, var(--surface-0));
 }
 
 /* Takes every pixel the toolbar does not need: the tabs are the control used most here. */
@@ -733,9 +732,43 @@ app-inspector-panel {
   min-width: 0;
   height: 100%;
   flex: 1;
+  align-items: center;
+  gap: 5px;
 
   > .menu-anchor {
     flex: none;
+  }
+
+  .add-tab {
+    display: inline-flex;
+    height: 28px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    margin: 0;
+    padding: 0 10px 0 8px;
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+    border-radius: 7px;
+    color: color-mix(in srgb, var(--accent) 92%, white);
+    background: color-mix(in srgb, var(--accent) 13%, var(--surface-2));
+    font-size: var(--ui-text-11);
+    font-weight: 620;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    transition:
+      color 140ms ease,
+      background-color 140ms ease,
+      border-color 140ms ease,
+      box-shadow 150ms ease;
+
+    &:hover,
+    &.active {
+      border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+      color: color-mix(in srgb, var(--accent) 72%, white);
+      background: color-mix(in srgb, var(--accent) 22%, var(--surface-2));
+      box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 14%, transparent);
+    }
   }
 }
 
@@ -746,19 +779,57 @@ app-inspector-panel {
   // Fit the displayed tabs without moving the New button to the far end of the row.
   flex: 0 1 auto;
   flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
   overflow: clip;
 
   /* Holds the tab and its close button, which cannot nest inside the tab's own button. */
   .tab-slot {
     position: relative;
     display: flex;
-    min-width: min(var(--tab-min-width), 100%);
-    max-width: 190px;
+    height: 28px;
+    min-width: var(--tab-min-width);
+    max-width: 196px;
     flex: 0 1 auto;
-    border-right: 1px solid var(--border);
+    align-items: center;
+    border-radius: 7px;
 
     &[hidden] {
       display: none;
+    }
+
+    &:not(:first-child)::before {
+      position: absolute;
+      top: 7px;
+      bottom: 7px;
+      left: -2px;
+      width: 1px;
+      border-radius: 1px;
+      background: color-mix(in oklab, var(--border-strong) 62%, transparent);
+      content: '';
+      pointer-events: none;
+      transition: opacity 140ms ease;
+    }
+
+    &:is(
+      :hover,
+      :focus-within,
+      :has(.tab.active),
+      :has(.tab.visible),
+      :has(.tab[data-tone='attention']),
+      :has(.tab[data-tone='warning']),
+      :has(.tab[data-tone='danger'])
+    )::before,
+    &:is(
+      :hover,
+      :focus-within,
+      :has(.tab.active),
+      :has(.tab.visible),
+      :has(.tab[data-tone='attention']),
+      :has(.tab[data-tone='warning']),
+      :has(.tab[data-tone='danger'])
+    ) + .tab-slot::before {
+      opacity: 0;
     }
 
     &.dragging {
@@ -769,24 +840,27 @@ app-inspector-panel {
     &.drop-before::after,
     &.drop-after::after {
       position: absolute;
-      z-index: 1;
-      top: 0;
-      bottom: 0;
+      z-index: 2;
+      top: 3px;
+      bottom: 3px;
       width: 2px;
+      border-radius: 999px;
       background: var(--accent);
+      box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
       content: '';
     }
 
     &.drop-before::after {
-      left: -1px;
+      left: -2px;
     }
 
     &.drop-after::after {
-      right: -1px;
+      right: -2px;
     }
   }
 
   .tab {
+    position: relative;
     display: flex;
     height: 100%;
     min-width: 0;
@@ -794,75 +868,130 @@ app-inspector-panel {
     align-items: center;
     gap: 6px;
     /* Room for the close button, which overlays the tab's trailing edge. */
-    padding: 0 26px 0 10px;
-    border: 0;
+    padding: 0 24px 0 9px;
+    border: 1px solid transparent;
+    border-radius: 7px;
     color: var(--text-muted);
     background: transparent;
-    font-size: var(--ui-text-10);
-    font-weight: 560;
+    font-size: var(--ui-text-11);
+    font-weight: 540;
+    letter-spacing: 0.005em;
+    transition:
+      color 140ms ease,
+      background-color 140ms ease,
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+
+    &::after {
+      position: absolute;
+      inset-inline: 12px;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: transparent;
+      opacity: 0;
+      pointer-events: none;
+      content: '';
+      transition: opacity 150ms ease, background-color 150ms ease;
+    }
 
     &.visible:not(.active) {
+      border-color: color-mix(in oklab, var(--border) 90%, transparent);
       color: var(--text-secondary);
-      background: var(--surface-1);
-      box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--color-primary) 52%, transparent);
+      background: color-mix(in oklab, var(--surface-raised) 56%, transparent);
+
+      &::after {
+        background: color-mix(in oklab, var(--accent) 52%, transparent);
+        opacity: 1;
+      }
     }
 
     &[data-tone='attention'] {
-      color: color-mix(in srgb, var(--color-warning) 78%, var(--text));
-      background: color-mix(in srgb, var(--color-warning) 9%, var(--surface-raised));
-      box-shadow: inset 0 -2px 0 var(--color-warning);
+      border-color: color-mix(in srgb, var(--color-warning) 36%, transparent);
+      color: color-mix(in srgb, var(--color-warning) 82%, var(--text));
+      background: color-mix(in srgb, var(--color-warning) 10%, var(--surface-raised));
       animation: terminal-tab-attention 2.2s ease-in-out infinite;
+
+      &::after {
+        background: var(--color-warning);
+        opacity: 1;
+      }
     }
 
     // A failed tab is coloured like a rate-limited one but does not pulse: its process may be gone
     // for good, and the attention banner already asks for the user.
     &[data-tone='warning'] {
-      color: color-mix(in srgb, var(--color-warning) 78%, var(--text));
-      background: color-mix(in srgb, var(--color-warning) 9%, var(--surface-raised));
-      box-shadow: inset 0 -2px 0 var(--color-warning);
+      border-color: color-mix(in srgb, var(--color-warning) 36%, transparent);
+      color: color-mix(in srgb, var(--color-warning) 82%, var(--text));
+      background: color-mix(in srgb, var(--color-warning) 10%, var(--surface-raised));
+
+      &::after {
+        background: var(--color-warning);
+        opacity: 1;
+      }
     }
 
     &[data-tone='danger'] {
-      color: color-mix(in srgb, var(--color-error) 82%, var(--text));
-      background: color-mix(in srgb, var(--color-error) 9%, var(--surface-raised));
-      box-shadow: inset 0 -2px 0 var(--color-error);
+      border-color: color-mix(in srgb, var(--color-error) 38%, transparent);
+      color: color-mix(in srgb, var(--color-error) 84%, var(--text));
+      background: color-mix(in srgb, var(--color-error) 10%, var(--surface-raised));
+
+      &::after {
+        background: var(--color-error);
+        opacity: 1;
+      }
     }
 
     // Completed never takes the bottom bar: that line belongs to selection alone. A finished
     // tab reads as tint plus check mark instead, so it cannot be mistaken for the active one —
     // when the completed tab itself is active, `.active` keeps the accent bar.
     &[data-tone='success']:not(.active) {
-      color: color-mix(in srgb, var(--color-success) 80%, var(--text));
-      background: color-mix(in srgb, var(--color-success) 8%, var(--surface-raised));
+      border-color: color-mix(in srgb, var(--color-success) 30%, transparent);
+      color: color-mix(in srgb, var(--color-success) 82%, var(--text));
+      background: color-mix(in srgb, var(--color-success) 9%, var(--surface-raised));
     }
 
-    &:hover {
-      color: var(--text-secondary);
+    &:hover:not(.active) {
+      color: var(--text);
+      background: color-mix(in oklab, var(--surface-2) 58%, transparent);
     }
 
     &.active {
+      border-color: color-mix(in oklab, var(--accent) 34%, var(--border-strong));
       color: var(--text);
-      background: color-mix(in srgb, var(--accent) 22%, var(--surface-raised));
+      background: color-mix(in oklab, var(--surface-raised) 86%, var(--accent) 14%);
       box-shadow:
-        inset 0 -3px 0 var(--accent),
-        inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent);
-      font-weight: 700;
+        0 1px 4px rgb(0 0 0 / 22%),
+        inset 0 1px 0 color-mix(in srgb, white 9%, transparent);
+      font-weight: 630;
       animation: none;
+
+      &::after {
+        background: var(--accent);
+        opacity: 1;
+      }
+
+      app-icon {
+        color: color-mix(in srgb, var(--accent) 72%, var(--text));
+        opacity: 1;
+      }
     }
 
     i {
-      width: 5px;
-      height: 5px;
+      width: 6px;
+      height: 6px;
       flex: 0 0 auto;
       border-radius: 50%;
-      background: var(--text-muted);
+      background: color-mix(in srgb, var(--text-muted) 72%, transparent);
 
       &[data-tone='progress'] {
         background: var(--accent);
+        box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
       }
 
       &[data-tone='attention'] {
         background: var(--color-warning);
+        box-shadow: 0 0 7px color-mix(in srgb, var(--color-warning) 60%, transparent);
         animation: terminal-tab-attention 1.6s ease-in-out infinite;
       }
 
@@ -872,18 +1001,19 @@ app-inspector-panel {
 
       &[data-tone='danger'] {
         background: var(--color-error);
-        box-shadow: 0 0 8px color-mix(in srgb, var(--color-error) 58%, transparent);
+        box-shadow: 0 0 7px color-mix(in srgb, var(--color-error) 58%, transparent);
       }
 
       &[data-tone='success'] {
         background: var(--color-success);
-        box-shadow: 0 0 8px color-mix(in srgb, var(--color-success) 48%, transparent);
+        box-shadow: 0 0 7px color-mix(in srgb, var(--color-success) 48%, transparent);
       }
     }
 
     app-icon {
       flex: 0 0 auto;
-      opacity: 0.7;
+      opacity: 0.78;
+      transition: opacity 140ms ease, color 140ms ease;
     }
 
     /* Completion mark: shape plus colour, never the selection's underline. */
@@ -899,21 +1029,49 @@ app-inspector-panel {
     }
   }
 
+  .tab-caption {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 5px;
+    text-align: start;
+    line-height: 1.25;
+    white-space: nowrap;
+
+    > small {
+      overflow: hidden;
+      max-width: 44%;
+      flex: none;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: color-mix(in srgb, currentColor 12%, transparent);
+      text-overflow: ellipsis;
+      font-size: var(--ui-text-9-5);
+      font-weight: 600;
+      line-height: 1.3;
+    }
+  }
+
   /* Revealed on hover, on focus, and on the active tab, so a full strip stays readable at rest. */
   .tab-close {
     position: absolute;
     top: 50%;
-    right: 5px;
+    right: 4px;
     display: grid;
-    width: 17px;
-    height: 17px;
+    width: 18px;
+    height: 18px;
     place-items: center;
     border: 0;
-    border-radius: var(--radius-selector);
+    border-radius: 5px;
     color: var(--text-muted);
     background: transparent;
     opacity: 0;
     transform: translateY(-50%);
+    transition:
+      opacity 130ms ease,
+      color 130ms ease,
+      background-color 130ms ease;
   }
 
   .tab-slot:hover .tab-close,
@@ -931,16 +1089,32 @@ app-inspector-panel {
 }
 
 .tab-overflow-trigger {
-  display: grid;
+  display: inline-flex;
   width: 100%;
-  height: 30px;
-  place-items: center;
-  border-radius: var(--radius-field);
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+  border-radius: 7px;
   color: var(--text-secondary);
+  background: color-mix(in oklab, var(--surface-2) 48%, transparent);
+  font: 600 var(--ui-text-10)/1 var(--mono);
+  transition:
+    color 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
 
   &:is(:hover, :focus-visible, [aria-expanded='true']) {
+    border-color: color-mix(in srgb, var(--accent) 42%, transparent);
     color: var(--text);
-    background: var(--surface-2);
+    background: var(--surface-raised);
+  }
+
+  &[aria-expanded='true'] {
+    color: var(--accent);
+    background: var(--primary-soft);
   }
 }
 
@@ -949,15 +1123,32 @@ app-inspector-panel {
   z-index: var(--z-popover);
   inset: auto;
   display: grid;
-  width: 260px;
+  width: 276px;
   gap: 2px;
   margin: 0;
-  padding: 5px;
+  padding: 6px;
   overflow: auto;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-box);
   background: var(--surface-raised);
-  box-shadow: 0 14px 35px rgb(0 0 0 / 40%);
+  box-shadow: 0 14px 35px rgb(0 0 0 / 42%);
+}
+
+.tab-overflow-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px;
+  border-radius: 7px;
+
+  &:hover,
+  &:focus-within {
+    background: color-mix(in oklab, var(--surface-2) 72%, transparent);
+
+    .tab-overflow-close {
+      opacity: 1;
+    }
+  }
 }
 
 .tab-overflow-item {
@@ -967,10 +1158,24 @@ app-inspector-panel {
   align-items: center;
   gap: 7px;
   padding: 0 8px;
-  border-radius: var(--radius-field);
+  border-radius: 7px;
   color: var(--text);
   font-size: var(--ui-text-12);
   text-align: start;
+
+  .tab-overflow-dot {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--text-muted);
+
+    &[data-tone='progress'] { background: var(--accent); }
+    &[data-tone='attention'],
+    &[data-tone='warning'] { background: var(--color-warning); }
+    &[data-tone='danger'] { background: var(--color-error); }
+    &[data-tone='success'] { background: var(--color-success); }
+  }
 
   app-icon {
     flex: none;
@@ -986,11 +1191,58 @@ app-inspector-panel {
   small {
     flex: none;
     margin-inline-start: auto;
+    padding: 2px 6px;
+    border-radius: 999px;
     color: var(--text-muted);
+    background: color-mix(in oklab, var(--surface-inset) 65%, transparent);
+    font-size: var(--ui-text-10);
+    line-height: 1.2;
+
+    &[data-tone='progress'] {
+      color: var(--accent);
+      background: var(--primary-soft);
+    }
+
+    &[data-tone='attention'],
+    &[data-tone='warning'] {
+      color: color-mix(in srgb, var(--color-warning) 86%, var(--text));
+      background: var(--warning-soft);
+    }
+
+    &[data-tone='danger'] {
+      color: color-mix(in srgb, var(--color-error) 88%, var(--text));
+      background: var(--error-soft);
+    }
+
+    &[data-tone='success'] {
+      color: var(--color-success);
+      background: var(--success-soft);
+    }
+  }
+}
+
+.tab-overflow-close {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 3px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text-muted);
+  background: transparent;
+  opacity: 0;
+  transition: opacity 130ms ease, color 130ms ease, background-color 130ms ease;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    color: var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 15%, transparent);
   }
 
-  &:is(:hover, :focus-visible) {
-    background: var(--surface-2);
+  @media (hover: none) {
+    opacity: 1;
   }
 }
 
@@ -999,8 +1251,8 @@ app-inspector-panel {
   background: transparent;
 
   &:hover {
-    color: var(--text);
-    background: var(--surface-2);
+    color: var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 15%, transparent);
   }
 }
 
@@ -1270,6 +1522,11 @@ app-inspector-panel {
     min-width: 32px;
     min-height: 32px;
   }
+
+  .tab-bar .add-tab {
+    min-width: 32px;
+    height: 32px;
+  }
 }
 
 @media (max-width: 365px) {
@@ -1295,16 +1552,32 @@ app-inspector-panel {
   }
 
   .tab-bar .add-tab {
-    margin-inline: 3px;
+    padding: 0 7px;
 
     > span {
       display: none;
     }
   }
 
+  .tab-overflow {
+    width: 28px;
+  }
+
+  .tab-overflow-trigger {
+    padding: 0;
+  }
+
+  .tab-overflow-count {
+    display: none;
+  }
+
+  .tab-strip .tab-slot {
+    min-width: 0;
+  }
+
   .tab-strip .tab {
     gap: 3px;
-    padding-inline: 4px 25px;
+    padding-inline: 5px 24px;
 
     > i,
     .tab-caption > small {

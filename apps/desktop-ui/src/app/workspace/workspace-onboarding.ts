@@ -40,6 +40,7 @@ export class WorkspaceOnboardingComponent {
       grok: this.agents.grokInstallation(),
       pi: this.agents.piInstallation(),
       antigravity: this.agents.antigravityInstallation(),
+      kimi: this.agents.kimiInstallation(),
     };
     return (Object.keys(installations) as ManagedAgentType[])
       .map((type) => {

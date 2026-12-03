@@ -103,6 +103,7 @@ fn format_at(
         "pi" => "Pi Agent",
         "grok" => "Grok Build",
         "antigravity" => "Antigravity",
+        "kimi" => "Kimi Code",
         other => other,
     });
     for (label, value) in [

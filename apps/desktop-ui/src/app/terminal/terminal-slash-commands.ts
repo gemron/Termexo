@@ -82,6 +82,16 @@ export const AGENT_SLASH_COMMANDS: Readonly<Record<AgentType, readonly TerminalS
     { command: '/help', descriptionZh: '显示命令帮助', descriptionEn: 'Show command help' },
     { command: '/exit', descriptionZh: '退出 Pi Agent', descriptionEn: 'Exit Pi Agent' },
   ],
+  kimi: [
+    { command: '/login', descriptionZh: '登录 Kimi Code 账号或配置 API Key', descriptionEn: 'Sign in to Kimi Code or set API key' },
+    { command: '/model', descriptionZh: '切换 Kimi 模型', descriptionEn: 'Switch Kimi model', acceptsArgs: true },
+    { command: '/new', descriptionZh: '开启新会话', descriptionEn: 'Start a new session' },
+    { command: '/sessions', descriptionZh: '浏览并恢复历史会话', descriptionEn: 'Browse and resume past sessions' },
+    { command: '/fork', descriptionZh: '从当前会话分叉', descriptionEn: 'Fork current session' },
+    { command: '/mcp-config', descriptionZh: '管理 MCP 服务器配置', descriptionEn: 'Configure MCP servers' },
+    { command: '/help', descriptionZh: '显示命令帮助', descriptionEn: 'Show command help' },
+    { command: '/exit', descriptionZh: '退出 Kimi Code', descriptionEn: 'Exit Kimi Code' },
+  ],
   shell: [],
 };
 

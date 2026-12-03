@@ -1356,13 +1356,16 @@ fn run_multi_agent_accounts_migration(connection: &Connection) -> Result<(), Dat
             |row| row.get(0),
         )
         .unwrap_or_default();
-    if !table_sql.contains("'opencode'") || !table_sql.contains("'interactive'") {
+    if !table_sql.contains("'opencode'")
+        || !table_sql.contains("'interactive'")
+        || !table_sql.contains("'kimi'")
+    {
         connection.execute_batch(
             "BEGIN TRANSACTION;
             CREATE TABLE account_profiles_v2 (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
-                agent_type TEXT NOT NULL CHECK (agent_type IN ('claude', 'codex', 'opencode', 'pi', 'grok')),
+                agent_type TEXT NOT NULL CHECK (agent_type IN ('claude', 'codex', 'opencode', 'pi', 'grok', 'kimi')),
                 config_dir TEXT,
                 is_default INTEGER NOT NULL DEFAULT 0,
                 is_system INTEGER NOT NULL DEFAULT 0,
@@ -1388,6 +1391,7 @@ fn run_multi_agent_accounts_migration(connection: &Connection) -> Result<(), Dat
         ("opencode-system", "系统 OpenCode 账号", "opencode", "browser"),
         ("pi-system", "系统 Pi 账号", "pi", "interactive"),
         ("grok-system", "系统 Grok 账号", "grok", "browser"),
+        ("kimi-system", "系统 Kimi Code 账号", "kimi", "interactive"),
     ] {
         let has_default: i64 = connection.query_row(
             "SELECT COUNT(*) FROM account_profiles WHERE agent_type = ?1 AND is_default = 1",

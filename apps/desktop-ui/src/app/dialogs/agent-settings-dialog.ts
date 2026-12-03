@@ -307,6 +307,23 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                   </div>
                   <code>{{ grokInstallation()?.version ?? ('common.notDetected' | t) }}</code>
                 </div>
+                <div
+                  class="diagnostic-status alert"
+                  [class.unavailable]="!kimiInstallation()?.healthy"
+                >
+                  <span><app-icon [name]="agentIcons.kimi" [size]="18" /></span>
+                  <div>
+                    <strong>{{
+                      kimiInstallation()?.healthy
+                        ? ('settings.available' | t: { name: 'Kimi Code' })
+                        : ('settings.unavailable' | t: { name: 'Kimi Code' })
+                    }}</strong>
+                    <small>{{
+                      kimiInstallation()?.diagnostic ?? ('settings.awaitingDetection' | t)
+                    }}</small>
+                  </div>
+                  <code>{{ kimiInstallation()?.version ?? ('common.notDetected' | t) }}</code>
+                </div>
                 <details class="diagnostic-details">
                   <summary>{{ 'settings.diagnosticDetails' | t }}</summary>
                   <dl>
@@ -333,6 +350,10 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                     <div>
                       <dt>Grok Build</dt>
                       <dd>{{ grokInstallation()?.executablePath ?? ('settings.notFound' | t) }}</dd>
+                    </div>
+                    <div>
+                      <dt>Kimi Code</dt>
+                      <dd>{{ kimiInstallation()?.executablePath ?? ('settings.notFound' | t) }}</dd>
                     </div>
                     <div>
                       <dt>{{ 'settings.credentialStorage' | t }}</dt>
@@ -421,6 +442,7 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                           <option value="opencode">OpenCode</option>
                           <option value="pi">Pi Agent</option>
                           <option value="grok">Grok Build</option>
+                          <option value="kimi">Kimi Code</option>
                         </select>
                       </label>
                     </div>
@@ -1344,6 +1366,7 @@ export class AgentSettingsDialogComponent {
   readonly grokInstallation = input<AgentInstallation | null>(null);
   readonly piInstallation = input<AgentInstallation | null>(null);
   readonly antigravityInstallation = input<AgentInstallation | null>(null);
+  readonly kimiInstallation = input<AgentInstallation | null>(null);
   /** The agents' own marks, for the template. */
   protected readonly agentIcons = AGENT_ICONS;
   readonly modelProfiles = input<ModelProfile[]>([]);
@@ -1603,6 +1626,8 @@ export class AgentSettingsDialogComponent {
         return 'Pi Agent';
       case 'grok':
         return 'Grok Build';
+      case 'kimi':
+        return 'Kimi Code';
     }
   }
 
@@ -1618,6 +1643,8 @@ export class AgentSettingsDialogComponent {
         return 'PI';
       case 'grok':
         return 'GROK';
+      case 'kimi':
+        return 'KIMI';
     }
   }
 

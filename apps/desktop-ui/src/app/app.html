@@ -218,9 +218,13 @@
                   <app-icon [name]="agentIcons[terminal.agentType]" [size]="12" />
                   <span class="tab-caption">
                     <span>{{ terminal.name }}</span>
-                    @if (terminal.id === activeTerminalId() || statusTone(terminal.status) === 'attention' ||
-                         terminal.status === 'FAILED' || terminal.status === 'RATE_LIMITED') {
-                      <small>{{ statusLabel(terminal.status) }}</small>
+                    @if (
+                      (terminal.id === activeTerminalId() && terminal.status !== 'IDLE') ||
+                      statusTone(terminal.status) === 'attention' ||
+                      terminal.status === 'FAILED' ||
+                      terminal.status === 'RATE_LIMITED'
+                    ) {
+                      <small [attr.data-tone]="statusTone(terminal.status)">{{ statusLabel(terminal.status) }}</small>
                     }
                   </span>
                 </button>
@@ -302,7 +306,8 @@
               (click)="tabMenuOpen.set(!tabMenuOpen())"
               (keydown.arrowdown)="$event.preventDefault(); tabMenuOpen.set(true)"
             >
-              <app-icon name="chevron-down" [size]="15" />
+              <span class="tab-overflow-count">+{{ overflow.length }}</span>
+              <app-icon name="chevron-down" [size]="12" />
             </button>
             @if (tabMenuOpen()) {
               <div
@@ -315,19 +320,52 @@
                 (dismissed)="tabMenuOpen.set(false)"
               >
                 @for (tab of overflow; track workbenchTabId(tab.view, tab.id)) {
-                  <button type="button" role="menuitem" class="tab-overflow-item" (click)="selectOverflowTab(tab)">
+                  <div class="tab-overflow-row">
+                    <button type="button" role="menuitem" class="tab-overflow-item" (click)="selectOverflowTab(tab)">
+                      @if (tab.view === 'terminal') {
+                        <i class="tab-overflow-dot" [attr.data-tone]="statusTone(tab.terminal.status)" aria-hidden="true"></i>
+                        <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="14" />
+                        <span [title]="tab.terminal.name">{{ tab.terminal.name }}</span>
+                        <small [attr.data-tone]="statusTone(tab.terminal.status)">{{ statusLabel(tab.terminal.status) }}</small>
+                      } @else if (tab.view === 'preview') {
+                        <app-icon name="folder" [size]="14" />
+                        <span [title]="tab.preview.title()">{{ tab.preview.title() }}</span>
+                      } @else {
+                        <app-icon [name]="workspaceToolTabs[tab.view].icon" [size]="14" />
+                        <span>{{ workspaceToolTabs[tab.view].label | t }}</span>
+                      }
+                    </button>
                     @if (tab.view === 'terminal') {
-                      <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="14" />
-                      <span [title]="tab.terminal.name">{{ tab.terminal.name }}</span>
-                      <small>{{ statusLabel(tab.terminal.status) }}</small>
+                      <button
+                        type="button"
+                        class="tab-overflow-close"
+                        [title]="'terminal.close' | t"
+                        [attr.aria-label]="'terminal.close' | t"
+                        (click)="requestCloseTerminal(tab.terminal.id, $event)"
+                      >
+                        <app-icon name="x" [size]="12" />
+                      </button>
                     } @else if (tab.view === 'preview') {
-                      <app-icon name="folder" [size]="14" />
-                      <span [title]="tab.preview.title()">{{ tab.preview.title() }}</span>
+                      <button
+                        type="button"
+                        class="tab-overflow-close"
+                        [attr.aria-label]="'关闭预览：' + tab.preview.title()"
+                        (click)="preview.close(tab.preview.id)"
+                      >
+                        <app-icon name="x" [size]="12" />
+                      </button>
                     } @else {
-                      <app-icon [name]="workspaceToolTabs[tab.view].icon" [size]="14" />
-                      <span>{{ workspaceToolTabs[tab.view].label | t }}</span>
+                      <button
+                        type="button"
+                        class="tab-overflow-close"
+                        [attr.aria-label]="'common.close' | t"
+                        [title]="'common.close' | t"
+                        (click)="closeWorkspaceTool(tab.view)"
+                      >
+                        <app-icon name="x" [size]="12" />
+                      </button>
                     }
-                  </button>
+                  </div>
                 }
               </div>
             }
@@ -650,6 +688,7 @@
                     [openCodeAvailable]="agents.openCodeInstallation()?.healthy ?? false"
                     [grokAvailable]="agents.grokInstallation()?.healthy ?? false"
                     [piAvailable]="agents.piInstallation()?.healthy ?? false"
+                    [kimiAvailable]="agents.kimiInstallation()?.healthy ?? false"
                     [busyTaskId]="busyTodoTaskId()"
                     [awaitingTerminalIds]="agentStartup.awaitingTerminalIds()"
                     (executionRequested)="executeTodoTask($event)"
@@ -698,6 +737,7 @@
                   [grokInstallation]="agents.grokInstallation()"
                   [piInstallation]="agents.piInstallation()"
                   [antigravityInstallation]="agents.antigravityInstallation()"
+                  [kimiInstallation]="agents.kimiInstallation()"
                   [sessions]="agents.sessions()"
                   [profiles]="agents.modelProfiles()"
                   [mcpProfiles]="agents.mcpProfiles()"
@@ -1012,6 +1052,21 @@
   }
 }
 
+@defer (when kimiLaunchOpen()) {
+  @if (kimiLaunchOpen()) {
+    <app-kimi-launch-dialog
+      [installation]="agents.kimiInstallation()"
+      [accountProfiles]="agents.accountProfiles()"
+      [workingDirectory]="selectedTerminalDirectory() ?? ''"
+      [launching]="launchingKimi()"
+      (launched)="launchKimi($event)"
+      (cancelled)="closeKimiLaunch()"
+      (installRequested)="installAgent('kimi')"
+      (directoryChangeRequested)="changeLaunchDirectory()"
+    />
+  }
+}
+
 @defer (when remoteHostsOpen()) {
   @if (remoteHostsOpen()) {
     <app-remote-hosts-dialog (cancelled)="remoteHostsOpen.set(false)" />
@@ -1078,6 +1133,7 @@
       [grokInstallation]="agents.grokInstallation()"
       [piInstallation]="agents.piInstallation()"
       [antigravityInstallation]="agents.antigravityInstallation()"
+      [kimiInstallation]="agents.kimiInstallation()"
       [modelProfiles]="agents.modelProfiles()"
       [mcpProfiles]="agents.mcpProfiles()"
       [networkProfiles]="agents.networkProfiles()"
@@ -1139,7 +1195,7 @@
     [terminalName]="accountSwitchTerminal()?.name ?? ''"
     [terminalModel]="accountSwitchTerminal()?.model ?? ''"
     [currentAccountProfileId]="accountSwitchCurrentId()"
-    [busy]="switchingAccount() || launchingClaude() || launchingCodex() || launchingOpenCode() || launchingPi() || launchingGrok()"
+    [busy]="switchingAccount() || launchingClaude() || launchingCodex() || launchingOpenCode() || launchingPi() || launchingGrok() || launchingKimi()"
     (settingsRequested)="openSettings('accounts')"
     (confirmed)="switchAccount($event)"
     (cancelled)="closeAccountSwitch()"

@@ -1,7 +1,14 @@
 import { AgentType, TerminalStatus } from './workspace.models';
 import type { AccountLoginMethod } from './account-login';
 
-export type NativeAgentType = 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'antigravity';
+export type NativeAgentType =
+  | 'claude'
+  | 'codex'
+  | 'opencode'
+  | 'pi'
+  | 'grok'
+  | 'antigravity'
+  | 'kimi';
 
 /**
  * The agents Termexo can install and upgrade itself.
@@ -9,7 +16,14 @@ export type NativeAgentType = 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 
  * Most arrive as npm packages. Antigravity uses its official script for the first installation
  * and its installed binary's `update` command for upgrades.
  */
-export type ManagedAgentType = 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'antigravity';
+export type ManagedAgentType =
+  | 'claude'
+  | 'codex'
+  | 'opencode'
+  | 'pi'
+  | 'grok'
+  | 'antigravity'
+  | 'kimi';
 
 export type CliInstaller = 'npm' | 'script';
 
@@ -30,8 +44,9 @@ export const MANAGED_AGENT_INSTALLERS: Record<ManagedAgentType, readonly CliInst
   grok: ['npm'],
   pi: ['npm'],
   antigravity: ['script'],
+  kimi: ['npm', 'script'],
 };
-export type AccountAgentType = 'claude' | 'codex' | 'opencode' | 'pi' | 'grok';
+export type AccountAgentType = 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'kimi';
 
 export const ACCOUNT_AGENT_TYPES: readonly AccountAgentType[] = [
   'claude',
@@ -39,6 +54,7 @@ export const ACCOUNT_AGENT_TYPES: readonly AccountAgentType[] = [
   'opencode',
   'pi',
   'grok',
+  'kimi',
 ];
 
 export function isAccountAgentType(agent: string): agent is AccountAgentType {
@@ -304,6 +320,16 @@ export interface GrokLaunchRequest {
   workspaceId?: string;
   sessionId?: string;
   newSessionId?: string;
+  model?: string;
+  accountProfileId?: string;
+  continueLast?: boolean;
+  autoConfirm?: boolean;
+}
+
+export interface KimiLaunchRequest {
+  terminalId: string;
+  workspaceId?: string;
+  sessionId?: string;
   model?: string;
   accountProfileId?: string;
   continueLast?: boolean;

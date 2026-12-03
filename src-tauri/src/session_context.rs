@@ -191,6 +191,7 @@ fn agent_display_name(agent_type: &str) -> &str {
         "pi" => "Pi Agent",
         "grok" => "Grok Build",
         "antigravity" => "Antigravity",
+        "kimi" => "Kimi Code",
         other => other,
     }
 }
@@ -494,6 +495,13 @@ fn extract_agent_turns(
             let turns = path.as_deref().map(parse_grok_turns).unwrap_or_default();
             (turns, path)
         }
+        "kimi" => {
+            let path = explicit_path.or_else(|| {
+                session_id.and_then(|id| locate_kimi_transcript(id, source_config_dir))
+            });
+            let turns = path.as_deref().map(parse_kimi_turns).unwrap_or_default();
+            (turns, path)
+        }
         _ => (Vec::new(), explicit_path),
     }
 }
@@ -617,6 +625,103 @@ fn locate_pi_transcript(session_id: &str, config_dir: Option<&Path>) -> Option<P
         }
     }
     None
+}
+
+fn locate_kimi_transcript(session_id: &str, config_dir: Option<&Path>) -> Option<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(dir) = config_dir {
+        roots.push(dir.join("sessions"));
+    }
+    if let Some(env_dir) = env::var_os("KIMI_CODE_HOME") {
+        roots.push(PathBuf::from(env_dir).join("sessions"));
+    }
+    if let Some(home) = crate::platform::home_dir() {
+        roots.push(home.join(".kimi-code").join("sessions"));
+    }
+    for root in roots {
+        if !root.is_dir() {
+            continue;
+        }
+        if let Ok(groups) = fs::read_dir(&root) {
+            for group in groups.flatten() {
+                let candidate = group
+                    .path()
+                    .join(session_id)
+                    .join("agents")
+                    .join("main")
+                    .join("wire.jsonl");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn parse_kimi_turns(path: &Path) -> Vec<ConversationTurn> {
+    let Ok(file) = File::open(path) else {
+        return Vec::new();
+    };
+    let mut turns = Vec::new();
+    for line in BufReader::new(file).lines().map_while(Result::ok) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+        let event_type = value.get("type").and_then(Value::as_str).unwrap_or_default();
+        if event_type == "turn.prompt" {
+            let text = extract_kimi_text(value.get("input"));
+            if !text.is_empty() {
+                turns.push(ConversationTurn {
+                    role: "user",
+                    text,
+                    tools: Vec::new(),
+                });
+            }
+        } else if event_type == "context.append_loop_event" {
+            if let Some(inner) = value.get("event") {
+                let text = extract_kimi_text(inner.get("text").or_else(|| inner.get("content")));
+                if !text.is_empty() {
+                    if let Some(last) = turns.last_mut().filter(|t| t.role == "assistant") {
+                        last.text.push_str(&text);
+                    } else {
+                        turns.push(ConversationTurn {
+                            role: "assistant",
+                            text,
+                            tools: Vec::new(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    turns
+}
+
+fn extract_kimi_text(value: Option<&Value>) -> String {
+    let Some(value) = value else {
+        return String::new();
+    };
+    if let Some(text) = value.as_str() {
+        return text.trim().to_owned();
+    }
+    if let Some(array) = value.as_array() {
+        let parts: Vec<&str> = array
+            .iter()
+            .filter_map(|item| {
+                item.as_str()
+                    .or_else(|| item.get("text").and_then(Value::as_str))
+            })
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .collect();
+        return parts.join("\n");
+    }
+    String::new()
 }
 
 fn locate_grok_transcript(session_id: &str, config_dir: Option<&Path>) -> Option<PathBuf> {

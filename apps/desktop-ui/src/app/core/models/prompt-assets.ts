@@ -5,7 +5,7 @@ export interface PromptAsset {
   workspaceId: string;
   terminalId?: string;
   terminalName: string;
-  agentType: 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'antigravity';
+  agentType: 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'antigravity' | 'kimi';
   kind: PromptAssetKind;
   content: string;
   redacted: boolean;

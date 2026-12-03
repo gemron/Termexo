@@ -1,4 +1,12 @@
-export type AgentType = 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'antigravity' | 'shell';
+export type AgentType =
+  | 'claude'
+  | 'codex'
+  | 'opencode'
+  | 'pi'
+  | 'grok'
+  | 'antigravity'
+  | 'kimi'
+  | 'shell';
 
 /**
  * Model label for an OpenCode terminal that named no model.
@@ -10,6 +18,8 @@ export type AgentType = 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'antig
 export const OPENCODE_DEFAULT_MODEL = 'OpenCode 默认模型';
 /** Shown until the CLI reports which model it chose; Antigravity picks its own default. */
 export const ANTIGRAVITY_DEFAULT_MODEL = 'Antigravity 默认模型';
+/** Model label for a Kimi Code terminal using the model configured in `config.toml`. */
+export const KIMI_DEFAULT_MODEL = 'Kimi Code 默认模型';
 
 export type TerminalStatus =
   | 'STARTING'
@@ -196,6 +206,7 @@ export const AGENT_ICONS: Record<AgentType, string> = {
   grok: 'brand-grok',
   pi: 'brand-pi',
   antigravity: 'brand-antigravity',
+  kimi: 'brand-kimi',
   /** A plain shell is not a product and has no mark of its own. */
   shell: 'terminal',
 };
@@ -207,5 +218,6 @@ export const AGENT_LABELS: Record<AgentType, string> = {
   grok: 'Grok Build',
   pi: 'Pi Agent',
   antigravity: 'Antigravity',
+  kimi: 'Kimi Code',
   shell: 'Shell',
 };

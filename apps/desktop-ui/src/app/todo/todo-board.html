@@ -704,7 +704,8 @@
               @if (
                 selectedTaskAgentType() === 'opencode' ||
                 selectedTaskAgentType() === 'grok' ||
-                selectedTaskAgentType() === 'pi'
+                selectedTaskAgentType() === 'pi' ||
+                selectedTaskAgentType() === 'kimi'
               ) {
                 <label>
                   <span>{{
@@ -712,7 +713,9 @@
                       ? 'taskBoard.taskDialog.piModelLabel'
                       : selectedTaskAgentType() === 'grok'
                         ? 'taskBoard.taskDialog.grokModelLabel'
-                        : 'taskBoard.taskDialog.openCodeModelLabel'
+                        : selectedTaskAgentType() === 'kimi'
+                          ? 'taskBoard.taskDialog.kimiModelLabel'
+                          : 'taskBoard.taskDialog.openCodeModelLabel'
                     ) | t
                   }}</span>
                   <input
@@ -723,7 +726,9 @@
                         ? 'taskBoard.taskDialog.piModelPlaceholder'
                         : selectedTaskAgentType() === 'grok'
                           ? 'taskBoard.taskDialog.grokModelPlaceholder'
-                          : 'taskBoard.taskDialog.openCodeModelPlaceholder'
+                          : selectedTaskAgentType() === 'kimi'
+                            ? 'taskBoard.taskDialog.kimiModelPlaceholder'
+                            : 'taskBoard.taskDialog.openCodeModelPlaceholder'
                       ) | t
                     "
                     [ngModel]="taskCliModel()"
@@ -734,7 +739,9 @@
                       ? 'taskBoard.taskDialog.piModelHint'
                       : selectedTaskAgentType() === 'grok'
                         ? 'taskBoard.taskDialog.grokModelHint'
-                        : 'taskBoard.taskDialog.openCodeModelHint'
+                        : selectedTaskAgentType() === 'kimi'
+                          ? 'taskBoard.taskDialog.kimiModelHint'
+                          : 'taskBoard.taskDialog.openCodeModelHint'
                     ) | t
                   }}</small>
                 </label>

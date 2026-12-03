@@ -16,7 +16,7 @@ use sha2::{Digest, Sha512};
 
 use crate::agent::{
     AgentAdapter, AgentInstallation, AntigravityAdapter, ClaudeCodeAdapter, CodexCliAdapter,
-    GrokBuildAdapter, OpenCodeAdapter, PiAdapter,
+    GrokBuildAdapter, KimiAdapter, OpenCodeAdapter, PiAdapter,
 };
 use crate::config::NetworkProfile;
 use crate::process::{hide_window, terminate_process_tree};
@@ -1722,6 +1722,9 @@ fn detect_agent(agent_type: &str) -> Result<AgentInstallation, String> {
         "antigravity" => AntigravityAdapter::new()
             .detect()
             .map_err(|error| error.to_string()),
+        "kimi" => KimiAdapter::new()
+            .detect()
+            .map_err(|error| error.to_string()),
         _ => Err(format!("不支持的 Agent CLI：{agent_type}")),
     }
 }
@@ -2239,6 +2242,23 @@ fn definition(agent_type: &str) -> Result<CliDefinition, String> {
             display_name: "Grok Build",
             package_name: Some("@xai-official/grok"),
             script: None,
+        }),
+        "kimi" => Ok(CliDefinition {
+            agent_type: "kimi",
+            display_name: "Kimi Code",
+            package_name: Some("@moonshot-ai/kimi-code"),
+            script: Some(ScriptInstaller {
+                url: if cfg!(windows) {
+                    "https://code.kimi.com/kimi-code/install.ps1"
+                } else {
+                    "https://code.kimi.com/kimi-code/install.sh"
+                },
+                update_command: None,
+                directory_root: HOME_VARIABLE,
+                directory_suffix: LOCAL_BIN_SUFFIX,
+                directory_label: LOCAL_BIN_LABEL,
+                environment: &[],
+            }),
         }),
         "antigravity" => Ok(CliDefinition {
             agent_type: "antigravity",

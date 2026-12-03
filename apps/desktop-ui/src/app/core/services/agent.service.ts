@@ -23,6 +23,7 @@ import {
   CodexLaunchRequest,
   FetchProviderModelsRequest,
   GrokLaunchRequest,
+  KimiLaunchRequest,
   PiLaunchRequest,
   ImportSummary,
   ManagedAgentType,
@@ -72,6 +73,11 @@ const CLI_PREVIEWS: Record<
     displayName: 'Antigravity',
     script: 'https://antigravity.google/cli/install.ps1',
   },
+  kimi: {
+    displayName: 'Kimi Code',
+    package: '@moonshot-ai/kimi-code',
+    script: 'https://code.kimi.com/kimi-code/install.ps1',
+  },
 };
 
 const EVENT_POLL_INTERVAL_MS = 1_000;
@@ -94,6 +100,7 @@ const DETECTION_COMMANDS: Record<ManagedAgentType, string> = {
   grok: 'detect_grok',
   pi: 'detect_pi',
   antigravity: 'detect_antigravity',
+  kimi: 'detect_kimi',
 };
 
 @Injectable({ providedIn: 'root' })
@@ -105,6 +112,7 @@ export class AgentService {
   private readonly grokInstallationState = signal<AgentInstallation | null>(null);
   private readonly piInstallationState = signal<AgentInstallation | null>(null);
   private readonly antigravityInstallationState = signal<AgentInstallation | null>(null);
+  private readonly kimiInstallationState = signal<AgentInstallation | null>(null);
   private readonly sessionItems = signal<AgentSession[]>([]);
   private sessionScanGeneration = 0;
   private sessionScanPath: string | undefined;
@@ -131,6 +139,7 @@ export class AgentService {
   readonly grokInstallation = this.grokInstallationState.asReadonly();
   readonly piInstallation = this.piInstallationState.asReadonly();
   readonly antigravityInstallation = this.antigravityInstallationState.asReadonly();
+  readonly kimiInstallation = this.kimiInstallationState.asReadonly();
   readonly sessions = this.sessionItems.asReadonly();
   readonly events = this.eventItems.asReadonly();
   readonly modelProfiles = this.modelProfileItems.asReadonly();
@@ -147,6 +156,7 @@ export class AgentService {
       opencode: 'OpenCode',
       pi: 'Pi',
       grok: 'Grok',
+      kimi: 'Kimi Code',
     };
     return this.accountProfileItems().map((profile) =>
       profile.isSystem
@@ -194,6 +204,7 @@ export class AgentService {
       this.detectGrok(),
       this.detectPi(),
       this.detectAntigravity(),
+      this.detectKimi(),
       this.loadProfiles(),
       this.loadSessions(),
     ]);
@@ -228,6 +239,10 @@ export class AgentService {
 
   detectAntigravity(): Promise<void> {
     return this.detectAgent('antigravity');
+  }
+
+  detectKimi(): Promise<void> {
+    return this.detectAgent('kimi');
   }
 
   /** Independent results keep one failed CLI probe from hiding the agents that are ready. */
@@ -299,6 +314,9 @@ export class AgentService {
           projectPath: projectPath || null,
         }),
         invoke<AgentSession[]>('scan_antigravity_sessions', {
+          projectPath: projectPath || null,
+        }),
+        invoke<AgentSession[]>('scan_kimi_sessions', {
           projectPath: projectPath || null,
         }),
       ]);
@@ -422,6 +440,16 @@ export class AgentService {
       };
     }
     return invoke<AgentLaunchSpec>('prepare_grok_launch', { request });
+  }
+
+  async prepareKimiLaunch(request: KimiLaunchRequest): Promise<AgentLaunchSpec> {
+    if (!hasBackend()) {
+      return {
+        command: `kimi${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${request.autoConfirm ? ' --auto' : ''}`,
+        executablePath: 'kimi',
+      };
+    }
+    return invoke<AgentLaunchSpec>('prepare_kimi_launch', { request });
   }
 
   /**
@@ -782,11 +810,12 @@ export class AgentService {
       grok: this.grokInstallationState,
       pi: this.piInstallationState,
       antigravity: this.antigravityInstallationState,
+      kimi: this.kimiInstallationState,
     };
   }
 
   private browserInstallation(
-    agentType: 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'antigravity',
+    agentType: ManagedAgentType,
   ): AgentInstallation {
     const name = AGENT_LABELS[agentType];
     return {
@@ -872,6 +901,15 @@ export class AgentService {
         id: 'grok-system',
         name: this.i18n.t('agent.systemAccount', { name: 'Grok' }),
         agentType: 'grok',
+        isDefault: true,
+        isSystem: true,
+        authenticated: true,
+        diagnostic: this.i18n.t('agent.browserAccount'),
+      },
+      {
+        id: 'kimi-system',
+        name: this.i18n.t('agent.systemAccount', { name: 'Kimi Code' }),
+        agentType: 'kimi',
         isDefault: true,
         isSystem: true,
         authenticated: true,

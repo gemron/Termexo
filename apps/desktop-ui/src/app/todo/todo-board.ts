@@ -62,6 +62,7 @@ type AgentTerminal = TerminalSession & { agentType: TodoTask['agentType'] };
 const OPENCODE_OPTION_KEY = 'opencode|';
 const GROK_OPTION_KEY = 'grok|';
 const PI_OPTION_KEY = 'pi|';
+const KIMI_OPTION_KEY = 'kimi|';
 
 /** The terminal dropdown value that stands for "create one when the task starts". */
 const NEW_TERMINAL_OPTION = 'new';
@@ -182,6 +183,7 @@ export class TodoBoardComponent {
   readonly openCodeAvailable = input(false);
   readonly grokAvailable = input(false);
   readonly piAvailable = input(false);
+  readonly kimiAvailable = input(false);
   readonly busyTaskId = input<string | null>(null);
   /** Terminals whose startup dialogs are still being answered before the prompt is sent. */
   readonly awaitingTerminalIds = input<readonly string[]>([]);
@@ -502,6 +504,15 @@ export class TodoBoardComponent {
         label: this.i18n.t('taskBoard.taskDialog.grokModelOption'),
       });
     }
+    if (this.kimiAvailable()) {
+      profileOptions.push({
+        key: KIMI_OPTION_KEY,
+        agentType: 'kimi',
+        profileId: '',
+        modelName: '',
+        label: this.i18n.t('taskBoard.taskDialog.kimiModelOption'),
+      });
+    }
     return profileOptions;
   });
 
@@ -671,7 +682,10 @@ export class TodoBoardComponent {
     this.taskWorkingDirectory.set(task.workingDirectory ?? this.projectDirectory(task.projectId));
     this.taskModelKey.set(`${task.agentType}|${task.profileId}`);
     this.taskCliModel.set(
-      task.agentType === 'opencode' || task.agentType === 'grok' || task.agentType === 'pi'
+      task.agentType === 'opencode' ||
+      task.agentType === 'grok' ||
+      task.agentType === 'pi' ||
+      task.agentType === 'kimi'
         ? task.modelName
         : '',
     );
@@ -854,7 +868,8 @@ export class TodoBoardComponent {
           terminal?.model ??
           (option?.agentType === 'opencode' ||
           option?.agentType === 'grok' ||
-          option?.agentType === 'pi'
+          option?.agentType === 'pi' ||
+          option?.agentType === 'kimi'
             ? this.taskCliModel().trim()
             : option?.modelName) ??
           '',

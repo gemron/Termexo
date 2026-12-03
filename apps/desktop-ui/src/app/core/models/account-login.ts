@@ -74,6 +74,14 @@ export const ACCOUNT_LOGIN_OPTIONS: Record<AccountAgentType, readonly AccountLog
       command: 'grok login --device-auth',
     },
   ],
+  kimi: [
+    {
+      id: 'interactive',
+      labelKey: 'account.method.kimiInteractive',
+      helpKey: 'account.method.kimiInteractiveHelp',
+      command: 'kimi',
+    },
+  ],
 };
 
 export function accountLoginOption(

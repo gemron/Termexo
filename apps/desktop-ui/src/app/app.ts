@@ -59,6 +59,7 @@ import {
   normalizeTerminalFontSize,
   normalizeTerminalGridDimension,
   ANTIGRAVITY_DEFAULT_MODEL,
+  KIMI_DEFAULT_MODEL,
   OPENCODE_DEFAULT_MODEL,
   TerminalStatus,
   TerminalSession,
@@ -150,6 +151,10 @@ import {
   GrokLaunchDialogComponent,
   type GrokLaunchDialogValue,
 } from './dialogs/grok-launch-dialog';
+import {
+  KimiLaunchDialogComponent,
+  type KimiLaunchDialogValue,
+} from './dialogs/kimi-launch-dialog';
 import { CreateWorkspaceDialogComponent } from './dialogs/create-workspace-dialog';
 import { DirectoryPromptDialogComponent } from './dialogs/directory-prompt-dialog';
 import { WebviewUpgradeDialogComponent } from './dialogs/webview-upgrade-dialog';
@@ -336,6 +341,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     AntigravityLaunchDialogComponent,
     OpenCodeLaunchDialogComponent,
     GrokLaunchDialogComponent,
+    KimiLaunchDialogComponent,
     PiLaunchDialogComponent,
     CreateWorkspaceDialogComponent,
     DirectoryPromptDialogComponent,
@@ -437,7 +443,9 @@ export class App {
   });
   protected readonly workspaceToolTabs = WORKSPACE_TOOL_TABS;
   protected readonly tabMinWidth = 124;
-  protected readonly tabOverflowWidth = 32;
+  protected readonly tabOverflowWidth = 46;
+  private readonly tabGap = 3;
+  private readonly tabBarGap = 5;
   private readonly tabBar = viewChild<ElementRef<HTMLElement>>('tabBar');
   private readonly workbenches = viewChildren(TerminalWorkbenchComponent);
   private readonly newTabAnchor = viewChild<ElementRef<HTMLElement>>('newTabAnchor');
@@ -460,9 +468,12 @@ export class App {
   protected readonly tabVisibility = computed(() => {
     const tabs = this.workbenchTabs();
     const width = this.tabAvailableWidth();
-    const count = width === null || tabs.length * this.tabMinWidth <= width
+    const stride = this.tabMinWidth + this.tabGap;
+    const totalNeeded = tabs.length * stride - (tabs.length ? this.tabGap : 0) + this.tabBarGap;
+    const stripBudget = width === null ? null : width - this.tabOverflowWidth - this.tabBarGap * 2;
+    const count = width === null || totalNeeded <= width
       ? tabs.length
-      : Math.max(1, Math.floor((width - this.tabOverflowWidth) / this.tabMinWidth));
+      : Math.max(1, Math.floor((stripBudget! + this.tabGap) / stride));
     const shown = tabs.slice(0, count);
     const activeIndex = this.activeWorkbenchTabIndex();
     if (activeIndex >= count) shown[count - 1] = tabs[activeIndex];
@@ -488,6 +499,8 @@ export class App {
   protected readonly launchingPi = signal(false);
   protected readonly antigravityLaunchOpen = signal(false);
   protected readonly launchingAntigravity = signal(false);
+  protected readonly kimiLaunchOpen = signal(false);
+  protected readonly launchingKimi = signal(false);
   protected readonly remoteHostsOpen = signal(false);
   protected readonly promptLibraryOpen = signal(false);
   /** Empty until the shell reports it, and in browser preview, where there is no packaged build. */
@@ -1119,6 +1132,9 @@ export class App {
       case 'antigravity':
         await this.openAntigravityLaunch();
         break;
+      case 'kimi':
+        this.openKimiLaunch();
+        break;
       case 'shell':
         await this.createTerminal('shell');
         break;
@@ -1472,6 +1488,68 @@ export class App {
     this.selectedTerminalDirectory.set(null);
   }
 
+  protected openKimiLaunch(): void {
+    this.agentMenuOpen.set(false);
+    const workingDirectory = this.state.activeWorkspace()?.projectPath;
+    if (!workingDirectory) return;
+    this.selectedTerminalDirectory.set(workingDirectory);
+    this.refreshAccountsFor('kimi');
+    this.kimiLaunchOpen.set(true);
+  }
+
+  protected async launchKimi(value: KimiLaunchDialogValue): Promise<void> {
+    const workspace = this.state.activeWorkspace();
+    const workingDirectory = this.selectedTerminalDirectory();
+    if (!workspace || !workingDirectory || this.launchingKimi()) return;
+    if (!this.agents.kimiInstallation()) await this.agents.detectKimi();
+    const installation = this.agents.kimiInstallation();
+    if (!installation?.healthy) {
+      this.showToast(
+        installation?.diagnostic ?? this.i18n.t('common.kimiNotDetected'),
+        'attention',
+      );
+      return;
+    }
+
+    const terminalId = createId();
+    this.launchingKimi.set(true);
+    try {
+      const launch = await this.agents.prepareKimiLaunch({
+        terminalId,
+        workspaceId: workspace.id,
+        model: value.model,
+        accountProfileId: value.accountProfileId,
+        continueLast: value.continueLast,
+        autoConfirm: value.autoConfirm,
+      });
+      const terminal = this.state.createTerminal({
+        id: terminalId,
+        agentType: 'kimi',
+        name: value.name || undefined,
+        command: launch.command,
+        model: value.model || KIMI_DEFAULT_MODEL,
+        accountProfileId: value.accountProfileId,
+        workingDirectory,
+        autoConfirm: value.autoConfirm,
+      });
+      this.kimiLaunchOpen.set(false);
+      this.selectedTerminalDirectory.set(null);
+      if (terminal) {
+        this.revealCreatedTerminal(terminal.id);
+        this.showToast(this.i18n.t('terminal.started', { name: terminal.name }));
+      }
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'attention');
+    } finally {
+      this.launchingKimi.set(false);
+    }
+  }
+
+  protected closeKimiLaunch(): void {
+    this.kimiLaunchOpen.set(false);
+    this.selectedTerminalDirectory.set(null);
+  }
+
   protected openPiLaunch(): void {
     this.agentMenuOpen.set(false);
     const workingDirectory = this.state.activeWorkspace()?.projectPath;
@@ -1673,7 +1751,9 @@ export class App {
               ? this.launchingGrok
               : targetAgent === 'antigravity'
                 ? this.launchingAntigravity
-                : this.launchingOpenCode;
+                : targetAgent === 'kimi'
+                  ? this.launchingKimi
+                  : this.launchingOpenCode;
     if (!workspace || launching()) {
       return;
     }
@@ -1793,7 +1873,16 @@ export class App {
                       model: value.model,
                       autoConfirm: value.autoConfirm,
                     })
-                  : await this.agents.prepareOpenCodeLaunch({
+                  : targetAgent === 'kimi'
+                    ? await this.agents.prepareKimiLaunch({
+                        terminalId,
+                        workspaceId: workspace.id,
+                        sessionId: nativeResumeSessionId,
+                        model: value.model,
+                        accountProfileId: targetAccountId,
+                        autoConfirm: value.autoConfirm,
+                      })
+                    : await this.agents.prepareOpenCodeLaunch({
                       terminalId,
                       workspaceId: workspace.id,
                       sessionId: nativeResumeSessionId,
@@ -1818,7 +1907,9 @@ export class App {
                 ? 'Grok Build'
                 : targetAgent === 'antigravity'
                   ? ANTIGRAVITY_DEFAULT_MODEL
-                  : OPENCODE_DEFAULT_MODEL);
+                  : targetAgent === 'kimi'
+                    ? KIMI_DEFAULT_MODEL
+                    : OPENCODE_DEFAULT_MODEL);
 
       const terminal = this.state.createTerminal({
         id: terminalId,
@@ -3127,7 +3218,8 @@ export class App {
       terminal.agentType === 'opencode' ||
       terminal.agentType === 'grok' ||
       terminal.agentType === 'pi' ||
-      terminal.agentType === 'antigravity'
+      terminal.agentType === 'antigravity' ||
+      terminal.agentType === 'kimi'
     ) {
       return;
     }
@@ -3182,7 +3274,9 @@ export class App {
             ? this.launchingOpenCode
             : agentType === 'pi'
               ? this.launchingPi
-              : this.launchingGrok;
+              : agentType === 'kimi'
+                ? this.launchingKimi
+                : this.launchingGrok;
     if (agentLaunching()) {
       return;
     }
@@ -3264,7 +3358,15 @@ export class App {
                     model: explicitNonProfileModel(original.model, 'Pi Agent'),
                     accountProfileId,
                   })
-                : await this.agents.prepareGrokLaunch({
+                : agentType === 'kimi'
+                  ? await this.agents.prepareKimiLaunch({
+                      terminalId: original.id,
+                      workspaceId,
+                      model: explicitNonProfileModel(original.model, KIMI_DEFAULT_MODEL),
+                      accountProfileId,
+                      autoConfirm: original.autoConfirm,
+                    })
+                  : await this.agents.prepareGrokLaunch({
                     terminalId: original.id,
                     workspaceId,
                     model: explicitNonProfileModel(original.model, 'Grok Build'),
@@ -3297,7 +3399,9 @@ export class App {
                 ? 'OpenCode'
                 : agentType === 'pi'
                   ? 'Pi'
-                  : 'Grok';
+                  : agentType === 'kimi'
+                    ? 'Kimi Code'
+                    : 'Grok';
         throw new Error(
           this.i18n.t('restore.terminalMissing', {
             agent: agentName,
@@ -3941,6 +4045,7 @@ export class App {
       this.agents.detectGrok(),
       this.agents.detectPi(),
       this.agents.detectAntigravity(),
+      this.agents.detectKimi(),
     ]);
     this.showToast(this.i18n.t('agent.detectionComplete'));
   }
@@ -4059,7 +4164,8 @@ export class App {
     const isGrok = task.agentType === 'grok';
     const isPi = task.agentType === 'pi';
     const isAntigravity = task.agentType === 'antigravity';
-    const usesOwnModel = isOpenCode || isGrok || isPi || isAntigravity;
+    const isKimi = task.agentType === 'kimi';
+    const usesOwnModel = isOpenCode || isGrok || isPi || isAntigravity || isKimi;
     const profile = this.agents.modelProfiles().find((item) => item.id === task.profileId);
     if (!workspace || workspace.id !== task.workspaceId || !workingDirectory) {
       const message = this.i18n.t('taskFlow.error.workingDirectoryMissing');
@@ -4136,7 +4242,15 @@ export class App {
                   sessionId,
                   model: task.modelName || undefined,
                 })
-              : task.agentType === 'codex'
+              : isKimi
+                ? await this.agents.prepareKimiLaunch({
+                    terminalId,
+                    workspaceId: workspace.id,
+                    sessionId,
+                    model: task.modelName || undefined,
+                    accountProfileId,
+                  })
+                : task.agentType === 'codex'
                 ? await this.agents.prepareCodexLaunch({
                     terminalId,
                     workspaceId: workspace.id,
@@ -4171,7 +4285,9 @@ export class App {
                   ? 'Grok Build'
                   : isAntigravity
                     ? ANTIGRAVITY_DEFAULT_MODEL
-                    : OPENCODE_DEFAULT_MODEL)
+                    : isKimi
+                      ? KIMI_DEFAULT_MODEL
+                      : OPENCODE_DEFAULT_MODEL)
             : task.modelName || profileModel(profile!, task.agentType as AgentProtocol),
           nativeSessionId,
           workingDirectory,
@@ -4304,6 +4420,14 @@ export class App {
       const installation = this.agents.antigravityInstallation();
       if (!installation?.healthy) {
         throw new Error(installation?.diagnostic ?? this.i18n.t('common.antigravityNotDetected'));
+      }
+      return;
+    }
+    if (agentType === 'kimi') {
+      if (!this.agents.kimiInstallation()) await this.agents.detectKimi();
+      const installation = this.agents.kimiInstallation();
+      if (!installation?.healthy) {
+        throw new Error(installation?.diagnostic ?? this.i18n.t('common.kimiNotDetected'));
       }
       return;
     }
@@ -4707,6 +4831,7 @@ export class App {
     await this.refreshRestoredNativeModelLaunches('grok');
     await this.refreshRestoredNativeModelLaunches('pi');
     await this.refreshRestoredNativeModelLaunches('antigravity');
+    await this.refreshRestoredNativeModelLaunches('kimi');
     this.mountWorkspace(this.state.activeWorkspace()?.id);
     const recoveredDraft = this.state.activeTerminal()
       ? this.promptAssets.draftForTerminal(this.state.activeTerminal()!.id)
@@ -5114,7 +5239,7 @@ export class App {
   }
 
   private async refreshRestoredNativeModelLaunches(
-    agentType: 'grok' | 'pi' | 'antigravity',
+    agentType: 'grok' | 'pi' | 'antigravity' | 'kimi',
   ): Promise<void> {
     const agentName = AGENT_LABELS[agentType];
     const restored = this.state.workspaces().flatMap((workspace) =>
@@ -5154,7 +5279,8 @@ export class App {
         const explicitModel =
           !terminal.model ||
           terminal.model === agentName ||
-          (agentType === 'antigravity' && terminal.model === ANTIGRAVITY_DEFAULT_MODEL)
+          (agentType === 'antigravity' && terminal.model === ANTIGRAVITY_DEFAULT_MODEL) ||
+          (agentType === 'kimi' && terminal.model === KIMI_DEFAULT_MODEL)
             ? undefined
             : terminal.model;
         const request = {
@@ -5173,7 +5299,13 @@ export class App {
                   workingDirectory: terminal.workingDirectory,
                   autoConfirm: terminal.autoConfirm,
                 })
-              : await this.agents.prepareGrokLaunch({
+              : agentType === 'kimi'
+                ? await this.agents.prepareKimiLaunch({
+                    ...request,
+                    accountProfileId: terminal.accountProfileId,
+                    autoConfirm: terminal.autoConfirm,
+                  })
+                : await this.agents.prepareGrokLaunch({
                   ...request,
                   autoConfirm: terminal.autoConfirm,
                 });

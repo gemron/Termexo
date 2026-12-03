@@ -66,6 +66,14 @@ export const AGENT_QUICK_KEY_LAYOUTS: Readonly<Record<AgentType, readonly QuickK
     key('tab', 'Tab', 'tab'),
     cancel,
   ],
+  kimi: [
+    key('shiftTab', '⇧Tab', 'plan'),
+    complete,
+    history,
+    newline,
+    clear,
+    cancel,
+  ],
   shell: [
     complete,
     key('shiftTab', '⇧Tab', 'previous'),

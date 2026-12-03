@@ -25,6 +25,7 @@ class AgentServiceStub {
   readonly openCodeInstallation = signal<AgentInstallation | null>(null);
   readonly grokInstallation = signal<AgentInstallation | null>(null);
   readonly antigravityInstallation = signal<AgentInstallation | null>(null);
+  readonly kimiInstallation = signal<AgentInstallation | null>(null);
 }
 
 describe('AgentLaunchOptionsComponent', () => {
@@ -60,6 +61,7 @@ describe('AgentLaunchOptionsComponent', () => {
       'pi',
       'grok',
       'antigravity',
+      'kimi',
       'shell',
     ]);
   });

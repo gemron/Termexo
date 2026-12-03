@@ -46,6 +46,10 @@ const TERMEXO_ANTIGRAVITY_STATUS_SUPPRESS: &str = "TERMEXO_ANTIGRAVITY_STATUS_SU
 const ANTIGRAVITY_USER_STATUS_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
 const TERMEXO_GROK_EVENT_FILE: &str = "TERMEXO_GROK_EVENT_FILE";
 const TERMEXO_GROK_TERMINAL_ID: &str = "TERMEXO_GROK_TERMINAL_ID";
+const TERMEXO_KIMI_EVENT_FILE: &str = "TERMEXO_KIMI_EVENT_FILE";
+const TERMEXO_KIMI_TERMINAL_ID: &str = "TERMEXO_KIMI_TERMINAL_ID";
+const KIMI_HOOK_BEGIN: &str = "# BEGIN TERMEXO KIMI HOOKS\n";
+const KIMI_HOOK_END: &str = "# END TERMEXO KIMI HOOKS\n";
 
 /// What the status script prints back to the CLI, which renders it as the status line.
 ///
@@ -552,6 +556,30 @@ impl HookEventStore {
         ]))
     }
 
+    /// Kimi Code CLI reads `[[hooks]]` entries from `$KIMI_CODE_HOME/config.toml`.
+    /// Our marked block only forwards events when Termexo's environment variables are set,
+    /// leaving Kimi sessions started outside Termexo unaffected.
+    pub fn prepare_kimi_runtime(
+        &self,
+        terminal_id: &str,
+        home_override: Option<&Path>,
+    ) -> Result<HashMap<String, String>, HookError> {
+        let home = home_override
+            .map(Path::to_path_buf)
+            .or_else(|| env::var_os("KIMI_CODE_HOME").map(PathBuf::from))
+            .or_else(|| crate::platform::home_dir().map(|home| home.join(".kimi-code")))
+            .ok_or(HookError::InvalidArguments)?;
+        let executable = env::current_exe()?;
+        write_kimi_hook_config(&home, &executable)?;
+        Ok(HashMap::from([
+            (
+                TERMEXO_KIMI_EVENT_FILE.into(),
+                self.event_file.to_string_lossy().into_owned(),
+            ),
+            (TERMEXO_KIMI_TERMINAL_ID.into(), terminal_id.into()),
+        ]))
+    }
+
     pub fn write_mcp_config(
         &self,
         terminal_id: &str,
@@ -748,6 +776,46 @@ pub fn capture_grok_hook_event_from_cli() -> Result<(), HookError> {
         }
     }
     append_stored_event(&event_file, terminal_id, "grok", Value::Object(payload))
+}
+
+pub fn capture_kimi_hook_event_from_cli() -> Result<(), HookError> {
+    let Some((event_file, terminal_id)) = env::var(TERMEXO_KIMI_EVENT_FILE)
+        .ok()
+        .zip(env::var(TERMEXO_KIMI_TERMINAL_ID).ok())
+    else {
+        return Ok(());
+    };
+    let mut input = String::new();
+    std::io::stdin().read_to_string(&mut input)?;
+    let incoming: Value = if input.trim().is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(&input).unwrap_or_else(|_| json!({}))
+    };
+    let mut payload = serde_json::Map::new();
+    // CLI argument names the hook event reliably even if a payload omits `hook_event_name`.
+    if let Some(event_arg) = env::args().nth(2).filter(|value| !value.trim().is_empty()) {
+        payload.insert("hook_event_name".into(), Value::String(event_arg));
+    }
+    for field in [
+        "hook_event_name",
+        "event",
+        "session_id",
+        "sessionId",
+        "tool_name",
+        "toolName",
+        "notification_type",
+        "notificationType",
+        "sink",
+        "severity",
+        "stop_hook_active",
+        "reason",
+    ] {
+        if let Some(value) = incoming.get(field) {
+            payload.insert(field.into(), value.clone());
+        }
+    }
+    append_stored_event(&event_file, terminal_id, "kimi", Value::Object(payload))
 }
 
 /// Records one Antigravity status update and prints the line the CLI should show.
@@ -1273,6 +1341,9 @@ fn map_hook_event(stored: StoredHookEvent) -> AgentEvent {
     if stored.agent_type.as_deref() == Some("grok") {
         return map_grok_event(stored);
     }
+    if stored.agent_type.as_deref() == Some("kimi") {
+        return map_kimi_event(stored);
+    }
 
     let hook_name = stored
         .payload
@@ -1417,6 +1488,50 @@ fn map_grok_event(stored: StoredHookEvent) -> AgentEvent {
     }
 }
 
+fn map_kimi_event(stored: StoredHookEvent) -> AgentEvent {
+    let payload = &stored.payload;
+    let hook = payload
+        .get("hook_event_name")
+        .or_else(|| payload.get("event"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let notification = payload
+        .get("notification_type")
+        .or_else(|| payload.get("notificationType"))
+        .or_else(|| payload.get("sink"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let event_type = match hook {
+        "PreToolUse" => "tool.started",
+        "PostToolUse" => "tool.completed",
+        "Stop" => "task.completed",
+        "Notification" if notification.contains("permission") || notification.contains("approval") => {
+            "approval.required"
+        }
+        "Notification" if notification.contains("idle") || notification.contains("input") => {
+            "agent.idle"
+        }
+        _ => "agent.notification",
+    };
+    AgentEvent {
+        event_key: stored.event_key,
+        agent_type: "kimi".into(),
+        native_session_id: payload
+            .get("session_id")
+            .or_else(|| payload.get("sessionId"))
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned),
+        terminal_id: stored.terminal_id,
+        event_type: event_type.into(),
+        detail: json!({
+            "source": hook,
+            "tool_name": payload.get("tool_name").or_else(|| payload.get("toolName")),
+        }),
+        created_at: stored.received_at,
+    }
+}
+
 fn merge_opencode_plugin_config(
     existing_config: Option<&str>,
     plugin_url: &str,
@@ -1495,6 +1610,61 @@ fn grok_hook_command(executable: &Path) -> String {
     {
         format!("{} grok-hook", command_quote(&executable.to_string_lossy()))
     }
+}
+
+fn kimi_hook_command(executable: &Path, event: &str) -> String {
+    #[cfg(windows)]
+    {
+        format!(
+            "\"{}\" kimi-hook {}",
+            executable.to_string_lossy().replace('"', "\\\""),
+            event
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        format!(
+            "{} kimi-hook {}",
+            command_quote(&executable.to_string_lossy()),
+            event
+        )
+    }
+}
+
+fn write_kimi_hook_config(home: &Path, executable: &Path) -> Result<(), HookError> {
+    fs::create_dir_all(home)?;
+    let path = home.join("config.toml");
+    let existing = match fs::read_to_string(&path) {
+        Ok(contents) => contents,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(HookError::Io(error)),
+    };
+    let mut block = String::from(KIMI_HOOK_BEGIN);
+    for event in ["PreToolUse", "PostToolUse", "Stop", "Notification"] {
+        let command = toml_literal(&kimi_hook_command(executable, event))?;
+        block.push_str(&format!(
+            "[[hooks]]\nevent = \"{event}\"\ncommand = {command}\ntimeout = 10\n\n"
+        ));
+    }
+    block.push_str(KIMI_HOOK_END);
+
+    let updated = if let (Some(start), Some(end_marker)) =
+        (existing.find(KIMI_HOOK_BEGIN), existing.find(KIMI_HOOK_END))
+    {
+        let end = end_marker + KIMI_HOOK_END.len();
+        format!("{}{block}{}", &existing[..start], &existing[end..])
+    } else if existing.is_empty() {
+        block
+    } else if existing.ends_with('\n') {
+        format!("{existing}\n{block}")
+    } else {
+        format!("{existing}\n\n{block}")
+    };
+
+    if updated != existing {
+        fs::write(&path, updated)?;
+    }
+    Ok(())
 }
 
 const OPENCODE_PLUGIN_TEMPLATE: &str = include_str!("opencode-plugin.mjs");

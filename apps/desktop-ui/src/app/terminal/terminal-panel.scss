@@ -24,13 +24,12 @@
     z-index: 5;
     inset: 0;
     border-radius: inherit;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
     background: linear-gradient(
       90deg,
-      transparent,
-      color-mix(in srgb, var(--accent) 85%, white) 50%,
-      transparent
-    ) top / 100% 2px no-repeat;
+      transparent 10%,
+      color-mix(in srgb, var(--accent) 68%, transparent) 50%,
+      transparent 90%
+    ) top / 100% 1.5px no-repeat;
     opacity: 0;
     pointer-events: none;
     content: '';
@@ -39,35 +38,35 @@
 
   &.active {
     // Keep the active outline independent from warning and completion colours in the header.
-    border-color: color-mix(in srgb, var(--accent) 68%, var(--border-strong));
+    border-color: color-mix(in oklab, var(--accent) 44%, var(--border-strong));
     box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent),
-      0 4px 20px color-mix(in srgb, var(--accent) 9%, transparent);
+      0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent),
+      0 6px 22px rgb(0 0 0 / 22%);
 
     &::after {
       opacity: 1;
     }
 
     header {
-      border-bottom-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+      border-bottom-color: color-mix(in oklab, var(--accent) 22%, var(--border));
       background:
         linear-gradient(
-          90deg,
-          color-mix(in srgb, var(--accent) 18%, transparent),
-          color-mix(in oklab, var(--surface-raised) 96%, transparent) 48%
-        ),
-        var(--surface-raised);
+          180deg,
+          color-mix(in oklab, var(--accent) 7%, var(--surface-raised)),
+          var(--surface-raised)
+        );
     }
 
     .terminal-identity {
       strong {
-        color: color-mix(in srgb, var(--accent) 78%, white);
-        font-weight: 700;
-        letter-spacing: 0.01em;
+        color: var(--text);
+        font-weight: 660;
+        letter-spacing: 0.008em;
       }
 
       .agent-icon {
-        box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent);
+        border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+        box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 14%, transparent);
       }
     }
   }
@@ -79,12 +78,12 @@
   &[data-tone='warning'] header,
   &[data-tone='danger'] header,
   &[data-tone='success'] header {
-    border-bottom-color: color-mix(in srgb, var(--status-edge) 38%, var(--border));
+    border-bottom-color: color-mix(in srgb, var(--status-edge) 32%, var(--border));
     background:
       linear-gradient(
         90deg,
-        color-mix(in srgb, var(--status-edge) 16%, transparent),
-        transparent 62%
+        color-mix(in srgb, var(--status-edge) 12%, transparent),
+        transparent 52%
       ),
       var(--surface-raised);
   }
@@ -96,23 +95,53 @@
 }
 
 header {
-  flex: 0 0 35px;
+  flex: 0 0 36px;
   display: flex;
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  padding: 0 7px 0 9px;
+  gap: 8px;
+  padding: 0 8px 0 10px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-raised);
 }
 
 header[data-tauri-drag-region='deep'] {
-  padding-inline-start: var(--native-window-inset, 9px);
+  padding-inline-start: var(--native-window-inset, 10px);
+}
+
+.header-action-chip {
+  display: inline-flex;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  background: color-mix(in oklab, var(--surface-2) 55%, transparent);
+  font-size: var(--ui-text-10);
+  font-weight: 580;
+  line-height: 1;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: var(--border-strong);
+    color: var(--text);
+    background: var(--surface-2);
+  }
 }
 
 .completion-confirm {
-  flex: 0 0 auto;
+  border-color: color-mix(in srgb, var(--color-success) 38%, transparent);
   color: var(--color-success);
+  background: var(--success-soft);
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--color-success) 58%, transparent);
+    color: color-mix(in srgb, var(--color-success) 88%, white);
+    background: color-mix(in srgb, var(--color-success) 20%, var(--surface-2));
+  }
 }
 
 .terminal-identity,
@@ -133,16 +162,25 @@ header[data-tauri-drag-region='deep'] {
 }
 
 .terminal-identity {
-  gap: 7px;
+  gap: 8px;
 
   strong {
     overflow: hidden;
-    max-width: 180px;
-    color: var(--text);
+    max-width: 200px;
+    padding: 2px 6px;
+    margin-inline: -4px;
+    border-radius: 5px;
+    color: var(--text-secondary);
     font-size: var(--ui-text-12);
-    font-weight: 620;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
+    transition: background-color 140ms ease, color 140ms ease;
+
+    &:hover {
+      color: var(--text);
+      background: color-mix(in srgb, var(--text) 6%, transparent);
+    }
   }
 
   .terminal-name {
@@ -156,7 +194,7 @@ header[data-tauri-drag-region='deep'] {
   height: 22px;
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--accent) 52%, var(--border));
-  border-radius: var(--radius-field);
+  border-radius: 6px;
   color: var(--text);
   background: var(--surface-inset);
   font-size: var(--ui-text-12);
@@ -172,33 +210,71 @@ header[data-tauri-drag-region='deep'] {
   display: grid;
   width: 22px;
   height: 22px;
+  flex: 0 0 22px;
   place-items: center;
-  border-radius: var(--radius-selector);
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 6px;
   color: var(--color-primary);
   background: var(--primary-soft);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 
   &[data-agent='codex'],
-  &[data-agent='grok'] {
+  &[data-agent='grok'],
+  &[data-agent='kimi'] {
     color: var(--color-info);
     background: var(--info-soft);
   }
 }
 
+.status-pill {
+  display: inline-flex;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px 0 6px;
+  border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--surface-inset) 64%, transparent);
+  transition: border-color 150ms ease, background-color 150ms ease;
+
+  &[data-tone='progress'] {
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    background: color-mix(in srgb, var(--accent) 9%, var(--surface-inset));
+  }
+
+  &[data-tone='attention'],
+  &[data-tone='warning'] {
+    border-color: color-mix(in srgb, var(--color-warning) 36%, transparent);
+    background: color-mix(in srgb, var(--color-warning) 11%, var(--surface-inset));
+  }
+
+  &[data-tone='danger'] {
+    border-color: color-mix(in srgb, var(--color-error) 38%, transparent);
+    background: color-mix(in srgb, var(--color-error) 11%, var(--surface-inset));
+  }
+
+  &[data-tone='success'] {
+    border-color: color-mix(in srgb, var(--color-success) 34%, transparent);
+    background: color-mix(in srgb, var(--color-success) 10%, var(--surface-inset));
+  }
+}
+
 .status-indicator {
   display: grid;
-  width: 11px;
-  height: 14px;
-  flex: 0 0 11px;
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
   place-items: center;
 
   .status-light {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     display: block;
     border-radius: 50%;
     color: var(--color-neutral-content);
     background: currentColor;
-    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 14%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 16%, transparent);
   }
 
   &[data-tone='progress'] .status-light {
@@ -224,7 +300,8 @@ header[data-tauri-drag-region='deep'] {
   }
 
   &[data-tone='neutral'] .status-light {
-    color: var(--text-muted);
+    color: color-mix(in srgb, var(--text-muted) 80%, transparent);
+    box-shadow: none;
   }
 }
 
@@ -233,48 +310,59 @@ header[data-tauri-drag-region='deep'] {
   color: var(--text-muted);
   background: transparent;
   font-size: var(--ui-text-10);
+  font-weight: 540;
   line-height: 1;
   white-space: nowrap;
 
-  &[data-tone='attention'] {
-    color: color-mix(in srgb, var(--color-warning) 78%, var(--text));
-    font-weight: 700;
+  &[data-tone='progress'] {
+    color: color-mix(in srgb, var(--accent) 82%, var(--text));
+    font-weight: 600;
   }
 
+  &[data-tone='attention'],
   &[data-tone='warning'] {
-    color: color-mix(in srgb, var(--color-warning) 78%, var(--text));
-    font-weight: 700;
+    color: color-mix(in srgb, var(--color-warning) 82%, var(--text));
+    font-weight: 640;
   }
 
   &[data-tone='danger'] {
-    color: color-mix(in srgb, var(--color-error) 82%, var(--text));
-    font-weight: 700;
+    color: color-mix(in srgb, var(--color-error) 84%, var(--text));
+    font-weight: 640;
   }
 
   &[data-tone='success'] {
-    color: color-mix(in srgb, var(--color-success) 82%, var(--text));
-    font-weight: 700;
+    color: color-mix(in srgb, var(--color-success) 84%, var(--text));
+    font-weight: 640;
   }
 }
 
 .terminal-meta {
-  gap: 4px;
+  gap: 5px;
 
   .auto-confirm-chip {
-    padding: 2px 5px;
-    border: 1px solid color-mix(in srgb, var(--color-warning) 45%, var(--border));
-    border-radius: var(--radius-selector);
-    color: color-mix(in srgb, var(--color-warning) 82%, var(--text));
+    display: inline-flex;
+    height: 20px;
+    align-items: center;
+    padding: 0 6px;
+    border: 1px solid color-mix(in srgb, var(--color-warning) 42%, var(--border));
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--color-warning) 84%, var(--text));
     background: color-mix(in srgb, var(--color-warning) 10%, transparent);
-    font: 700 var(--ui-text-8)/1.2 var(--mono);
+    font: 700 var(--ui-text-8-5)/1 var(--mono);
     letter-spacing: 0.05em;
   }
 
-  > span {
+  .model-badge {
+    display: inline-flex;
+    height: 22px;
+    align-items: center;
     overflow: hidden;
-    max-width: 120px;
-    margin-right: 3px;
-    color: var(--text-muted);
+    max-width: 156px;
+    padding: 0 8px;
+    border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+    border-radius: 6px;
+    color: var(--text-secondary);
+    background: color-mix(in oklab, var(--surface-inset) 56%, transparent);
     font: var(--ui-text-10)/1 var(--mono);
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -283,15 +371,17 @@ header[data-tauri-drag-region='deep'] {
   // Overrides the square icon-button sizing below, which would crush these labels.
   .model-chip,
   .account-chip {
-    display: flex;
+    display: inline-flex;
     width: auto;
     height: 22px;
     align-items: center;
-    gap: 3px;
-    max-width: 150px;
-    margin-right: 3px;
-    padding: 0 6px;
-    color: var(--text-muted);
+    gap: 4px;
+    max-width: 164px;
+    padding: 0 7px;
+    border: 1px solid color-mix(in oklab, var(--border) 95%, transparent);
+    border-radius: 6px;
+    color: var(--text-secondary);
+    background: color-mix(in oklab, var(--surface-2) 48%, transparent);
     cursor: pointer;
 
     > span {
@@ -302,9 +392,27 @@ header[data-tauri-drag-region='deep'] {
     }
 
     &:hover {
+      border-color: color-mix(in srgb, var(--accent) 40%, transparent);
       color: var(--text);
       background: var(--surface-2);
     }
+  }
+
+  .meta-divider {
+    width: 1px;
+    height: 14px;
+    margin-inline: 2px;
+    background: var(--border);
+
+    &:first-child {
+      display: none;
+    }
+  }
+
+  .pane-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
   }
 
   button {
@@ -313,18 +421,23 @@ header[data-tauri-drag-region='deep'] {
     height: 24px;
     place-items: center;
     border: 0;
-    border-radius: var(--radius-field);
+    border-radius: 6px;
     color: var(--text-muted);
     background: transparent;
 
     &:hover {
       color: var(--text);
-      background: var(--surface-2);
+      background: color-mix(in oklab, var(--surface-2) 85%, transparent);
     }
 
     &.active {
       color: var(--color-primary);
       background: var(--primary-soft);
+    }
+
+    &.pane-close:hover {
+      color: var(--color-error);
+      background: color-mix(in srgb, var(--color-error) 15%, transparent);
     }
   }
 }
@@ -474,8 +587,9 @@ footer {
   }
 
   // The model is the chip that gets changed; the account is still named in the inspector.
-  .terminal-meta > span,
-  .terminal-meta .account-chip {
+  .terminal-meta .model-badge,
+  .terminal-meta .account-chip,
+  .terminal-meta .meta-divider {
     display: none;
   }
 

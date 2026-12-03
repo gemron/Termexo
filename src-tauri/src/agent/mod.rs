@@ -4,6 +4,7 @@ mod claude;
 mod cli;
 mod codex;
 mod grok;
+mod kimi;
 mod opencode;
 mod pi;
 
@@ -14,6 +15,7 @@ pub(crate) use antigravity::{AntigravityUsageBucket, AntigravityUsageGroup};
 pub use claude::{ClaudeBackgroundSession, ClaudeCodeAdapter};
 pub use codex::CodexCliAdapter;
 pub use grok::GrokBuildAdapter;
+pub use kimi::KimiAdapter;
 pub use opencode::OpenCodeAdapter;
 pub use pi::PiAdapter;
 
@@ -125,6 +127,17 @@ pub struct PiLaunchOptions {
 pub struct GrokLaunchOptions {
     pub session_id: Option<String>,
     pub new_session_id: Option<String>,
+    pub model: Option<String>,
+    #[serde(default)]
+    pub continue_last: bool,
+    #[serde(default)]
+    pub auto_confirm: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KimiLaunchOptions {
+    pub session_id: Option<String>,
     pub model: Option<String>,
     #[serde(default)]
     pub continue_last: bool,

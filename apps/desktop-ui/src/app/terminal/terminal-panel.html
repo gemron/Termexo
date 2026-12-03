@@ -13,15 +13,6 @@
       <span class="agent-icon" [attr.data-agent]="session().agentType">
         <app-icon [name]="agentIcon()" [size]="14" />
       </span>
-      <span
-        class="status-indicator"
-        [attr.data-status]="session().status"
-        [attr.data-tone]="statusTone()"
-        [title]="statusLabel(session().status)"
-        aria-hidden="true"
-      >
-        <i class="status-light"></i>
-      </span>
       @if (renaming()) {
         <input
           #renameInput
@@ -44,13 +35,29 @@
           {{ session().name }}
         </strong>
       }
-      <span class="status-label" aria-live="polite" [attr.data-status]="session().status">
-        {{ statusLabel(session().status) }}
+      <span class="status-pill" [attr.data-status]="session().status" [attr.data-tone]="statusTone()">
+        <span
+          class="status-indicator"
+          [attr.data-status]="session().status"
+          [attr.data-tone]="statusTone()"
+          [title]="statusLabel(session().status)"
+          aria-hidden="true"
+        >
+          <i class="status-light"></i>
+        </span>
+        <span
+          class="status-label"
+          aria-live="polite"
+          [attr.data-status]="session().status"
+          [attr.data-tone]="statusTone()"
+        >
+          {{ statusLabel(session().status) }}
+        </span>
       </span>
       @if (canSetIdle()) {
         <button
           type="button"
-          class="btn btn-ghost btn-xs"
+          class="header-action-chip"
           [title]="'terminal.setIdleHint' | t"
           (mousedown)="$event.stopPropagation()"
           (click)="$event.stopPropagation(); setIdle()"
@@ -61,7 +68,7 @@
       @if (session().status === 'COMPLETED') {
         <button
           type="button"
-          class="completion-confirm btn btn-xs"
+          class="completion-confirm header-action-chip"
           (click)="$event.stopPropagation(); completionConfirmed.emit(session().id)"
         >
           {{ 'terminal.confirmCompleted' | t }}
@@ -96,44 +103,47 @@
           <span>{{ modelLabel }}</span>
           <app-icon name="chevron-down" [size]="11" />
         </button>
-      } @else {
-        <span>{{ session().model }}</span>
+      } @else if (session().model) {
+        <span class="model-badge" [title]="session().model">{{ session().model }}</span>
       }
-      @if (!focusMode()) {
+      <span class="meta-divider" aria-hidden="true"></span>
+      <div class="pane-actions">
+        @if (!focusMode()) {
+          <button
+            type="button"
+            class="btn btn-square btn-ghost btn-xs"
+            data-testid="terminal-layout-fill-toggle"
+            [title]="(fillsLayout() ? 'terminal.restoreSplit' : 'terminal.fillLayout') | t"
+            [attr.aria-label]="(fillsLayout() ? 'terminal.restoreSplit' : 'terminal.fillLayout') | t"
+            [class.active]="fillsLayout()"
+            (click)="$event.stopPropagation(); layoutFillRequested.emit(session().id)"
+          >
+            <app-icon [name]="fillsLayout() ? 'layout' : 'square'" [size]="13" />
+          </button>
+        }
         <button
           type="button"
           class="btn btn-square btn-ghost btn-xs"
-          data-testid="terminal-layout-fill-toggle"
-          [title]="(fillsLayout() ? 'terminal.restoreSplit' : 'terminal.fillLayout') | t"
-          [attr.aria-label]="(fillsLayout() ? 'terminal.restoreSplit' : 'terminal.fillLayout') | t"
-          [class.active]="fillsLayout()"
-          (click)="$event.stopPropagation(); layoutFillRequested.emit(session().id)"
+          data-testid="terminal-focus-toggle"
+          [title]="(focusMode() ? 'terminal.restoreShortcut' : 'terminal.maximize') | t"
+          [attr.aria-label]="(focusMode() ? 'terminal.restore' : 'terminal.maximize') | t"
+          [class.active]="focusMode()"
+          (click)="$event.stopPropagation(); focusModeRequested.emit(session().id)"
         >
-          <app-icon [name]="fillsLayout() ? 'layout' : 'square'" [size]="13" />
+          <app-icon [name]="focusMode() ? 'minimize' : 'maximize'" [size]="13" />
         </button>
-      }
-      <button
-        type="button"
-        class="btn btn-square btn-ghost btn-xs"
-        data-testid="terminal-focus-toggle"
-        [title]="(focusMode() ? 'terminal.restoreShortcut' : 'terminal.maximize') | t"
-        [attr.aria-label]="(focusMode() ? 'terminal.restore' : 'terminal.maximize') | t"
-        [class.active]="focusMode()"
-        (click)="$event.stopPropagation(); focusModeRequested.emit(session().id)"
-      >
-        <app-icon [name]="focusMode() ? 'minimize' : 'maximize'" [size]="13" />
-      </button>
-      <button
-        type="button"
-        class="btn btn-square btn-ghost btn-xs"
-        [title]="'terminal.close' | t"
-        [attr.aria-label]="'terminal.close' | t"
-        (click)="
-          $event.stopPropagation(); closeRequested.emit({ terminalId: session().id, event: $event })
-        "
-      >
-        <app-icon name="x" [size]="13" />
-      </button>
+        <button
+          type="button"
+          class="btn btn-square btn-ghost btn-xs pane-close"
+          [title]="'terminal.close' | t"
+          [attr.aria-label]="'terminal.close' | t"
+          (click)="
+            $event.stopPropagation(); closeRequested.emit({ terminalId: session().id, event: $event })
+          "
+        >
+          <app-icon name="x" [size]="13" />
+        </button>
+      </div>
       @if (focusMode()) {
         <ng-container *ngTemplateOutlet="windowControlsTemplate()" />
       }

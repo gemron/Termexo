@@ -71,6 +71,12 @@ const AGENT_PRESENTATIONS: readonly AgentPresentation[] = [
     shortName: 'Antigravity',
     icon: AGENT_ICONS.antigravity,
   },
+  {
+    agentType: 'kimi',
+    name: 'Kimi Code',
+    shortName: 'Kimi',
+    icon: AGENT_ICONS.kimi,
+  },
 ];
 
 const AGENT_FILTERS: readonly SessionAgentFilter[] = [
@@ -327,6 +333,7 @@ export class SessionCenterDialogComponent {
   readonly grokInstallation = input<AgentInstallation | null>(null);
   readonly piInstallation = input<AgentInstallation | null>(null);
   readonly antigravityInstallation = input<AgentInstallation | null>(null);
+  readonly kimiInstallation = input<AgentInstallation | null>(null);
   readonly sessions = input<AgentSession[]>([]);
   readonly profiles = input<ModelProfile[]>([]);
   readonly mcpProfiles = input<McpProfile[]>([]);
@@ -354,6 +361,7 @@ export class SessionCenterDialogComponent {
       pi: this.piInstallation(),
       grok: this.grokInstallation(),
       antigravity: this.antigravityInstallation(),
+      kimi: this.kimiInstallation(),
     }),
   );
   protected readonly hasAnyHealthyAgent = computed(() =>
@@ -542,6 +550,8 @@ export class SessionCenterDialogComponent {
         return this.grokInstallation();
       case 'antigravity':
         return this.antigravityInstallation();
+      case 'kimi':
+        return this.kimiInstallation();
     }
   }
 

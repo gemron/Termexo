@@ -10,8 +10,8 @@ use crate::agent::{
     antigravity_settings, AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession,
     AntigravityAdapter, AntigravityLaunchOptions, AntigravityModel,
     ClaudeBackgroundSession, ClaudeCodeAdapter, ClaudeLaunchOptions, CodexCliAdapter,
-    CodexLaunchOptions, GrokBuildAdapter, GrokLaunchOptions, OpenCodeAdapter,
-    OpenCodeLaunchOptions, PiAdapter, PiLaunchOptions,
+    CodexLaunchOptions, GrokBuildAdapter, GrokLaunchOptions, KimiAdapter, KimiLaunchOptions,
+    OpenCodeAdapter, OpenCodeLaunchOptions, PiAdapter, PiLaunchOptions,
 };
 use crate::config::{
     claude_launch_model, normalized_effort, AgentProtocol, CredentialStore, LaunchEnvironmentStore,
@@ -105,6 +105,17 @@ pub async fn scan_pi_sessions(
 pub async fn detect_grok() -> Result<AgentInstallation, String> {
     tauri::async_runtime::spawn_blocking(|| {
         GrokBuildAdapter::new()
+            .detect()
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn detect_kimi() -> Result<AgentInstallation, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        KimiAdapter::new()
             .detect()
             .map_err(|error| error.to_string())
     })
@@ -270,6 +281,44 @@ pub async fn scan_grok_sessions(
     Ok(sessions)
 }
 
+#[tauri::command]
+pub async fn scan_kimi_sessions(
+    project_path: Option<String>,
+    database: State<'_, WorkspaceDatabase>,
+) -> Result<Vec<AgentSession>, String> {
+    let profiles = database
+        .list_account_profiles()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|profile| profile.agent_type == "kimi")
+        .collect::<Vec<_>>();
+    let sessions = tauri::async_runtime::spawn_blocking(move || {
+        let mut sessions = Vec::new();
+        for profile in profiles {
+            account::prepare_managed_directory(&profile)?;
+            let mut profile_sessions = match profile.config_dir.as_deref() {
+                Some(config_dir) => KimiAdapter::with_home(config_dir.into())
+                    .list_sessions(project_path.as_deref()),
+                None => KimiAdapter::new().list_sessions(project_path.as_deref()),
+            }
+            .map_err(|error| error.to_string())?;
+            for session in &mut profile_sessions {
+                session.account_profile_id = Some(profile.id.clone());
+                session.id = format!("kimi:{}:{}", profile.id, session.native_session_id);
+            }
+            sessions.extend(profile_sessions);
+        }
+        sessions.sort_by(|left, right| right.last_used_at.cmp(&left.last_used_at));
+        Ok::<_, String>(sessions)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    database
+        .save_agent_sessions(&sessions)
+        .map_err(|error| error.to_string())?;
+    Ok(sessions)
+}
+
 #[tauri::command(async)]
 pub fn list_agent_sessions(
     database: State<'_, WorkspaceDatabase>,
@@ -307,6 +356,13 @@ pub fn build_opencode_launch_command(
 #[tauri::command(async)]
 pub fn build_grok_launch_command(options: GrokLaunchOptions) -> Result<AgentLaunchSpec, String> {
     GrokBuildAdapter::new()
+        .build_launch_command(&options)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn build_kimi_launch_command(options: KimiLaunchOptions) -> Result<AgentLaunchSpec, String> {
+    KimiAdapter::new()
         .build_launch_command(&options)
         .map_err(|error| error.to_string())
 }
@@ -395,6 +451,21 @@ pub struct PrepareGrokLaunchRequest {
     pub workspace_id: Option<String>,
     pub session_id: Option<String>,
     pub new_session_id: Option<String>,
+    pub model: Option<String>,
+    #[serde(default)]
+    pub account_profile_id: Option<String>,
+    #[serde(default)]
+    pub continue_last: bool,
+    #[serde(default)]
+    pub auto_confirm: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrepareKimiLaunchRequest {
+    pub terminal_id: String,
+    pub workspace_id: Option<String>,
+    pub session_id: Option<String>,
     pub model: Option<String>,
     #[serde(default)]
     pub account_profile_id: Option<String>,
@@ -986,6 +1057,38 @@ pub fn prepare_grok_launch(
         .build_launch_command(&GrokLaunchOptions {
             session_id: request.session_id,
             new_session_id: request.new_session_id,
+            model: request.model,
+            continue_last: request.continue_last,
+            auto_confirm: request.auto_confirm,
+        })
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command(async)]
+pub fn prepare_kimi_launch(
+    request: PrepareKimiLaunchRequest,
+    database: State<'_, WorkspaceDatabase>,
+    credentials: State<'_, CredentialStore>,
+    launch_environment: State<'_, LaunchEnvironmentStore>,
+    hooks: State<'_, HookEventStore>,
+) -> Result<AgentLaunchSpec, String> {
+    let mut environment =
+        account_profile_environment(&database, request.account_profile_id.as_deref(), "kimi")?;
+    environment.extend(network_environment(
+        &database,
+        &credentials,
+        request.workspace_id.as_deref(),
+    )?);
+    let kimi_home = environment.get("KIMI_CODE_HOME").map(PathBuf::from);
+    if let Ok(hook_env) = hooks.prepare_kimi_runtime(&request.terminal_id, kimi_home.as_deref()) {
+        environment.extend(hook_env);
+    }
+    launch_environment
+        .put(request.terminal_id, environment)
+        .map_err(|error| error.to_string())?;
+    KimiAdapter::new()
+        .build_launch_command(&KimiLaunchOptions {
+            session_id: request.session_id,
             model: request.model,
             continue_last: request.continue_last,
             auto_confirm: request.auto_confirm,

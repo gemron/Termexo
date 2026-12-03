@@ -69,6 +69,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
   'pi',
   'grok',
   'antigravity',
+  'kimi',
 ];
 
 @Component({

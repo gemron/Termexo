@@ -53,6 +53,13 @@ fn main() {
             }
             return;
         }
+        Some("kimi-hook") => {
+            if let Err(error) = termexo_lib::capture_kimi_hook_event_from_cli() {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+            return;
+        }
         _ => {}
     }
 

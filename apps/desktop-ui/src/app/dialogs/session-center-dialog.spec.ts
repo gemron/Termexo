@@ -168,6 +168,10 @@ describe('SessionCenterDialogComponent', () => {
       ...GROK_INSTALLATION,
       agentType: 'antigravity',
     });
+    fixture.componentRef.setInput('kimiInstallation', {
+      ...GROK_INSTALLATION,
+      agentType: 'kimi',
+    });
     fixture.componentRef.setInput('sessions', SESSIONS);
     fixture.componentRef.setInput('profiles', [DEFAULT_PROFILE, THIRD_PARTY_PROFILE]);
     fixture.componentRef.setInput('accountProfiles', ACCOUNTS);
@@ -177,7 +181,7 @@ describe('SessionCenterDialogComponent', () => {
   });
 
   it('shows Agent health, counts, and filters the session list by Agent', () => {
-    expect(root.querySelectorAll('.agent-health')).toHaveLength(6);
+    expect(root.querySelectorAll('.agent-health')).toHaveLength(7);
     expect(root.querySelectorAll('.session-row')).toHaveLength(3);
 
     clickButton('Codex');

@@ -5,11 +5,13 @@ import { AgentEvent, EVENT_STATUS, TOOL_STARTED_EVENT_TYPE } from '../models/age
 import { createId } from '../models/identifiers';
 import {
   AGENT_LABELS,
+  ANTIGRAVITY_DEFAULT_MODEL,
   CommonAction,
   AgentType,
   CreateTerminalInput,
   DEFAULT_TERMINAL_GRID_DIMENSION,
   DEFAULT_WORKSPACE_THEME_COLOR,
+  KIMI_DEFAULT_MODEL,
   LayoutMode,
   normalizeTerminalGridDimension,
   normalizeWorkspaceThemeColor,
@@ -1088,7 +1090,11 @@ export class AppStateService {
               ? OPENCODE_DEFAULT_MODEL
               : agentType === 'grok'
                 ? 'Grok Build'
-                : 'Local'),
+                : agentType === 'antigravity'
+                  ? ANTIGRAVITY_DEFAULT_MODEL
+                  : agentType === 'kimi'
+                    ? KIMI_DEFAULT_MODEL
+                    : 'Local'),
       branch: workspace.activeBranch,
       command: input.command ?? this.defaultCommand(agentType),
       accountLogin: input.accountLogin,

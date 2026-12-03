@@ -69,6 +69,10 @@ pub fn capture_grok_hook_event_from_cli() -> Result<(), String> {
     hooks::capture_grok_hook_event_from_cli().map_err(|error| error.to_string())
 }
 
+pub fn capture_kimi_hook_event_from_cli() -> Result<(), String> {
+    hooks::capture_kimi_hook_event_from_cli().map_err(|error| error.to_string())
+}
+
 pub fn run_mcp_proxy_from_cli() -> Result<(), String> {
     mcp::run_proxy_from_cli()
 }
@@ -216,6 +220,7 @@ pub fn run() {
             commands::agent::detect_grok,
             commands::agent::detect_pi,
             commands::agent::detect_antigravity,
+            commands::agent::detect_kimi,
             commands::agent::scan_antigravity_sessions,
             commands::agent::list_antigravity_models,
             commands::model_catalog::read_model_catalog,
@@ -226,11 +231,13 @@ pub fn run() {
             commands::agent::scan_opencode_sessions,
             commands::agent::scan_grok_sessions,
             commands::agent::scan_pi_sessions,
+            commands::agent::scan_kimi_sessions,
             commands::agent::list_agent_sessions,
             commands::agent::build_claude_launch_command,
             commands::agent::build_codex_launch_command,
             commands::agent::build_opencode_launch_command,
             commands::agent::build_grok_launch_command,
+            commands::agent::build_kimi_launch_command,
             commands::agent::prepare_claude_launch,
             commands::agent::inspect_claude_background_session,
             commands::agent::stop_claude_background_session,
@@ -239,6 +246,7 @@ pub fn run() {
             commands::agent::prepare_opencode_launch,
             commands::agent::prepare_grok_launch,
             commands::agent::prepare_pi_launch,
+            commands::agent::prepare_kimi_launch,
             commands::agent::prepare_account_login,
             commands::assets::list_prompt_assets,
             commands::assets::save_prompt_asset,
