@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.20.1
+
+- **Proxy auth probe & npm-proxy updater fixes**: Network Profile connection tests now include `Proxy-Authorization: Basic` on HTTP `CONNECT` probes and read full response headers; in-app updates now send clean Title-Case `Proxy-Authorization` headers via `custom_http_auth` (handling special-character passwords reliably), apply enterprise CA certificates across both GitHub and npm clients, support `http://` tarballs from configured private npm registries, validate `npm proxy`/`npm https-proxy` schemes, and display actionable root causes for request errors.
+- **Floating widget fractional-DPI artifact fix**: Cleared the full physical canvas backing store in identity coordinates and added soft perimeter feathering on the helicopter drone canvas so 125%/175% display scaling never leaves glowing right/bottom edge lines when particles diffuse.
+- **Docked fused active tabs & sidebar polish**: Elevated the active terminal tab into a bottom-fused sheet with concave outer fillets and top accent crown while removing competing box borders from inactive completed/status tabs; refined the left workspace sidebar and right inspector panel, fixed clicking the empty space next to agent icons on workspace cards, and removed the duplicate inner focus rectangle on the workspace search input.
+
 ## V0.20.0
 
 - **Full Kimi Code CLI (`kimi`) integration**: Added automatic detection, npm (`@moonshot-ai/kimi-code`) and official script install/update, isolated multi-account `KIMI_CODE_HOME` profiles with interactive `/login`, reversible lifecycle hooks (`config.toml`), automatic MCP wiring (`mcp.json`), session scanning and cross-agent context handoff, launch dialog, slash commands, and Task Board execution.

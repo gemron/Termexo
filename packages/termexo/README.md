@@ -35,7 +35,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For a specific published release, run `npx termexo@0.20.0`.
+For a specific published release, run `npx termexo@0.20.1`.
 
 ### GitHub Packages
 
@@ -89,6 +89,12 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.20.1
+
+- Fixes HTTP `CONNECT` proxy authentication (`407`) during Network Profile connection tests and improves npm-proxy / enterprise-CA handling and error diagnostics during in-app updates.
+- Fixes fractional-DPI (`125%` / `175%`) edge residual lines on the floating widget helicopter canvas when particles diffuse to the perimeter.
+- Redesigns the active terminal tab into a seamless bottom-fused sheet with borderless inactive status tabs, polishes the workspace sidebar and right inspector panel, fixes clicking empty space beside workspace agent icons, and removes the inner focus box inside the sidebar search input.
 
 ## Version 0.20.0
 
@@ -156,7 +162,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.20.0)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.20.1)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

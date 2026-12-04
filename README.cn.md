@@ -164,7 +164,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.20.0 发布说明](docs/releases/v0.20.0.md)，了解 Kimi Code CLI 全链路集成、标签栏与终端标题栏视觉焕新及工作区 Agent 图标快捷切换。
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.20.1 发布说明](docs/releases/v0.20.1.md)，了解代理鉴权与软件更新 npm 代理修复、悬浮窗分数 DPI 残影修复，以及底部融合选中页签与左右侧栏美化。
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -498,7 +498,8 @@ flowchart LR
 | V0.18.6 | Agent 安装与更新实时输出、取消自动超时、支持手动停止与重试 | 已发布 |
 | V0.18.7 | Antigravity (`agy`) 断点续传直连下载与实时进度、修复 Windows 更新后关闭自启 | 已发布 |
 | V0.19.0 | 四套配色主题、持久化界面字体设置和 Antigravity 会话状态栏 | 已发布 |
-| V0.20.0 | Kimi Code CLI 全链路集成、标签栏与终端标题栏视觉焕新及工作区 Agent 图标快捷切换 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
+| V0.20.0 | Kimi Code CLI 全链路集成、标签栏与终端标题栏视觉焕新及工作区 Agent 图标快捷切换 | 已发布 |
+| V0.20.1 | 代理鉴权与 npm 代理更新修复、悬浮窗分数 DPI 残影修复，以及融合式选中页签与左右侧栏美化 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V1.0 | 稳定性、安全加固与恢复体验 | 规划中 |
 
 进行中的工作见 [Issues](https://github.com/gemron/Termexo/issues)，实际交付内容见
