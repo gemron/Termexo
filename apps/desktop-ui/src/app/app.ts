@@ -43,6 +43,7 @@ import {
   type ModelProfile,
   ModelProfileInput,
   needsCredential,
+  type NativeAgentType,
   NetworkProfileInput,
   NetworkTestResult,
   profileModel,
@@ -507,6 +508,8 @@ export class App {
   protected readonly appVersion = signal('');
   /** Login terminal id to the account it signs in, so its exit can refresh that account. */
   private readonly pendingAccountLogins = new Map<string, string>();
+  /** One-shot native-handoff launches store their clean base command here until the PTY attaches. */
+  private readonly pendingBaseCommands = new Map<string, string>();
   protected readonly handoffOpen = signal(false);
   protected readonly handoffPreview = signal<HandoffPackage | null>(null);
   protected readonly handoffSending = signal(false);
@@ -675,12 +678,22 @@ export class App {
       this.state
         .activeWorkspace()
         ?.terminals.filter(
-          (
-            terminal,
-          ): terminal is TerminalSession & { agentType: 'claude' | 'codex' | 'opencode' } =>
+          (terminal): terminal is TerminalSession & { agentType: NativeAgentType } =>
             terminal.agentType !== 'shell',
         ) ?? [],
   );
+  protected readonly installedNativeAgents = computed<readonly NativeAgentType[]>(() => {
+    const candidates: Array<[NativeAgentType, { installed: boolean } | null]> = [
+      ['codex', this.agents.codexInstallation()],
+      ['claude', this.agents.installation()],
+      ['opencode', this.agents.openCodeInstallation()],
+      ['antigravity', this.agents.antigravityInstallation()],
+      ['kimi', this.agents.kimiInstallation()],
+      ['pi', this.agents.piInstallation()],
+      ['grok', this.agents.grokInstallation()],
+    ];
+    return candidates.filter(([, inst]) => Boolean(inst?.installed)).map(([agent]) => agent);
+  });
   protected readonly handoffSourceTerminalId = computed(() => {
     const active = this.state.activeTerminal();
     return active?.agentType !== 'shell'
@@ -1823,6 +1836,7 @@ export class App {
           : !isProfileAgent
             ? value.model
             : undefined;
+      const initialPrompt = handoff?.prompt;
       const launch =
         targetAgent === 'claude'
           ? await this.agents.prepareLaunch({
@@ -1836,6 +1850,7 @@ export class App {
               autoConfirm: value.autoConfirm,
               forkSession: reclaim.forkSession,
               attachShortId: reclaim.attachShortId,
+              initialPrompt,
             })
           : targetAgent === 'codex'
             ? await this.agents.prepareCodexLaunch({
@@ -1846,6 +1861,7 @@ export class App {
                 profileId: value.profileId,
                 accountProfileId: targetAccountId,
                 autoConfirm: value.autoConfirm,
+                initialPrompt,
               })
             : targetAgent === 'pi'
               ? await this.agents.preparePiLaunch({
@@ -1872,6 +1888,7 @@ export class App {
                       sessionId: nativeResumeSessionId,
                       model: value.model,
                       autoConfirm: value.autoConfirm,
+                      initialPrompt,
                     })
                   : targetAgent === 'kimi'
                     ? await this.agents.prepareKimiLaunch({
@@ -1889,6 +1906,7 @@ export class App {
                       model: value.model,
                       accountProfileId: targetAccountId,
                       autoConfirm: value.autoConfirm,
+                      initialPrompt,
                     });
 
       const resolvedModelLabel =
@@ -1926,7 +1944,7 @@ export class App {
       });
       if (terminal) {
         if (handoff) {
-          this.armContextHandoffPrompt(terminal.id, handoff.prompt, {
+          this.wireHandoffAfterLaunch(terminal.id, targetAgent, handoff.prompt, launch, {
             sourceLabel: AGENT_LABELS[sourceAgent] ?? sourceAgent,
             targetLabel: AGENT_LABELS[targetAgent] ?? targetAgent,
           });
@@ -2031,6 +2049,7 @@ export class App {
 
   private removeClosedTerminal(terminalId: string): void {
     this.pendingAccountLogins.delete(terminalId);
+    this.pendingBaseCommands.delete(terminalId);
     this.loginFeedback.forget(terminalId);
     const workspace = this.state.activeWorkspace();
     if (
@@ -2463,8 +2482,18 @@ export class App {
   protected async sendHandoff(request: HandoffSendRequest): Promise<void> {
     if (this.handoffs.busy() || this.handoffSending()) return;
     const workspace = this.state.activeWorkspace();
-    const terminal = workspace?.terminals.find((candidate) => candidate.id === request.terminalId);
-    if (!workspace || !terminal || terminal.agentType === 'shell') {
+    if (!workspace) {
+      this.showToast(this.i18n.t('handoff.targetMissing'), 'attention');
+      return;
+    }
+
+    if (request.mode === 'new-agent') {
+      await this.launchHandoffInNewAgent(workspace, request.agentType, request.handoff);
+      return;
+    }
+
+    const terminal = workspace.terminals.find((candidate) => candidate.id === request.terminalId);
+    if (!terminal || terminal.agentType === 'shell') {
       this.showToast(this.i18n.t('handoff.targetMissing'), 'attention');
       return;
     }
@@ -2479,6 +2508,128 @@ export class App {
       this.selectTerminal(terminal.id);
       this.handoffOpen.set(false);
       this.showToast(this.i18n.t('handoff.sent', { name: terminal.name }));
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'attention');
+    } finally {
+      this.handoffSending.set(false);
+    }
+  }
+
+  private async launchHandoffInNewAgent(
+    workspace: Workspace,
+    agentType: NativeAgentType,
+    handoff: HandoffPackage,
+  ): Promise<void> {
+    try {
+      this.handoffSending.set(true);
+      const saved = await this.persistHandoff(handoff);
+      const { handoffToMarkdown } = await import('./core/models/handoff');
+      const markdown = handoffToMarkdown(saved, false);
+      const doc = await this.agents.prepareManualHandoffDocument({
+        title: saved.title,
+        targetAgentType: agentType,
+        markdown,
+        language: this.i18n.activeLanguage(),
+      });
+
+      const terminalId = createId();
+      const workingDirectory = this.selectedTerminalDirectory() || workspace.projectPath;
+      const accountProfileId = isAccountAgentType(agentType)
+        ? this.agents.accountProfiles().find((p) => p.agentType === agentType && p.isDefault)?.id
+        : undefined;
+      const defaultProfile =
+        agentType === 'claude' || agentType === 'codex'
+          ? this.agents
+              .modelProfiles()
+              .find((p) => (agentType === 'claude' ? p.claudeEnabled : p.codexEnabled) && p.isDefault)
+          : undefined;
+      const launch =
+        agentType === 'claude'
+          ? await this.agents.prepareLaunch({
+              terminalId,
+              workspaceId: workspace.id,
+              profileId: defaultProfile?.id,
+              accountProfileId,
+              initialPrompt: doc.prompt,
+            })
+          : agentType === 'codex'
+            ? await this.agents.prepareCodexLaunch({
+                terminalId,
+                workspaceId: workspace.id,
+                profileId: defaultProfile?.id,
+                accountProfileId,
+                initialPrompt: doc.prompt,
+              })
+            : agentType === 'opencode'
+              ? await this.agents.prepareOpenCodeLaunch({
+                  terminalId,
+                  workspaceId: workspace.id,
+                  accountProfileId,
+                  initialPrompt: doc.prompt,
+                })
+              : agentType === 'antigravity'
+                ? await this.agents.prepareAntigravityLaunch({
+                    terminalId,
+                    workspaceId: workspace.id,
+                    workingDirectory,
+                    initialPrompt: doc.prompt,
+                  })
+                : agentType === 'pi'
+                  ? await this.agents.preparePiLaunch({
+                      terminalId,
+                      workspaceId: workspace.id,
+                      accountProfileId,
+                    })
+                  : agentType === 'kimi'
+                    ? await this.agents.prepareKimiLaunch({
+                        terminalId,
+                        workspaceId: workspace.id,
+                        accountProfileId,
+                      })
+                    : await this.agents.prepareGrokLaunch({
+                        terminalId,
+                        workspaceId: workspace.id,
+                        accountProfileId,
+                      });
+
+      const modelLabel =
+        (defaultProfile
+          ? profileModel(defaultProfile, agentType === 'claude' ? 'claude' : 'codex')
+          : undefined) ||
+        (agentType === 'claude'
+          ? 'Claude Sonnet'
+          : agentType === 'codex'
+            ? this.i18n.t('terminal.defaultCodexModel')
+            : agentType === 'pi'
+              ? 'Pi Agent'
+              : agentType === 'grok'
+                ? 'Grok Build'
+                : agentType === 'antigravity'
+                  ? ANTIGRAVITY_DEFAULT_MODEL
+                  : agentType === 'kimi'
+                    ? KIMI_DEFAULT_MODEL
+                    : OPENCODE_DEFAULT_MODEL);
+
+      const agentLabel = AGENT_LABELS[agentType] ?? agentType;
+      const terminal = this.state.createTerminal({
+        id: terminalId,
+        agentType,
+        name: `${agentLabel} · Handoff`,
+        command: launch.command,
+        model: modelLabel,
+        workingDirectory,
+        profileId: defaultProfile?.id,
+        accountProfileId,
+      });
+      if (terminal) {
+        this.wireHandoffAfterLaunch(terminal.id, agentType, doc.prompt, launch, {
+          sourceLabel: 'Termexo',
+          targetLabel: agentLabel,
+        });
+        this.revealCreatedTerminal(terminal.id);
+      }
+      this.handoffOpen.set(false);
+      this.showToast(this.i18n.t('handoff.launched', { agent: agentLabel }));
     } catch (error) {
       this.showToast(this.errorMessage(error), 'attention');
     } finally {
@@ -3315,6 +3466,8 @@ export class App {
         handoff = null;
       }
 
+      const restoringContext = Boolean(handoff && (handoff.hasTranscript || handoff.hasScrollback));
+      const initialPrompt = restoringContext && handoff ? handoff.prompt : undefined;
       const explicitNonProfileModel = (model: string, placeholder: string): string | undefined =>
         model && model !== placeholder ? model : undefined;
       const launch =
@@ -3330,6 +3483,7 @@ export class App {
               mcpProfileId: original.mcpProfileId,
               accountProfileId,
               autoConfirm: original.autoConfirm,
+              initialPrompt,
             })
           : agentType === 'codex'
             ? await this.agents.prepareCodexLaunch({
@@ -3342,6 +3496,7 @@ export class App {
                 profileId: original.profileId,
                 accountProfileId,
                 autoConfirm: original.autoConfirm,
+                initialPrompt,
               })
             : agentType === 'opencode'
               ? await this.agents.prepareOpenCodeLaunch({
@@ -3350,6 +3505,7 @@ export class App {
                   model: explicitNonProfileModel(original.model, OPENCODE_DEFAULT_MODEL),
                   accountProfileId,
                   autoConfirm: original.autoConfirm,
+                  initialPrompt,
                 })
               : agentType === 'pi'
                 ? await this.agents.preparePiLaunch({
@@ -3409,10 +3565,9 @@ export class App {
           }),
         );
       }
-      const restoringContext = Boolean(handoff && (handoff.hasTranscript || handoff.hasScrollback));
       if (restoringContext && handoff) {
         const label = AGENT_LABELS[agentType] ?? agentType;
-        this.armContextHandoffPrompt(original.id, handoff.prompt, {
+        this.wireHandoffAfterLaunch(original.id, agentType, handoff.prompt, launch, {
           sourceLabel: label,
           targetLabel: label,
         });
@@ -3527,6 +3682,8 @@ export class App {
             }
           }
 
+          const usesHandoff = Boolean(handoff && (handoff.hasTranscript || handoff.hasScrollback));
+          const initialPrompt = usesHandoff && handoff ? handoff.prompt : undefined;
           const launch = isClaude
             ? await this.agents.prepareLaunch({
                 terminalId: terminal.id,
@@ -3537,6 +3694,7 @@ export class App {
                 mcpProfileId: terminal.mcpProfileId,
                 accountProfileId: terminal.accountProfileId,
                 autoConfirm: terminal.autoConfirm,
+                initialPrompt,
               })
             : await this.agents.prepareCodexLaunch({
                 terminalId: terminal.id,
@@ -3546,6 +3704,7 @@ export class App {
                 model: native ? value.model : undefined,
                 accountProfileId: terminal.accountProfileId,
                 autoConfirm: terminal.autoConfirm,
+                initialPrompt,
               });
 
           return {
@@ -3589,10 +3748,16 @@ export class App {
           );
           if (usesHandoff && plan.handoff) {
             const label = AGENT_LABELS[value.agent] ?? value.agent;
-            this.armContextHandoffPrompt(plan.original.id, plan.handoff.prompt, {
-              sourceLabel: label,
-              targetLabel: label,
-            });
+            this.wireHandoffAfterLaunch(
+              plan.original.id,
+              value.agent,
+              plan.handoff.prompt,
+              plan.launch,
+              {
+                sourceLabel: label,
+                targetLabel: label,
+              },
+            );
             contextPreservedCount += 1;
           } else {
             this.armStartupDialogs(plan.original.id);
@@ -4514,6 +4679,46 @@ export class App {
     const oldUrl = normalize(agent === 'claude' ? oldProfile?.claudeBaseUrl : oldProfile?.codexBaseUrl);
     const newUrl = normalize(agent === 'claude' ? newProfile?.claudeBaseUrl : newProfile?.codexBaseUrl);
     return oldUrl === newUrl;
+  }
+
+  protected handleTerminalRuntimeAttached(event: {
+    terminalId: string;
+    runtimeRevision: number;
+  }): void {
+    this.state.adoptTerminalRuntime(event.terminalId, event.runtimeRevision);
+    const baseCommand = this.pendingBaseCommands.get(event.terminalId);
+    if (baseCommand !== undefined) {
+      this.pendingBaseCommands.delete(event.terminalId);
+      this.state.updateTerminalCommand(event.terminalId, baseCommand);
+    }
+  }
+
+  /**
+   * Uses the CLI's native initial-prompt launch when `launch.initialPromptHandled` is true
+   * (cleaning up the one-shot command on attach), and falls back to PTY prompt injection for CLIs
+   * that do not yet support a native interactive prompt flag.
+   */
+  private wireHandoffAfterLaunch(
+    terminalId: string,
+    targetAgent: string,
+    prompt: string,
+    launch: { baseCommand?: string; initialPromptHandled?: boolean },
+    labels: { sourceLabel: string; targetLabel: string },
+  ): void {
+    if (launch.initialPromptHandled) {
+      if (launch.baseCommand) {
+        this.pendingBaseCommands.set(terminalId, launch.baseCommand);
+      }
+      const located = this.findTerminal(terminalId);
+      if (located) {
+        this.rememberPromptDraft(located.workspace, located.terminal, prompt);
+      }
+      if (targetAgent !== 'grok' && targetAgent !== 'pi') {
+        this.armStartupDialogs(terminalId);
+      }
+      return;
+    }
+    this.armContextHandoffPrompt(terminalId, prompt, labels);
   }
 
   /**

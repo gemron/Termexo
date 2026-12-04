@@ -216,6 +216,73 @@ impl ClaudeCodeAdapter {
     }
 }
 
+impl ClaudeCodeAdapter {
+    fn build_launch_command_with_executable(
+        &self,
+        executable: &Path,
+        options: &ClaudeLaunchOptions,
+    ) -> AgentLaunchSpec {
+        let mut command = shell_invoke(&executable.to_string_lossy());
+
+        // `attach` reconnects to a live session and accepts no other flags, so it is the whole
+        // command: the session it opens already has the model and settings it was started with.
+        if let Some(short_id) = options
+            .attach_short_id
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+        {
+            command.push_str(&format!(" {ATTACH_SUBCOMMAND} {}", shell_quote(short_id)));
+            return AgentLaunchSpec {
+                command,
+                executable_path: executable.to_string_lossy().into_owned(),
+                base_command: None,
+                initial_prompt_handled: false,
+            };
+        }
+
+        append_option(&mut command, "--name", options.name.as_deref());
+        append_option(&mut command, "--model", options.model.as_deref());
+        append_option(&mut command, "--effort", options.effort.as_deref());
+        append_option(&mut command, "--settings", options.settings_path.as_deref());
+        append_option(
+            &mut command,
+            "--mcp-config",
+            options.mcp_config_path.as_deref(),
+        );
+        append_auto_confirm_mode(&mut command, options.auto_confirm);
+        if let Some(session_id) = options
+            .session_id
+            .as_deref()
+            .filter(|value| !value.trim().is_empty())
+        {
+            let flag = session_argument_flag(&self.projects_directory(), session_id);
+            append_option(&mut command, flag, Some(session_id));
+            // Only a resume can be forked; a brand new session has nothing to branch from.
+            if options.fork_session && flag == RESUME_FLAG {
+                command.push_str(" --fork-session");
+            }
+        }
+        let normalized_prompt = options
+            .initial_prompt
+            .as_deref()
+            .map(crate::session_context::normalize_cli_prompt)
+            .filter(|prompt| !prompt.is_empty());
+        let base_command = normalized_prompt.as_ref().map(|_| command.clone());
+        let initial_prompt_handled = normalized_prompt.is_some();
+        if let Some(prompt) = normalized_prompt.as_deref() {
+            command.push_str(" -- ");
+            command.push_str(&shell_quote(prompt));
+        }
+
+        AgentLaunchSpec {
+            command,
+            executable_path: executable.to_string_lossy().into_owned(),
+            base_command,
+            initial_prompt_handled,
+        }
+    }
+}
+
 impl AgentAdapter for ClaudeCodeAdapter {
     type Error = ClaudeError;
     type LaunchOptions = ClaudeLaunchOptions;
@@ -259,49 +326,7 @@ impl AgentAdapter for ClaudeCodeAdapter {
         options: &ClaudeLaunchOptions,
     ) -> Result<AgentLaunchSpec, Self::Error> {
         let executable = self.find_executable().ok_or(ClaudeError::NotInstalled)?;
-        let mut command = shell_invoke(&executable.to_string_lossy());
-
-        // `attach` reconnects to a live session and accepts no other flags, so it is the whole
-        // command: the session it opens already has the model and settings it was started with.
-        if let Some(short_id) = options
-            .attach_short_id
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-        {
-            command.push_str(&format!(" {ATTACH_SUBCOMMAND} {}", shell_quote(short_id)));
-            return Ok(AgentLaunchSpec {
-                command,
-                executable_path: executable.to_string_lossy().into_owned(),
-            });
-        }
-
-        append_option(&mut command, "--name", options.name.as_deref());
-        append_option(&mut command, "--model", options.model.as_deref());
-        append_option(&mut command, "--effort", options.effort.as_deref());
-        append_option(&mut command, "--settings", options.settings_path.as_deref());
-        append_option(
-            &mut command,
-            "--mcp-config",
-            options.mcp_config_path.as_deref(),
-        );
-        append_auto_confirm_mode(&mut command, options.auto_confirm);
-        if let Some(session_id) = options
-            .session_id
-            .as_deref()
-            .filter(|value| !value.trim().is_empty())
-        {
-            let flag = session_argument_flag(&self.projects_directory(), session_id);
-            append_option(&mut command, flag, Some(session_id));
-            // Only a resume can be forked; a brand new session has nothing to branch from.
-            if options.fork_session && flag == RESUME_FLAG {
-                command.push_str(" --fork-session");
-            }
-        }
-
-        Ok(AgentLaunchSpec {
-            command,
-            executable_path: executable.to_string_lossy().into_owned(),
-        })
+        Ok(self.build_launch_command_with_executable(&executable, options))
     }
 }
 
@@ -649,6 +674,7 @@ mod tests {
     #[test]
     fn attaches_with_only_the_short_id_because_the_subcommand_takes_no_flags() {
         let options = ClaudeLaunchOptions {
+            initial_prompt: None,
             session_id: Some("04cd7760-d05a-4fb5".into()),
             name: Some("Auth refactor".into()),
             model: Some("opus".into()),
@@ -753,5 +779,33 @@ mod tests {
 
         assert_eq!(version.as_deref(), Some("9.9.9 (Claude Code)"));
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn embeds_normalized_initial_prompt_and_preserves_base_command() {
+        let adapter = ClaudeCodeAdapter::new();
+        let spec = adapter.build_launch_command_with_executable(
+            Path::new("/usr/local/bin/claude"),
+            &ClaudeLaunchOptions {
+                initial_prompt: Some("Read handoff\n  at /tmp/handoff.md\n".into()),
+                session_id: None,
+                name: None,
+                model: Some("sonnet".into()),
+                effort: None,
+                settings_path: None,
+                mcp_config_path: None,
+                auto_confirm: true,
+                fork_session: false,
+                attach_short_id: None,
+            },
+        );
+        assert!(spec.initial_prompt_handled);
+        let base = spec.base_command.as_deref().unwrap();
+        assert!(base.ends_with("--model 'sonnet' --permission-mode auto"));
+        assert!(!base.contains("Read handoff"));
+        assert_eq!(
+            spec.command,
+            format!("{base} -- 'Read handoff at /tmp/handoff.md'")
+        );
     }
 }

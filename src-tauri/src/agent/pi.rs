@@ -217,6 +217,8 @@ impl AgentAdapter for PiAdapter {
         Ok(AgentLaunchSpec {
             command,
             executable_path: executable.to_string_lossy().into_owned(),
+            base_command: None,
+            initial_prompt_handled: false,
         })
     }
 }

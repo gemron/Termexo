@@ -809,9 +809,7 @@
             (launchRequested)="launchAgent($event)"
             (installRequested)="installAgent($event)"
             (terminalStatusChanged)="handleTerminalStatus($event)"
-            (terminalRuntimeAttached)="
-              state.adoptTerminalRuntime($event.terminalId, $event.runtimeRevision)
-            "
+            (terminalRuntimeAttached)="handleTerminalRuntimeAttached($event)"
             (terminalCompletionConfirmed)="confirmTerminalCompletion($event)"
             (terminalRenamed)="state.renameTerminal($event.terminalId, $event.name)"
             (linkOpenFailed)="reportFailure($event)"
@@ -1108,6 +1106,7 @@
       [records]="activeHandoffRecords()"
       [preview]="handoffPreview()"
       [terminals]="activeAgentTerminals()"
+      [availableAgents]="installedNativeAgents()"
       [activeTerminalId]="handoffSourceTerminalId()"
       [busy]="handoffs.busy() || handoffSending()"
       (saved)="saveHandoffChanges($event)"

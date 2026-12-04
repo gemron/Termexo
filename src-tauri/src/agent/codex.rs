@@ -293,7 +293,14 @@ impl AgentAdapter for CodexCliAdapter {
             command.push_str(&shell_quote(session_id));
         }
         append_option(&mut command, "--model", options.model.as_deref());
-        if let Some(prompt) = options.initial_prompt.as_deref() {
+        let normalized_prompt = options
+            .initial_prompt
+            .as_deref()
+            .map(crate::session_context::normalize_cli_prompt)
+            .filter(|prompt| !prompt.is_empty());
+        let base_command = normalized_prompt.as_ref().map(|_| command.clone());
+        let initial_prompt_handled = normalized_prompt.is_some();
+        if let Some(prompt) = normalized_prompt.as_deref() {
             command.push_str(" -- ");
             command.push_str(&shell_quote(prompt));
         }
@@ -301,6 +308,8 @@ impl AgentAdapter for CodexCliAdapter {
         Ok(AgentLaunchSpec {
             command,
             executable_path: executable.to_string_lossy().into_owned(),
+            base_command,
+            initial_prompt_handled,
         })
     }
 }
@@ -821,6 +830,10 @@ mod tests {
         let prompt_suffix =
             " -- 'Read project instructions; open C:\\task'\\''s notes.md; keep $() literal'";
         assert!(fresh.command.ends_with(prompt_suffix));
+        assert!(fresh.initial_prompt_handled);
+        let base = fresh.base_command.as_deref().unwrap();
+        assert!(!base.contains("Read project instructions"));
+        assert_eq!(fresh.command, format!("{base}{prompt_suffix}"));
 
         let resumed = adapter
             .build_launch_command(&CodexLaunchOptions {
@@ -839,6 +852,8 @@ mod tests {
         assert!(resumed.command.contains("-c 'features.hooks=true'"));
         assert!(resumed.command.contains("--dangerously-bypass-hook-trust"));
         assert!(!resumed.command.contains("--approve-for-me"));
+        assert!(!resumed.initial_prompt_handled);
+        assert!(resumed.base_command.is_none());
 
         fs::remove_dir_all(directory).unwrap();
     }

@@ -27,6 +27,8 @@ import {
   PiLaunchRequest,
   ImportSummary,
   ManagedAgentType,
+  ManualHandoffDocumentRequest,
+  ManualHandoffDocumentResult,
   McpProfile,
   McpProfileInput,
   ModelProfile,
@@ -349,11 +351,14 @@ export class AgentService {
 
   async prepareLaunch(request: ClaudeLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
+      const baseCommand = `claude${request.autoConfirm ? ' --permission-mode auto' : ''}${
+        request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : ''
+      }`;
+      const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
       return {
-        command: `claude${request.autoConfirm ? ' --permission-mode auto' : ''}${
-          request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : ''
-        }`,
+        command: prompt ? `${baseCommand} -- ${shellQuote(prompt)}` : baseCommand,
         executablePath: 'claude',
+        ...(prompt ? { baseCommand, initialPromptHandled: true } : { initialPromptHandled: false }),
       };
     }
     return invoke<AgentLaunchSpec>('prepare_claude_launch', { request });
@@ -384,11 +389,14 @@ export class AgentService {
 
   async prepareCodexLaunch(request: CodexLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
+      const baseCommand = `codex${request.autoConfirm ? ' --approve-for-me' : ''}${
+        request.sessionId ? ` resume ${shellQuote(request.sessionId)}` : ''
+      }${request.model ? ` --model ${shellQuote(request.model)}` : ''}`;
+      const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
       return {
-        command: `codex${request.autoConfirm ? ' --approve-for-me' : ''}${
-          request.sessionId ? ` resume ${shellQuote(request.sessionId)}` : ''
-        }${request.model ? ` --model ${shellQuote(request.model)}` : ''}`,
+        command: prompt ? `${baseCommand} -- ${shellQuote(prompt)}` : baseCommand,
         executablePath: 'codex',
+        ...(prompt ? { baseCommand, initialPromptHandled: true } : { initialPromptHandled: false }),
       };
     }
     return invoke<AgentLaunchSpec>('prepare_codex_launch', { request });
@@ -396,13 +404,16 @@ export class AgentService {
 
   async prepareAntigravityLaunch(request: AntigravityLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
+      const baseCommand = `agy${request.sessionId ? ` --conversation ${shellQuote(request.sessionId)}` : ''}${
+        request.continueLast && !request.sessionId ? ' --continue' : ''
+      }${request.model ? ` --model ${shellQuote(request.model)}` : ''}${
+        request.effort ? ` --effort ${shellQuote(request.effort)}` : ''
+      }${request.autoConfirm ? ' --dangerously-skip-permissions' : ''}`;
+      const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
       return {
-        command: `agy${request.sessionId ? ` --conversation ${shellQuote(request.sessionId)}` : ''}${
-          request.continueLast && !request.sessionId ? ' --continue' : ''
-        }${request.model ? ` --model ${shellQuote(request.model)}` : ''}${
-          request.effort ? ` --effort ${shellQuote(request.effort)}` : ''
-        }${request.autoConfirm ? ' --dangerously-skip-permissions' : ''}`,
+        command: prompt ? `${baseCommand} -i ${shellQuote(prompt)}` : baseCommand,
         executablePath: 'agy',
+        ...(prompt ? { baseCommand, initialPromptHandled: true } : { initialPromptHandled: false }),
       };
     }
     return invoke<AgentLaunchSpec>('prepare_antigravity_launch', { request });
@@ -410,13 +421,16 @@ export class AgentService {
 
   async prepareOpenCodeLaunch(request: OpenCodeLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
+      const baseCommand = `opencode${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : ''}${
+        request.continueLast && !request.sessionId ? ' --continue' : ''
+      }${request.model ? ` --model ${shellQuote(request.model)}` : ''}${
+        request.autoConfirm ? ' --auto' : ''
+      }`;
+      const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
       return {
-        command: `opencode${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : ''}${
-          request.continueLast && !request.sessionId ? ' --continue' : ''
-        }${request.model ? ` --model ${shellQuote(request.model)}` : ''}${
-          request.autoConfirm ? ' --auto' : ''
-        }`,
+        command: prompt ? `${baseCommand} --prompt ${shellQuote(prompt)}` : baseCommand,
         executablePath: 'opencode',
+        ...(prompt ? { baseCommand, initialPromptHandled: true } : { initialPromptHandled: false }),
       };
     }
     return invoke<AgentLaunchSpec>('prepare_opencode_launch', { request });
@@ -470,6 +484,20 @@ export class AgentService {
       };
     }
     return invoke<SessionContextHandoff>('prepare_session_context_handoff', { request });
+  }
+
+  async prepareManualHandoffDocument(
+    request: ManualHandoffDocumentRequest,
+  ): Promise<ManualHandoffDocumentResult> {
+    if (!hasBackend()) {
+      const title = request.title || 'Termexo handoff';
+      const documentPath = `.termexo-preview/handoff-manual-${request.targetAgentType}.md`;
+      return {
+        documentPath,
+        prompt: `Please read the Termexo handoff document at ${documentPath} (title: "${title}") first and continue with the Next action.`,
+      };
+    }
+    return invoke<ManualHandoffDocumentResult>('prepare_manual_handoff_document', { request });
   }
 
   async prepareAccountLogin(request: AccountLoginRequest): Promise<AgentLaunchSpec> {

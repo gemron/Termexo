@@ -4,21 +4,39 @@ import { Component, computed, effect, input, output, signal } from '@angular/cor
 import { FormsModule } from '@angular/forms';
 
 import { hasSubstantiveContext, updateHandoffInstructions } from '../core/models/handoff';
+import type { NativeAgentType } from '../core/models/agent.models';
 import type { HandoffPackage, HandoffRecord } from '../core/models/handoff';
 import type { TerminalSession } from '../core/models/workspace.models';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 import { IconComponent } from '../shared/icon/icon';
 
+const AGENT_DISPLAY_NAMES: Record<NativeAgentType, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex CLI',
+  opencode: 'OpenCode',
+  antigravity: 'Antigravity',
+  kimi: 'Kimi Code',
+  pi: 'Pi Agent',
+  grok: 'Grok Build',
+};
+
 export interface HandoffGenerateRequest {
   scope: 'terminal' | 'workspace';
   tokenBudget: number;
 }
 
-export interface HandoffSendRequest {
-  terminalId: string;
-  handoff: HandoffPackage;
-}
+export type HandoffSendRequest =
+  | {
+      mode: 'terminal';
+      terminalId: string;
+      handoff: HandoffPackage;
+    }
+  | {
+      mode: 'new-agent';
+      agentType: NativeAgentType;
+      handoff: HandoffPackage;
+    };
 
 @Component({
   selector: 'app-handoff-dialog',
@@ -31,7 +49,8 @@ export class HandoffDialogComponent {
   readonly records = input.required<HandoffRecord[]>();
   readonly preview = input<HandoffPackage | null>(null);
   readonly terminals =
-    input.required<(TerminalSession & { agentType: 'claude' | 'codex' | 'opencode' })[]>();
+    input.required<(TerminalSession & { agentType: NativeAgentType })[]>();
+  readonly availableAgents = input<readonly NativeAgentType[]>([]);
   readonly activeTerminalId = input<string | null>(null);
   readonly busy = input(false);
   readonly error = input<string | null>(null);
@@ -74,7 +93,7 @@ export class HandoffDialogComponent {
 
   protected readonly scope = signal<'terminal' | 'workspace'>('terminal');
   protected readonly tokenBudget = signal(8_000);
-  protected readonly targetTerminalId = signal('');
+  protected readonly targetSelection = signal('');
 
   constructor() {
     effect(() => {
@@ -87,14 +106,48 @@ export class HandoffDialogComponent {
     });
     effect(() => {
       const terminals = this.terminals();
-      if (!terminals.some((terminal) => terminal.id === this.targetTerminalId())) {
-        this.targetTerminalId.set(
-          terminals.find((terminal) => terminal.id !== this.activeTerminalId())?.id ??
-            terminals[0]?.id ??
-            '',
-        );
+      const agents = this.availableAgents();
+      const current = this.targetSelection();
+      const valid =
+        (current.startsWith('new:') && agents.includes(current.slice(4) as NativeAgentType)) ||
+        (current.startsWith('terminal:') &&
+          terminals.some((terminal) => terminal.id === current.slice(9)));
+      if (!valid) {
+        const activeAgent = terminals.find((t) => t.id === this.activeTerminalId())?.agentType;
+        const otherTerminal = terminals.find((t) => t.id !== this.activeTerminalId());
+        const preferredNewAgent = agents.find((agent) => agent !== activeAgent) ?? agents[0];
+        if (preferredNewAgent) {
+          this.targetSelection.set(`new:${preferredNewAgent}`);
+        } else if (otherTerminal) {
+          this.targetSelection.set(`terminal:${otherTerminal.id}`);
+        } else if (terminals[0]) {
+          this.targetSelection.set(`terminal:${terminals[0].id}`);
+        } else {
+          this.targetSelection.set('');
+        }
       }
     });
+  }
+
+  protected agentDisplayName(agentType: NativeAgentType): string {
+    return AGENT_DISPLAY_NAMES[agentType] ?? agentType;
+  }
+
+  protected emitSend(handoff: HandoffPackage): void {
+    const selection = this.targetSelection();
+    if (selection.startsWith('new:')) {
+      const agentType = selection.slice(4) as NativeAgentType;
+      if (this.availableAgents().includes(agentType)) {
+        this.sent.emit({ mode: 'new-agent', agentType, handoff });
+      }
+      return;
+    }
+    if (selection.startsWith('terminal:')) {
+      const terminalId = selection.slice(9);
+      if (terminalId) {
+        this.sent.emit({ mode: 'terminal', terminalId, handoff });
+      }
+    }
   }
 
   private requestAction(action: () => void): void {

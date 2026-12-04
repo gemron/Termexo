@@ -33,6 +33,30 @@ const MAX_SCROLLBACK_BYTES: usize = 12 * 1024;
 const MAX_RETAINED_HANDOFF_FILES: usize = 60;
 /// Maximum preview characters for inline recap in the bootstrap prompt.
 const INLINE_RECAP_CHARS: usize = 320;
+/// Maximum UTF-8 bytes accepted for a manual handoff Markdown document.
+const MAX_MANUAL_HANDOFF_BYTES: usize = 2 * 1024 * 1024;
+
+/// Collapses newlines and consecutive whitespace into single spaces so prompts passed via CLI
+/// flags remain single-line and safe across Unix shells and Windows PowerShell.
+pub fn normalize_cli_prompt(prompt: &str) -> String {
+    prompt.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManualHandoffDocumentRequest {
+    pub title: Option<String>,
+    pub target_agent_type: String,
+    pub markdown: String,
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManualHandoffDocumentResult {
+    pub document_path: String,
+    pub prompt: String,
+}
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,6 +90,62 @@ struct ConversationTurn {
     role: &'static str, // "user" | "assistant"
     text: String,
     tools: Vec<String>,
+}
+
+#[tauri::command(async)]
+pub fn prepare_manual_handoff_document(
+    request: ManualHandoffDocumentRequest,
+    data_dirs: State<'_, DataDirectories>,
+) -> Result<ManualHandoffDocumentResult, String> {
+    build_manual_handoff_in_dir(&request, &data_dirs.active)
+}
+
+fn build_manual_handoff_in_dir(
+    request: &ManualHandoffDocumentRequest,
+    app_data_dir: &Path,
+) -> Result<ManualHandoffDocumentResult, String> {
+    if request.markdown.len() > MAX_MANUAL_HANDOFF_BYTES {
+        return Err("The handoff document exceeds the 2 MB safety limit.".into());
+    }
+    let handoff_dir = app_data_dir.join("session-handoffs");
+    fs::create_dir_all(&handoff_dir)
+        .map_err(|error| format!("无法创建会话上下文交接目录：{error}"))?;
+    prune_old_handoffs(&handoff_dir);
+
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    let target = sanitize_filename_segment(&request.target_agent_type);
+    let document_path = handoff_dir.join(format!("handoff-manual-{now_ms}-{target}.md"));
+    fs::write(&document_path, &request.markdown)
+        .map_err(|error| format!("无法写入会话上下文文档：{error}"))?;
+
+    let doc_path_str = document_path.to_string_lossy().into_owned();
+    let is_zh = request
+        .language
+        .as_deref()
+        .is_none_or(|lang| lang.to_ascii_lowercase().starts_with("zh"));
+    let title = request
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Termexo handoff");
+    let prompt = if is_zh {
+        format!(
+            "请先读取本地 Termexo 交接上下文文件 {doc_path_str}（交接主题：「{title}」），核对当前仓库状态并保留无关工作区改动，然后按其中的 Next action 继续推进并报告结果。"
+        )
+    } else {
+        format!(
+            "Please read the Termexo handoff document at {doc_path_str} (title: \"{title}\") first, verify the current repository state while preserving unrelated worktree changes, then continue with the Next action and report your results."
+        )
+    };
+
+    Ok(ManualHandoffDocumentResult {
+        document_path: doc_path_str,
+        prompt: normalize_cli_prompt(&prompt),
+    })
 }
 
 #[tauri::command(async)]
@@ -1559,5 +1639,29 @@ mod tests {
         assert!(handoff.has_scrollback);
         let written = fs::read_to_string(&handoff.document_path).unwrap();
         assert!(written.contains("Compiled successfully!"));
+    }
+
+    #[test]
+    fn normalizes_cli_prompt_and_writes_manual_handoff_document() {
+        assert_eq!(
+            normalize_cli_prompt("Line one\r\n  Line   two\t\nLine three  "),
+            "Line one Line two Line three"
+        );
+
+        let dir = tempdir().unwrap();
+        let result = build_manual_handoff_in_dir(
+            &ManualHandoffDocumentRequest {
+                title: Some("Fix IME\nSupport".into()),
+                target_agent_type: "codex".into(),
+                markdown: "# Handoff\n\n## Task\nFix IME\n".into(),
+                language: Some("en-US".into()),
+            },
+            dir.path(),
+        )
+        .unwrap();
+        assert!(Path::new(&result.document_path).is_file());
+        assert!(!result.prompt.contains('\n'));
+        assert!(result.prompt.contains(&result.document_path));
+        assert!(result.prompt.contains("Fix IME Support"));
     }
 }

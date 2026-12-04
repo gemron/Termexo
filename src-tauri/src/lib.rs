@@ -305,6 +305,7 @@ pub fn run() {
             floating_widget::dismiss_floating_widget_notice,
             floating_widget::request_floating_widget_quota_refresh,
             session_context::prepare_session_context_handoff,
+            session_context::prepare_manual_handoff_document,
             token_usage::read_live_token_usage,
             commands::notification::set_taskbar_attention,
             commands::update::check_for_update,

@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HandoffDialogComponent } from './handoff-dialog';
 import { I18nService } from '../core/i18n/i18n.service';
 import type { HandoffPackage, HandoffRecord } from '../core/models/handoff';
+import type { TerminalSession } from '../core/models/workspace.models';
+import type { HandoffSendRequest } from './handoff-dialog';
 
 const PACKAGE: HandoffPackage = {
   format: 'termexo-handoff',
@@ -134,5 +136,52 @@ describe('handoff editing', () => {
     fixture.componentInstance.cancelled.subscribe(cancelled);
     root.querySelector('.backdrop')!.dispatchEvent(new MouseEvent('mousedown'));
     expect(cancelled).not.toHaveBeenCalled();
+  });
+
+  it('groups new CLI sessions and existing terminals and emits the matching send mode', async () => {
+    const existingTerminal: TerminalSession & { agentType: 'claude' } = {
+      id: 'term-1',
+      name: 'Claude 1',
+      workingDirectory: 'D:/project',
+      shell: 'bash',
+      agentType: 'claude',
+      status: 'IDLE',
+      model: 'claude-sonnet',
+      branch: 'main',
+    };
+    fixture.componentRef.setInput('terminals', [existingTerminal]);
+    fixture.componentRef.setInput('activeTerminalId', 'term-1');
+    fixture.componentRef.setInput('availableAgents', ['codex', 'claude']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const groups = Array.from(root.querySelectorAll('.send-bar optgroup')).map((el) =>
+      el.getAttribute('label'),
+    );
+    expect(groups).toEqual(['New CLI session', 'Existing terminal']);
+
+    const sent: HandoffSendRequest[] = [];
+    fixture.componentInstance.sent.subscribe((event) => sent.push(event));
+
+    // Default should pick a new CLI different from the active terminal's agent ('codex').
+    click('.send-bar button.btn-primary');
+    expect(sent[0]).toEqual({
+      mode: 'new-agent',
+      agentType: 'codex',
+      handoff: expect.objectContaining({ id: 'handoff-1' }),
+    });
+
+    const select = root.querySelector<HTMLSelectElement>('.send-bar select')!;
+    select.value = 'terminal:term-1';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    click('.send-bar button.btn-primary');
+    expect(sent[1]).toEqual({
+      mode: 'terminal',
+      terminalId: 'term-1',
+      handoff: expect.objectContaining({ id: 'handoff-1' }),
+    });
   });
 });

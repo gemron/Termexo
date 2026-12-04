@@ -281,9 +281,19 @@ impl AgentAdapter for OpenCodeAdapter {
             command.push(' ');
             command.push_str(AUTO_CONFIRM_FLAG);
         }
+        let normalized_prompt = options
+            .initial_prompt
+            .as_deref()
+            .map(crate::session_context::normalize_cli_prompt)
+            .filter(|prompt| !prompt.is_empty());
+        let base_command = normalized_prompt.as_ref().map(|_| command.clone());
+        let initial_prompt_handled = normalized_prompt.is_some();
+        append_option(&mut command, "--prompt", normalized_prompt.as_deref());
         Ok(AgentLaunchSpec {
             command,
             executable_path: executable.to_string_lossy().into_owned(),
+            base_command,
+            initial_prompt_handled,
         })
     }
 }
@@ -381,6 +391,7 @@ mod tests {
         let adapter = OpenCodeAdapter::with_executable(executable);
         let launch = adapter
             .build_launch_command(&OpenCodeLaunchOptions {
+                initial_prompt: None,
                 session_id: None,
                 model: None,
                 continue_last: false,
@@ -507,6 +518,7 @@ mod tests {
         let adapter = OpenCodeAdapter::with_executable(executable);
         let fresh = adapter
             .build_launch_command(&OpenCodeLaunchOptions {
+                initial_prompt: None,
                 session_id: None,
                 model: Some("anthropic/claude-sonnet-4-5".into()),
                 continue_last: false,
@@ -518,6 +530,7 @@ mod tests {
             .contains("--model 'anthropic/claude-sonnet-4-5'"));
         let resumed = adapter
             .build_launch_command(&OpenCodeLaunchOptions {
+                initial_prompt: None,
                 session_id: Some("ses_123".into()),
                 model: None,
                 continue_last: false,
@@ -527,6 +540,7 @@ mod tests {
         assert!(resumed.command.contains("--session 'ses_123'"));
         let continued = adapter
             .build_launch_command(&OpenCodeLaunchOptions {
+                initial_prompt: None,
                 session_id: None,
                 model: None,
                 continue_last: true,
@@ -534,6 +548,24 @@ mod tests {
             })
             .unwrap();
         assert!(continued.command.ends_with(" --continue"));
+        let with_prompt = adapter
+            .build_launch_command(&OpenCodeLaunchOptions {
+                initial_prompt: Some("Read\n  /tmp/handoff.md ".into()),
+                session_id: None,
+                model: Some("anthropic/claude-sonnet-4-5".into()),
+                continue_last: false,
+                auto_confirm: true,
+            })
+            .unwrap();
+        assert!(with_prompt.initial_prompt_handled);
+        assert!(with_prompt
+            .command
+            .ends_with(" --prompt 'Read /tmp/handoff.md'"));
+        assert!(!with_prompt
+            .base_command
+            .as_deref()
+            .unwrap()
+            .contains("--prompt"));
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -543,6 +575,7 @@ mod tests {
         let adapter = OpenCodeAdapter::with_executable(executable);
         let automatic = adapter
             .build_launch_command(&OpenCodeLaunchOptions {
+                initial_prompt: None,
                 session_id: None,
                 model: None,
                 continue_last: false,
@@ -556,6 +589,7 @@ mod tests {
         );
         let manual = adapter
             .build_launch_command(&OpenCodeLaunchOptions {
+                initial_prompt: None,
                 session_id: None,
                 model: None,
                 continue_last: false,
@@ -603,6 +637,7 @@ mod tests {
         // The launch command has to name a real executable and carry the documented flags.
         let spec = adapter
             .build_launch_command(&OpenCodeLaunchOptions {
+                initial_prompt: None,
                 session_id: None,
                 model: None,
                 continue_last: true,

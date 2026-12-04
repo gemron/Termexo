@@ -52,6 +52,8 @@ pub struct AgentSession {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeLaunchOptions {
+    #[serde(default)]
+    pub initial_prompt: Option<String>,
     pub session_id: Option<String>,
     pub name: Option<String>,
     pub model: Option<String>,
@@ -87,6 +89,8 @@ pub struct CodexLaunchOptions {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AntigravityLaunchOptions {
+    #[serde(default)]
+    pub initial_prompt: Option<String>,
     pub session_id: Option<String>,
     pub model: Option<String>,
     /// Reasoning depth, which the CLI takes as `--effort`; absent leaves its own default alone.
@@ -104,6 +108,8 @@ pub struct AntigravityLaunchOptions {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenCodeLaunchOptions {
+    #[serde(default)]
+    pub initial_prompt: Option<String>,
     pub session_id: Option<String>,
     pub model: Option<String>,
     #[serde(default)]
@@ -150,6 +156,12 @@ pub struct KimiLaunchOptions {
 pub struct AgentLaunchSpec {
     pub command: String,
     pub executable_path: String,
+    /// Launch command without one-shot `initial_prompt`, persisted after attach to avoid replay.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_command: Option<String>,
+    /// Whether `initial_prompt` was embedded into `command` via the CLI's native flag.
+    #[serde(default)]
+    pub initial_prompt_handled: bool,
 }
 
 pub trait AgentAdapter {

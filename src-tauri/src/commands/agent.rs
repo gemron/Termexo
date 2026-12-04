@@ -394,6 +394,8 @@ pub struct PrepareClaudeLaunchRequest {
     /// Overrides the profile's reasoning depth for this terminal; absent keeps what it stores.
     #[serde(default)]
     pub effort: Option<String>,
+    #[serde(default)]
+    pub initial_prompt: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -412,6 +414,8 @@ pub struct PrepareCodexLaunchRequest {
     /// Overrides the profile's reasoning depth for this terminal; absent keeps what it stores.
     #[serde(default)]
     pub reasoning_effort: Option<String>,
+    #[serde(default)]
+    pub initial_prompt: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -429,6 +433,8 @@ pub struct PrepareOpenCodeLaunchRequest {
     pub continue_last: bool,
     #[serde(default)]
     pub auto_confirm: bool,
+    #[serde(default)]
+    pub initial_prompt: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -488,6 +494,8 @@ pub struct PrepareAntigravityLaunchRequest {
     pub continue_last: bool,
     #[serde(default)]
     pub auto_confirm: bool,
+    #[serde(default)]
+    pub initial_prompt: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -591,6 +599,7 @@ pub fn prepare_claude_launch(
         .unwrap_or_else(ClaudeCodeAdapter::new);
     adapter
         .build_launch_command(&ClaudeLaunchOptions {
+            initial_prompt: request.initial_prompt,
             session_id: request.session_id,
             name: request.name,
             model: (!model.is_empty()).then_some(model),
@@ -747,7 +756,7 @@ pub fn prepare_codex_launch(
     }
     adapter
         .build_launch_command(&CodexLaunchOptions {
-            initial_prompt: None,
+            initial_prompt: request.initial_prompt,
             session_id,
             model: effective_model,
             notify_config: Some(notify_config),
@@ -822,6 +831,7 @@ pub fn prepare_opencode_launch(
         .map_err(|error| error.to_string())?;
     OpenCodeAdapter::new()
         .build_launch_command(&OpenCodeLaunchOptions {
+            initial_prompt: request.initial_prompt,
             session_id: request.session_id,
             model: request.model,
             continue_last: request.continue_last,
@@ -1236,6 +1246,7 @@ pub fn prepare_antigravity_launch(
     }
     let mut spec = AntigravityAdapter::new()
         .build_launch_command(&AntigravityLaunchOptions {
+            initial_prompt: request.initial_prompt,
             session_id: request.session_id,
             model: request.model,
             effort: request.effort,
@@ -1247,6 +1258,11 @@ pub fn prepare_antigravity_launch(
     let mut command = Some(spec.command);
     ensure_antigravity_status_feed(&hooks, &request.terminal_id, &mut command, &mut environment);
     spec.command = command.unwrap_or_default();
+    if let Some(base) = spec.base_command.as_mut() {
+        if let Some(settings_path) = AntigravityAdapter::extract_settings_arg(&spec.command) {
+            AntigravityAdapter::ensure_settings_arg(base, &settings_path);
+        }
+    }
     log_proxy_environment(&environment);
     launch_environment
         .put(request.terminal_id, environment)
@@ -1278,6 +1294,8 @@ pub fn prepare_account_login(
     Ok(AgentLaunchSpec {
         command,
         executable_path,
+        base_command: None,
+        initial_prompt_handled: false,
     })
 }
 
