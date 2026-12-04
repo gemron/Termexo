@@ -100,6 +100,8 @@
 npx termexo@latest
 ```
 
+也可以从 [GitHub Packages](packages/termexo/README.md#github-packages) 安装 `@gemron/termexo`，需要登录 GitHub npm 注册表。
+
 Windows 需要 Windows 10 build 17763+ 与 WebView2 Chromium 111+；Mac 需要 macOS 12+，支持 Apple Silicon 与 Intel；Linux 支持 x64，需要 glibc、GTK 3、WebKitGTK 4.1 和图形桌面会话。同一个 npm 包包含这三个操作系统的四种构建，启动时在本地选择对应应用。
 
 Mac 会缓存完整应用并通过系统启动。Linux 用户需要先安装系统库，npm 不会代装桌面依赖或执行 `sudo`；保存 API Key 还需要已解锁的 Secret Service 钥匙环。Ubuntu 安装命令与平台要求见 [npm 安装说明](packages/termexo/README.md#linux-system-libraries)。目前不包含 Linux ARM 或 Alpine/musl 构建。

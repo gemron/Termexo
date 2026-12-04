@@ -11,6 +11,7 @@
 - Linux x64/glibc：`.deb` 与保留完整应用目录的 `.tar.gz`，以及真实桌面和 npm 安装测试。
 - npm：`termexo`，内含同一次构建的 Windows 主程序及 ConPTY 组件、两种 macOS 架构的应用压缩包，以及 Linux x64 完整应用压缩包。
 - GitHub Release：以上文件、各平台构建记录和统一的 `SHA256SUMS.txt`。
+- GitHub Packages：`@gemron/termexo`，包含同一版的四种平台载荷。
 
 前端单元测试与所有平台的 Rust 测试通过后，工作流校验安装包和 npm 包的版本、
 源码提交、目标架构及校验和，先上传草稿 Release，再发布 npm，最后公开 Release。
@@ -56,6 +57,15 @@ GitHub 仓库的 `npm` environment 应只允许 `v*` 标签部署。
 不需要勾选独立的 `npm dist-tag` 管理权限。
 
 官方说明：[npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)。
+
+## GitHub Packages 同步
+
+稳定版 Release 公开后，`github-packages.yml` 核对 Release 的 SHA-256 和 npm 官网的 SHA-512，
+将同一份归档改为 `@gemron/termexo` 后发布，再从 GitHub Packages 下载校验。该任务使用
+仓库 Actions 的 `GITHUB_TOKEN`，权限为 `contents: read` 和 `packages: write`。
+
+补发或重试时，在默认分支运行 **Publish GitHub npm package**，填写当前最新稳定 Release 的
+标签。已存在的版本会下载比对。安装方式见 [GitHub Packages](../packages/termexo/README.md#github-packages)。
 
 ## 每次发布
 

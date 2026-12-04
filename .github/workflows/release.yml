@@ -326,3 +326,13 @@ jobs:
             echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
             echo "npm: https://www.npmjs.com/package/termexo/v/$VERSION"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  github-packages:
+    name: Sync GitHub Packages
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/github-packages.yml
+    with:
+      tag: ${{ github.ref_name }}

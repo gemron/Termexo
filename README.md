@@ -100,6 +100,8 @@ Already have Node.js 18.18+? Run:
 npx termexo@latest
 ```
 
+You can also install through [GitHub Packages](packages/termexo/README.md#github-packages).
+
 Windows requires Windows 10 build 17763+ and WebView2 Chromium 111+. Mac builds require macOS 12+ on Apple Silicon or Intel. Linux builds support x64 with glibc, GTK 3, WebKitGTK 4.1 and a graphical desktop session. The same npm package contains four builds across these three operating systems and selects the matching application locally.
 
 On Mac, npm caches the complete app and opens it through Launch Services. On Linux, install the required system libraries first; npm does not install desktop libraries or run `sudo`. API key storage requires an unlocked Secret Service keyring. See the [npm installation guide](packages/termexo/README.md#linux-system-libraries) for the Ubuntu command and platform requirements. Linux ARM and Alpine/musl builds are not included.

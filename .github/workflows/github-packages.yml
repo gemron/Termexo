@@ -1,0 +1,90 @@
+name: Publish GitHub npm package
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable version tag (for example v0.20.0)
+        required: true
+        type: string
+
+concurrency:
+  group: github-npm-package
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'gemron/Termexo'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: https://npm.pkg.github.com
+          scope: "@gemron"
+          package-manager-cache: false
+      - name: Download the current stable release package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [[ "$RELEASE_TAG" != "$latest" ]]; then
+            echo "::error::Select the latest stable GitHub Release ($latest)."
+            exit 1
+          fi
+          version="${RELEASE_TAG#v}"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "termexo-$version.tgz" --pattern SHA256SUMS.txt --dir published-release
+      - name: Verify and pack the scoped distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          package_dir="$(node scripts/pack-github-npm.mjs "${RELEASE_TAG#v}" published-release)"
+          npm pack "$package_dir" --pack-destination published-release --ignore-scripts --loglevel error
+      - name: Publish and verify GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          archive="published-release/gemron-termexo-$version.tgz"
+          spec="@gemron/termexo@$version"
+          registry=https://npm.pkg.github.com
+          if ! npm view "$spec" version --registry="$registry" --prefer-online >/dev/null 2>npm-view.log; then
+            if ! grep -q 'code E404' npm-view.log; then
+              cat npm-view.log >&2
+              exit 1
+            fi
+            npm publish "$archive" --registry="$registry" --access public --tag latest --ignore-scripts
+          fi
+
+          mkdir -p downloaded-package
+          for attempt in 1 2 3 4 5; do
+            if npm pack "$spec" --registry="$registry" --pack-destination downloaded-package \
+                --ignore-scripts --prefer-online --fetch-retries=0 --loglevel error; then
+              cmp "$archive" "downloaded-package/$(basename "$archive")"
+              echo "Verified $spec on https://github.com/$GITHUB_REPOSITORY/packages." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if [[ "$attempt" != 5 ]]; then sleep 5; fi
+          done
+          echo "::error::Could not download $spec for verification."
+          exit 1

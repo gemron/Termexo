@@ -37,6 +37,19 @@ npx termexo@latest
 
 For a specific published release, run `npx termexo@0.20.0`.
 
+### GitHub Packages
+
+The scoped distribution is available as [`@gemron/termexo`](https://github.com/gemron/Termexo/packages).
+For npm installs from GitHub Packages, sign in with your GitHub username and a
+classic personal access token with `read:packages`. Install under the local
+`termexo` name so the command and the Windows updater can find it.
+
+```sh
+npm login --scope=@gemron --registry=https://npm.pkg.github.com --auth-type=legacy
+npm install --global termexo@npm:@gemron/termexo@latest
+termexo --version
+```
+
 ### Linux system libraries
 
 Unlike a `.deb` installation, npm does not install desktop libraries or run `sudo`.
