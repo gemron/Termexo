@@ -65,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           version="${RELEASE_TAG#v}"
-          archive="published-release/gemron-termexo-$version.tgz"
+          archive="./published-release/gemron-termexo-$version.tgz"
           spec="@gemron/termexo@$version"
           registry=https://npm.pkg.github.com
           if ! npm view "$spec" version --registry="$registry" --prefer-online >/dev/null 2>npm-view.log; then
