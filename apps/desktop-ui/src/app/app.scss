@@ -721,9 +721,9 @@ app-inspector-panel {
   height: var(--panel-header-height);
   align-items: center;
   gap: 5px;
-  padding-inline: 6px 4px;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in oklab, var(--surface-1) 92%, var(--surface-0));
+  padding-inline: 8px 4px;
+  border-bottom: 1px solid color-mix(in oklab, var(--accent) 16%, var(--border-strong));
+  background: color-mix(in oklab, var(--surface-0) 84%, var(--surface-1));
 }
 
 /* Takes every pixel the toolbar does not need: the tabs are the control used most here. */
@@ -779,33 +779,46 @@ app-inspector-panel {
   // Fit the displayed tabs without moving the New button to the far end of the row.
   flex: 0 1 auto;
   flex-wrap: nowrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 3px;
-  overflow: clip;
+  // Give the active tab's outer concave feet room to flare without shifting flex layout width.
+  padding-inline: 8px;
+  margin-inline: -8px;
+  overflow-x: clip;
+  overflow-y: visible;
 
   /* Holds the tab and its close button, which cannot nest inside the tab's own button. */
   .tab-slot {
     position: relative;
     display: flex;
-    height: 28px;
+    height: 26px;
     min-width: var(--tab-min-width);
     max-width: 196px;
     flex: 0 1 auto;
     align-items: center;
-    border-radius: 7px;
+    margin-bottom: 6px;
+    border-radius: 6px;
+    transition: height 140ms ease, margin-bottom 140ms ease;
 
     &[hidden] {
       display: none;
     }
 
+    &:has(.tab.active) {
+      z-index: 3;
+      height: 33px;
+      margin-bottom: -1px;
+      border-radius: 9px 9px 0 0;
+    }
+
     &:not(:first-child)::before {
       position: absolute;
-      top: 7px;
-      bottom: 7px;
+      top: 6px;
+      bottom: 6px;
       left: -2px;
       width: 1px;
       border-radius: 1px;
-      background: color-mix(in oklab, var(--border-strong) 62%, transparent);
+      background: color-mix(in oklab, var(--border-strong) 58%, transparent);
       content: '';
       pointer-events: none;
       transition: opacity 140ms ease;
@@ -840,7 +853,7 @@ app-inspector-panel {
     &.drop-before::after,
     &.drop-after::after {
       position: absolute;
-      z-index: 2;
+      z-index: 4;
       top: 3px;
       bottom: 3px;
       width: 2px;
@@ -870,7 +883,7 @@ app-inspector-panel {
     /* Room for the close button, which overlays the tab's trailing edge. */
     padding: 0 24px 0 9px;
     border: 1px solid transparent;
-    border-radius: 7px;
+    border-radius: 6px;
     color: var(--text-muted);
     background: transparent;
     font-size: var(--ui-text-11);
@@ -882,97 +895,95 @@ app-inspector-panel {
       border-color 140ms ease,
       box-shadow 140ms ease;
 
-    &::after {
-      position: absolute;
-      inset-inline: 12px;
-      bottom: -1px;
-      height: 2px;
-      border-radius: 2px 2px 0 0;
-      background: transparent;
-      opacity: 0;
-      pointer-events: none;
-      content: '';
-      transition: opacity 150ms ease, background-color 150ms ease;
-    }
-
     &.visible:not(.active) {
-      border-color: color-mix(in oklab, var(--border) 90%, transparent);
+      border-color: color-mix(in oklab, var(--border) 78%, transparent);
       color: var(--text-secondary);
-      background: color-mix(in oklab, var(--surface-raised) 56%, transparent);
-
-      &::after {
-        background: color-mix(in oklab, var(--accent) 52%, transparent);
-        opacity: 1;
-      }
+      background: color-mix(in oklab, var(--surface-raised) 44%, transparent);
     }
 
-    &[data-tone='attention'] {
-      border-color: color-mix(in srgb, var(--color-warning) 36%, transparent);
-      color: color-mix(in srgb, var(--color-warning) 82%, var(--text));
-      background: color-mix(in srgb, var(--color-warning) 10%, var(--surface-raised));
+    // Inactive status tabs stay detached, borderless, and softly tinted so only the
+    // docked active sheet carries the elevated container silhouette.
+    &[data-tone='attention']:not(.active) {
+      color: color-mix(in srgb, var(--color-warning) 78%, var(--text));
+      background: color-mix(in srgb, var(--color-warning) 8%, transparent);
       animation: terminal-tab-attention 2.2s ease-in-out infinite;
-
-      &::after {
-        background: var(--color-warning);
-        opacity: 1;
-      }
     }
 
-    // A failed tab is coloured like a rate-limited one but does not pulse: its process may be gone
-    // for good, and the attention banner already asks for the user.
-    &[data-tone='warning'] {
-      border-color: color-mix(in srgb, var(--color-warning) 36%, transparent);
-      color: color-mix(in srgb, var(--color-warning) 82%, var(--text));
-      background: color-mix(in srgb, var(--color-warning) 10%, var(--surface-raised));
-
-      &::after {
-        background: var(--color-warning);
-        opacity: 1;
-      }
+    &[data-tone='warning']:not(.active) {
+      color: color-mix(in srgb, var(--color-warning) 76%, var(--text));
+      background: color-mix(in srgb, var(--color-warning) 7%, transparent);
     }
 
-    &[data-tone='danger'] {
-      border-color: color-mix(in srgb, var(--color-error) 38%, transparent);
-      color: color-mix(in srgb, var(--color-error) 84%, var(--text));
-      background: color-mix(in srgb, var(--color-error) 10%, var(--surface-raised));
-
-      &::after {
-        background: var(--color-error);
-        opacity: 1;
-      }
+    &[data-tone='danger']:not(.active) {
+      color: color-mix(in srgb, var(--color-error) 80%, var(--text));
+      background: color-mix(in srgb, var(--color-error) 8%, transparent);
     }
 
-    // Completed never takes the bottom bar: that line belongs to selection alone. A finished
-    // tab reads as tint plus check mark instead, so it cannot be mistaken for the active one —
-    // when the completed tab itself is active, `.active` keeps the accent bar.
+    // Completed inactive tabs signal via the emerald checkmark and a subtle text tint only —
+    // never a bordered pill that could compete with the selected tab.
     &[data-tone='success']:not(.active) {
-      border-color: color-mix(in srgb, var(--color-success) 30%, transparent);
-      color: color-mix(in srgb, var(--color-success) 82%, var(--text));
-      background: color-mix(in srgb, var(--color-success) 9%, var(--surface-raised));
+      color: color-mix(in oklab, var(--color-success) 30%, var(--text-secondary));
+      background: transparent;
     }
 
     &:hover:not(.active) {
       color: var(--text);
-      background: color-mix(in oklab, var(--surface-2) 58%, transparent);
+      background: color-mix(in oklab, var(--surface-2) 56%, transparent);
     }
 
     &.active {
-      border-color: color-mix(in oklab, var(--accent) 34%, var(--border-strong));
+      --tab-seam-border: color-mix(in oklab, var(--accent) 24%, var(--border-strong));
+      border: 1px solid var(--tab-seam-border);
+      border-bottom: 0;
+      border-radius: 9px 9px 0 0;
+      padding-bottom: 1px;
       color: var(--text);
-      background: color-mix(in oklab, var(--surface-raised) 86%, var(--accent) 14%);
+      background: linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--accent) 11%, var(--surface-raised)) 0%,
+        var(--surface-raised) 56%,
+        var(--surface-raised) 100%
+      );
       box-shadow:
-        0 1px 4px rgb(0 0 0 / 22%),
-        inset 0 1px 0 color-mix(in srgb, white 9%, transparent);
-      font-weight: 630;
+        inset 0 2px 0 0 var(--accent),
+        inset 0 8px 12px -8px color-mix(in srgb, var(--accent) 42%, transparent),
+        0 -1px 8px rgb(0 0 0 / 16%);
+      font-weight: 640;
       animation: none;
 
+      // Sculpted concave outer fillets physically weld the active tab into the panel below.
+      &::before,
       &::after {
-        background: var(--accent);
-        opacity: 1;
+        position: absolute;
+        bottom: 0;
+        width: 8px;
+        height: 8px;
+        pointer-events: none;
+        content: '';
+      }
+
+      &::before {
+        left: -8px;
+        background: radial-gradient(
+          circle at 0 0,
+          transparent 6.7px,
+          var(--tab-seam-border) 7.1px 7.9px,
+          var(--surface-raised) 8.2px
+        );
+      }
+
+      &::after {
+        right: -8px;
+        background: radial-gradient(
+          circle at 100% 0,
+          transparent 6.7px,
+          var(--tab-seam-border) 7.1px 7.9px,
+          var(--surface-raised) 8.2px
+        );
       }
 
       app-icon {
-        color: color-mix(in srgb, var(--accent) 72%, var(--text));
+        color: color-mix(in srgb, var(--accent) 76%, var(--text));
         opacity: 1;
       }
     }
@@ -1016,10 +1027,11 @@ app-inspector-panel {
       transition: opacity 140ms ease, color 140ms ease;
     }
 
-    /* Completion mark: shape plus colour, never the selection's underline. */
+    /* Completion mark: crisp emerald glyph without borrowing selection chrome. */
     .tab-done {
       color: var(--color-success);
       opacity: 1;
+      filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-success) 42%, transparent));
     }
 
     span {
@@ -1276,6 +1288,12 @@ app-inspector-panel {
   background:
     linear-gradient(135deg, color-mix(in srgb, var(--accent) 4%, transparent), transparent 35%),
     var(--surface-inset);
+
+  // In single-pane terminal view, dock the active panel flush against the tab bar so the
+  // selected tab merges directly into the terminal header below without a visual seam.
+  &:has(> app-terminal-workbench:not(.workspace-hidden) .terminal-grid[data-visible-count='1']) {
+    padding: 0;
+  }
 
   > app-terminal-workbench.workspace-hidden {
     display: none;

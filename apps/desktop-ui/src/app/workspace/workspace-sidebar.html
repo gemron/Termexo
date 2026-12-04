@@ -301,6 +301,7 @@
               class="workspace-card"
               [class.active]="workspace.id === activeWorkspaceId()"
               [style.--workspace-indent]="(8 + entry.level * 14) + 'px'"
+              (click)="selectWorkspaceFromCard($event, workspace.id)"
             >
               <button
                 type="button"
@@ -344,6 +345,7 @@
                         terminal.name + ': ' + (statusMeta[terminal.status].labelKey | t)
                       "
                       (click)="
+                        $event.stopPropagation();
                         closeMenus();
                         terminalSelected.emit({ workspaceId: workspace.id, terminalId: terminal.id })
                       "

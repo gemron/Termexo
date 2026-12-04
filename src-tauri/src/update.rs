@@ -24,6 +24,7 @@ pub const RELEASES_TAG: &str = "https://github.com/gemron/Termexo/releases/tag/"
 const NPM_API: &str = "https://registry.npmjs.org/termexo";
 const NPM_MIRROR: &str = "https://registry.npmmirror.com/termexo";
 const MAX_DOWNLOAD_BYTES: u64 = 180_000_000;
+const UPDATER_USER_AGENT: &str = "Termexo-Updater";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -214,14 +215,48 @@ fn is_update_available(current: &str, latest: &str) -> bool {
     }
 }
 
+fn format_request_error(error: reqwest::Error) -> String {
+    let is_timeout = error.is_timeout();
+    let mut details = Vec::new();
+    let mut current: Option<&(dyn std::error::Error + 'static)> =
+        std::error::Error::source(&error);
+    while let Some(source) = current {
+        let text = source.to_string();
+        if !text.trim().is_empty() && !details.contains(&text) {
+            details.push(text);
+        }
+        current = source.source();
+    }
+    let combined = details.join(" | ").to_ascii_lowercase();
+    if combined.contains("proxy authorization required") || combined.contains("407") {
+        return "代理身份验证失败（407），请检查代理用户名与密码是否正确。".into();
+    }
+    if is_timeout || combined.contains("timed out") {
+        return "更新请求超时，请检查代理连接或稍后重试。".into();
+    }
+    let summary = error.without_url().to_string();
+    if combined.contains("certificate") || combined.contains("unknownissuer") {
+        return format!(
+            "更新请求 TLS 证书校验失败（如使用企业代理，请在代理配置中设置企业 CA 证书）：{}",
+            details.last().cloned().unwrap_or(summary)
+        );
+    }
+    if let Some(root) = details.last() {
+        format!("{summary}（{root}）")
+    } else {
+        summary
+    }
+}
+
 fn metadata_client(network: &UpdateNetwork, npm: bool) -> Result<Client, String> {
+    // Keep User-Agent per-request instead of on ClientBuilder so reqwest/hyper-util preserves
+    // standard Title-Case `Proxy-Authorization` headers on HTTPS CONNECT tunnels.
     network
         .configure(
             Client::builder()
                 .https_only(true)
-                .user_agent("Termexo-Updater")
-                .connect_timeout(Duration::from_secs(4))
-                .timeout(Duration::from_secs(7)),
+                .connect_timeout(Duration::from_secs(8))
+                .timeout(Duration::from_secs(15)),
             npm,
         )?
         .build()
@@ -231,15 +266,16 @@ fn metadata_client(network: &UpdateNetwork, npm: bool) -> Result<Client, String>
 async fn github_release(client: &Client, endpoint: &str) -> Result<GitHubRelease, String> {
     let release = client
         .get(format!("{GITHUB_API}/{endpoint}"))
+        .header(reqwest::header::USER_AGENT, UPDATER_USER_AGENT)
         .header("Accept", "application/vnd.github+json")
         .send()
         .await
-        .map_err(|error| error.to_string())?
+        .map_err(format_request_error)?
         .error_for_status()
-        .map_err(|error| error.to_string())?
+        .map_err(format_request_error)?
         .json::<GitHubRelease>()
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(format_request_error)?;
     if release.draft || release.prerelease || version_tag(&release.tag_name).is_none() {
         return Err("No stable GitHub release".into());
     }
@@ -249,14 +285,15 @@ async fn github_release(client: &Client, endpoint: &str) -> Result<GitHubRelease
 async fn npm_release(client: &Client, registry: &str, version: &str) -> Result<NpmRelease, String> {
     let release = client
         .get(format!("{registry}/{version}"))
+        .header(reqwest::header::USER_AGENT, UPDATER_USER_AGENT)
         .send()
         .await
-        .map_err(|error| error.to_string())?
+        .map_err(format_request_error)?
         .error_for_status()
-        .map_err(|error| error.to_string())?
+        .map_err(format_request_error)?
         .json::<NpmRelease>()
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(format_request_error)?;
     if version_tag(&release.version) != Some(release.version.as_str())
         || (version != "latest" && release.version != version)
     {
@@ -538,9 +575,8 @@ fn download_client(network: &UpdateNetwork, npm: bool) -> Result<Client, String>
         .configure(
             Client::builder()
                 .https_only(true)
-                .user_agent("Termexo-Updater")
-                .connect_timeout(Duration::from_secs(6))
-                .read_timeout(Duration::from_secs(12))
+                .connect_timeout(Duration::from_secs(10))
+                .read_timeout(Duration::from_secs(30))
                 .timeout(Duration::from_secs(600)),
             npm,
         )?
@@ -589,10 +625,11 @@ async fn transfer(
     });
     let mut response = client
         .get(&candidate.url)
+        .header(reqwest::header::USER_AGENT, UPDATER_USER_AGENT)
         .send()
         .await
         .and_then(|response| response.error_for_status())
-        .map_err(|error| error.without_url().to_string())?;
+        .map_err(format_request_error)?;
     let total = candidate.size.or_else(|| response.content_length());
     if total.is_some_and(|size| !(1..=MAX_DOWNLOAD_BYTES).contains(&size)) {
         return Err("更新包大小无效。".into());
@@ -607,7 +644,7 @@ async fn transfer(
     while let Some(bytes) = response
         .chunk()
         .await
-        .map_err(|error| error.without_url().to_string())?
+        .map_err(format_request_error)?
     {
         received += bytes.len() as u64;
         if received > total.unwrap_or(MAX_DOWNLOAD_BYTES) {

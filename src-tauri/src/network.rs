@@ -3,6 +3,7 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde::Serialize;
 use url::Url;
 
@@ -53,6 +54,8 @@ pub fn validate_profile(profile: &NetworkProfile) -> Result<(), String> {
         ("HTTP 代理", profile.http_proxy.as_deref()),
         ("HTTPS 代理", profile.https_proxy.as_deref()),
         ("ALL_PROXY", profile.all_proxy.as_deref()),
+        ("npm proxy", profile.npm_proxy.as_deref()),
+        ("npm https-proxy", profile.npm_https_proxy.as_deref()),
     ] {
         if let Some(value) = trimmed(value) {
             reject_tls_proxy_scheme(label, value)?;
@@ -302,7 +305,12 @@ pub fn test_profile(
                 // An HTTP proxy that accepts the socket may still refuse to tunnel — it can
                 // demand credentials or block the destination. Agents would then hang until
                 // their request timeout, so the probe has to go one step further.
-                let (healthy, message) = match probe_http_tunnel(stream, &parsed) {
+                let (healthy, message) = match probe_http_tunnel(
+                    stream,
+                    &parsed,
+                    profile.proxy_username.as_deref(),
+                    proxy_password,
+                ) {
                     Some(result) => result,
                     None => (true, "TCP 连通性测试通过".to_owned()),
                 };
@@ -326,28 +334,69 @@ pub fn test_profile(
     ))
 }
 
+fn proxy_authorization_header(
+    username: Option<&str>,
+    password: Option<&str>,
+) -> Option<String> {
+    let username = trimmed(username)?;
+    let credentials = format!("{username}:{}", password.unwrap_or_default());
+    Some(format!(
+        "Proxy-Authorization: Basic {}\r\n",
+        BASE64_STANDARD.encode(credentials.as_bytes())
+    ))
+}
+
+fn read_http_response_head(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
+    const MAX_RESPONSE_HEAD_BYTES: usize = 8192;
+    let mut response = Vec::with_capacity(256);
+    let mut chunk = [0u8; 256];
+    while response.len() < MAX_RESPONSE_HEAD_BYTES {
+        let remaining = MAX_RESPONSE_HEAD_BYTES - response.len();
+        let to_read = chunk.len().min(remaining);
+        let read = stream.read(&mut chunk[..to_read])?;
+        if read == 0 {
+            break;
+        }
+        response.extend_from_slice(&chunk[..read]);
+        if response.windows(4).any(|window| window == b"\r\n\r\n") {
+            break;
+        }
+    }
+    Ok(response)
+}
+
 /// Asks an HTTP proxy to open a tunnel to the model API and reports what it answered.
 ///
 /// Returns `None` when the target is not an HTTP proxy (SOCKS, or a plain registry URL), where
 /// a successful socket is all this probe can establish.
-fn probe_http_tunnel(mut stream: TcpStream, proxy: &Url) -> Option<(bool, String)> {
+fn probe_http_tunnel(
+    mut stream: TcpStream,
+    proxy: &Url,
+    proxy_username: Option<&str>,
+    proxy_password: Option<&str>,
+) -> Option<(bool, String)> {
     if !HTTP_SCHEMES.contains(&proxy.scheme()) {
         return None;
     }
     stream.set_read_timeout(Some(TUNNEL_TIMEOUT)).ok()?;
     stream.set_write_timeout(Some(TUNNEL_TIMEOUT)).ok()?;
 
-    let request = format!(
-        "CONNECT {PROBE_HOST}:{PROBE_PORT} HTTP/1.1\r\nHost: {PROBE_HOST}:{PROBE_PORT}\r\n\r\n"
+    let mut request = format!(
+        "CONNECT {PROBE_HOST}:{PROBE_PORT} HTTP/1.1\r\nHost: {PROBE_HOST}:{PROBE_PORT}\r\n"
     );
+    if let Some(auth_header) = proxy_authorization_header(proxy_username, proxy_password) {
+        request.push_str(&auth_header);
+    }
+    request.push_str("\r\n");
     if stream.write_all(request.as_bytes()).is_err() {
         return Some((false, format!("代理未响应 CONNECT {PROBE_HOST} 请求")));
     }
 
-    let mut buffer = [0u8; 256];
-    let read = match stream.read(&mut buffer) {
-        Ok(0) => return Some((false, "代理在收到 CONNECT 请求后立即关闭了连接".into())),
-        Ok(read) => read,
+    let response_bytes = match read_http_response_head(&mut stream) {
+        Ok(bytes) if bytes.is_empty() => {
+            return Some((false, "代理在收到 CONNECT 请求后立即关闭了连接".into()))
+        }
+        Ok(bytes) => bytes,
         Err(_) => {
             return Some((
                 false,
@@ -358,7 +407,7 @@ fn probe_http_tunnel(mut stream: TcpStream, proxy: &Url) -> Option<(bool, String
             ))
         }
     };
-    let status_line = String::from_utf8_lossy(&buffer[..read])
+    let status_line = String::from_utf8_lossy(&response_bytes)
         .lines()
         .next()
         .unwrap_or_default()
@@ -383,10 +432,14 @@ fn probe_http_tunnel(mut stream: TcpStream, proxy: &Url) -> Option<(bool, String
         });
     }
     if status_line.contains(" 407") {
-        return Some((
-            false,
-            "代理要求身份验证（407），请在 Profile 中填写代理用户名与密码".into(),
-        ));
+        let has_credentials = trimmed(proxy_username).is_some()
+            && proxy_password.is_some_and(|value| !value.is_empty());
+        let message = if has_credentials {
+            "代理身份验证失败（407），请检查代理用户名与密码是否正确"
+        } else {
+            "代理要求身份验证（407），请在 Profile 中填写代理用户名与密码"
+        };
+        return Some((false, message.into()));
     }
     Some((
         false,
@@ -878,6 +931,77 @@ mod tests {
 
         assert!(!result.healthy);
         assert!(result.message.contains("407"));
+        assert!(result.message.contains("填写代理用户名与密码"));
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn sends_proxy_authorization_header_when_credentials_are_configured() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let expected_header = format!(
+            "Proxy-Authorization: Basic {}",
+            BASE64_STANDARD.encode(b"build-user:p@ss word")
+        );
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 1024];
+            let read = stream.read(&mut buffer).unwrap();
+            let request = String::from_utf8_lossy(&buffer[..read]);
+            if request.contains(&expected_header) {
+                let _ = stream.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n");
+                let mut hello = [0u8; 512];
+                let _ = stream.read(&mut hello);
+                let _ = stream.write_all(TLS_SERVER_HELLO);
+            } else {
+                let _ = stream.write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n");
+            }
+        });
+        let mut profile = test_network_profile();
+        profile.https_proxy = Some(format!("http://{address}"));
+
+        let result = test_profile(&profile, Some("p@ss word")).unwrap();
+
+        assert!(result.healthy, "{}", result.message);
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn reports_authentication_failure_when_credentials_are_rejected() {
+        let (proxy, handle) =
+            spawn_proxy("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n", None);
+        let mut profile = test_network_profile();
+        profile.https_proxy = Some(proxy);
+
+        let result = test_profile(&profile, Some("wrong-pass")).unwrap();
+
+        assert!(!result.healthy);
+        assert!(result.message.contains("身份验证失败（407）"));
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn handles_large_connect_response_headers_before_tls_probe() {
+        let padding = "x".repeat(320);
+        let response =
+            format!("HTTP/1.1 200 Connection established\r\nProxy-Agent: {padding}\r\n\r\n");
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let handle = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0u8; 512];
+            let _ = stream.read(&mut buffer);
+            let _ = stream.write_all(response.as_bytes());
+            let mut hello = [0u8; 512];
+            let _ = stream.read(&mut hello);
+            let _ = stream.write_all(TLS_SERVER_HELLO);
+        });
+        let mut profile = test_network_profile();
+        profile.https_proxy = Some(format!("http://{address}"));
+
+        let result = test_profile(&profile, Some("secret")).unwrap();
+
+        assert!(result.healthy, "{}", result.message);
         handle.join().unwrap();
     }
 

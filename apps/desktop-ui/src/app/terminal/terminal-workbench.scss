@@ -39,6 +39,10 @@
   }
 
   &[data-visible-count='1'] {
+    --panel-border-width: 0px;
+    --panel-radius: 0px;
+    --panel-shadow: none;
+    --panel-top-glow-opacity: 0;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }

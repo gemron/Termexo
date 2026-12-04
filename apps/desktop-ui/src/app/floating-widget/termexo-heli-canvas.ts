@@ -321,6 +321,8 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
   private lastPokeNonce = 0;
   private lastWheelNonce = 0;
   private reducedMotion = false;
+  private appliedCssSize = 0;
+  private appliedDpr = 0;
   private shockwaves: Shockwave[] = [];
   private burstSparks: BurstSpark[] = [];
   private flameEmbers: FlameEmber[] = [];
@@ -440,14 +442,22 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     if (!canvas) return;
     const cssSize = this.size();
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-    const target = Math.round(cssSize * dpr);
-    if (canvas.width !== target || canvas.height !== target) {
+    const target = Math.max(1, Math.round(cssSize * dpr));
+    const scale = target / cssSize;
+    if (
+      canvas.width !== target ||
+      canvas.height !== target ||
+      this.appliedCssSize !== cssSize ||
+      this.appliedDpr !== dpr
+    ) {
       canvas.width = target;
       canvas.height = target;
+      this.appliedCssSize = cssSize;
+      this.appliedDpr = dpr;
     }
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
     }
     if (this.reducedMotion) {
       this.renderFrame(0.016);
@@ -488,6 +498,20 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
 
     const w = this.size();
     const h = this.size();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const target = Math.max(1, Math.round(w * dpr));
+    const scale = target / w;
+    if (
+      canvas.width !== target ||
+      canvas.height !== target ||
+      this.appliedCssSize !== w ||
+      this.appliedDpr !== dpr
+    ) {
+      canvas.width = target;
+      canvas.height = target;
+      this.appliedCssSize = w;
+      this.appliedDpr = dpr;
+    }
     const mood = this.mood();
     const activeCount = this.activeCount();
     const tps = Math.max(0, this.tokensPerSec());
@@ -619,7 +643,12 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
       };
     };
 
-    ctx.clearRect(0, 0, w, h);
+    // Clear the full physical backing store in identity coordinates so fractional DPI scaling
+    // (e.g. 125% / 175% where Math.round(w * dpr) > w * dpr) never leaves an uncleared 1px
+    // residual strip along the right/bottom canvas edges when particles reach the perimeter.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
     // 1. Ambient atmospheric aura (gently warms at extreme sustained overdrive)
     const auraColor =
@@ -687,6 +716,49 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
 
     // 8. Click/poke holographic shockwave ripples & burst sparkles
     this.drawInteractions(ctx, dt, cx, cy);
+
+    // 9. Softly fade diffusing particles/glows before the perimeter and clear the outer 1px
+    // device ring so fractional DPI compositing or CSS drop-shadow never outlines the box.
+    this.featherCanvasEdges(ctx, w, h, canvas.width, canvas.height);
+  }
+
+  private featherCanvasEdges(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    pixelW: number,
+    pixelH: number,
+  ): void {
+    const feather = Math.min(6, Math.max(3, w * 0.08));
+    const stopLow = Math.min(0.25, feather / w);
+    const stopHigh = 1 - stopLow;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-in';
+
+    const horiz = ctx.createLinearGradient(0, 0, w, 0);
+    horiz.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    horiz.addColorStop(stopLow, 'rgba(0, 0, 0, 1)');
+    horiz.addColorStop(stopHigh, 'rgba(0, 0, 0, 1)');
+    horiz.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = horiz;
+    ctx.fillRect(0, 0, w, h);
+
+    const vert = ctx.createLinearGradient(0, 0, 0, h);
+    vert.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vert.addColorStop(stopLow, 'rgba(0, 0, 0, 1)');
+    vert.addColorStop(stopHigh, 'rgba(0, 0, 0, 1)');
+    vert.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = vert;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, pixelW, 1);
+    ctx.clearRect(0, pixelH - 1, pixelW, 1);
+    ctx.clearRect(0, 0, 1, pixelH);
+    ctx.clearRect(pixelW - 1, 0, 1, pixelH);
+    ctx.restore();
   }
 
   private drawDownwash(

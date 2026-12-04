@@ -178,6 +178,14 @@ export class WorkspaceSidebarComponent {
     this.openActions.set(null);
   }
 
+  protected selectWorkspaceFromCard(event: MouseEvent, workspaceId: string): void {
+    if (event.target instanceof Element && event.target.closest('button')) {
+      return;
+    }
+    this.openActions.set(null);
+    this.workspaceSelected.emit(workspaceId);
+  }
+
   protected toggleFolderActions(folderId: string): void {
     this.openActions.set(null);
     this.folderPendingDeletion.set(null);

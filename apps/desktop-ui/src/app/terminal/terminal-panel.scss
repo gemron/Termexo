@@ -12,10 +12,10 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-box);
+  border: var(--panel-border-width, 1px) solid var(--border);
+  border-radius: var(--panel-radius, var(--radius-box));
   background: var(--surface-inset);
-  box-shadow: 0 10px 26px rgb(0 0 0 / 12%);
+  box-shadow: var(--panel-shadow, 0 10px 26px rgb(0 0 0 / 12%));
   transition: border-color 160ms ease, box-shadow 160ms ease;
 
   // An overlay keeps the selection accent visible without changing the terminal's cell area.
@@ -39,22 +39,24 @@
   &.active {
     // Keep the active outline independent from warning and completion colours in the header.
     border-color: color-mix(in oklab, var(--accent) 44%, var(--border-strong));
-    box-shadow:
+    box-shadow: var(
+      --panel-shadow,
       0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent),
-      0 6px 22px rgb(0 0 0 / 22%);
+      0 6px 22px rgb(0 0 0 / 22%)
+    );
 
     &::after {
-      opacity: 1;
+      opacity: var(--panel-top-glow-opacity, 1);
     }
 
     header {
       border-bottom-color: color-mix(in oklab, var(--accent) 22%, var(--border));
-      background:
-        linear-gradient(
-          180deg,
-          color-mix(in oklab, var(--accent) 7%, var(--surface-raised)),
-          var(--surface-raised)
-        );
+      // Start with the exact active tab surface so the docked tab flows seamlessly into the header.
+      background: linear-gradient(
+        180deg,
+        var(--surface-raised) 0%,
+        color-mix(in oklab, var(--surface-raised) 90%, var(--surface-1)) 100%
+      );
     }
 
     .terminal-identity {

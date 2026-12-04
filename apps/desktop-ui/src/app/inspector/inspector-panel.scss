@@ -1,7 +1,7 @@
 :host {
   display: block;
   min-width: 0;
-  border-left: 1px solid var(--border);
+  border-left: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
   background: var(--surface-0);
   font-size: var(--ui-text-12);
   line-height: 1.4;
@@ -21,8 +21,9 @@
   min-width: 0;
   align-items: center;
   gap: 6px;
-  padding: 0 4px 0 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid color-mix(in oklab, var(--accent) 16%, var(--border-strong));
+  background: color-mix(in oklab, var(--surface-0) 84%, var(--surface-1));
 
   strong {
     min-width: 0;
@@ -31,7 +32,7 @@
     color: var(--text);
     font-size: var(--ui-text-12);
     font-weight: 650;
-    letter-spacing: 0.01em;
+    letter-spacing: 0.015em;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -99,7 +100,7 @@
 }
 
 section {
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 64%, transparent);
 }
 
 .inspector-body > section:last-child {
@@ -108,20 +109,40 @@ section {
 
 .overview {
   display: grid;
-  gap: 10px;
-  padding: 12px;
+  gap: 11px;
+  padding: 13px 12px 12px;
+  background: radial-gradient(
+    ellipse 90% 55% at 16% 0%,
+    color-mix(in srgb, var(--accent) 8%, transparent),
+    transparent 72%
+  );
 }
 
 .overview-agent {
   display: grid;
   min-width: 0;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
 
   .agent-avatar {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
+    border: 1px solid color-mix(in srgb, currentColor 26%, transparent);
+    border-radius: 9px;
+    box-shadow:
+      0 2px 10px color-mix(in srgb, currentColor 14%, transparent),
+      inset 0 1px 0 color-mix(in srgb, white 10%, transparent);
+  }
+
+  .state {
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid color-mix(in oklab, var(--border) 90%, transparent);
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--surface-raised) 82%, transparent);
+    font-size: var(--ui-text-10);
+    font-weight: 580;
   }
 }
 
@@ -139,37 +160,47 @@ section {
   strong {
     color: var(--text);
     font-size: var(--ui-text-13);
-    font-weight: 650;
+    font-weight: 660;
+    letter-spacing: 0.008em;
     line-height: 1.3;
   }
 
   small {
     margin-top: 2px;
     color: var(--text-muted);
-    font: var(--ui-text-11)/1.2 var(--mono);
+    font: var(--ui-text-10-5)/1.25 var(--mono);
   }
 }
 
 .overview-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 7px;
 }
 
 .stat {
   display: grid;
   min-width: 0;
-  gap: 3px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
+  gap: 4px;
+  padding: 8px 10px 9px;
+  border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
+  border-radius: 9px;
   color: inherit;
   text-align: left;
-  background: var(--surface-raised);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--surface-raised) 96%, white 4%) 0%,
+    var(--surface-raised) 100%
+  );
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 14%),
+    inset 0 1px 0 color-mix(in srgb, white 5%, transparent);
 
   small {
-    color: var(--text-muted);
-    font-size: var(--ui-text-11);
+    color: color-mix(in srgb, var(--text-muted) 92%, transparent);
+    font-size: var(--ui-text-10-5);
+    font-weight: 540;
+    letter-spacing: 0.02em;
   }
 
   b {
@@ -178,29 +209,52 @@ section {
     font-size: var(--ui-text-15);
     font-weight: 680;
     font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  &.alerting b {
-    color: var(--color-warning);
+  &.alerting {
+    border-color: color-mix(in srgb, var(--color-warning) 34%, var(--border));
+    background:
+      radial-gradient(
+        circle at 12% 0%,
+        color-mix(in srgb, var(--color-warning) 10%, transparent),
+        transparent 68%
+      ),
+      var(--surface-raised);
+
+    b {
+      color: var(--color-warning);
+    }
   }
 }
 
 .stat-branch {
-  font: 620 var(--ui-text-12)/1.3 var(--mono) !important;
+  font: 620 var(--ui-text-12)/1.35 var(--mono) !important;
+  color: color-mix(in srgb, var(--accent) 32%, var(--text)) !important;
 }
 
 button.stat {
   cursor: pointer;
   transition:
     border-color 140ms ease,
-    background-color 140ms ease;
+    background-color 140ms ease,
+    box-shadow 150ms ease,
+    transform 120ms ease;
 
   &:hover:not(:disabled),
   &:focus-visible:not(:disabled) {
-    border-color: var(--border-strong);
-    background: var(--surface-2);
+    border-color: color-mix(in oklab, var(--accent) 36%, var(--border-strong));
+    background: color-mix(in oklab, var(--surface-2) 84%, var(--surface-raised));
+    box-shadow:
+      0 3px 10px rgb(0 0 0 / 18%),
+      inset 0 1px 0 color-mix(in srgb, white 7%, transparent);
+    transform: translateY(-0.5px);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0);
   }
 
   &:disabled {
@@ -215,13 +269,13 @@ button.stat {
   min-width: 0;
   align-items: center;
   gap: 8px;
-  height: 38px;
+  height: 36px;
   padding: 0 12px;
   border: 0;
   color: var(--text-secondary);
-  font-size: var(--ui-text-12);
-  font-weight: 650;
-  letter-spacing: 0.02em;
+  font-size: var(--ui-text-11-5);
+  font-weight: 620;
+  letter-spacing: 0.015em;
   background: transparent;
   cursor: pointer;
   transition:
@@ -231,16 +285,21 @@ button.stat {
   &:hover,
   &:focus-visible {
     color: var(--text);
-    background: var(--surface-2);
+    background: color-mix(in oklab, var(--surface-raised) 62%, transparent);
+
+    .chevron {
+      color: var(--text-secondary);
+    }
   }
 
   .chevron {
     flex: none;
     color: var(--text-muted);
     transform: rotate(-90deg);
-    transition: transform 160ms ease;
+    transition: transform 160ms ease, color 140ms ease;
 
     &.open {
+      color: var(--text-secondary);
       transform: rotate(0);
     }
   }
@@ -255,17 +314,20 @@ button.stat {
 
 .section-count {
   display: grid;
-  min-width: 20px;
-  height: 18px;
+  min-width: 22px;
+  height: 19px;
   flex: none;
   padding: 0 6px;
   place-items: center;
-  border-radius: 10px;
+  border: 1px solid color-mix(in oklab, var(--border) 84%, transparent);
+  border-radius: 999px;
   color: var(--text-secondary);
-  background: var(--surface-2);
-  font: var(--ui-text-11)/1 var(--mono);
+  background: color-mix(in oklab, var(--surface-raised) 76%, var(--surface-1));
+  font: 580 var(--ui-text-10-5)/1 var(--mono);
+  font-variant-numeric: tabular-nums;
 
   &.alerting {
+    border-color: color-mix(in srgb, var(--color-warning) 36%, transparent);
     color: var(--color-warning);
     background: var(--warning-soft);
   }
@@ -291,20 +353,26 @@ button.stat {
   grid-template-columns: 24px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
+  padding: 7px 9px;
+  border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+  border-radius: 8px;
   background: var(--surface-raised);
   transition:
     border-color 140ms ease,
-    background-color 140ms ease;
+    background-color 140ms ease,
+    box-shadow 140ms ease;
 
   &.selected {
-    border-color: color-mix(in oklab, var(--color-primary) 40%, var(--border));
-    background: var(--primary-soft);
+    border-color: color-mix(in oklab, var(--color-primary) 42%, var(--border));
+    background: color-mix(in oklab, var(--color-primary) 11%, var(--surface-raised));
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 6%, transparent);
   }
 
-  &:hover,
+  &:hover {
+    border-color: color-mix(in oklab, var(--color-primary) 34%, var(--border-strong));
+    background: color-mix(in oklab, var(--surface-2) 78%, var(--surface-raised));
+  }
+
   &:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 1px;
@@ -457,12 +525,13 @@ button.stat {
 
 .section-body dl {
   display: grid;
-  gap: 5px;
+  gap: 6px;
   margin: 0;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
+  padding: 9px 10px;
+  border: 1px solid color-mix(in oklab, var(--border) 86%, transparent);
+  border-radius: 9px;
   background: var(--surface-raised);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 4%, transparent);
 
   div {
     display: grid;
