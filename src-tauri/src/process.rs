@@ -111,6 +111,37 @@ pub fn isolate_process_tree(command: &mut Command) {
     let _ = command;
 }
 
+/// Retries transient `ETXTBSY` errors on Unix.
+///
+/// In multi-threaded processes, a concurrent `fork()` can briefly inherit a newly written
+/// executable's writable file descriptor before `execve()` closes `O_CLOEXEC` descriptors,
+/// causing another thread's `spawn()` of that script to fail with `ETXTBSY`.
+fn spawn_retrying_busy(command: &mut Command) -> io::Result<Child> {
+    #[cfg(unix)]
+    {
+        const MAX_BUSY_RETRIES: usize = 20;
+        const BUSY_RETRY_DELAY: Duration = Duration::from_millis(5);
+        let mut attempt = 0;
+        loop {
+            match command.spawn() {
+                Ok(child) => return Ok(child),
+                Err(error)
+                    if error.raw_os_error() == Some(libc::ETXTBSY)
+                        && attempt < MAX_BUSY_RETRIES =>
+                {
+                    attempt += 1;
+                    thread::sleep(BUSY_RETRY_DELAY);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        command.spawn()
+    }
+}
+
 /// Runs a command to completion, terminating its whole process tree once `timeout` elapses.
 ///
 /// Output is drained on separate threads: a child that fills a pipe blocks until someone reads it,
@@ -123,7 +154,7 @@ pub fn run_with_timeout(command: &mut Command, timeout: Duration) -> io::Result<
     hide_window(command);
     isolate_process_tree(command);
 
-    let mut child = command.spawn()?;
+    let mut child = spawn_retrying_busy(command)?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let stdout_reader = thread::spawn(move || read_stream(stdout));
@@ -169,7 +200,7 @@ pub fn run_with_stdin_and_timeout(
     hide_window(command);
     isolate_process_tree(command);
 
-    let mut child = command.spawn()?;
+    let mut child = spawn_retrying_busy(command)?;
     let mut stdin = child.stdin.take();
     let payload = stdin_bytes.to_vec();
     let stdin_writer = thread::spawn(move || {

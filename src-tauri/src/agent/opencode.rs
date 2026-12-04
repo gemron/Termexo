@@ -329,37 +329,50 @@ fn parse_sessions(
 mod tests {
     use super::*;
     use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn test_executable() -> (PathBuf, PathBuf) {
+    static NEXT_TEST_ID: AtomicU64 = AtomicU64::new(0);
+
+    fn unique_test_path(prefix: &str) -> PathBuf {
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let directory = env::temp_dir().join(format!("termexo-opencode-{unique}"));
+        let seq = NEXT_TEST_ID.fetch_add(1, Ordering::Relaxed);
+        env::temp_dir().join(format!("{prefix}-{}-{unique}-{seq}", std::process::id()))
+    }
+
+    fn write_test_script(prefix: &str, contents: &str, executable_bits: bool) -> (PathBuf, PathBuf) {
+        let directory = unique_test_path(prefix);
         fs::create_dir_all(&directory).unwrap();
         let executable = directory.join(if cfg!(windows) {
             "opencode.cmd"
         } else {
             "opencode"
         });
-        fs::write(&executable, "").unwrap();
+        fs::write(&executable, contents).unwrap();
+        #[cfg(unix)]
+        if executable_bits {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        #[cfg(not(unix))]
+        let _ = executable_bits;
         (directory, executable)
     }
 
+    fn test_executable() -> (PathBuf, PathBuf) {
+        write_test_script("termexo-opencode", "", false)
+    }
+
     fn test_versioned_executable(version: &str) -> (PathBuf, PathBuf) {
-        let (directory, executable) = test_executable();
-        if cfg!(windows) {
-            fs::write(&executable, format!("@echo off\r\necho {version}\r\n")).unwrap();
+        let contents = if cfg!(windows) {
+            format!("@echo off\r\necho {version}\r\n")
         } else {
-            fs::write(&executable, format!("#!/bin/sh\necho {version}\n")).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
-            }
-        }
-        (directory, executable)
+            format!("#!/bin/sh\necho {version}\n")
+        };
+        write_test_script("termexo-opencode", &contents, true)
     }
 
     #[test]
@@ -417,41 +430,17 @@ mod tests {
     /// answers plainly without it. Every run appends to `marker`, so a test can tell one spawn
     /// from a retry.
     fn test_pure_rejecting_executable(marker: &Path, version: &str) -> (PathBuf, PathBuf) {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let directory = env::temp_dir().join(format!("termexo-opencode-pure-{unique}"));
-        fs::create_dir_all(&directory).unwrap();
-        let executable = directory.join(if cfg!(windows) {
-            "opencode.cmd"
-        } else {
-            "opencode"
-        });
         let marker = marker.to_string_lossy();
-        if cfg!(windows) {
-            fs::write(
-                &executable,
-                format!(
-                    "@echo off\r\necho x>> \"{marker}\"\r\nif \"%1\"==\"--pure\" (\r\necho ERROR Unrecognized flag: --pure in command opencode 1>&2\r\nexit /b 1\r\n)\r\necho {version}\r\n"
-                ),
+        let contents = if cfg!(windows) {
+            format!(
+                "@echo off\r\necho x>> \"{marker}\"\r\nif \"%1\"==\"--pure\" (\r\necho ERROR Unrecognized flag: --pure in command opencode 1>&2\r\nexit /b 1\r\n)\r\necho {version}\r\n"
             )
-            .unwrap();
         } else {
-            fs::write(
-                &executable,
-                format!(
-                    "#!/bin/sh\necho x >> \"{marker}\"\nif [ \"$1\" = \"--pure\" ]; then echo \"ERROR Unrecognized flag: --pure in command opencode\" >&2; exit 1; fi\necho \"{version}\"\n"
-                ),
+            format!(
+                "#!/bin/sh\necho x >> \"{marker}\"\nif [ \"$1\" = \"--pure\" ]; then echo \"ERROR Unrecognized flag: --pure in command opencode\" >&2; exit 1; fi\necho \"{version}\"\n"
             )
-            .unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
-            }
-        }
-        (directory, executable)
+        };
+        write_test_script("termexo-opencode-pure", &contents, true)
     }
 
     fn invocation_count(marker: &Path) -> usize {
@@ -462,11 +451,7 @@ mod tests {
 
     #[test]
     fn falls_back_when_the_cli_predates_pure_mode() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let marker = env::temp_dir().join(format!("termexo-opencode-marker-{unique}"));
+        let marker = unique_test_path("termexo-opencode-marker");
         let (directory, executable) = test_pure_rejecting_executable(&marker, "1.9.0");
         let adapter = OpenCodeAdapter::with_executable(executable);
 
@@ -480,39 +465,16 @@ mod tests {
 
     #[test]
     fn does_not_retry_failures_unrelated_to_pure_mode() {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let directory = env::temp_dir().join(format!("termexo-opencode-boom-{unique}"));
-        fs::create_dir_all(&directory).unwrap();
-        let executable = directory.join(if cfg!(windows) {
-            "opencode.cmd"
-        } else {
-            "opencode"
-        });
-        let marker = env::temp_dir().join(format!("termexo-opencode-boom-marker-{unique}"));
+        let marker = unique_test_path("termexo-opencode-boom-marker");
         let marker_text = marker.to_string_lossy();
-        if cfg!(windows) {
-            fs::write(
-                &executable,
-                format!(
-                    "@echo off\r\necho x>> \"{marker_text}\"\r\necho boom 1>&2\r\nexit /b 1\r\n"
-                ),
+        let contents = if cfg!(windows) {
+            format!(
+                "@echo off\r\necho x>> \"{marker_text}\"\r\necho boom 1>&2\r\nexit /b 1\r\n"
             )
-            .unwrap();
         } else {
-            fs::write(
-                &executable,
-                format!("#!/bin/sh\necho x >> \"{marker_text}\"\necho boom >&2\nexit 1\n"),
-            )
-            .unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
-            }
-        }
+            format!("#!/bin/sh\necho x >> \"{marker_text}\"\necho boom >&2\nexit 1\n")
+        };
+        let (directory, executable) = write_test_script("termexo-opencode-boom", &contents, true);
         let adapter = OpenCodeAdapter::with_executable(executable);
 
         let error = adapter
