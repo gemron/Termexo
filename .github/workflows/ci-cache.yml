@@ -10,6 +10,7 @@ on:
       - "crates/*/Cargo.toml"
       - "apps/desktop-ui/package-lock.json"
       - ".github/workflows/ci-cache.yml"
+      - ".github/workflows/macos-build.yml"
   schedule:
     # GitHub Actions evicts unused caches after 7 days; refresh weekly on main so tag releases
     # always inherit warm Rust and npm caches across every platform.
@@ -42,11 +43,13 @@ jobs:
             shared_key: macos-aarch64-apple-darwin
             target: aarch64-apple-darwin
             use_target_flag: true
+            warm_tests: true
           - label: macOS Intel
-            runner: macos-15-intel
-            shared_key: macos-x86_64-apple-darwin
+            runner: macos-15
+            shared_key: macos-arm64host-x86_64-apple-darwin
             target: x86_64-apple-darwin
             use_target_flag: true
+            warm_tests: false
           - label: Linux x64
             runner: ubuntu-24.04
             shared_key: linux-x86_64
@@ -121,7 +124,9 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --locked --target "${{ matrix.target }}"
+          if [ "${{ matrix.warm_tests }}" = "true" ]; then
+            cargo test --manifest-path src-tauri/Cargo.toml --lib --no-run --locked --target "${{ matrix.target }}"
+          fi
           cargo build --manifest-path src-tauri/Cargo.toml --release --locked --target "${{ matrix.target }}"
 
       - name: Compile Rust test, release dependencies, and tauri-driver (Linux)

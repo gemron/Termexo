@@ -24,10 +24,16 @@ jobs:
             runner: macos-15
             target: aarch64-apple-darwin
             arch: arm64
+            cache_key: macos-aarch64-apple-darwin
+            run_native_tests: true
           - label: Intel
-            runner: macos-15-intel
+            # Cross-compile x86_64 on fast Apple Silicon runners instead of slow macos-15-intel
+            # VMs (~3x faster). Full macOS Rust unit tests run natively in the Apple Silicon job.
+            runner: macos-15
             target: x86_64-apple-darwin
             arch: x86_64
+            cache_key: macos-arm64host-x86_64-apple-darwin
+            run_native_tests: false
     env:
       CI: "true"
       CARGO_TERM_COLOR: always
@@ -59,7 +65,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          shared-key: macos-${{ matrix.target }}
+          shared-key: ${{ matrix.cache_key }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
 
@@ -67,6 +73,7 @@ jobs:
         run: npm --prefix apps/desktop-ui ci
 
       - name: Run native Rust tests
+        if: matrix.run_native_tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked --target "$TARGET" -- --quiet
 
       - name: Clean cached desktop bundles
