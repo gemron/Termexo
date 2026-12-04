@@ -532,6 +532,15 @@ npm run tauri:build
 npm run capture:readme
 ```
 
+## Star History（星标趋势）
+
+<a href="https://www.star-history.com/?repos=gemron%2Ftermexo&amp;type=date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=gemron%2Ftermexo&amp;type=Date&amp;theme=dark" />
+    <img src="https://api.star-history.com/svg?repos=gemron%2Ftermexo&amp;type=Date" alt="Termexo 的 GitHub 星标增长曲线" />
+  </picture>
+</a>
+
 ## 参与贡献
 
 从[中文贡献指南](CONTRIBUTING.cn.md)开始，了解如何运行浏览器预览、验证改动和提交 PR。[查看开放的入门任务](https://github.com/gemron/Termexo/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)。

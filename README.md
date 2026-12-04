@@ -556,6 +556,15 @@ With the local development server running, regenerate the README screenshots wit
 npm run capture:readme
 ```
 
+## Star History
+
+<a href="https://www.star-history.com/?repos=gemron%2Ftermexo&amp;type=date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=gemron%2Ftermexo&amp;type=Date&amp;theme=dark" />
+    <img src="https://api.star-history.com/svg?repos=gemron%2Ftermexo&amp;type=Date" alt="Termexo GitHub stars over time" />
+  </picture>
+</a>
+
 ## Contributing
 
 Start with the [contributor guide](CONTRIBUTING.md) for a browser-only setup, checks for each part of the project, and the pull request workflow. [Find an open good first issue](https://github.com/gemron/Termexo/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22).
