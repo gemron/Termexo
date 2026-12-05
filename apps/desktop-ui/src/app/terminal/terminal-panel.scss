@@ -37,7 +37,7 @@
   }
 
   &.active {
-    // Keep the active outline independent from warning and completion colours in the header.
+    // Keep the selected pane easy to identify when several terminals are visible.
     border-color: color-mix(in oklab, var(--accent) 44%, var(--border-strong));
     box-shadow: var(
       --panel-shadow,
@@ -48,417 +48,34 @@
     &::after {
       opacity: var(--panel-top-glow-opacity, 1);
     }
-
-    header {
-      border-bottom-color: color-mix(in oklab, var(--accent) 22%, var(--border));
-      // Start with the exact active tab surface so the docked tab flows seamlessly into the header.
-      background: linear-gradient(
-        180deg,
-        var(--surface-raised) 0%,
-        color-mix(in oklab, var(--surface-raised) 90%, var(--surface-1)) 100%
-      );
-    }
-
-    .terminal-identity {
-      strong {
-        color: var(--text);
-        font-weight: 660;
-        letter-spacing: 0.008em;
-      }
-
-      .agent-icon {
-        border-color: color-mix(in srgb, var(--accent) 38%, transparent);
-        box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 14%, transparent);
-      }
-    }
   }
 
-  /* Status chrome sits on the header band and a left edge bar — never on the outer border, the
-   * outer glow or the title colour, which the active (focused) panel reserves for itself. The
-   * `data-tone` attribute is set from `TERMINAL_STATUS_META`; one block covers every tone. */
-  &[data-tone='attention'] header,
-  &[data-tone='warning'] header,
-  &[data-tone='danger'] header,
-  &[data-tone='success'] header {
-    border-bottom-color: color-mix(in srgb, var(--status-edge) 32%, var(--border));
-    background:
-      linear-gradient(
-        90deg,
-        color-mix(in srgb, var(--status-edge) 12%, transparent),
-        transparent 52%
-      ),
-      var(--surface-raised);
-  }
-
-  &[data-tone='attention'] { --status-edge: var(--color-warning); }
+  &[data-tone='attention'],
   &[data-tone='warning'] { --status-edge: var(--color-warning); }
   &[data-tone='danger'] { --status-edge: var(--color-error); }
   &[data-tone='success'] { --status-edge: var(--color-success); }
 }
 
-header {
+.read-only-header {
   flex: 0 0 36px;
   display: flex;
-  min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-inline: 10px 8px;
+  padding-inline: 10px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-raised);
-}
-
-header.tab-labelled {
-  flex-basis: 34px;
-}
-
-header[data-tauri-drag-region='deep'] {
-  padding-inline-start: var(--native-window-inset, 10px);
-}
-
-.header-action-chip {
-  display: inline-flex;
-  height: 20px;
-  flex: 0 0 auto;
-  align-items: center;
-  padding: 0 7px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--text-secondary);
-  background: color-mix(in oklab, var(--surface-2) 55%, transparent);
-  font-size: var(--ui-text-10);
-  font-weight: 580;
-  line-height: 1;
-  white-space: nowrap;
-
-  &:hover {
-    border-color: var(--border-strong);
-    color: var(--text);
-    background: var(--surface-2);
-  }
-}
-
-.completion-confirm {
-  border-color: color-mix(in srgb, var(--color-success) 38%, transparent);
-  color: var(--color-success);
-  background: var(--success-soft);
-
-  &:hover {
-    border-color: color-mix(in srgb, var(--color-success) 58%, transparent);
-    color: color-mix(in srgb, var(--color-success) 88%, white);
-    background: color-mix(in srgb, var(--color-success) 20%, var(--surface-2));
-  }
-}
-
-.terminal-identity,
-.terminal-meta {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-}
-
-// The title gives up its width first: on a phone the header is narrower than its own contents,
-// and the close button is the one thing that must stay reachable.
-.terminal-identity {
-  flex: 1 1 auto;
-}
-
-.terminal-meta {
-  flex: 0 0 auto;
-}
-
-.terminal-identity {
-  gap: 8px;
 
   strong {
     overflow: hidden;
-    max-width: 200px;
-    padding: 2px 6px;
-    margin-inline: -4px;
-    border-radius: 5px;
-    color: var(--text-secondary);
-    font-size: var(--ui-text-12);
-    font-weight: 600;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    transition: background-color 140ms ease, color 140ms ease;
-
-    &:hover {
-      color: var(--text);
-      background: color-mix(in srgb, var(--text) 6%, transparent);
-    }
-  }
-
-  .terminal-name {
-    cursor: text;
-  }
-}
-
-// Sized to match the title it replaces, so the header does not shift while renaming.
-.terminal-rename {
-  width: 180px;
-  min-width: 0;
-  height: 22px;
-  padding: 0 6px;
-  border: 1px solid color-mix(in srgb, var(--accent) 52%, var(--border));
-  border-radius: 6px;
-  color: var(--text);
-  background: var(--surface-inset);
-  font-size: var(--ui-text-12);
-  font-weight: 620;
-
-  &:focus {
-    outline: 0;
-    border-color: var(--accent);
-  }
-}
-
-.agent-icon {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
-  border-radius: 6px;
-  color: var(--color-primary);
-  background: var(--primary-soft);
-  transition: border-color 150ms ease, box-shadow 150ms ease;
-
-  &[data-agent='codex'],
-  &[data-agent='grok'],
-  &[data-agent='kimi'] {
-    color: var(--color-info);
-    background: var(--info-soft);
-  }
-}
-
-.status-pill {
-  display: inline-flex;
-  height: 22px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  padding: 0 8px 0 7px;
-  border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--surface-inset) 64%, transparent);
-  transition: border-color 150ms ease, background-color 150ms ease;
-
-  &[data-tone='progress'] {
-    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-    background: color-mix(in srgb, var(--accent) 9%, var(--surface-inset));
-  }
-
-  &[data-tone='attention'],
-  &[data-tone='warning'] {
-    border-color: color-mix(in srgb, var(--color-warning) 36%, transparent);
-    background: color-mix(in srgb, var(--color-warning) 11%, var(--surface-inset));
-  }
-
-  &[data-tone='danger'] {
-    border-color: color-mix(in srgb, var(--color-error) 38%, transparent);
-    background: color-mix(in srgb, var(--color-error) 11%, var(--surface-inset));
-  }
-
-  &[data-tone='success'] {
-    border-color: color-mix(in srgb, var(--color-success) 34%, transparent);
-    background: color-mix(in srgb, var(--color-success) 10%, var(--surface-inset));
-  }
-}
-
-.status-indicator {
-  display: grid;
-  width: 8px;
-  height: 8px;
-  flex: 0 0 8px;
-  place-items: center;
-
-  .status-light {
-    width: 6px;
-    height: 6px;
-    display: block;
-    border-radius: 50%;
-    color: var(--color-neutral-content);
-    background: currentColor;
-    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 16%, transparent);
-  }
-
-  &[data-tone='progress'] .status-light {
-    color: var(--accent);
-    animation: terminal-status-light 1.6s ease-in-out infinite;
-  }
-
-  &[data-tone='attention'] .status-light {
-    color: var(--color-warning);
-    animation: terminal-status-light 1.2s ease-in-out infinite;
-  }
-
-  &[data-tone='warning'] .status-light {
-    color: var(--color-warning);
-  }
-
-  &[data-tone='danger'] .status-light {
-    color: var(--color-error);
-  }
-
-  &[data-tone='success'] .status-light {
-    color: var(--color-success);
-  }
-
-  &[data-tone='neutral'] .status-light {
-    color: color-mix(in srgb, var(--text-muted) 80%, transparent);
-    box-shadow: none;
-  }
-}
-
-.status-label {
-  flex: 0 0 auto;
-  color: var(--text-secondary);
-  background: transparent;
-  font-size: var(--ui-text-10-5);
-  font-weight: 540;
-  line-height: 1;
-  white-space: nowrap;
-
-  &[data-tone='progress'] {
-    color: color-mix(in srgb, var(--accent) 82%, var(--text));
-    font-weight: 600;
-  }
-
-  &[data-tone='attention'],
-  &[data-tone='warning'] {
-    color: color-mix(in srgb, var(--color-warning) 82%, var(--text));
-    font-weight: 640;
-  }
-
-  &[data-tone='danger'] {
-    color: color-mix(in srgb, var(--color-error) 84%, var(--text));
-    font-weight: 640;
-  }
-
-  &[data-tone='success'] {
-    color: color-mix(in srgb, var(--color-success) 84%, var(--text));
-    font-weight: 640;
-  }
-}
-
-.terminal-meta {
-  gap: 6px;
-
-  .auto-confirm-chip {
-    display: inline-flex;
-    height: 20px;
-    align-items: center;
-    padding: 0 6px;
-    border: 1px solid color-mix(in srgb, var(--color-warning) 42%, var(--border));
-    border-radius: 999px;
-    color: color-mix(in srgb, var(--color-warning) 84%, var(--text));
-    background: color-mix(in srgb, var(--color-warning) 10%, transparent);
-    font: 700 var(--ui-text-8-5)/1 var(--mono);
-    letter-spacing: 0.05em;
-  }
-
-  .model-badge {
-    display: inline-flex;
-    height: 22px;
-    align-items: center;
-    overflow: hidden;
-    max-width: 156px;
-    padding: 0 8px;
-    border: 1px solid color-mix(in oklab, var(--border) 88%, transparent);
-    border-radius: 6px;
-    color: var(--text-secondary);
-    background: color-mix(in oklab, var(--surface-inset) 56%, transparent);
-    font: var(--ui-text-10)/1 var(--mono);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  // Overrides the square icon-button sizing below, which would crush these labels.
-  .model-chip,
-  .account-chip {
-    display: inline-flex;
-    width: auto;
-    height: 22px;
-    align-items: center;
-    gap: 4px;
-    max-width: 164px;
-    padding: 0 7px;
-    border: 1px solid color-mix(in oklab, var(--border) 95%, transparent);
-    border-radius: 6px;
-    color: var(--text-secondary);
-    background: color-mix(in oklab, var(--surface-2) 48%, transparent);
-    cursor: pointer;
-
-    app-icon {
-      flex: none;
-    }
-
-    > span {
-      overflow: hidden;
-      font: 550 var(--ui-text-10-5)/1.2 var(--mono);
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    &:is(:hover, :focus-visible) {
-      border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-      color: var(--text);
-      background: var(--surface-2);
-    }
-  }
-
-  .account-chip > span {
-    font-family: var(--sans);
-  }
-
-  .model-chip .compact-model-icon {
-    // The icon component applies its display directly on the host.
-    display: none !important;
-  }
-
-  .meta-divider {
-    width: 1px;
-    height: 14px;
-    margin-inline: 2px;
-    background: var(--border);
-
-    &:first-child {
-      display: none;
-    }
-  }
-
-  .pane-actions {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-  }
-
-  button {
-    display: grid;
-    width: 24px;
-    height: 24px;
-    place-items: center;
-    border: 0;
-    border-radius: 6px;
-    color: var(--text-muted);
-    background: transparent;
-
-    &:is(:hover, :focus-visible) {
-      color: var(--text);
-      background: color-mix(in oklab, var(--surface-2) 85%, transparent);
-    }
-
-    &.active {
-      color: var(--color-primary);
-      background: var(--primary-soft);
-    }
-
-    &.pane-close:is(:hover, :focus-visible) {
-      color: var(--color-error);
-      background: color-mix(in srgb, var(--color-error) 15%, transparent);
-    }
+  span {
+    flex-shrink: 0;
+    color: var(--status-edge, var(--text-muted));
+    font-size: var(--ui-text-11);
   }
 }
 
@@ -538,7 +155,7 @@ header[data-tauri-drag-region='deep'] {
 .runtime-alert {
   position: absolute;
   z-index: 6;
-  top: 41px;
+  top: 9px;
   right: 13px;
   display: flex;
   max-width: min(520px, calc(100% - 26px));
@@ -602,78 +219,14 @@ footer {
 }
 
 @container terminal-panel (max-width: 480px) {
-  .terminal-identity strong {
-    max-width: 92px;
-  }
-
-  // The model is the chip that gets changed; the account is still named in the inspector.
-  .terminal-meta .model-badge,
-  .terminal-meta .account-chip,
-  .terminal-meta .meta-divider {
-    display: none;
-  }
-
-  .terminal-meta .model-chip {
-    max-width: clamp(56px, 24cqi, 116px);
-  }
-
   footer {
     gap: 7px;
   }
 }
 
-@container terminal-panel (max-width: 340px) {
-  header {
-    gap: 6px;
-    padding-inline: 8px 6px;
-  }
-
-  .terminal-identity {
-    gap: 5px;
-
-    .agent-icon {
-      display: none;
-    }
-
-    .terminal-name {
-      padding-inline: 0;
-      margin-inline: 0;
-    }
-  }
-
-  .terminal-meta {
-    gap: 4px;
-  }
-
-  .status-pill {
-    max-width: 70%;
-  }
-
-  .status-label {
-    flex-shrink: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-}
-
-@container terminal-panel (max-width: 300px) {
-  .terminal-meta .model-chip {
-    padding-inline: 5px;
-
-    > span {
-      display: none;
-    }
-
-    .compact-model-icon {
-      display: inline-flex !important;
-    }
-  }
-}
-
 @container terminal-panel (max-height: 220px) {
-  .terminal-panel {
-    header { flex-basis: 31px; }
+  .read-only-header {
+    flex-basis: 31px;
   }
 
   footer {
@@ -685,17 +238,6 @@ footer {
   }
 }
 
-@keyframes terminal-status-light {
-  0%,
-  100% {
-    opacity: 0.48;
-  }
-
-  50% {
-    opacity: 1;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .terminal-startup-spinner {
     animation: none;
@@ -704,11 +246,5 @@ footer {
   .terminal-panel,
   .terminal-panel::after {
     transition: none;
-  }
-
-  .status-indicator .status-light {
-    opacity: 1;
-    transform: none;
-    animation: none;
   }
 }

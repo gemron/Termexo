@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { ProjectPreviewService } from '../core/services/project-preview.service';
 import {
   AfterViewInit,
@@ -12,7 +11,6 @@ import {
   NgZone,
   output,
   signal,
-  type TemplateRef,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -24,7 +22,6 @@ import { Terminal } from '@xterm/xterm';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
-  AGENT_ICONS,
   type CommonAction,
   normalizeTerminalFontSize,
   TerminalSession,
@@ -39,7 +36,6 @@ import { TerminalGatewayService } from '../core/services/terminal-gateway.servic
 import { AccountLoginFeedbackService } from '../core/services/account-login-feedback.service';
 import { IconComponent } from '../shared/icon/icon';
 import { TerminalCompositionAnchor } from './terminal-composition-anchor';
-import type { TerminalCloseRequest } from './terminal-close-request';
 import { DEFAULT_TERMINAL_FONT_NAME, terminalFontFamily } from './terminal-font';
 import {
   type QuickKey,
@@ -57,7 +53,7 @@ import {
   TerminalRow,
 } from './terminal-links';
 import { TerminalReplayGate } from './terminal-replay-gate';
-import { canSetTerminalIdle, terminalStatusAfterStart } from './terminal-startup-status';
+import { terminalStatusAfterStart } from './terminal-startup-status';
 import { isFinishedCommonAction, type CommonActionTerminalRequest } from '../core/models/common-action';
 import { CommonActionTerminalControlsComponent } from './common-action-terminal-controls';
 import { TerminalOutputBuffer } from './terminal-output-buffer';
@@ -164,7 +160,7 @@ const RUNTIME_ISSUE_NOTICE_KEYS: Readonly<
 
 @Component({
   selector: 'app-terminal-panel',
-  imports: [NgTemplateOutlet, IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent],
+  imports: [IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent],
   templateUrl: './terminal-panel.html',
   styleUrl: './terminal-panel.scss',
 })
@@ -245,8 +241,6 @@ export class TerminalPanelComponent implements AfterViewInit {
   private readonly outputBuffer = new TerminalOutputBuffer((data, replayed) => this.writeOutput(data, replayed));
   private readonly inputStatus = new TerminalInputStatusTracker();
 
-  /** The mark of the agent this terminal runs, drawn in its title. */
-  protected readonly agentIcon = computed(() => AGENT_ICONS[this.session().agentType]);
   /**
    * Whether Ctrl is down, which is what shows a link and what opens it.
    *
@@ -276,44 +270,27 @@ export class TerminalPanelComponent implements AfterViewInit {
   readonly commonAction = input<CommonAction>();
   readonly commonActionBusy = input(false);
   readonly commonActionRequested = output<CommonActionTerminalRequest>();
-  protected readonly canSetIdle = computed(() => canSetTerminalIdle(this.session()));
-
-  protected setIdle(): void {
-    if (this.canSetIdle()) this.statusChanged.emit({ terminalId: this.session().id, status: 'IDLE' });
-  }
   /** The active terminal's current Git branch, supplied by the repository overview. */
   readonly gitBranch = input('');
   /** Needed when reconnecting, to rebuild the workspace's proxy settings. */
   readonly workspaceId = input('');
   readonly active = input(false);
   readonly visible = input(true);
-  readonly nameShownInTab = input(false);
-  readonly fillsLayout = input(false);
-  readonly focusMode = input(false);
-  readonly windowControlsTemplate = input<TemplateRef<unknown> | null>(null);
-  /** Name of the signed-in account this terminal runs on; empty for agents without one. */
-  readonly accountName = input('');
+  readonly autoFocusEnabled = input(true);
+  readonly layoutExpanded = input(false);
   readonly layoutRevision = input(0);
   readonly fontSize = input(12);
   readonly fontName = input(DEFAULT_TERMINAL_FONT_NAME);
   readonly themeColor = input<string>();
   readonly selected = output<string>();
-  readonly closeRequested = output<TerminalCloseRequest>();
-  readonly focusModeRequested = output<string>();
-  readonly layoutFillRequested = output<string>();
   readonly statusChanged = output<{ terminalId: string; status: TerminalStatus }>();
   readonly runtimeAttached = output<{ terminalId: string; runtimeRevision: number }>();
-  readonly completionConfirmed = output<string>();
-  readonly renameRequested = output<{ terminalId: string; name: string }>();
-  readonly modelSwitchRequested = output<string>();
-  readonly accountSwitchRequested = output<string>();
   readonly accountLoginRetryRequested = output<string>();
   readonly inputCaptured = output<{ terminalId: string; data: string }>();
   readonly outputCaptured = output<{ terminalId: string; data: string }>();
   /** User actions that failed, reported by the shell without touching the terminal buffer. */
   readonly interactionFailed = output<string>();
 
-  protected readonly renaming = signal(false);
   protected readonly touchInput = offersQuickKeys();
   protected readonly quickKeysEnabled = this.touchInput;
   protected readonly mobileInputDisabled = computed(
@@ -371,31 +348,6 @@ export class TerminalPanelComponent implements AfterViewInit {
     const { quickKeySequence } = await import('./terminal-quick-key-sequences');
     if (this.destroyRef.destroyed) return;
     this.terminal.input(quickKeySequence(key, this.terminal.modes.applicationCursorKeysMode));
-  }
-
-  startRename(): void {
-    if (this.readOnly() || this.renaming()) return;
-    this.renaming.set(true);
-    // The input only exists after this render, so focusing waits for it to be in the DOM.
-    setTimeout(() => {
-      const input = this.container()
-        .nativeElement.closest('.terminal-panel')
-        ?.querySelector<HTMLInputElement>('.terminal-rename');
-      input?.focus();
-      input?.select();
-    });
-  }
-
-  /** Applies a rename, ignoring an empty name or one that did not change. */
-  protected commitRename(value: string): void {
-    if (!this.renaming()) {
-      return;
-    }
-    this.renaming.set(false);
-    const name = value.trim();
-    if (name && name !== this.session().name) {
-      this.renameRequested.emit({ terminalId: this.session().id, name });
-    }
   }
 
   private readonly runtimeIssue = signal<TerminalRuntimeIssue>(null);
@@ -1185,7 +1137,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (this.readOnly()) return false;
     // Tab shortcuts belong to the workbench. Declining them here keeps xterm from writing an
     // escape sequence to the PTY; the event still bubbles to the shell, which acts on it.
-    const restoreLayout = event.shiftKey && event.key === 'Escape' && (this.focusMode() || this.fillsLayout());
+    const restoreLayout = event.shiftKey && event.key === 'Escape' && this.layoutExpanded();
     if (workbenchShortcut(event) || restoreLayout) {
       return false;
     }
@@ -1487,7 +1439,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.fitTerminal();
       // Never grab focus (and trigger a viewport claim) when another app or remote viewer is
       // active and this desktop window is in the background.
-      if (document.hasFocus() && !this.renaming()) {
+      if (document.hasFocus() && this.autoFocusEnabled()) {
         this.terminal.focus();
       }
     });

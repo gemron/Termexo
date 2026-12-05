@@ -106,8 +106,9 @@ try {
         panels: panels.map(toRect),
         screens: screens.map(toRect),
         footers: panels.map((panel) => getComputedStyle(panel.querySelector('footer')).display),
-        headerControls: panels
-          .flatMap((panel) => [...panel.querySelectorAll('header button')])
+        paneHeaderCount: panels.filter((panel) => panel.querySelector('header')).length,
+        headerControls: [...(toolbar?.querySelectorAll('app-terminal-tab-controls button') ?? [])]
+          .filter((button) => button.getClientRects().length)
           .map(toRect),
         toolbarClipped: toolbar ? toolbar.scrollWidth - toolbar.clientWidth : 0,
         hasTabScrollbar: tabStrip ? /auto|scroll/.test(getComputedStyle(tabStrip).overflowX) : false,
@@ -153,8 +154,8 @@ try {
       throw new Error(`${label}: the Work status panel does not start at the top of the window`);
     }
     if (expected.focusMode) {
-      if (snapshot.tabRow || snapshot.brandCount !== 0 || Math.abs(snapshot.workbench.y - snapshot.shell.y) > 1) {
-        throw new Error(`${label}: the terminal does not fill the window with its tabs hidden`);
+      if (!snapshot.tabRow || snapshot.brandCount !== 0 || Math.abs(snapshot.workbench.y - snapshot.tabRow.bottom) > 1) {
+        throw new Error(`${label}: the terminal does not fill the available space beneath its tabs`);
       }
     } else {
       if (!snapshot.tabRow || Math.abs(snapshot.tabRow.y - snapshot.shell.y) > 1) {
@@ -173,9 +174,8 @@ try {
     if (snapshot.statusDisplay !== expected.statusDisplay) {
       throw new Error(`${label}: status bar visibility is incorrect`);
     }
-    // Closing and maximizing a terminal live here; a header wider than the panel used to push
-    // them past the right edge with no way to scroll to them.
-    if (snapshot.headerControls.some((rect) => !rect || rect.right > viewport.width + 1)) {
+    if (snapshot.paneHeaderCount || !snapshot.headerControls.length ||
+        snapshot.headerControls.some((rect) => !rect || rect.right > viewport.width + 1)) {
       throw new Error(
         `${label}: terminal header controls are off screen: ${JSON.stringify(snapshot.headerControls)}`,
       );
@@ -183,7 +183,7 @@ try {
     if (snapshot.hasTabScrollbar || snapshot.overflowTrigger !== (snapshot.hiddenTabs > 0)) {
       throw new Error(label + ': overflowing tabs should be in a menu');
     }
-    if (!expected.focusMode && !snapshot.activeTabInRow) {
+    if (!snapshot.activeTabInRow) {
       throw new Error(label + ': the active terminal tab was pushed into the menu');
     }
     // Leave room for the New button and terminal controls.
@@ -232,11 +232,67 @@ try {
       },
     }),
   );
-  const activeTerminal = page.locator('app-terminal-workbench:not(.workspace-hidden) .terminal-panel.active');
-  const terminalFocusToggle = activeTerminal.getByTestId('terminal-focus-toggle');
-  const layoutFillToggle = activeTerminal.getByTestId('terminal-layout-fill-toggle');
+  const terminalMenu = page.getByTestId('terminal-session-menu');
+  const terminalTabs = page.locator('.terminal-tab-slot:not([hidden]) > .tab');
+  const activePane = page.locator('app-terminal-workbench:not(.workspace-hidden) .terminal-panel.active');
+  const terminalScreens = await page.locator('.terminal-panel .xterm-screen').elementHandles();
+  const originalNames = await terminalTabs.locator('.tab-caption').allTextContents();
+  const tabPositions = () => terminalTabs.evaluateAll((tabs) => tabs.map((tab) => tab.getBoundingClientRect().x));
+  const originalTabPositions = await tabPositions();
+  for (const index of [1, 0, 1, 0]) {
+    await terminalTabs.nth(index).click();
+    await page.waitForFunction((name) => {
+      const pane = document.activeElement?.closest('.terminal-panel.active');
+      return pane?.getAttribute('aria-label') === name && document.activeElement.matches('.xterm-helper-textarea');
+    }, originalNames[index].trim());
+  }
+  if ((await tabPositions()).some((position, index) => position !== originalTabPositions[index])) {
+    throw new Error('terminal tabs move when the active session changes');
+  }
+  if (!(await page.evaluate((screens) => screens.every((screen) => screen.isConnected), terminalScreens))) {
+    throw new Error('switching tabs recreated an existing terminal');
+  }
+
+  await terminalTabs.first().dblclick();
+  const inlineRename = page.locator('.tab-rename-input');
+  await inlineRename.fill('Renamed in the tab');
+  await inlineRename.press('Enter');
+  await terminalTabs.first().getByText('Renamed in the tab').waitFor();
+  await terminalTabs.first().press('F2');
+  await inlineRename.fill('Cancelled rename');
+  await inlineRename.press('Escape');
+  await terminalTabs.first().getByText('Renamed in the tab').waitFor();
+
+  const currentStatus = async (status) => page.evaluate((status) => {
+    const app = globalThis.ng.getComponent(document.querySelector('app-root'));
+    app.state.updateTerminalStatus(app.activeTerminalId(), status);
+  }, status);
+  await currentStatus('RUNNING');
+  await terminalMenu.click();
+  await page.getByRole('menuitem', { name: '设为空闲' }).click();
+  const idlePane = activePane.and(page.locator('[data-status="IDLE"]'));
+  await idlePane.waitFor();
+  await currentStatus('WAITING_APPROVAL');
+  await terminalMenu.click();
+  if (await page.getByRole('menuitem', { name: '设为空闲' }).count()) {
+    throw new Error('the terminal actions offer Set idle while approval is pending');
+  }
+  await page.keyboard.press('Escape');
+  await currentStatus('COMPLETED');
+  await page.getByTestId('terminal-completion-confirm').click();
+  await idlePane.waitFor();
+  await page.getByTestId('terminal-model-switch').click();
+  const modelDialog = page.locator('app-model-switch-dialog').getByRole('dialog');
+  await modelDialog.waitFor();
+  await page.keyboard.press('Escape');
+  await modelDialog.waitFor({ state: 'hidden' });
+
+  const menuAction = async (testId) => {
+    await terminalMenu.click();
+    await page.getByTestId(testId).click();
+  };
   const enterTerminalFocus = async () => {
-    await terminalFocusToggle.click();
+    await menuAction('terminal-focus-toggle');
     await page.locator('.app-shell.terminal-focus-mode').waitFor();
   };
   const waitForRestoredLayout = () => page.locator('.app-shell:not(.terminal-focus-mode)').waitFor();
@@ -257,9 +313,9 @@ try {
       },
     }),
   );
-  await terminalFocusToggle.click();
+  await menuAction('terminal-focus-toggle');
   await waitForRestoredLayout();
-  await layoutFillToggle.click();
+  await menuAction('terminal-layout-fill-toggle');
   results.push(
     await inspectViewport({
       label: 'terminal-maximized',
@@ -275,7 +331,7 @@ try {
       },
     }),
   );
-  await layoutFillToggle.click();
+  await menuAction('terminal-layout-fill-toggle');
   results.push(
     await inspectViewport({
       label: 'compact-workspace',
@@ -356,10 +412,18 @@ try {
   const waitForVisibleActiveTab = () => page.waitForFunction(() => {
     const caption = document.querySelector('.tab.active .tab-caption');
     const toolbar = document.querySelector('.terminal-tabs');
-    return caption?.getBoundingClientRect().width >= 12 && toolbar.scrollWidth <= toolbar.clientWidth;
+    const overflow = toolbar.querySelector('.tab-overflow-trigger');
+    return caption?.getBoundingClientRect().width >= 12 && toolbar.scrollWidth <= toolbar.clientWidth &&
+      (!overflow || caption.closest('.tab').getBoundingClientRect().right <= overflow.getBoundingClientRect().left);
   });
 
   await waitForVisibleActiveTab();
+  await terminalMenu.click();
+  const mobileMenu = page.locator('#terminal-session-actions');
+  await mobileMenu.waitFor();
+  await mobileMenu.getByRole('menuitem', { name: /模型/ }).waitFor();
+  await page.keyboard.press('Escape');
+  await mobileMenu.waitFor({ state: 'hidden' });
   await noticeTrigger.click();
   await noticePanel.waitFor();
   const panelBounds = await noticePanel.boundingBox();
@@ -393,8 +457,10 @@ try {
   }, noticeFixture.id);
   await page.locator('app-remote-connection-badge .remote-badge').waitFor();
   await waitForVisibleActiveTab();
-  await page.setViewportSize({ width: 390, height: 512 });
-  await waitForVisibleActiveTab();
+  for (const width of [390, 420, 480, 550]) {
+    await page.setViewportSize({ width, height: 512 });
+    await waitForVisibleActiveTab();
+  }
   await page.evaluate(({ id, status }) => {
     const app = globalThis.ng.getComponent(document.querySelector('app-root'));
     app.state.updateTerminalStatus(id, status);

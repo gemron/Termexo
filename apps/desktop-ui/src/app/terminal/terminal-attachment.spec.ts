@@ -13,7 +13,6 @@ interface AttachmentHandlers {
   runtimeReady: boolean;
   connectionNotice(): string | null;
   initializeRuntime(): Promise<void>;
-  setIdle(): void;
   handleOutput(data: string, replayed?: boolean): void;
   scheduleActivation(): void;
   replayGate: { replaying: boolean };
@@ -247,19 +246,6 @@ describe('terminal view attachment', () => {
       fixture.componentRef.setInput('session', { ...codex, status: 'THINKING' });
     });
     await handlers.initializeRuntime();
-    expect(statuses).not.toHaveBeenCalled();
-  });
-
-  it('manually corrects only working status without calling the PTY or completing a task', () => {
-    const statuses = vi.fn();
-    fixture.componentInstance.statusChanged.subscribe(statuses);
-    fixture.componentRef.setInput('session', { ...session, status: 'RUNNING' });
-    handlers.setIdle();
-    expect(statuses).toHaveBeenCalledExactlyOnceWith({ terminalId: session.id, status: 'IDLE' });
-    expect(gateway.start).not.toHaveBeenCalled();
-    statuses.mockClear();
-    fixture.componentRef.setInput('session', { ...session, status: 'WAITING_APPROVAL' });
-    handlers.setIdle();
     expect(statuses).not.toHaveBeenCalled();
   });
 

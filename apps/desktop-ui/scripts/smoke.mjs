@@ -77,22 +77,18 @@ try {
   });
   await page.evaluate(() => {
     const app = globalThis.ng.getComponent(document.querySelector('app-root'));
-    app.state.updateTerminalStatus(app.state.activeWorkspace().terminals[0].id, 'RUNNING');
+    app.state.updateTerminalStatus(app.state.activeTerminal().id, 'RUNNING');
   });
   const runningStatus = page
-    .locator('.terminal-panel .status-indicator[data-status="RUNNING"]')
-    .first();
+    .locator('app-terminal-tab-controls .terminal-status[data-tone="progress"]');
   await runningStatus.waitFor();
   const runningStatusVisual = await runningStatus.evaluate((status) => {
-    const light = status.querySelector('.status-light');
-    const title = status.nextElementSibling;
-    const label = title?.nextElementSibling;
+    const light = status.querySelector('.status-dot');
+    const label = light?.nextElementSibling;
     return {
       lightBeforeLabel:
         light instanceof HTMLElement &&
-        title?.tagName === 'STRONG' &&
-        label instanceof HTMLElement &&
-        label.classList.contains('status-label'),
+        label instanceof HTMLElement && Boolean(label.textContent.trim()),
       animationName: light ? getComputedStyle(light).animationName : 'none',
       labelBackground: label ? getComputedStyle(label).backgroundColor : '',
     };
@@ -240,7 +236,8 @@ try {
   await createShell();
   const createdTerminal = page.locator('.terminal-panel').nth(initialTerminalCount);
   await createdTerminal.waitFor();
-  await createdTerminal.getByText('运行中', { exact: true }).waitFor();
+  await createdTerminal.and(page.locator('[data-status="RUNNING"]')).waitFor();
+  await runningStatus.getByText('运行中', { exact: true }).waitFor();
 
   const updatedTerminalCount = await page.locator('.terminal-panel').count();
   if (updatedTerminalCount !== initialTerminalCount + 1) {
@@ -511,18 +508,16 @@ try {
 
   const waitingPanel = page.locator('.terminal-panel[data-status="WAITING_INPUT"]');
   await waitingPanel.waitFor();
-  const waitingVisual = await waitingPanel.evaluate((panel) => {
-    const panelStyle = getComputedStyle(panel);
-    const lightStyle = getComputedStyle(panel.querySelector('.status-light'));
-    const labelStyle = getComputedStyle(panel.querySelector('.status-label'));
+  const waitingStatus = page.locator('app-terminal-tab-controls .terminal-status[data-tone="attention"]');
+  await waitingStatus.waitFor();
+  const waitingVisual = await waitingStatus.evaluate((status) => {
+    const lightStyle = getComputedStyle(status.querySelector('.status-dot'));
     return {
-      boxShadow: panelStyle.boxShadow,
       lightBackground: lightStyle.backgroundColor,
-      labelColor: labelStyle.color,
+      labelColor: getComputedStyle(status).color,
     };
   });
   if (
-    waitingVisual.boxShadow === 'none' ||
     waitingVisual.lightBackground === 'transparent' ||
     waitingVisual.lightBackground === 'rgba(0, 0, 0, 0)' ||
     waitingVisual.labelColor === 'transparent'
@@ -678,7 +673,7 @@ try {
   await openCodeLaunchDialog.getByRole('button', { name: '关闭' }).click();
 
   await page.locator('.tab-strip').getByRole('tab').filter({ hasText: 'Claude - Core' }).click();
-  await activeTerminalPanel.locator('.model-chip').click();
+  await page.getByTestId('terminal-model-switch').click();
   const modelSwitchDialog = page.getByRole('dialog', {
     name: '切换模型',
   });

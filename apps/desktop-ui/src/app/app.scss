@@ -45,14 +45,13 @@
 
   &.terminal-focus-mode {
     --statusbar-height: 0px;
-    grid-template-areas: 'workspace-main';
+    grid-template-areas: 'tab-header' 'workspace-main';
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: var(--panel-header-height) minmax(0, 1fr);
 
     app-workspace-sidebar,
     app-inspector-panel,
     .sidebar-resizer,
-    .terminal-tabs,
     .statusbar {
       display: none;
     }
@@ -139,6 +138,10 @@ app-inspector-panel {
 
   &.workspace-sidebar-collapsed .tab-row-brand {
     padding-left: var(--native-window-inset);
+  }
+
+  &.terminal-focus-mode .terminal-tabs {
+    padding-inline-start: var(--native-window-inset);
   }
 }
 
@@ -789,12 +792,13 @@ app-inspector-panel {
 
   /* Holds the tab and its close button, which cannot nest inside the tab's own button. */
   .tab-slot {
+    --tab-preferred-width: 148px;
     position: relative;
     display: flex;
     height: 28px;
-    min-width: var(--tab-min-width);
-    max-width: 196px;
-    flex: 0 1 auto;
+    min-width: 0;
+    width: var(--tab-preferred-width);
+    flex: 0 1 var(--tab-preferred-width);
     align-items: center;
     margin-bottom: 2px;
     border-radius: 6px;
@@ -1045,23 +1049,24 @@ app-inspector-panel {
     min-width: 0;
     flex: 1;
     align-items: center;
-    gap: 5px;
     text-align: start;
     line-height: 1.25;
     white-space: nowrap;
+  }
 
-    > small {
-      overflow: hidden;
-      max-width: 44%;
-      flex: none;
-      padding: 1px 5px;
-      border-radius: 999px;
-      background: color-mix(in srgb, currentColor 12%, transparent);
-      text-overflow: ellipsis;
-      font-size: var(--ui-text-9-5);
-      font-weight: 600;
-      line-height: 1.3;
-    }
+  .tab-slot.tab-editing > :is(.tab, .tab-close) { visibility: hidden; }
+
+  .tab-rename-input {
+    position: absolute;
+    inset: 1px 0;
+    width: 100%;
+    min-width: 0;
+    padding: 0 7px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    color: var(--text);
+    background: var(--surface-inset);
+    font-size: var(--ui-text-12);
   }
 
   /* Revealed on hover, on focus, and on the active tab, so a full strip stays readable at rest. */
@@ -1561,7 +1566,7 @@ app-inspector-panel {
   }
 }
 
-@container terminal-tabs (max-width: 480px) {
+@container terminal-tabs (max-width: 580px) {
   .tab-row-brand {
     gap: 4px;
     padding-inline-end: 0;
@@ -1597,16 +1602,11 @@ app-inspector-panel {
     display: none;
   }
 
-  .tab-strip .tab-slot {
-    min-width: 0;
-  }
-
   .tab-strip .tab {
     gap: 3px;
     padding-inline: 5px 24px;
 
-    > i,
-    .tab-caption > small {
+    > i {
       display: none;
     }
   }
@@ -1628,12 +1628,25 @@ app-inspector-panel {
   }
 }
 
-@container terminal-tabs (max-width: 365px) {
-  .tab-strip .tab > app-icon {
+@container terminal-tabs (max-width: 420px) {
+  .tab-strip .terminal-tab-slot .tab {
+    padding-inline: 5px;
+
+    > i { display: block; }
+  }
+
+  .tab-strip .terminal-tab-slot .tab > app-icon:not(.tab-done) {
     // The icon component sets its display inline.
     display: none !important;
   }
+
+  .terminal-tab-slot > .tab-close {
+    display: none;
+  }
 }
+
+// More tools already opens Work status in the phone layout.
+.phone-tab-row .inspector-reveal { display: none; }
 
 @container terminal-tabs (max-width: 340px) {
   .tab-row-brand > .app-brand {

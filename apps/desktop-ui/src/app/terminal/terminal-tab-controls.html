@@ -1,0 +1,164 @@
+@let current = terminal();
+@let statusLabel = status().labelKey | t;
+@let modelLabel = current.model || ('common.defaultModel' | t);
+
+<div class="status-slot">
+  @if (current.status === 'COMPLETED') {
+    <button
+      type="button"
+      class="terminal-status confirm-completion"
+      data-testid="terminal-completion-confirm"
+      [title]="'terminal.confirmCompleted' | t"
+      [attr.aria-label]="'terminal.confirmCompleted' | t"
+      (click)="completionConfirmed.emit(current.id)"
+    >
+      <app-icon name="check" [size]="13" />
+      <span>{{ 'terminal.confirmCompleted' | t }}</span>
+    </button>
+  } @else {
+    <span class="terminal-status" [attr.data-tone]="status().tone" [title]="statusLabel" role="status">
+      <i class="status-dot" aria-hidden="true"></i>
+      <span>{{ statusLabel }}</span>
+    </span>
+  }
+</div>
+
+<div class="model-slot">
+  @if (canSwitchModel()) {
+    <button
+      type="button"
+      class="terminal-model"
+      data-testid="terminal-model-switch"
+      aria-haspopup="dialog"
+      [attr.aria-label]="('terminal.switchOneTitle' | t: { name: current.name }) + ' · ' + modelLabel"
+      [title]="modelLabel + ' · ' + ('terminal.switchThisModel' | t)"
+      (click)="modelRequested.emit(current.id)"
+    >
+      <app-icon class="model-icon" name="sparkles" [size]="14" />
+      <span>{{ modelLabel }}</span>
+      <app-icon class="model-chevron" name="chevron-down" [size]="12" />
+    </button>
+  } @else if (current.model) {
+    <span class="terminal-model model-readout" [title]="current.model"><span>{{ current.model }}</span></span>
+  }
+</div>
+
+<button
+  #menuTrigger
+  type="button"
+  class="terminal-menu-trigger"
+  data-testid="terminal-session-menu"
+  aria-haspopup="menu"
+  [attr.aria-expanded]="menuOpen()"
+  [attr.aria-controls]="menuOpen() ? 'terminal-session-actions' : null"
+  [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + current.name"
+  [title]="'terminal.sessionActions' | t"
+  (click)="menuOpen.set(!menuOpen())"
+  (keydown.arrowdown)="$event.preventDefault(); menuOpen.set(true)"
+>
+  <app-icon name="more" [size]="16" />
+  @if (current.autoConfirm) {
+    <span class="auto-confirm-indicator" [title]="'terminal.autoConfirmActive' | t"></span>
+  }
+</button>
+
+@if (menuOpen()) {
+  <div
+    id="terminal-session-actions"
+    class="terminal-session-menu"
+    role="menu"
+    data-tauri-drag-region="false"
+    [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + current.name"
+    [appAnchoredMenu]="menuTrigger"
+    (dismissed)="menuOpen.set(false)"
+  >
+    <div class="menu-summary" role="presentation">
+      <strong [title]="current.name">{{ current.name }}</strong>
+      <span class="menu-status" [attr.data-tone]="status().tone">
+        <i class="status-dot" aria-hidden="true"></i>{{ statusLabel }}
+      </span>
+    </div>
+    @if (current.autoConfirm) {
+      <p class="menu-auto">{{ 'terminal.autoConfirmActive' | t }}</p>
+    }
+    @if (current.status === 'COMPLETED') {
+      <button
+        type="button"
+        role="menuitem"
+        class="compact-completion"
+        (click)="runMenuAction(menuTrigger, completionConfirmed)"
+      >
+        <app-icon name="check" [size]="15" />
+        <span>{{ 'terminal.confirmCompleted' | t }}</span>
+      </button>
+    }
+    @if (accountName(); as account) {
+      <button
+        type="button"
+        role="menuitem"
+        [title]="'terminal.switchThisAccount' | t: { name: account }"
+        (click)="runMenuAction(menuTrigger, accountRequested)"
+      >
+        <app-icon name="users" [size]="15" />
+        <span>{{ 'terminal.accountAction' | t }}</span>
+        <small [title]="account">{{ account }}</small>
+      </button>
+    }
+    @if (canSwitchModel()) {
+      <button
+        type="button"
+        role="menuitem"
+        class="compact-model"
+        [title]="'terminal.switchThisModel' | t"
+        (click)="runMenuAction(menuTrigger, modelRequested)"
+      >
+        <app-icon name="sparkles" [size]="15" />
+        <span>{{ 'terminal.modelAction' | t }}</span>
+        <small [title]="modelLabel">{{ modelLabel }}</small>
+      </button>
+    } @else if (current.model) {
+      <div class="compact-model model-info" role="presentation">
+        <app-icon name="sparkles" [size]="15" />
+        <span>{{ 'terminal.modelAction' | t }}</span>
+        <small [title]="current.model">{{ current.model }}</small>
+      </div>
+    }
+    @if (canSetIdle()) {
+      <button
+        type="button"
+        role="menuitem"
+        [title]="'terminal.setIdleHint' | t"
+        (click)="runMenuAction(menuTrigger, idleRequested)"
+      >
+        <app-icon name="activity" [size]="15" />
+        <span>{{ 'terminal.setIdle' | t }}</span>
+      </button>
+    }
+    @if (layoutAction(); as layout) {
+      <button
+        type="button"
+        role="menuitem"
+        data-testid="terminal-layout-fill-toggle"
+        (click)="runMenuAction(menuTrigger, layoutRequested)"
+      >
+        <app-icon [name]="layout === 'fill' ? 'square' : 'columns'" [size]="15" />
+        <span>{{ layoutLabels[layout] | t }}</span>
+      </button>
+    }
+    <button
+      type="button"
+      role="menuitem"
+      data-testid="terminal-focus-toggle"
+      [title]="(focusMode() ? 'terminal.restoreShortcut' : 'terminal.maximize') | t"
+      (click)="runMenuAction(menuTrigger, focusRequested)"
+    >
+      <app-icon [name]="focusMode() ? 'minimize' : 'maximize'" [size]="15" />
+      <span>{{ (focusMode() ? 'terminal.exitFocus' : 'terminal.focusMode') | t }}</span>
+    </button>
+    <div class="menu-divider" role="separator"></div>
+    <button type="button" role="menuitem" class="close-terminal" (click)="closeTerminal(menuTrigger, $event)">
+      <app-icon name="x" [size]="15" />
+      <span>{{ 'terminal.close' | t }}</span>
+    </button>
+  </div>
+}

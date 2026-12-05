@@ -117,7 +117,8 @@ export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
   }
 
   private items(): HTMLButtonElement[] {
-    return Array.from(this.element.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'));
+    return Array.from(this.element.querySelectorAll<HTMLButtonElement>('button:not(:disabled)'))
+      .filter((button) => getComputedStyle(button).display !== 'none');
   }
 
   protected onKeydown(event: KeyboardEvent): void {

@@ -148,8 +148,8 @@
     }
   }
 
-  <header class="terminal-tabs" data-tauri-drag-region="deep" [hidden]="terminalFocusMode()">
-    @if (!workspaceSidebarOpen()) {
+  <header class="terminal-tabs" [class.phone-tab-row]="phoneLayout()" data-tauri-drag-region="deep">
+    @if (!workspaceSidebarOpen() && !terminalFocusMode()) {
       <div class="tab-row-brand">
         <ng-container *ngTemplateOutlet="appBrand" />
         @let label = currentWorkspace?.name || ('workspace.section' | t);
@@ -170,7 +170,7 @@
         <ng-container *ngTemplateOutlet="appTools" />
       </div>
     }
-      <div #tabBar class="tab-bar" [style.--tab-min-width.px]="tabMinWidth" [style.--tab-overflow-width.px]="tabOverflowWidth">
+      <div #tabBar class="tab-bar" [style.--tab-overflow-width.px]="tabOverflowWidth">
         @let overflow = tabVisibility().overflow;
         @let visibleTabs = tabVisibility().visible;
         @if (hasWorkspace || workspaceTools().length) {
@@ -185,9 +185,10 @@
               let index = $index
             ) {
               <div
-                class="tab-slot"
+                class="tab-slot terminal-tab-slot"
                 [hidden]="!visibleTabs.has(workbenchTabId('terminal', terminal.id))"
-                draggable="true"
+                [draggable]="renamingTerminalId() !== terminal.id"
+                [class.tab-editing]="renamingTerminalId() === terminal.id"
                 [class.dragging]="terminal.id === draggedTerminalId()"
                 [class.drop-before]="tabDropIndex() === index"
                 [class.drop-after]="tabDropIndex() === index + 1"
@@ -207,8 +208,9 @@
                   [attr.data-tone]="statusTone(terminal.status)"
                   [attr.data-pulse]="statusMeta(terminal.status)?.pulse ?? false"
                   [attr.aria-selected]="workspaceView() === 'terminal' && terminal.id === activeTerminalId()"
+                  [attr.aria-controls]="'terminal-pane-' + terminal.id"
                   [title]="terminalTabTitle(terminal)"
-                  (click)="tabRenameMenu.set(null); selectTerminal(terminal.id)"
+                  (click)="selectTerminalTab(terminal.id)"
                   (dblclick)="renameTerminalFromTab(terminal.id)"
                   (contextmenu)="openTabRenameMenu($event, terminal.id, terminalTab)"
                   (keydown.f2)="$event.preventDefault(); renameTerminalFromTab(terminal.id)"
@@ -222,16 +224,6 @@
                   <app-icon [name]="agentIcons[terminal.agentType]" [size]="12" />
                   <span class="tab-caption">
                     <span>{{ terminal.name }}</span>
-                    @if (
-                      terminal.id !== tabNamedTerminalId() && (
-                        (terminal.id === activeTerminalId() && terminal.status !== 'IDLE') ||
-                        statusTone(terminal.status) === 'attention' ||
-                        terminal.status === 'FAILED' ||
-                        terminal.status === 'RATE_LIMITED'
-                      )
-                    ) {
-                      <small [attr.data-tone]="statusTone(terminal.status)">{{ statusLabel(terminal.status) }}</small>
-                    }
                   </span>
                 </button>
                 <button
@@ -243,6 +235,18 @@
                 >
                   <app-icon name="x" [size]="11" />
                 </button>
+                @if (renamingTerminalId() === terminal.id) {
+                  <input
+                    #tabRenameInput
+                    type="text"
+                    class="tab-rename-input"
+                    [value]="terminal.name"
+                    [attr.aria-label]="'terminal.rename' | t"
+                    (blur)="finishTabRename(terminal.id, tabRenameInput.value)"
+                    (keydown.enter)="$event.preventDefault(); finishTabRename(terminal.id, tabRenameInput.value, true)"
+                    (keydown.escape)="$event.stopPropagation(); finishTabRename(terminal.id, undefined, true)"
+                  />
+                }
               </div>
             }
             @for (tab of preview.workspaceTabs(); track tab.id) {
@@ -394,6 +398,7 @@
             </button>
           </div>
         }
+        @if (!terminalFocusMode()) {
         <div #newTabAnchor class="menu-anchor">
           <button
             #newTerminalButton
@@ -508,9 +513,28 @@
             </div>
           }
         </div>
+        }
       </div>
 
-      @if (hasWorkspace && workspaceView() === 'terminal') {
+      @if (workspaceView() === 'terminal') {
+        @if (state.activeTerminal(); as terminal) {
+          <app-terminal-tab-controls
+            [terminal]="terminal"
+            [accountProfiles]="agents.accountProfiles()"
+            [layoutAction]="paneLayoutAction()"
+            [focusMode]="terminalFocusMode()"
+            (completionConfirmed)="confirmTerminalCompletion($event)"
+            (idleRequested)="handleTerminalStatus({ terminalId: $event, status: 'IDLE' })"
+            (modelRequested)="openSingleModelSwitch($event)"
+            (accountRequested)="openAccountSwitch($event)"
+            (layoutRequested)="toggleTerminalLayoutFill($event)"
+            (focusRequested)="toggleTerminalFocus($event)"
+            (closeRequested)="requestCloseTerminal($event.terminalId, $event.event)"
+          />
+        }
+      }
+
+      @if (hasWorkspace && workspaceView() === 'terminal' && !terminalFocusMode()) {
       <app-terminal-toolbar
         [visibleCount]="visibleTerminalIds().length"
         [visibleLimit]="visibleTerminalLimit()"
@@ -545,9 +569,9 @@
         </button>
       }
       }
-    @if (globalTerminalNotices().length || remoteMode || (windowControls.available && !windowControlsInInspector)) {
+    @if ((!terminalFocusMode() && globalTerminalNotices().length) || remoteMode || (windowControls.available && !windowControlsInInspector)) {
     <div class="window-tools">
-      @if (globalTerminalNotices().length > 0) {
+      @if (!terminalFocusMode() && globalTerminalNotices().length > 0) {
         <div class="global-notice-anchor">
           <button
             #noticeTrigger
@@ -644,7 +668,7 @@
         <app-remote-connection-badge />
       }
 
-      @if (windowControls.available && !terminalFocusMode() && !windowControlsInInspector) {
+      @if (windowControls.available && !windowControlsInInspector) {
         <ng-container *ngTemplateOutlet="nativeWindowButtons" />
       }
     </div>
@@ -815,30 +839,20 @@
                 : ''
             "
             [visibleTerminalIds]="workspace.id === activeWorkspace.id ? visibleTerminalIds() : []"
-            [tabNamedTerminalId]="workspace.id === activeWorkspace.id ? tabNamedTerminalId() : null"
-            [terminalFillsLayout]="workspace.id === activeWorkspace.id && terminalFillsLayout()"
-            [focusMode]="workspace.id === activeWorkspace.id && terminalFocusMode()"
-            [windowControlsTemplate]="windowControls.available ? nativeWindowButtons : null"
+            [autoFocusEnabled]="!renamingTerminalId()"
+            [layoutExpanded]="workspace.id === activeWorkspace.id && showOnlyActiveTerminal()"
             [layoutRevision]="layoutRevision()"
             [terminalFontSize]="terminalFontSize()"
             [terminalFontName]="terminalFontName()"
             [themeColor]="workspace.themeColor"
-            [accountProfiles]="agents.accountProfiles()"
             [gridColumns]="gridColumns()"
             [gridRows]="gridRows()"
             (terminalSelected)="selectTerminal($event)"
-            (terminalClosed)="requestCloseTerminal($event.terminalId, $event.event)"
-            (terminalFocusRequested)="toggleTerminalFocus($event)"
-            (terminalLayoutFillRequested)="toggleTerminalLayoutFill($event)"
             (launchRequested)="launchAgent($event)"
             (installRequested)="installAgent($event)"
             (terminalStatusChanged)="handleTerminalStatus($event)"
             (terminalRuntimeAttached)="state.adoptTerminalRuntime($event.terminalId, $event.runtimeRevision)"
-            (terminalCompletionConfirmed)="confirmTerminalCompletion($event)"
-            (terminalRenamed)="state.renameTerminal($event.terminalId, $event.name)"
             (linkOpenFailed)="reportFailure($event)"
-            (terminalModelSwitchRequested)="openSingleModelSwitch($event)"
-            (terminalAccountSwitchRequested)="openAccountSwitch($event)"
             (accountLoginRetryRequested)="retryAccountLogin($event)"
             (terminalInput)="handleTerminalInput($event)"
             (terminalOutput)="handleTerminalOutput($event)"

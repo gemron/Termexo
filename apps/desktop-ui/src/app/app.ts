@@ -197,6 +197,7 @@ import {
   revealTerminalInLayout,
 } from './terminal/terminal-visibility';
 import { TerminalToolbarComponent } from './terminal/terminal-toolbar';
+import { TerminalTabControlsComponent, type TerminalPaneLayoutAction } from './terminal/terminal-tab-controls';
 import { TerminalWorkbenchComponent } from './terminal/terminal-workbench';
 import { TerminalCloseConfirmComponent } from './terminal/terminal-close-confirm';
 import type { CloseConfirmAnchor } from './terminal/terminal-close-request';
@@ -365,6 +366,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     RemoteHostsDialogComponent,
     SessionCenterDialogComponent,
     TerminalToolbarComponent,
+    TerminalTabControlsComponent,
     TerminalWorkbenchComponent,
     TerminalCloseConfirmComponent,
     TodoBoardComponent,
@@ -445,23 +447,28 @@ export class App {
     return this.openedWorkspaceTools().filter((tab) => tab.workspaceId === workspaceId);
   });
   protected readonly workspaceToolTabs = WORKSPACE_TOOL_TABS;
-  protected readonly tabMinWidth = 124;
+  private readonly tabMinWidth = 116;
   protected readonly tabOverflowWidth = 46;
   private readonly tabGap = 3;
   private readonly tabBarGap = 5;
   private readonly tabBar = viewChild<ElementRef<HTMLElement>>('tabBar');
+  private readonly tabRenameInput = viewChild<ElementRef<HTMLInputElement>>('tabRenameInput');
   private readonly workbenches = viewChildren(TerminalWorkbenchComponent);
   private readonly newTabAnchor = viewChild<ElementRef<HTMLElement>>('newTabAnchor');
   private readonly tabAvailableWidth = signal<number | null>(null);
-  private readonly workbenchTabs = computed<WorkbenchTab[]>(() => [
-    ...(this.state.activeWorkspace()?.terminals ?? []).map((terminal) => ({
+  private readonly workbenchTabs = computed<WorkbenchTab[]>(() => {
+    const terminals = (this.state.activeWorkspace()?.terminals ?? []).map((terminal) => ({
       view: 'terminal' as const, id: terminal.id, terminal,
-    })),
-    ...this.preview.workspaceTabs().map((preview) => ({
-      view: 'preview' as const, id: preview.id, preview,
-    })),
-    ...this.workspaceTools().map(({ tool }) => ({ view: tool, id: tool })),
-  ]);
+    }));
+    if (this.terminalFocusMode()) return terminals;
+    return [
+      ...terminals,
+      ...this.preview.workspaceTabs().map((preview) => ({
+        view: 'preview' as const, id: preview.id, preview,
+      })),
+      ...this.workspaceTools().map(({ tool }) => ({ view: tool, id: tool })),
+    ];
+  });
   private readonly activeWorkbenchTabIndex = computed(() => {
     const view = this.workspaceView();
     const id = view === 'terminal' ? this.activeTerminalId()
@@ -486,27 +493,19 @@ export class App {
       overflow: tabs.filter((tab) => !visible.has(this.workbenchTabId(tab.view, tab.id))),
     };
   });
-  protected readonly tabNamedTerminalId = computed(() => {
-    if (this.terminalFocusMode() || this.workspaceView() !== 'terminal') return null;
-    const [terminalId, secondTerminalId] = this.visibleTerminalIds();
-    if (!terminalId || secondTerminalId) return null;
-    const { visible, overflow } = this.tabVisibility();
-    const width = this.tabAvailableWidth();
-    const minimum = this.tabMinWidth + this.tabBarGap +
-      (overflow.length ? this.tabOverflowWidth + this.tabBarGap : 0);
-    return width !== null && width >= minimum && visible.has(this.workbenchTabId('terminal', terminalId))
-      ? terminalId
-      : null;
-  });
   protected readonly tabMenuOpen = linkedSignal({
-    source: computed(() => this.tabVisibility().overflow.length && !this.terminalFocusMode()
+    source: computed(() => this.tabVisibility().overflow.length
       ? this.workspaceTabScope()
       : null),
     computation: () => false,
   });
   protected readonly tabRenameMenu = linkedSignal({
-    source: () => this.terminalFocusMode() ? null : this.workspaceTabScope(),
+    source: this.workspaceTabScope,
     computation: (): { terminalId: string; anchor: HTMLElement } | null => null,
+  });
+  protected readonly renamingTerminalId = linkedSignal({
+    source: this.workspaceTabScope,
+    computation: (): string | null => null,
   });
   protected readonly busyTodoTaskId = signal<string | null>(null);
   protected readonly editingWorkspaceId = signal<string | null>(null);
@@ -658,6 +657,14 @@ export class App {
   protected readonly showOnlyActiveTerminal = computed(
     () => this.terminalFillsLayout() || this.terminalFocusMode(),
   );
+  protected readonly paneLayoutAction = computed<TerminalPaneLayoutAction | null>(() => {
+    const workspace = this.state.activeWorkspace();
+    if (!workspace || workspace.terminals.length < 2 || this.phoneLayout() || this.terminalFocusMode()) {
+      return null;
+    }
+    if (this.terminalFillsLayout()) return 'restore';
+    return workspace.layout === 'single' ? 'split' : 'fill';
+  });
   protected readonly gitTarget = computed<RepositoryTarget | null>(
     () => {
       const workspace = this.state.activeWorkspace();
@@ -774,15 +781,18 @@ export class App {
     if (!workspace) {
       return [];
     }
-    return resolveVisibleTerminalIds(
+    const preferred = this.preferredTerminalIds()[workspace.id] ?? [];
+    const visible = resolveVisibleTerminalIds(
       workspace.terminals,
       this.activeTerminalId(),
-      this.preferredTerminalIds()[workspace.id] ?? [],
+      preferred,
       this.renderedLayout(workspace.layout),
       this.showOnlyActiveTerminal(),
       this.gridColumns(),
       this.gridRows(),
     );
+    // On startup the active pane need not be the first pane in tab order.
+    return preferred.length ? visible : workspace.terminals.map(({ id }) => id).filter((id) => visible.includes(id));
   });
 
   constructor() {
@@ -793,12 +803,12 @@ export class App {
     effect((onCleanup) => {
       const bar = this.tabBar()?.nativeElement;
       const newTab = this.newTabAnchor()?.nativeElement;
-      if (!bar || !newTab) return;
+      if (!bar) return;
       let previousWidth: number | null = null;
       const measure = () => {
         const barWidth = bar.getBoundingClientRect().width;
         if (!barWidth) return;
-        const width = Math.max(0, barWidth - newTab.getBoundingClientRect().width);
+        const width = Math.max(0, barWidth - (newTab?.getBoundingClientRect().width ?? 0));
         if (width === previousWidth) return;
         previousWidth = width;
         this.tabAvailableWidth.set(width);
@@ -812,7 +822,7 @@ export class App {
       }
       const observer = new ResizeObserver(measure);
       observer.observe(bar);
-      observer.observe(newTab);
+      if (newTab) observer.observe(newTab);
       onCleanup(() => observer.disconnect());
     });
     effect(() => {
@@ -2097,7 +2107,7 @@ export class App {
       return;
     }
     this.workspaceView.set('terminal');
-    if (!this.showOnlyActiveTerminal()) {
+    if (!this.showOnlyActiveTerminal() && !this.phoneLayout()) {
       const preferredIds = revealTerminalInLayout(
         this.visibleTerminalIds(),
         this.activeTerminalId(),
@@ -2109,6 +2119,24 @@ export class App {
       this.preferredTerminalIds.update((items) => ({ ...items, [workspace.id]: preferredIds }));
     }
     this.state.selectTerminal(terminalId);
+  }
+
+  protected selectTerminalTab(terminalId: string): void {
+    this.tabRenameMenu.set(null);
+    const alreadyActive = this.workspaceView() === 'terminal' && this.activeTerminalId() === terminalId;
+    this.selectTerminal(terminalId);
+    if (alreadyActive) this.focusSelectedTerminal();
+  }
+
+  private focusSelectedTerminal(): void {
+    const workspaceId = this.workspaceTabScope();
+    const terminalId = this.activeTerminalId();
+    afterNextRender(() => {
+      if (this.workspaceTabScope() === workspaceId && this.workspaceView() === 'terminal' &&
+          this.activeTerminalId() === terminalId && !this.renamingTerminalId()) {
+        this.workbenches().find((bench) => bench.workspaceId() === workspaceId)?.focusActiveTerminal();
+      }
+    }, { injector: this.injector });
   }
 
   protected handleTerminalInput(event: { terminalId: string; data: string }): void {
@@ -2654,7 +2682,18 @@ export class App {
 
   private moveActiveTerminal(direction: -1 | 1): boolean {
     const terminalId = this.activeTerminalId();
-    return terminalId !== null && this.state.moveTerminal(terminalId, direction);
+    if (terminalId === null || !this.state.moveTerminal(terminalId, direction)) return false;
+    this.syncPaneOrderWithTabs();
+    return true;
+  }
+
+  private syncPaneOrderWithTabs(): void {
+    const workspace = this.state.activeWorkspace();
+    if (!workspace) return;
+    const preferred = this.preferredTerminalIds()[workspace.id];
+    if (!preferred?.length) return;
+    const ids = workspace.terminals.map(({ id }) => id).filter((id) => preferred.includes(id));
+    this.preferredTerminalIds.update((items) => ({ ...items, [workspace.id]: ids }));
   }
 
   /** Starts a tab drag, carrying the terminal id for drop targets outside this strip. */
@@ -2690,7 +2729,9 @@ export class App {
     const currentIndex = terminals.findIndex((terminal) => terminal.id === terminalId);
     // Gaps are counted with the dragged tab still in place, so every gap past it sits one
     // position further right than the index the tab ends up at once it is lifted out.
-    this.state.reorderTerminal(terminalId, gapIndex > currentIndex ? gapIndex - 1 : gapIndex);
+    if (this.state.reorderTerminal(terminalId, gapIndex > currentIndex ? gapIndex - 1 : gapIndex)) {
+      this.syncPaneOrderWithTabs();
+    }
   }
 
   protected endTabDrag(): void {
@@ -2739,13 +2780,25 @@ export class App {
 
   protected renameTerminalFromTab(terminalId: string): void {
     this.tabRenameMenu.set(null);
-    const workspaceId = this.workspaceTabScope();
     this.selectTerminal(terminalId);
+    this.renamingTerminalId.set(terminalId);
     afterNextRender(() => {
-      if (this.workspaceTabScope() !== workspaceId || this.workspaceView() !== 'terminal' ||
-          this.activeTerminalId() !== terminalId) return;
-      this.workbenches().find((bench) => bench.workspaceId() === workspaceId)?.renameActiveTerminal();
+      if (this.renamingTerminalId() !== terminalId) return;
+      const input = this.tabRenameInput()?.nativeElement;
+      input?.focus({ preventScroll: true });
+      input?.select();
     }, { injector: this.injector });
+  }
+
+  protected finishTabRename(terminalId: string, value?: string, refocus = false): void {
+    if (this.renamingTerminalId() !== terminalId) return;
+    this.renamingTerminalId.set(null);
+    if (value !== undefined) this.state.renameTerminal(terminalId, value);
+    if (refocus) {
+      afterNextRender(() => {
+        document.getElementById(this.workbenchTabId('terminal', terminalId))?.focus({ preventScroll: true });
+      }, { injector: this.injector });
+    }
   }
 
   protected isTerminalVisible(terminalId: string): boolean {
@@ -2760,8 +2813,12 @@ export class App {
 
   protected selectOverflowTab(tab: WorkbenchTab): void {
     this.tabMenuOpen.set(false);
+    if (tab.view === 'terminal') {
+      this.selectTerminalTab(tab.id);
+      return;
+    }
     this.activateWorkbenchTab(tab);
-    if (tab.view === 'terminal' || tab.view === 'preview') {
+    if (tab.view === 'preview') {
       window.requestAnimationFrame(() => {
         document.getElementById(this.workbenchTabId(tab.view, tab.id))?.focus({ preventScroll: true });
       });
@@ -2785,10 +2842,16 @@ export class App {
   }
 
   protected toggleTerminalLayoutFill(terminalId: string): void {
+    if (this.paneLayoutAction() === 'split') {
+      this.changeLayout('columns');
+      this.focusSelectedTerminal();
+      return;
+    }
     const shouldRestore = this.terminalFillsLayout() && this.activeTerminalId() === terminalId;
     this.selectTerminal(terminalId);
     this.terminalFillsLayout.set(!shouldRestore);
     this.requestTerminalRefit();
+    this.focusSelectedTerminal();
   }
 
   protected toggleTerminalFocus(terminalId: string): void {
@@ -2799,11 +2862,13 @@ export class App {
     this.selectTerminal(terminalId);
     this.terminalFocusMode.set(true);
     this.requestTerminalRefit();
+    this.focusSelectedTerminal();
   }
 
   private restoreTerminalFocusMode(): void {
     this.terminalFocusMode.set(false);
     this.requestTerminalRefit();
+    this.focusSelectedTerminal();
   }
 
   protected async minimizeWindow(): Promise<void> {
@@ -3009,7 +3074,7 @@ export class App {
     const shortcut = workbenchShortcut(event);
     if (!shortcut) return;
     const target = event.target;
-    if (target instanceof Element && target.closest('[role="dialog"], [role="menu"]')) return;
+    if (target instanceof Element && target.closest('[role="dialog"], [role="menu"], .tab-rename-input')) return;
 
     const view = this.workspaceView();
     if (shortcut.action === 'moveTab') {
@@ -3069,6 +3134,7 @@ export class App {
   }
 
   protected changeLayout(layout: LayoutMode): void {
+    this.terminalFillsLayout.set(false);
     this.state.setLayout(layout);
   }
 
@@ -3342,6 +3408,7 @@ export class App {
       (item) => item.terminalId === terminalId && item.status === 'COMPLETED',
     );
     if (notice) this.clearTerminalNotice(notice);
+    this.focusSelectedTerminal();
   }
 
   /** Clears every notice at once, for a batch that has already been dealt with. */
