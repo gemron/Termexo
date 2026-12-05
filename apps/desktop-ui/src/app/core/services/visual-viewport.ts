@@ -37,16 +37,25 @@ export function trackVisualViewport(
     return () => undefined;
   }
 
+  let lastHeight = '';
+  let lastOffset = '';
+
   const apply = (): void => {
     const zoomed = Math.abs(viewport.scale - 1) > ZOOM_TOLERANCE;
     // Scaled back up, so pinch-zooming leaves the page its size and only the keyboard shrinks it.
-    const height = Math.round(viewport.height * viewport.scale);
+    const height = `${Math.round(viewport.height * viewport.scale)}px`;
     // iOS pans the page up to reveal the focused field. Following that pan keeps the page lined up
     // with what is on screen; while zoomed the pan is the user's own, and following it would move
     // the content away from wherever they scroll to.
-    const offset = zoomed ? 0 : Math.round(viewport.offsetTop);
-    root.style.setProperty(VISUAL_VIEWPORT_HEIGHT_PROPERTY, `${height}px`);
-    root.style.setProperty(VISUAL_VIEWPORT_OFFSET_PROPERTY, `${offset}px`);
+    const offset = `${zoomed ? 0 : Math.round(viewport.offsetTop)}px`;
+    if (height !== lastHeight) {
+      lastHeight = height;
+      root.style.setProperty(VISUAL_VIEWPORT_HEIGHT_PROPERTY, height);
+    }
+    if (offset !== lastOffset) {
+      lastOffset = offset;
+      root.style.setProperty(VISUAL_VIEWPORT_OFFSET_PROPERTY, offset);
+    }
   };
 
   root.setAttribute(VISUAL_VIEWPORT_TRACKED_ATTRIBUTE, '');

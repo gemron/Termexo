@@ -220,6 +220,7 @@
       [disabled]="mobileInputDisabled()"
       [sendText]="sendMobileText"
       [sendRaw]="sendMobileRaw"
+      (quickKey)="sendQuickKey($event)"
     />
   }
   <footer>

@@ -64,7 +64,11 @@ import { TerminalOutputBuffer } from './terminal-output-buffer';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { AccountLoginCodeComponent } from './account-login-code';
 import { TerminalMobileInputComponent } from './terminal-mobile-input';
-import { isSingleLineSlashCommand } from './terminal-slash-commands';
+import {
+  bracketedPaste,
+  TERMINAL_INPUT_SETTLE_MS,
+  TERMINAL_SUBMIT_KEY,
+} from '../core/models/terminal-input';
 import {
   type ApprovalOption,
   isSubmission,
@@ -113,6 +117,37 @@ function offersQuickKeys(): boolean {
  * in a native terminal. Anything above it visibly loosens dense output such as diffs and logs.
  */
 const TERMINAL_LINE_HEIGHT = 1;
+/**
+ * Maximum characters fed into xterm per animation frame during a large remote scrollback replay.
+ * Splitting on newline boundaries keeps touch interactions responsive even for 600-row ANSI logs.
+ */
+const REMOTE_REPLAY_CHUNK_CHARS = 24 * 1024;
+/** Delay before compiling WebGL shaders so the first visible paint settles without main-thread jank. */
+const GPU_RENDERER_DEFER_MS = 180;
+
+/** Splits a large replay payload into newline-aligned chunks so ANSI escapes are never cut mid-sequence. */
+export function splitReplayChunks(data: string, maxChars = REMOTE_REPLAY_CHUNK_CHARS): string[] {
+  if (data.length <= maxChars) return [data];
+  const chunks: string[] = [];
+  let offset = 0;
+  while (offset < data.length) {
+    if (data.length - offset <= maxChars) {
+      chunks.push(data.slice(offset));
+      break;
+    }
+    const end = offset + maxChars;
+    const newline = data.lastIndexOf('\n', end);
+    let splitAt = newline > offset ? newline + 1 : end;
+    // Avoid splitting a UTF-16 surrogate pair when a single line exceeds maxChars.
+    const code = data.charCodeAt(splitAt - 1);
+    if (code >= 0xd800 && code <= 0xdbff && splitAt < data.length) {
+      splitAt += 1;
+    }
+    chunks.push(data.slice(offset, splitAt));
+    offset = splitAt;
+  }
+  return chunks;
+}
 
 /**
  * The notice each runtime issue raises over the terminal.
@@ -169,13 +204,29 @@ export class TerminalPanelComponent implements AfterViewInit {
         });
       }
     },
+    // Soft-keyboard open/close animates over ~250ms on iOS/Android; a calmer debounce coalesces
+    // those frames into one PTY resize instead of triggering repeated CLI redraws mid-typing.
+    offersQuickKeys() ? 220 : 80,
   );
   private resizeObserver?: ResizeObserver;
   private fitFrame?: number;
   private stabilizationFrame?: number;
   private activationFrame?: number;
+  private gpuRendererTimer?: number;
+  private gpuRendererScheduled = false;
+  private replayChunkFrame?: number;
+  private replayChunksActive = false;
+  private pendingLiveAfterReplay: string[] = [];
   private compositionAnchor?: TerminalCompositionAnchor;
-  private runtimeReady = false;
+  private readonly runtimeReadyState = signal(false);
+  private get runtimeReady(): boolean {
+    return this.runtimeReadyState();
+  }
+  private set runtimeReady(value: boolean) {
+    this.runtimeReadyState.set(value);
+  }
+  private runtimeInitialized = false;
+  private initialReplayCompleted = false;
   protected readonly connectingRuntime = signal(false);
   protected readonly connectionNotice = signal<string | null>(null);
   private retryAfterReconnect = false;
@@ -264,18 +315,42 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected readonly renaming = signal(false);
   protected readonly touchInput = offersQuickKeys();
   protected readonly quickKeysEnabled = this.touchInput;
-  protected readonly mobileInputDisabled = computed(() => this.readOnly() || this.connectingRuntime() || !this.runtimeReady
-    || isFinishedCommonAction(this.session()) || ['FAILED', 'STOPPED', 'DISCONNECTED'].includes(this.session().status));
+  protected readonly mobileInputDisabled = computed(
+    () =>
+      this.readOnly() ||
+      this.connectingRuntime() ||
+      !this.runtimeReadyState() ||
+      isFinishedCommonAction(this.session()) ||
+      ['FAILED', 'STOPPED', 'DISCONNECTED'].includes(this.session().status),
+  );
   protected readonly sendMobileText = async (text: string): Promise<void> => {
-    if (this.mobileInputDisabled() || this.replayGate.replaying) throw new Error('Terminal input is unavailable');
-    const normalized = text.replace(/\r?\n/g, '\r');
-    // Single-line slash commands (e.g. `/compact`, `/model`) bypass bracketed paste so CLI TUIs
-    // run their slash-command parser instead of inserting literal pasted text.
-    const payload =
-      this.terminal.modes.bracketedPasteMode && !isSingleLineSlashCommand(text)
-        ? '\x1b[200~' + normalized + '\x1b[201~'
-        : normalized;
-    await this.handleUserInput(payload + '\r');
+    if (this.mobileInputDisabled() || this.replayGate.replaying) {
+      throw new Error('Terminal input is unavailable');
+    }
+    const hasNewline = /[\r\n]/.test(text);
+    const useBracketedPaste = hasNewline && this.terminal.modes.bracketedPasteMode;
+    const payload = useBracketedPaste
+      ? bracketedPaste(text)
+      : text.replace(/\r?\n/g, '\r').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+
+    if (!hasNewline && !this.terminal.modes.bracketedPasteMode && this.session().agentType === 'shell') {
+      await this.handleUserInput(payload + TERMINAL_SUBMIT_KEY);
+      return;
+    }
+
+    // Deliver the text and the submitting Enter as separate PTY writes: Ink/Bubble Tea/Crossterm
+    // agent TUIs (Claude Code, Codex, Antigravity) otherwise collapse a bracketed paste and its
+    // trailing Enter into one chunk and leave the draft sitting unsubmitted in the prompt box.
+    await this.handleUserInput(payload);
+    if (this.destroyRef.destroyed) return;
+    const settleMs = useBracketedPaste
+      ? this.session().agentType === 'codex'
+        ? 350
+        : TERMINAL_INPUT_SETTLE_MS
+      : 40;
+    await new Promise<void>((resolve) => window.setTimeout(resolve, settleMs));
+    if (this.destroyRef.destroyed) return;
+    await this.handleUserInput(TERMINAL_SUBMIT_KEY);
   };
   protected readonly sendMobileRaw = async (data: string): Promise<void> => {
     if (this.mobileInputDisabled() || this.replayGate.replaying) throw new Error('Terminal input is unavailable');
@@ -290,6 +365,7 @@ export class TerminalPanelComponent implements AfterViewInit {
    * status — and lets the arrows follow the cursor-key mode the agent asked for.
    */
   protected async sendQuickKey(key: QuickKey): Promise<void> {
+    if (this.mobileInputDisabled() || this.replayGate.replaying) return;
     // Touch-only encodings stay out of the desktop's initial bundle.
     const { quickKeySequence } = await import('./terminal-quick-key-sequences');
     if (this.destroyRef.destroyed) return;
@@ -331,6 +407,8 @@ export class TerminalPanelComponent implements AfterViewInit {
     this.destroyRef.onDestroy(() => this.outputBuffer.dispose());
     const stopReconnect = this.gateway.onReconnected(() => {
       if (!this.viewReady || this.destroyRef.destroyed || this.runtimeReady) return;
+      // Remote hidden tabs that have never been opened attach lazily when first viewed.
+      if (this.remoteOutput && !this.visible() && !this.runtimeInitialized) return;
       if (this.connectingRuntime()) {
         this.retryAfterReconnect = true;
       } else {
@@ -370,10 +448,13 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1));
       }
       // Read without tracking: the session changes with every status update, the colours do not.
-      void this.reportPalette(
-        untracked(() => this.session().id),
-        theme,
-      );
+      // On remote clients, hidden tabs defer backend RPCs until they are actually viewed.
+      if (!this.remoteOutput || this.visible() || this.runtimeInitialized) {
+        void this.reportPalette(
+          untracked(() => this.session().id),
+          theme,
+        );
+      }
     });
     effect(() => {
       const shouldActivate = this.active() && this.visible();
@@ -382,9 +463,21 @@ export class TerminalPanelComponent implements AfterViewInit {
       }
     });
     effect(() => {
+      if (!this.viewReady || !this.visible()) {
+        return;
+      }
+      // Remote hidden tabs skip connecting, scrollback replay, and WebGL setup on initial page load
+      // so opening a workspace with many terminals never stalls the active session.
+      if (this.remoteOutput && !this.runtimeInitialized && !this.connectingRuntime()) {
+        void this.initializeRuntime();
+        return;
+      }
+      if (this.runtimeReady) {
+        this.scheduleGpuRenderer();
+      }
       // Switching to a panel that received output while it was hidden: it is showing a screen laid
       // out for a grid it never had, so it takes its own grid and is drawn again from the backend.
-      if (this.viewReady && this.visible() && this.wroteWhileHidden) {
+      if (this.wroteWhileHidden) {
         this.wroteWhileHidden = false;
         void this.redrawForOwnGrid();
       }
@@ -439,7 +532,6 @@ export class TerminalPanelComponent implements AfterViewInit {
       if (textarea && runtimeMode() === 'desktop' && /\bLinux\b/.test(navigator.userAgent)) {
         this.destroyRef.onDestroy(installWebKitIme(textarea, (text) => this.terminal.input(text)));
       }
-      void this.enableGpuRenderer();
     });
     this.disableMobileTerminalInput();
     if (!this.touchInput) this.compositionAnchor = new TerminalCompositionAnchor(terminalContainer, () => {
@@ -487,7 +579,9 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.scheduleActivation();
     }
 
-    void this.initializeRuntime();
+    if (!this.remoteOutput || this.visible()) {
+      void this.initializeRuntime();
+    }
     const inputDisposable = this.terminal.onData((data) => {
       void this.handleUserInput(data).catch(() => this.zone.run(() => {
         this.connectionNotice.set(this.i18n.t('terminal.mobileSendFailed'));
@@ -498,7 +592,11 @@ export class TerminalPanelComponent implements AfterViewInit {
     // compositionstart and the live cursor the next composition will start from.
     const renderDisposable = this.terminal.onRender(this.syncCompositionAfterRender);
 
-    this.resizeObserver = new ResizeObserver(() => this.scheduleFit(false));
+    this.resizeObserver = new ResizeObserver(() => {
+      if (this.visible()) {
+        this.scheduleFit(false);
+      }
+    });
     this.resizeObserver.observe(terminalContainer);
 
     this.destroyRef.onDestroy(() => {
@@ -540,6 +638,10 @@ export class TerminalPanelComponent implements AfterViewInit {
       if (this.activationFrame !== undefined) {
         window.cancelAnimationFrame(this.activationFrame);
       }
+      if (this.gpuRendererTimer !== undefined) {
+        window.clearTimeout(this.gpuRendererTimer);
+      }
+      this.cancelPendingReplayChunks();
       this.compositionAnchor?.end();
       // Released before the terminal so the GPU context goes back to the pool right away; a
       // workspace can hold many terminals and the browser caps how many contexts exist at once.
@@ -583,6 +685,28 @@ export class TerminalPanelComponent implements AfterViewInit {
       });
     }
     await this.gateway.write(session, data);
+  }
+
+  private scheduleGpuRenderer(): void {
+    if (
+      this.destroyRef.destroyed ||
+      this.webglAddon ||
+      this.gpuRendererScheduled ||
+      !this.visible()
+    ) {
+      return;
+    }
+    this.gpuRendererScheduled = true;
+    this.gpuRendererTimer = window.setTimeout(() => {
+      this.gpuRendererTimer = undefined;
+      if (this.destroyRef.destroyed || !this.visible() || this.webglAddon) {
+        this.gpuRendererScheduled = false;
+        return;
+      }
+      this.zone.runOutsideAngular(() => {
+        void this.enableGpuRenderer();
+      });
+    }, GPU_RENDERER_DEFER_MS);
   }
 
   /**
@@ -636,6 +760,8 @@ export class TerminalPanelComponent implements AfterViewInit {
 
   private async initializeRuntime(): Promise<void> {
     if (this.connectingRuntime() || this.destroyRef.destroyed) return;
+    this.runtimeInitialized = true;
+    this.initialReplayCompleted = false;
     this.connectingRuntime.set(true);
     this.connectionNotice.set(null);
     this.runtimeCleanup?.();
@@ -688,6 +814,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         if (
           this.applyDimensions(event.cols, event.rows) &&
           this.runtimeReady &&
+          this.initialReplayCompleted &&
           previousCols !== event.cols
         ) {
           void this.gateway.redraw(this.session().id);
@@ -738,6 +865,10 @@ export class TerminalPanelComponent implements AfterViewInit {
       // Only now, with the grid settled, is history worth writing.
       await this.gateway.replayInitial(this.session().id);
       if (this.destroyRef.destroyed) return;
+      this.initialReplayCompleted = true;
+      if (this.visible()) {
+        this.scheduleGpuRenderer();
+      }
       // A startup hook can report that the agent has reached its prompt before the PTY returns.
       // Keep that newer state rather than overwriting it with a generic running status.
       const startedStatus = terminalStatusAfterStart(this.session());
@@ -1471,12 +1602,73 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   private writeOutput(data: string, replayed: boolean): void {
+    if (!replayed && this.replayChunksActive) {
+      this.pendingLiveAfterReplay.push(data);
+      return;
+    }
+    if (replayed && this.remoteOutput && data.length > REMOTE_REPLAY_CHUNK_CHARS) {
+      this.writeChunkedReplay(data);
+      return;
+    }
     if (replayed) {
+      this.cancelPendingReplayChunks();
       // The callback runs after this complete history update has been parsed.
       this.replayGate.begin();
       this.terminal.write(data, () => this.replayGate.end());
     } else {
       this.terminal.write(data);
+    }
+  }
+
+  /**
+   * Feeds a large remote scrollback snapshot across animation frames so a 600-row ANSI log
+   * never blocks touch gestures or UI interactions on mobile browsers.
+   */
+  private writeChunkedReplay(data: string): void {
+    this.cancelPendingReplayChunks();
+    const chunks = splitReplayChunks(data, REMOTE_REPLAY_CHUNK_CHARS);
+    this.replayChunksActive = true;
+    this.replayGate.begin();
+    let index = 0;
+
+    const writeNext = (): void => {
+      this.replayChunkFrame = undefined;
+      if (this.destroyRef.destroyed || !this.replayChunksActive) return;
+      const chunk = chunks[index];
+      index += 1;
+      const isLast = index >= chunks.length;
+      if (!isLast) {
+        this.terminal.write(chunk, () => {
+          if (this.destroyRef.destroyed || !this.replayChunksActive) return;
+          this.replayChunkFrame = window.requestAnimationFrame(writeNext);
+        });
+        return;
+      }
+      this.terminal.write(chunk, () => {
+        if (!this.replayChunksActive) return;
+        this.replayChunksActive = false;
+        this.replayGate.end();
+        const queued = this.pendingLiveAfterReplay.splice(0);
+        for (const live of queued) {
+          if (!this.destroyRef.destroyed) {
+            this.terminal.write(live);
+          }
+        }
+      });
+    };
+
+    writeNext();
+  }
+
+  private cancelPendingReplayChunks(): void {
+    if (this.replayChunkFrame !== undefined) {
+      window.cancelAnimationFrame(this.replayChunkFrame);
+      this.replayChunkFrame = undefined;
+    }
+    if (this.replayChunksActive) {
+      this.replayChunksActive = false;
+      this.pendingLiveAfterReplay = [];
+      this.replayGate.end();
     }
   }
 

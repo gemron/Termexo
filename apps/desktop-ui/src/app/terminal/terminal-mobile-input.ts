@@ -1,14 +1,32 @@
-import { Component, computed, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { Component, computed, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 
 import { I18nService, registerTranslations } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import type { AgentType } from '../core/models/workspace.models';
+import type { QuickKey } from './terminal-key-sequences';
 import {
   AGENT_SLASH_COMMANDS,
   filterSlashCommands,
   type TerminalSlashCommand,
 } from './terminal-slash-commands';
+
+interface InlineQuickKey {
+  readonly key: QuickKey;
+  readonly label: string;
+  readonly destructive?: boolean;
+}
+
+const INLINE_QUICK_KEYS: readonly InlineQuickKey[] = [
+  { key: 'escape', label: 'Esc' },
+  { key: 'tab', label: 'Tab' },
+  { key: 'shiftTab', label: '⇧Tab' },
+  { key: 'up', label: '↑' },
+  { key: 'down', label: '↓' },
+  { key: 'enter', label: '↵' },
+  { key: 'ctrlC', label: 'Ctrl+C', destructive: true },
+];
+
+const MAX_HISTORY_ENTRIES = 30;
 
 registerTranslations({
   en: {
@@ -20,6 +38,9 @@ registerTranslations({
     'terminal.mobileSlashButton': 'Insert / command',
     'terminal.mobileSlashLive': 'Open CLI / menu',
     'terminal.mobileSlashSendNow': 'Send now',
+    'terminal.mobileHistoryPrev': 'Previous message',
+    'terminal.mobileHistoryLabel': 'Prev',
+    'terminal.mobileQuickBar': 'Terminal shortcut keys',
   },
   'zh-CN': {
     'terminal.mobileMessage': '输入 / 命令或消息',
@@ -30,6 +51,9 @@ registerTranslations({
     'terminal.mobileSlashButton': '输入 / 命令',
     'terminal.mobileSlashLive': '直发 / 到终端',
     'terminal.mobileSlashSendNow': '立即发送',
+    'terminal.mobileHistoryPrev': '填入上一条已发送消息',
+    'terminal.mobileHistoryLabel': '上一条',
+    'terminal.mobileQuickBar': '终端常用快捷键',
   },
   de: {
     'terminal.mobileMessage': 'Befehl, /Slash oder Nachricht',
@@ -40,13 +64,16 @@ registerTranslations({
     'terminal.mobileSlashButton': '/ Befehl einfügen',
     'terminal.mobileSlashLive': 'CLI / Menü öffnen',
     'terminal.mobileSlashSendNow': 'Sofort senden',
+    'terminal.mobileHistoryPrev': 'Vorherige Nachricht',
+    'terminal.mobileHistoryLabel': 'Zurück',
+    'terminal.mobileQuickBar': 'Terminal-Kurztasten',
   },
 });
 
 /** This field belongs to the page, never to xterm's moving cursor or output renderer. */
 @Component({
   selector: 'app-terminal-mobile-input',
-  imports: [FormsModule, TranslatePipe],
+  imports: [TranslatePipe],
   template: `
     @if (slashMenuOpen()) {
       <div
@@ -100,6 +127,40 @@ registerTranslations({
         </div>
       </div>
     }
+    <div
+      class="quick-bar"
+      role="toolbar"
+      [attr.aria-label]="'terminal.mobileQuickBar' | t"
+      (mousedown)="$event.preventDefault(); $event.stopPropagation()"
+    >
+      @for (item of inlineQuickKeys; track item.key) {
+        <button
+          type="button"
+          class="quick-chip"
+          [class.destructive]="item.destructive"
+          [attr.data-quick-key]="item.key"
+          [disabled]="disabled()"
+          (mousedown)="$event.preventDefault()"
+          (click)="quickKey.emit(item.key)"
+        >
+          {{ item.label }}
+        </button>
+      }
+      @if (hasHistory()) {
+        <button
+          type="button"
+          class="quick-chip history-chip"
+          data-testid="mobile-history-prev"
+          [disabled]="disabled()"
+          [attr.aria-label]="'terminal.mobileHistoryPrev' | t"
+          [title]="'terminal.mobileHistoryPrev' | t"
+          (mousedown)="$event.preventDefault()"
+          (click)="recallPreviousHistory()"
+        >
+          ↺ {{ 'terminal.mobileHistoryLabel' | t }}
+        </button>
+      }
+    </div>
     <form (submit)="$event.preventDefault(); send()" (mousedown)="$event.stopPropagation()">
       @if (supportsSlashCommands()) {
         <button
@@ -119,7 +180,7 @@ registerTranslations({
       <textarea
         #messageInput
         name="terminalMessage"
-        rows="2"
+        rows="1"
         maxlength="32000"
         spellcheck="false"
         autocomplete="off"
@@ -127,19 +188,25 @@ registerTranslations({
         enterkeyhint="send"
         [attr.aria-label]="'terminal.mobileMessage' | t"
         [placeholder]="'terminal.mobileMessage' | t"
-        [ngModel]="text()"
-        (ngModelChange)="onTextChange($event)"
         [disabled]="disabled()"
+        (input)="onInput($event)"
+        (beforeinput)="onBeforeInput($event)"
+        (compositionstart)="onCompositionStart()"
+        (compositionend)="onCompositionEnd($event)"
         (keydown)="onKeydown($event)"
+        (keyup)="onKeyup($event)"
       ></textarea>
       <button
         type="submit"
         class="send-btn"
         [disabled]="disabled() || sending() || !text()"
+        (mousedown)="$event.preventDefault()"
       >
         {{ 'terminal.mobileSend' | t }}
       </button>
-      <small>{{ (failed() ? 'terminal.mobileSendFailed' : 'terminal.mobileHint') | t }}</small>
+      @if (failed()) {
+        <small class="send-error" role="alert">{{ 'terminal.mobileSendFailed' | t }}</small>
+      }
     </form>
   `,
   styles: `
@@ -239,11 +306,49 @@ registerTranslations({
       background: var(--surface-2);
       color: var(--text);
     }
+    .quick-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding: 6px 10px 0;
+      -webkit-overflow-scrolling: touch;
+    }
+    .quick-bar::-webkit-scrollbar {
+      display: none;
+    }
+    .quick-chip {
+      flex: 0 0 auto;
+      min-width: 34px;
+      height: 28px;
+      padding: 0 9px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface-0);
+      color: var(--text-secondary, var(--text));
+      font: 600 var(--ui-text-12)/1 var(--mono);
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .quick-chip:active:enabled {
+      border-color: var(--accent, var(--border));
+      color: var(--accent, var(--text));
+      background: color-mix(in srgb, var(--accent, #58c7a0) 14%, var(--surface-0));
+    }
+    .quick-chip.destructive {
+      color: var(--danger, var(--color-error));
+    }
+    .history-chip {
+      margin-left: auto;
+      font-family: inherit;
+      font-weight: 500;
+    }
     form {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
       gap: 6px 8px;
-      padding: 8px 10px;
+      padding: 6px 10px max(8px, env(safe-area-inset-bottom));
     }
     form:not(:has(.slash-toggle)) {
       grid-template-columns: minmax(0, 1fr) auto;
@@ -256,7 +361,8 @@ registerTranslations({
       border-radius: 6px;
       background: var(--surface-0);
       color: var(--accent, var(--text));
-      font: 700 var(--ui-text-16)/1 var(--mono);
+      font: 700 max(16px, var(--ui-text-16))/1 var(--mono);
+      touch-action: manipulation;
     }
     .slash-toggle.active {
       border-color: var(--accent, #58c7a0);
@@ -265,30 +371,37 @@ registerTranslations({
     textarea {
       min-width: 0;
       width: 100%;
-      min-height: 46px;
+      min-height: 40px;
       max-height: 110px;
       resize: none;
-      font: var(--ui-text-16)/1.4 var(--mono);
+      overflow-y: auto;
+      font: max(16px, var(--ui-text-16))/1.4 var(--mono);
       color: var(--text);
       background: var(--surface-0);
-      padding: 7px 9px;
+      padding: 8px 9px;
       border: 1px solid var(--border);
       border-radius: 6px;
     }
     .send-btn {
       align-self: stretch;
-      padding: 0 12px;
+      padding: 0 14px;
+      border: 1px solid color-mix(in srgb, var(--accent, #58c7a0) 35%, var(--border));
       border-radius: 6px;
       color: var(--text);
-      background: var(--surface-2);
+      background: color-mix(in srgb, var(--accent, #58c7a0) 18%, var(--surface-2));
+      font-weight: 600;
+      touch-action: manipulation;
+    }
+    .send-btn:active:enabled {
+      background: color-mix(in srgb, var(--accent, #58c7a0) 30%, var(--surface-2));
     }
     button:disabled {
       opacity: 0.45;
     }
-    small {
+    .send-error {
       grid-column: 1 / -1;
-      color: var(--text-muted);
-      font-size: var(--ui-text-10);
+      color: var(--danger, var(--color-error, #e06c75));
+      font-size: var(--ui-text-11);
     }
   `,
 })
@@ -300,12 +413,19 @@ export class TerminalMobileInputComponent {
   readonly disabled = input(false);
   readonly sendText = input.required<(text: string) => Promise<void>>();
   readonly sendRaw = input<((data: string) => Promise<void>) | null>(null);
+  readonly quickKey = output<QuickKey>();
 
+  protected readonly inlineQuickKeys = INLINE_QUICK_KEYS;
   protected readonly text = signal('');
   protected readonly sending = signal(false);
   protected readonly failed = signal(false);
   protected readonly slashDismissed = signal(false);
   protected readonly activeIndex = signal(0);
+  private readonly history = signal<readonly string[]>([]);
+  private historyCursor = -1;
+  protected readonly hasHistory = computed(() => this.history().length > 0);
+  private composing = false;
+  private shiftHeld = false;
 
   protected readonly supportsSlashCommands = computed(
     () => (AGENT_SLASH_COMMANDS[this.agentType()]?.length ?? 0) > 0,
@@ -324,12 +444,72 @@ export class TerminalMobileInputComponent {
         this.activeIndex.set(0);
       }
     });
+    // Mirror programmatic draft changes (slash selection, clear after send, tests) into the DOM
+    // without touching `textarea.value` while a mobile IME composition is active.
+    effect(() => {
+      const value = this.text();
+      const input = this.messageInput()?.nativeElement;
+      if (input && !this.composing && input.value !== value) {
+        input.value = value;
+        this.resizeTextarea(input);
+      }
+    });
+  }
+
+  protected onInput(event: Event): void {
+    const target = event.target as HTMLTextAreaElement;
+    this.onTextChange(target.value);
+    this.resizeTextarea(target);
+  }
+
+  protected onCompositionStart(): void {
+    this.composing = true;
+  }
+
+  protected onCompositionEnd(event: Event): void {
+    this.composing = false;
+    const target = event.target as HTMLTextAreaElement;
+    this.onTextChange(target.value);
+    this.resizeTextarea(target);
+  }
+
+  protected onBeforeInput(event: Event): void {
+    const inputEvent = event as InputEvent;
+    // Android virtual keyboards with enterkeyhint="send" frequently send keydown(keyCode=229)
+    // and then dispatch beforeinput(insertLineBreak) when tapping the Send/Enter key.
+    if (
+      inputEvent.inputType === 'insertLineBreak' &&
+      !this.composing &&
+      !inputEvent.isComposing &&
+      !this.shiftHeld
+    ) {
+      inputEvent.preventDefault();
+      if (this.tryAcceptSlashSuggestion()) {
+        return;
+      }
+      void this.send();
+    }
   }
 
   protected onTextChange(value: string): void {
     this.text.set(value);
     this.slashDismissed.set(false);
     this.activeIndex.set(0);
+    this.historyCursor = -1;
+  }
+
+  protected recallPreviousHistory(): void {
+    const entries = this.history();
+    if (!entries.length || this.disabled()) return;
+    const nextCursor = this.historyCursor < 0 ? entries.length - 1 : Math.max(0, this.historyCursor - 1);
+    this.historyCursor = nextCursor;
+    this.setDraft(entries[nextCursor]);
+    this.slashDismissed.set(true);
+    const input = this.messageInput()?.nativeElement;
+    if (input) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
   }
 
   protected toggleSlashTrigger(): void {
@@ -337,13 +517,13 @@ export class TerminalMobileInputComponent {
     if (this.slashMenuOpen()) {
       this.slashDismissed.set(true);
       if (this.text() === '/') {
-        this.text.set('');
+        this.setDraft('');
       }
       return;
     }
     this.slashDismissed.set(false);
     if (!this.text().startsWith('/')) {
-      this.text.set('/' + this.text().replace(/^\s+/, ''));
+      this.setDraft('/' + this.text().replace(/^\s+/, ''));
     }
     this.activeIndex.set(0);
     this.messageInput()?.nativeElement.focus();
@@ -354,7 +534,7 @@ export class TerminalMobileInputComponent {
   }
 
   protected applyCommand(item: TerminalSlashCommand): void {
-    this.text.set(item.acceptsArgs ? `${item.command} ` : item.command);
+    this.setDraft(item.acceptsArgs ? `${item.command} ` : item.command);
     this.slashDismissed.set(true);
     this.messageInput()?.nativeElement.focus();
   }
@@ -362,7 +542,7 @@ export class TerminalMobileInputComponent {
   protected async runCommandNow(item: TerminalSlashCommand): Promise<void> {
     if (this.disabled() || this.sending()) return;
     this.slashDismissed.set(true);
-    this.text.set(item.command);
+    this.setDraft(item.command);
     await this.send();
   }
 
@@ -375,7 +555,7 @@ export class TerminalMobileInputComponent {
       await raw('/');
       this.slashDismissed.set(true);
       if (this.text().startsWith('/')) {
-        this.text.set('');
+        this.setDraft('');
       }
     } catch {
       this.failed.set(true);
@@ -385,7 +565,8 @@ export class TerminalMobileInputComponent {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
-    if (event.isComposing || event.keyCode === 229) return;
+    this.shiftHeld = event.shiftKey;
+    if (event.isComposing || this.composing || event.keyCode === 229) return;
     if (this.slashMenuOpen()) {
       const suggestions = this.slashSuggestions();
       if (event.key === 'ArrowDown') {
@@ -412,10 +593,8 @@ export class TerminalMobileInputComponent {
         return;
       }
       if (event.key === 'Enter' && !event.shiftKey) {
-        const picked = suggestions[this.activeIndex()];
-        if (picked && this.text().toLowerCase() !== picked.command.toLowerCase()) {
+        if (this.tryAcceptSlashSuggestion()) {
           event.preventDefault();
-          this.applyCommand(picked);
           return;
         }
       }
@@ -425,21 +604,80 @@ export class TerminalMobileInputComponent {
     void this.send();
   }
 
+  protected onKeyup(event: KeyboardEvent): void {
+    this.shiftHeld = event.shiftKey;
+  }
+
   protected async send(): Promise<void> {
-    const text = this.text();
+    const input = this.messageInput()?.nativeElement;
+    const wasComposing = this.composing;
+    const text = input && wasComposing ? input.value : this.text() || input?.value || '';
     if (!text || this.disabled() || this.sending()) return;
     this.sending.set(true);
     this.failed.set(false);
+    this.recordHistory(text);
+
+    // Clear optimistically so tapping Send feels immediate like a desktop terminal or native chat
+    // app; if delivery fails, the unsent draft is restored automatically unless the user moved on.
+    this.composing = false;
+    this.text.set('');
+    this.slashDismissed.set(false);
+    this.historyCursor = -1;
+    if (input) {
+      input.value = '';
+      this.resizeTextarea(input);
+      if (wasComposing && document.activeElement === input) {
+        // Reset Android IME's active composing span so the next tap starts fresh.
+        input.blur();
+        input.focus();
+      }
+    }
+
     try {
       await this.sendText()(text);
-      if (this.text() === text) {
-        this.text.set('');
-        this.slashDismissed.set(false);
-      }
     } catch {
       this.failed.set(true);
+      const current = input && this.composing ? input.value : this.text();
+      if (!current) {
+        this.setDraft(text);
+      }
     } finally {
       this.sending.set(false);
     }
+  }
+
+  private recordHistory(entry: string): void {
+    this.history.update((entries) => {
+      if (entries[entries.length - 1] === entry) {
+        return entries;
+      }
+      const next = [...entries, entry];
+      return next.length > MAX_HISTORY_ENTRIES ? next.slice(next.length - MAX_HISTORY_ENTRIES) : next;
+    });
+  }
+
+  private tryAcceptSlashSuggestion(): boolean {
+    if (!this.slashMenuOpen()) return false;
+    const picked = this.slashSuggestions()[this.activeIndex()];
+    if (picked && this.text().toLowerCase() !== picked.command.toLowerCase()) {
+      this.applyCommand(picked);
+      return true;
+    }
+    return false;
+  }
+
+  private setDraft(value: string): void {
+    this.composing = false;
+    this.text.set(value);
+    const input = this.messageInput()?.nativeElement;
+    if (input && input.value !== value) {
+      input.value = value;
+      this.resizeTextarea(input);
+    }
+  }
+
+  private resizeTextarea(element: HTMLTextAreaElement): void {
+    element.style.height = 'auto';
+    element.style.height = `${Math.min(Math.max(element.scrollHeight, 40), 110)}px`;
   }
 }

@@ -103,4 +103,103 @@ describe('mobile terminal input', () => {
     expect(sendRaw).toHaveBeenCalledExactlyOnceWith('/');
     expect(view.text()).toBe('');
   });
+
+  it('enables and sends live Android/iOS IME text during active composition without dropping words', async () => {
+    const { fixture, view, send } = create();
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    const sendButton = fixture.nativeElement.querySelector('button[type="submit"]') as HTMLButtonElement;
+    document.body.append(fixture.nativeElement);
+    textarea.focus();
+
+    // Simulate Android predictive / Pinyin keyboard starting composition and updating textarea value.
+    textarea.dispatchEvent(new Event('compositionstart'));
+    textarea.value = '你好world';
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(sendButton.disabled).toBe(false);
+    expect(view.text()).toBe('你好world');
+
+    await view.send();
+    fixture.detectChanges();
+    expect(send).toHaveBeenCalledExactlyOnceWith('你好world');
+    expect(view.text()).toBe('');
+    expect(textarea.value).toBe('');
+    fixture.nativeElement.remove();
+  });
+
+  it('sends on Android soft-keyboard beforeinput insertLineBreak after keydown 229', async () => {
+    const { fixture, send } = create();
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    textarea.value = 'check status';
+    textarea.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    // Android virtual keyboard emits keydown(keyCode=229) followed by beforeinput(insertLineBreak).
+    const keydown = new KeyboardEvent('keydown', { key: 'Unidentified' });
+    Object.defineProperty(keydown, 'keyCode', { value: 229 });
+    textarea.dispatchEvent(keydown);
+
+    const beforeInput = new InputEvent('beforeinput', {
+      inputType: 'insertLineBreak',
+      cancelable: true,
+    });
+    textarea.dispatchEvent(beforeInput);
+    await Promise.resolve();
+
+    expect(beforeInput.defaultPrevented).toBe(true);
+    expect(send).toHaveBeenCalledExactlyOnceWith('check status');
+  });
+
+  it('emits inline quick-bar keys and recalls previously sent messages in order', async () => {
+    const { fixture, view, send } = create();
+    const emittedKeys: string[] = [];
+    fixture.componentInstance.quickKey.subscribe((key) => emittedKeys.push(key));
+    fixture.detectChanges();
+
+    const escBtn = fixture.nativeElement.querySelector('[data-quick-key="escape"]') as HTMLButtonElement;
+    const enterBtn = fixture.nativeElement.querySelector('[data-quick-key="enter"]') as HTMLButtonElement;
+    escBtn.click();
+    enterBtn.click();
+    expect(emittedKeys).toEqual(['escape', 'enter']);
+
+    // History button appears after sending messages and walks backward through them.
+    expect(fixture.nativeElement.querySelector('[data-testid="mobile-history-prev"]')).toBeNull();
+    view.text.set('first prompt');
+    await view.send();
+    view.text.set('second prompt');
+    await view.send();
+    fixture.detectChanges();
+    expect(send).toHaveBeenCalledTimes(2);
+
+    const historyBtn = fixture.nativeElement.querySelector(
+      '[data-testid="mobile-history-prev"]',
+    ) as HTMLButtonElement;
+    expect(historyBtn).not.toBeNull();
+    historyBtn.click();
+    fixture.detectChanges();
+    expect(view.text()).toBe('second prompt');
+
+    historyBtn.click();
+    fixture.detectChanges();
+    expect(view.text()).toBe('first prompt');
+  });
+
+  it('clears the draft optimistically on send and restores it if delivery fails', async () => {
+    let fail!: (error: Error) => void;
+    const { fixture, view } = create(
+      vi.fn(() => new Promise<void>((_, reject) => { fail = reject; })),
+    );
+    view.text.set('deploy now');
+    const pending = view.send();
+    fixture.detectChanges();
+    // Immediately cleared for 0ms perceived latency.
+    expect(view.text()).toBe('');
+
+    fail(new Error('network lost'));
+    await pending;
+    fixture.detectChanges();
+    expect(view.text()).toBe('deploy now');
+    expect(fixture.nativeElement.querySelector('.send-error')).not.toBeNull();
+  });
 });

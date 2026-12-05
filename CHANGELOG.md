@@ -8,6 +8,7 @@ Release notes for every Termexo version, newest first. The current release is su
 - **Linux ARM64**. Added native Debian packages, application archives, npm payload selection, and the ARM64 installer path for in-app updates.
 - **Windows npm upgrades**. The launcher runs a versioned copy outside `node_modules`, and in-app updates restart through the newly installed launcher.
 - **Native context handoff**. Supported Agent CLIs receive the first prompt at launch, with terminal input as a fallback.
+- **Mobile and remote terminals**. Improved keyboard and IME submission, added inline quick keys and message history, and deferred terminal attachment until a remote tab becomes visible. Large scrollback replays are streamed across frames.
 
 ## V0.20.1
 

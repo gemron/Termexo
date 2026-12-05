@@ -5,7 +5,7 @@ import { I18nService } from '../core/i18n/i18n.service';
 import type { TerminalSession } from '../core/models/workspace.models';
 import { PtyBackendService } from '../core/services/pty-backend.service';
 import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
-import { TerminalPanelComponent } from './terminal-panel';
+import { splitReplayChunks, TerminalPanelComponent } from './terminal-panel';
 
 interface AttachmentHandlers {
   terminal: Terminal;
@@ -150,21 +150,36 @@ describe('terminal view attachment', () => {
     }
   });
 
-  it('sends a mobile draft and Enter in one acknowledged write with bracketed paste preserved', async () => {
-    handlers.runtimeReady = true;
-    vi.spyOn(handlers.terminal, 'modes', 'get').mockReturnValue({ ...handlers.terminal.modes, bracketedPasteMode: true });
-    vi.spyOn(handlers.terminal, 'scrollToBottom').mockImplementation(() => undefined);
+  it('sends mobile drafts and Enter as separate PTY writes and tracks runtimeReady reactively', async () => {
     const mobile = fixture.componentInstance as unknown as {
+      mobileInputDisabled(): boolean;
       sendMobileText(text: string): Promise<void>;
       sendMobileRaw(data: string): Promise<void>;
     };
+    expect(mobile.mobileInputDisabled()).toBe(true);
+    handlers.runtimeReady = true;
+    expect(mobile.mobileInputDisabled()).toBe(false);
+
+    vi.spyOn(handlers.terminal, 'modes', 'get').mockReturnValue({
+      ...handlers.terminal.modes,
+      bracketedPasteMode: true,
+    });
+    vi.spyOn(handlers.terminal, 'scrollToBottom').mockImplementation(() => undefined);
+
+    // Multi-line text uses bracketed paste with LF newlines, followed by a separate Enter write.
     await mobile.sendMobileText('first\nsecond');
-    expect(gateway.write).toHaveBeenCalledExactlyOnceWith(session, '\x1b[200~first\rsecond\x1b[201~\r');
+    expect(gateway.write).toHaveBeenNthCalledWith(1, session, '\x1b[200~first\nsecond\x1b[201~');
+    expect(gateway.write).toHaveBeenNthCalledWith(2, session, '\r');
+    expect(gateway.write).toHaveBeenCalledTimes(2);
     gateway.write.mockClear();
-    // Single-line slash commands bypass bracketed paste so CLI slash menus trigger cleanly.
+
+    // Single-line slash commands and regular prompts bypass bracketed paste and submit separately.
     await mobile.sendMobileText('/compact');
-    expect(gateway.write).toHaveBeenCalledExactlyOnceWith(session, '/compact\r');
+    expect(gateway.write).toHaveBeenNthCalledWith(1, session, '/compact');
+    expect(gateway.write).toHaveBeenNthCalledWith(2, session, '\r');
+    expect(gateway.write).toHaveBeenCalledTimes(2);
     gateway.write.mockClear();
+
     await mobile.sendMobileRaw('/');
     expect(gateway.write).toHaveBeenCalledExactlyOnceWith(session, '/');
     gateway.write.mockRejectedValueOnce(new Error('connection lost'));
@@ -346,5 +361,85 @@ describe('terminal view attachment', () => {
     expect(gateway.replayInitial).toHaveBeenCalledExactlyOnceWith(session.id);
     expect(gateway.start).not.toHaveBeenCalled();
     expect(statuses).not.toHaveBeenCalled();
+  });
+
+  it('does not trigger a duplicate redraw when terminal-resized fires before initial replay finishes', async () => {
+    let resizedHandler!: (event: { terminalId: string; cols: number; rows: number }) => void;
+    gateway.onResized.mockImplementation(async (cb) => {
+      resizedHandler = cb;
+      return stopResize;
+    });
+    gateway.replayInitial.mockImplementationOnce(async () => {
+      // Simulate the backend broadcasting a column resize while the initial connect is settling.
+      resizedHandler({ terminalId: session.id, cols: 46, rows: 24 });
+    });
+    await handlers.initializeRuntime();
+    expect(gateway.replayInitial).toHaveBeenCalledExactlyOnceWith(session.id);
+    expect(gateway.redraw).not.toHaveBeenCalled();
+    expect(handlers.terminal.cols).toBe(46);
+
+    // Subsequent column resizes after initial replay still trigger redraw normally.
+    resizedHandler({ terminalId: session.id, cols: 60, rows: 24 });
+    expect(gateway.redraw).toHaveBeenCalledExactlyOnceWith(session.id);
+  });
+
+  it('attaches hidden remote terminals lazily only when they become visible', async () => {
+    fixture.destroy();
+    handlers.terminal.dispose();
+    remote();
+    fixture = TestBed.createComponent(TerminalPanelComponent);
+    fixture.componentRef.setInput('session', { ...session, status: 'RUNNING' });
+    fixture.componentRef.setInput('visible', false);
+    handlers = fixture.componentInstance as unknown as AttachmentHandlers;
+    vi.spyOn(handlers.terminal, 'writeln').mockImplementation(() => undefined);
+    handlers.viewReady = true;
+    fixture.detectChanges();
+
+    expect(gateway.connect).not.toHaveBeenCalled();
+    expect(gateway.start).not.toHaveBeenCalled();
+    expect(gateway.replayInitial).not.toHaveBeenCalled();
+
+    // Switching to the tab attaches it on demand.
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(gateway.replayInitial).toHaveBeenCalledExactlyOnceWith(session.id));
+  });
+
+  it('streams large remote replays across animation frames without reordering live output', () => {
+    remotePanel();
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    const written: string[] = [];
+    const callbacks: Array<(() => void) | undefined> = [];
+    vi.spyOn(handlers.terminal, 'write').mockImplementation((data, callback) => {
+      written.push(String(data));
+      callbacks.push(callback);
+    });
+
+    const line = '0123456789'.repeat(100) + '\n';
+    const largeReplay = line.repeat(40); // ~40 KB > 24 KB chunk size
+    expect(splitReplayChunks(largeReplay).length).toBeGreaterThan(1);
+
+    handlers.handleOutput(largeReplay, true);
+    handlers.handleOutput('LIVE_TAIL', false);
+    // First RAF flushes TerminalOutputBuffer -> starts chunk 1 of chunked replay.
+    frames.shift()?.(0);
+    expect(written.length).toBe(1);
+    expect(handlers.replayGate.replaying).toBe(true);
+
+    // Drain remaining replay chunks across animation frames.
+    while (callbacks.length > 0 || frames.length > 0) {
+      const cb = callbacks.shift();
+      cb?.();
+      const nextFrame = frames.shift();
+      nextFrame?.(0);
+    }
+
+    expect(handlers.replayGate.replaying).toBe(false);
+    expect(written.join('')).toBe(largeReplay + 'LIVE_TAIL');
+    expect(written[written.length - 1]).toBe('LIVE_TAIL');
   });
 });
