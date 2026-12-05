@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.21.3
+
+- The tray icon appears at startup and stays available when the workbench is reopened. The floating widget stays visible in the background when enabled.
+- The redesigned close dialog offers background operation, exit, and cancel. It can remember your choice. Settings → Window behavior lets you ask every time, keep Termexo running, or exit when the main window closes.
+
 ## V0.21.2
 
 - **Background operation**. Closing the workbench offers to keep running, exit, or cancel. Restore the window from the Windows tray, the macOS menu bar or Dock, or the Linux tray or taskbar. Exiting stops the terminal process trees that Termexo manages.

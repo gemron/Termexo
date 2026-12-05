@@ -157,6 +157,10 @@ pub const REMOTE_ALLOWED: &[&str] = &[
 
 /// Commands a remote client must never reach, with the reason each one is held back.
 pub const REMOTE_DENIED: &[&str] = &[
+    // Main-window close prompts and shutdown belong to the local desktop.
+    "init_window_close_prompt",
+    "set_window_close_behavior",
+    "resolve_window_close_prompt",
     // Selects executable local plugin code on the desktop host.
     // MCP grants access to the desktop independently of a remote workbench session.
     "get_mcp_server_status",
@@ -480,12 +484,13 @@ mod tests {
     /// command cannot silently default to either side of the boundary.
     fn registered_commands() -> Vec<String> {
         let source = include_str!("../lib.rs");
-        let start = source
-            .find("generate_handler![")
+        let (_, body) = source
+            .split_once("generate_handler![")
             .expect("lib.rs should register commands through generate_handler!");
-        let body = &source[start..];
-        let end = body.find(']').expect("the handler list should be closed");
-        body[..end]
+        let (handlers, _) = body
+            .split_once("])")
+            .expect("the handler list should be closed");
+        handlers
             .lines()
             // A handler may live outside commands:: (for example the desktop WeChat adapter).
             .filter_map(|line| line.trim().strip_suffix(','))

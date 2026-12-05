@@ -159,6 +159,7 @@ import {
 import { CreateWorkspaceDialogComponent } from './dialogs/create-workspace-dialog';
 import { DirectoryPromptDialogComponent } from './dialogs/directory-prompt-dialog';
 import { WebviewUpgradeDialogComponent } from './dialogs/webview-upgrade-dialog';
+import { WindowCloseDialogComponent } from './dialogs/window-close-dialog';
 import { BackgroundSessionDialogComponent } from './dialogs/background-session-dialog';
 import { DeleteWorkspaceDialogComponent } from './dialogs/delete-workspace-dialog';
 import { EditWorkspaceDialogComponent } from './dialogs/edit-workspace-dialog';
@@ -369,6 +370,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     TodoBoardComponent,
     TranslatePipe,
     WebviewUpgradeDialogComponent,
+    WindowCloseDialogComponent,
     WorkspaceSidebarComponent,
   ],
   templateUrl: './app.html',

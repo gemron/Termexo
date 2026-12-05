@@ -1262,6 +1262,10 @@
 
 }
 
+@if (windowControls.closePromptOpen()) {
+  <app-window-close-dialog />
+}
+
 <!-- Covers everything until the remote socket is authenticated; renders nothing on the desktop. -->
 @defer (when remoteMode) {
   <app-remote-access-gate />

@@ -59,10 +59,12 @@ import { AGENT_ICONS } from '../core/models/workspace.models';
 import { ProjectLinksComponent } from './project-links';
 import { AgentInstallPanelComponent } from './agent-install-panel';
 import { isTauriRuntime } from '../core/services/tauri-runtime';
+import { WindowControlsService, type WindowCloseBehavior } from '../core/services/window-controls.service';
 
 export type SettingsTab =
   | 'diagnostics'
   | 'appearance'
+  | 'window'
   | 'updates'
   | 'cli'
   | 'accounts'
@@ -203,6 +205,26 @@ const DEFAULT_ALERT_THRESHOLD = 80;
           @switch (tab()) {
             @case ('appearance') {
               <app-appearance-panel />
+            }
+            @case ('window') {
+              <section class="profile-editor window-close-settings" aria-labelledby="window-settings-title">
+                <h3 id="window-settings-title">{{ 'windowClose.settings' | t }}</h3>
+                <label>
+                  <span>{{ 'windowClose.onClose' | t }}</span>
+                  <select class="select" [value]="windowControls.closeBehavior()"
+                    [disabled]="windowControls.closeBehaviorSaving()"
+                    aria-describedby="window-settings-hint"
+                    (change)="setWindowCloseBehavior($any($event.target))">
+                    <option value="ask">{{ 'windowClose.ask' | t }}</option>
+                    <option value="background">{{ 'windowClose.background' | t }}</option>
+                    <option value="exit">{{ 'windowClose.exit' | t }}</option>
+                  </select>
+                </label>
+                <p id="window-settings-hint" class="field-hint">{{ 'windowClose.settingsHint' | t }}</p>
+                @if (windowControls.closeBehaviorError()) {
+                  <p class="field-error" role="alert">{{ 'windowClose.settingsError' | t }}</p>
+                }
+              </section>
             }
             @case ('diagnostics') {
               <section class="diagnostic-panel card">
@@ -1350,6 +1372,7 @@ const DEFAULT_ALERT_THRESHOLD = 80;
 export class AgentSettingsDialogComponent {
   private readonly i18n = inject(I18nService);
   private readonly agents = inject(AgentService);
+  protected readonly windowControls = inject(WindowControlsService);
   protected readonly credentialStorage = computed(() => {
     // A remote browser's OS does not identify the desktop that stores the credentials.
     if (!isTauriRuntime()) return this.i18n.t('settings.hostCredentialStorage');
@@ -1428,6 +1451,9 @@ export class AgentSettingsDialogComponent {
         { id: 'accounts', label: 'settings.tabAccounts', icon: 'users', keywords: 'settings.accountSearchTerms' },
         { id: 'cli', label: 'settings.tabCli', icon: 'download', keywords: 'settings.installSearchTerms' },
         { id: 'appearance', label: 'appearance.title', icon: 'palette', keywords: 'appearance.search' },
+        ...(this.windowControls.canSetCloseBehavior
+          ? [{ id: 'window' as const, label: 'windowClose.settings', icon: 'layout', keywords: 'windowClose.search' }]
+          : []),
       ],
     },
     {
@@ -1449,6 +1475,11 @@ export class AgentSettingsDialogComponent {
       ],
     },
   ];
+
+  protected async setWindowCloseBehavior(select: HTMLSelectElement): Promise<void> {
+    await this.windowControls.setCloseBehavior(select.value as WindowCloseBehavior);
+    select.value = this.windowControls.closeBehavior();
+  }
 
   protected readonly visibleGroups = computed(() => {
     const query = this.categoryQuery().trim().toLocaleLowerCase();

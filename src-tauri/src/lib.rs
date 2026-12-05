@@ -190,6 +190,7 @@ pub fn run() {
             {
                 app.manage(window_tray::CloseState::default());
                 app.on_menu_event(window_tray::handle_menu_event);
+                window_tray::ensure_tray(app.handle());
             }
 
             let remote = RemoteAccessManager::new(app.handle().clone(), events);
@@ -202,6 +203,12 @@ pub fn run() {
             tauri::async_runtime::spawn(async move { mcp.start_if_enabled().await });
             floating_widget::init_on_startup(app.handle());
             Ok(())
+        })
+        .on_page_load(|_webview, _payload| {
+            #[cfg(desktop)]
+            if _payload.event() == tauri::webview::PageLoadEvent::Started {
+                window_tray::reset_frontend_prompt(&_webview);
+            }
         })
         .on_window_event(|window, event| match event {
             #[cfg(desktop)]
@@ -221,7 +228,7 @@ pub fn run() {
             }
             #[cfg(target_os = "linux")]
             tauri::WindowEvent::Focused(true) if window.label() == "main" => {
-                window_tray::restore_from_taskbar(window);
+                window_tray::refresh_tray(window);
             }
             tauri::WindowEvent::Moved(position) => {
                 if window.label() == floating_widget::WINDOW_LABEL {
@@ -231,6 +238,12 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(desktop)]
+            window_tray::init_window_close_prompt,
+            #[cfg(desktop)]
+            window_tray::set_window_close_behavior,
+            #[cfg(desktop)]
+            window_tray::resolve_window_close_prompt,
             commands::mcp::get_mcp_server_status,
             commands::mcp::update_mcp_server_settings,
             commands::mcp::regenerate_mcp_server_token,

@@ -1,21 +1,66 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Window};
+use tauri::{AppHandle, Emitter, Manager, Webview, Window};
 use tauri_plugin_dialog::{
     DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
 
+use crate::database::WorkspaceDatabase;
+
 const TRAY_ID: &str = "termexo-background";
 const SHOW_ID: &str = "termexo-tray-show";
 const EXIT_ID: &str = "termexo-tray-exit";
+const BEHAVIOR_KEY: &str = "window_close_behavior";
+const CLOSE_EVENT: &str = "termexo:window-close-requested";
 
 #[derive(Default)]
 pub(crate) struct CloseState {
     prompt_open: AtomicBool,
-    in_background: AtomicBool,
-    restore_widget: AtomicBool,
+    frontend_ready: AtomicBool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CloseBehavior {
+    #[default]
+    Ask,
+    Background,
+    Exit,
+}
+
+impl CloseBehavior {
+    fn load(database: &WorkspaceDatabase) -> Result<Self, String> {
+        let value = database
+            .read_app_setting(BEHAVIOR_KEY)
+            .map_err(|error| error.to_string())?;
+        Ok(match value.as_deref() {
+            Some("background") => Self::Background,
+            Some("exit") => Self::Exit,
+            _ => Self::Ask,
+        })
+    }
+
+    fn save(self, database: &WorkspaceDatabase) -> Result<(), String> {
+        let value = match self {
+            Self::Ask => "ask",
+            Self::Background => "background",
+            Self::Exit => "exit",
+        };
+        database
+            .write_app_setting(BEHAVIOR_KEY, value)
+            .map_err(|error| error.to_string())
+    }
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CloseChoice {
+    Background,
+    Exit,
+    Cancel,
 }
 
 struct Labels {
@@ -83,14 +128,109 @@ fn labels() -> Labels {
 
 pub(crate) fn request_close(window: &Window) {
     let app = window.app_handle();
-    if app
-        .state::<CloseState>()
-        .prompt_open
-        .swap(true, Ordering::AcqRel)
-    {
+    let state = app.state::<CloseState>();
+    if state.prompt_open.load(Ordering::Acquire) {
         return;
     }
 
+    let behavior = CloseBehavior::load(&app.state::<WorkspaceDatabase>()).unwrap_or_else(|error| {
+        tracing::warn!(%error, "could not load the Termexo close behavior");
+        CloseBehavior::Ask
+    });
+    match behavior {
+        CloseBehavior::Background => {
+            if let Err(error) = hide_to_background(window) {
+                report_background_error(window, &error);
+            }
+        }
+        CloseBehavior::Exit => app.exit(0),
+        CloseBehavior::Ask => {
+            if state.prompt_open.swap(true, Ordering::AcqRel) {
+                return;
+            }
+            if !state.frontend_ready.load(Ordering::Acquire)
+                || window
+                    .emit_to(tauri::EventTarget::webview_window("main"), CLOSE_EVENT, ())
+                    .is_err()
+            {
+                show_native_prompt(window);
+            }
+        }
+    }
+}
+
+pub(crate) fn reset_frontend_prompt(webview: &Webview) {
+    if webview.label() == "main" {
+        if let Some(state) = webview.try_state::<CloseState>() {
+            if state.frontend_ready.swap(false, Ordering::AcqRel) {
+                state.prompt_open.store(false, Ordering::Release);
+            }
+        }
+    }
+}
+
+fn main_app(window: &Window) -> Result<&AppHandle, String> {
+    if window.label() != "main" {
+        return Err("Only the main window can change the close behavior".into());
+    }
+    Ok(window.app_handle())
+}
+
+#[tauri::command]
+pub(crate) fn init_window_close_prompt(window: Window) -> Result<CloseBehavior, String> {
+    let app = main_app(&window)?;
+    app.state::<CloseState>()
+        .frontend_ready
+        .store(true, Ordering::Release);
+    CloseBehavior::load(&app.state::<WorkspaceDatabase>())
+}
+
+#[tauri::command]
+pub(crate) fn set_window_close_behavior(
+    window: Window,
+    behavior: CloseBehavior,
+) -> Result<(), String> {
+    let app = main_app(&window)?;
+    behavior.save(&app.state::<WorkspaceDatabase>())
+}
+
+#[tauri::command]
+pub(crate) fn resolve_window_close_prompt(
+    window: Window,
+    choice: CloseChoice,
+    remember: bool,
+) -> Result<(), String> {
+    let app = main_app(&window)?;
+    let state = app.state::<CloseState>();
+    if !state.prompt_open.load(Ordering::Acquire) || !state.frontend_ready.load(Ordering::Acquire) {
+        return Err("No close prompt is open".into());
+    }
+    match choice {
+        CloseChoice::Background => {
+            hide_to_background(&window)?;
+            if remember {
+                if let Err(error) =
+                    CloseBehavior::Background.save(&app.state::<WorkspaceDatabase>())
+                {
+                    restore_window(app);
+                    return Err(error);
+                }
+            }
+        }
+        CloseChoice::Exit if remember => {
+            CloseBehavior::Exit.save(&app.state::<WorkspaceDatabase>())?
+        }
+        CloseChoice::Exit | CloseChoice::Cancel => {}
+    }
+    state.prompt_open.store(false, Ordering::Release);
+    if matches!(choice, CloseChoice::Exit) {
+        app.exit(0);
+    }
+    Ok(())
+}
+
+fn show_native_prompt(window: &Window) {
+    let app = window.app_handle();
     let labels = labels();
     let owner = window.clone();
     app.dialog()
@@ -113,14 +253,8 @@ pub(crate) fn request_close(window: &Window) {
                     if choice == labels.exit {
                         app.exit(0);
                     } else if choice == labels.background {
-                        if let Err(error) = hide_to_tray(&owner, &labels) {
-                            tracing::warn!(%error, "could not hide Termexo to the system tray");
-                            app.dialog()
-                                .message(labels.tray_error)
-                                .title("Termexo")
-                                .kind(MessageDialogKind::Error)
-                                .parent(&owner)
-                                .show(|_| {});
+                        if let Err(error) = hide_to_background(&owner) {
+                            report_background_error(&owner, &error);
                         }
                     }
                 }
@@ -131,6 +265,18 @@ pub(crate) fn request_close(window: &Window) {
                 tracing::warn!(%error, "could not apply the Termexo close choice");
             }
         });
+}
+
+fn report_background_error(window: &Window, error: &str) {
+    tracing::warn!(%error, "could not keep Termexo running in the background");
+    window
+        .app_handle()
+        .dialog()
+        .message(labels().tray_error)
+        .title("Termexo")
+        .kind(MessageDialogKind::Error)
+        .parent(window)
+        .show(|_| {});
 }
 
 #[cfg(target_os = "linux")]
@@ -188,29 +334,13 @@ fn tray_available() -> bool {
     true
 }
 
-fn hide_to_tray(window: &Window, labels: &Labels) -> Result<(), String> {
-    let app = window.app_handle();
-    let result = if tray_available() {
-        show_tray(app, labels)?;
-        window.hide()
-    } else {
-        // The taskbar keeps a restore entry on desktops without a notification-area host.
-        window.minimize()
-    };
-    if let Err(error) = result {
-        drop(app.remove_tray_by_id(TRAY_ID));
-        return Err(error.to_string());
+fn hide_to_background(window: &Window) -> Result<(), String> {
+    // The floating widget has its own window and visibility preference.
+    if ensure_tray(window.app_handle()) && window.hide().is_ok() {
+        return Ok(());
     }
-
-    let restore_widget = app
-        .get_webview_window(crate::floating_widget::WINDOW_LABEL)
-        .is_some_and(|widget| widget.is_visible().unwrap_or(false) && widget.hide().is_ok());
-    let state = app.state::<CloseState>();
-    state
-        .restore_widget
-        .store(restore_widget, Ordering::Release);
-    state.in_background.store(true, Ordering::Release);
-    Ok(())
+    // Keep a taskbar restore entry if a notification-area host is unavailable.
+    window.minimize().map_err(|error| error.to_string())
 }
 
 pub(crate) fn handle_menu_event(app: &AppHandle, event: MenuEvent) {
@@ -221,7 +351,23 @@ pub(crate) fn handle_menu_event(app: &AppHandle, event: MenuEvent) {
     }
 }
 
-fn show_tray(app: &AppHandle, labels: &Labels) -> Result<(), String> {
+pub(crate) fn ensure_tray(app: &AppHandle) -> bool {
+    if !tray_available() {
+        return false;
+    }
+    if app.tray_by_id(TRAY_ID).is_some() {
+        return true;
+    }
+    match create_tray(app, &labels()) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::warn!(%error, "could not create the Termexo system tray icon");
+            false
+        }
+    }
+}
+
+fn create_tray(app: &AppHandle, labels: &Labels) -> Result<(), String> {
     let icon = app
         .default_window_icon()
         .ok_or("Termexo icon is unavailable")?;
@@ -263,38 +409,46 @@ fn restore_window(app: &AppHandle) {
 
     let _ = window.unminimize();
     let _ = window.set_focus();
-    finish_restore(app);
-}
-
-fn finish_restore(app: &AppHandle) {
-    let state = app.state::<CloseState>();
-    if !state.in_background.swap(false, Ordering::AcqRel) {
-        return;
-    }
-    if state.restore_widget.swap(false, Ordering::AcqRel) {
-        if let Some(widget) = app.get_webview_window(crate::floating_widget::WINDOW_LABEL) {
-            let _ = widget.show();
-        }
-    }
-    drop(app.remove_tray_by_id(TRAY_ID));
 }
 
 #[cfg(target_os = "linux")]
-pub(crate) fn restore_from_taskbar(window: &Window) {
-    if window.is_visible().unwrap_or(false)
-        && window.is_minimized().is_ok_and(|minimized| !minimized)
-    {
-        finish_restore(window.app_handle());
+pub(crate) fn refresh_tray(window: &Window) {
+    let app = window.app_handle();
+    if app.tray_by_id(TRAY_ID).is_none() {
+        ensure_tray(app);
     }
 }
 
 #[cfg(target_os = "macos")]
 pub(crate) fn reopen_from_dock(app: &AppHandle) {
-    if app
-        .state::<CloseState>()
-        .in_background
-        .load(Ordering::Acquire)
-    {
+    if app.get_webview_window("main").is_some_and(|window| {
+        window.is_visible().is_ok_and(|visible| !visible) || window.is_minimized().unwrap_or(false)
+    }) {
         restore_window(app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn close_behavior_defaults_to_asking_and_survives_reopening_the_database() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("termexo.db");
+        let database = WorkspaceDatabase::open(path.clone()).unwrap();
+        assert_eq!(CloseBehavior::load(&database).unwrap(), CloseBehavior::Ask);
+        CloseBehavior::Background.save(&database).unwrap();
+        drop(database);
+
+        let database = WorkspaceDatabase::open(path).unwrap();
+        assert_eq!(
+            CloseBehavior::load(&database).unwrap(),
+            CloseBehavior::Background
+        );
+        CloseBehavior::Exit.save(&database).unwrap();
+        assert_eq!(CloseBehavior::load(&database).unwrap(), CloseBehavior::Exit);
+        database.write_app_setting(BEHAVIOR_KEY, "unknown").unwrap();
+        assert_eq!(CloseBehavior::load(&database).unwrap(), CloseBehavior::Ask);
     }
 }

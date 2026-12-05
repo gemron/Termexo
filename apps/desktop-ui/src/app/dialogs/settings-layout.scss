@@ -143,6 +143,23 @@
   overflow: hidden;
 }
 
+.window-close-settings {
+  gap: 10px;
+
+  h3,
+  p {
+    margin: 0;
+  }
+
+  select {
+    width: min(100%, 320px);
+  }
+
+  .field-error {
+    color: var(--color-error);
+  }
+}
+
 .profile-fields {
   min-height: 0;
   flex: 1;
