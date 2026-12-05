@@ -508,8 +508,6 @@ export class App {
   protected readonly appVersion = signal('');
   /** Login terminal id to the account it signs in, so its exit can refresh that account. */
   private readonly pendingAccountLogins = new Map<string, string>();
-  /** One-shot native-handoff launches store their clean base command here until the PTY attaches. */
-  private readonly pendingBaseCommands = new Map<string, string>();
   protected readonly handoffOpen = signal(false);
   protected readonly handoffPreview = signal<HandoffPackage | null>(null);
   protected readonly handoffSending = signal(false);
@@ -1933,7 +1931,7 @@ export class App {
         id: terminalId,
         agentType: targetAgent,
         name: value.session.title,
-        command: launch.command,
+        command: launch.baseCommand ?? launch.command,
         model: resolvedModelLabel,
         nativeSessionId: nativeResumeSessionId,
         workingDirectory,
@@ -2049,7 +2047,6 @@ export class App {
 
   private removeClosedTerminal(terminalId: string): void {
     this.pendingAccountLogins.delete(terminalId);
-    this.pendingBaseCommands.delete(terminalId);
     this.loginFeedback.forget(terminalId);
     const workspace = this.state.activeWorkspace();
     if (
@@ -2615,7 +2612,7 @@ export class App {
         id: terminalId,
         agentType,
         name: `${agentLabel} · Handoff`,
-        command: launch.command,
+        command: launch.baseCommand ?? launch.command,
         model: modelLabel,
         workingDirectory,
         profileId: defaultProfile?.id,
@@ -3539,7 +3536,7 @@ export class App {
         }
       }
       if (
-        !this.state.restartTerminalWithProfile(original.id, launch.command, {
+        !this.state.restartTerminalWithProfile(original.id, launch.baseCommand ?? launch.command, {
           model: original.model,
           profileId: original.profileId,
           mcpProfileId: original.mcpProfileId,
@@ -3729,12 +3726,16 @@ export class App {
           }
           closed.push(plan);
           if (
-            !this.state.restartTerminalWithProfile(plan.original.id, plan.launch.command, {
-              model,
-              profileId: value.profileId,
-              mcpProfileId: isClaude ? plan.original.mcpProfileId : undefined,
-              preserveNativeSessionId: plan.nativeResumeSessionId,
-            })
+            !this.state.restartTerminalWithProfile(
+              plan.original.id,
+              plan.launch.baseCommand ?? plan.launch.command,
+              {
+                model,
+                profileId: value.profileId,
+                mcpProfileId: isClaude ? plan.original.mcpProfileId : undefined,
+                preserveNativeSessionId: plan.nativeResumeSessionId,
+              },
+            )
           ) {
             throw new Error(
               this.i18n.t('restore.terminalMissing', {
@@ -4681,34 +4682,15 @@ export class App {
     return oldUrl === newUrl;
   }
 
-  protected handleTerminalRuntimeAttached(event: {
-    terminalId: string;
-    runtimeRevision: number;
-  }): void {
-    this.state.adoptTerminalRuntime(event.terminalId, event.runtimeRevision);
-    const baseCommand = this.pendingBaseCommands.get(event.terminalId);
-    if (baseCommand !== undefined) {
-      this.pendingBaseCommands.delete(event.terminalId);
-      this.state.updateTerminalCommand(event.terminalId, baseCommand);
-    }
-  }
-
-  /**
-   * Uses the CLI's native initial-prompt launch when `launch.initialPromptHandled` is true
-   * (cleaning up the one-shot command on attach), and falls back to PTY prompt injection for CLIs
-   * that do not yet support a native interactive prompt flag.
-   */
+  /** Falls back to PTY input when the backend could not prepare a native initial prompt. */
   private wireHandoffAfterLaunch(
     terminalId: string,
     targetAgent: string,
     prompt: string,
-    launch: { baseCommand?: string; initialPromptHandled?: boolean },
+    launch: { initialPromptHandled?: boolean },
     labels: { sourceLabel: string; targetLabel: string },
   ): void {
     if (launch.initialPromptHandled) {
-      if (launch.baseCommand) {
-        this.pendingBaseCommands.set(terminalId, launch.baseCommand);
-      }
       const located = this.findTerminal(terminalId);
       if (located) {
         this.rememberPromptDraft(located.workspace, located.terminal, prompt);

@@ -36,10 +36,14 @@ const INLINE_RECAP_CHARS: usize = 320;
 /// Maximum UTF-8 bytes accepted for a manual handoff Markdown document.
 const MAX_MANUAL_HANDOFF_BYTES: usize = 2 * 1024 * 1024;
 
-/// Collapses newlines and consecutive whitespace into single spaces so prompts passed via CLI
-/// flags remain single-line and safe across Unix shells and Windows PowerShell.
+/// Keeps the initial prompt on one line without changing spaces inside filesystem paths.
 pub fn normalize_cli_prompt(prompt: &str) -> String {
-    prompt.split_whitespace().collect::<Vec<_>>().join(" ")
+    prompt
+        .split(['\r', '\n'])
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -138,7 +142,7 @@ fn build_manual_handoff_in_dir(
         )
     } else {
         format!(
-            "Please read the Termexo handoff document at {doc_path_str} (title: \"{title}\") first, verify the current repository state while preserving unrelated worktree changes, then continue with the Next action and report your results."
+            "Please read the Termexo handoff document at {doc_path_str} (title: {title}) first, verify the current repository state while preserving unrelated worktree changes, then continue with the Next action and report your results."
         )
     };
 
@@ -1645,7 +1649,7 @@ mod tests {
     fn normalizes_cli_prompt_and_writes_manual_handoff_document() {
         assert_eq!(
             normalize_cli_prompt("Line one\r\n  Line   two\t\nLine three  "),
-            "Line one Line two Line three"
+            "Line one Line   two Line three"
         );
 
         let dir = tempdir().unwrap();

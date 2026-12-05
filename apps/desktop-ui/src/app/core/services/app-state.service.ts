@@ -733,12 +733,6 @@ export class AppStateService {
     this.updateTerminal(terminalId, (terminal) => ({ ...terminal, name: trimmed }));
   }
 
-  updateTerminalCommand(terminalId: string, command: string | undefined): void {
-    this.updateTerminal(terminalId, (terminal) =>
-      terminal.command === command ? terminal : { ...terminal, command },
-    );
-  }
-
   updateRestoredTerminalLaunch(
     terminalId: string,
     command: string,

@@ -506,6 +506,40 @@ pub struct PrepareAccountLoginRequest {
     pub account_profile_id: String,
 }
 
+/// Stash an initial prompt only when this CLI advertises the required syntax.
+fn record_agent_launch(
+    store: &LaunchEnvironmentStore,
+    terminal_id: String,
+    environment: HashMap<String, String>,
+    mut spec: AgentLaunchSpec,
+    help_arguments: &[&str],
+    prompt_argument: &str,
+) -> Result<AgentLaunchSpec, String> {
+    let mut one_shot_arguments = None;
+    if let Some(base) = spec.base_command.take() {
+        let arguments = spec.command.strip_prefix(&base).filter(|arguments| {
+            !arguments.is_empty()
+                && crate::agent::native_prompt_supported(
+                    std::path::Path::new(&spec.executable_path),
+                    help_arguments,
+                    prompt_argument,
+                    arguments,
+                )
+        });
+        if let Some(arguments) = arguments {
+            one_shot_arguments = Some((base.clone(), arguments.to_owned()));
+            spec.base_command = Some(base);
+        } else {
+            spec.command = base;
+            spec.initial_prompt_handled = false;
+        }
+    }
+    store
+        .put_launch(terminal_id, environment, one_shot_arguments)
+        .map_err(|error| error.to_string())?;
+    Ok(spec)
+}
+
 #[tauri::command(async)]
 pub fn prepare_claude_launch(
     request: PrepareClaudeLaunchRequest,
@@ -590,14 +624,11 @@ pub fn prepare_claude_launch(
     )?);
     let claude_config_dir = environment.get("CLAUDE_CONFIG_DIR").map(PathBuf::from);
     log_proxy_environment(&environment);
-    launch_environment
-        .put(request.terminal_id, environment)
-        .map_err(|error| error.to_string())?;
 
     let adapter = claude_config_dir
         .map(ClaudeCodeAdapter::with_config_dir)
         .unwrap_or_else(ClaudeCodeAdapter::new);
-    adapter
+    let spec = adapter
         .build_launch_command(&ClaudeLaunchOptions {
             initial_prompt: request.initial_prompt,
             session_id: request.session_id,
@@ -610,7 +641,15 @@ pub fn prepare_claude_launch(
             fork_session: request.fork_session,
             attach_short_id: request.attach_short_id,
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    record_agent_launch(
+        &launch_environment,
+        request.terminal_id,
+        environment,
+        spec,
+        &[],
+        "[prompt]",
+    )
 }
 
 /**
@@ -729,9 +768,6 @@ pub fn prepare_codex_launch(
         provider_configs.extend(codex_mcp_server_configs(&servers)?);
     }
     log_proxy_environment(&environment);
-    launch_environment
-        .put(request.terminal_id.clone(), environment)
-        .map_err(|error| error.to_string())?;
     // A resume the CLI cannot satisfy is not a recoverable state: it prints "No saved session
     // found" and exits, leaving the terminal at a shell prompt with no agent in it. Starting a
     // fresh session is the outcome the user can still work in.
@@ -754,7 +790,12 @@ pub fn prepare_codex_launch(
             }
         }
     }
-    adapter
+    let help_arguments: &[&str] = if session_id.is_some() {
+        &["resume"]
+    } else {
+        &[]
+    };
+    let spec = adapter
         .build_launch_command(&CodexLaunchOptions {
             initial_prompt: request.initial_prompt,
             session_id,
@@ -764,7 +805,15 @@ pub fn prepare_codex_launch(
             provider_configs,
             auto_confirm: request.auto_confirm,
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    record_agent_launch(
+        &launch_environment,
+        request.terminal_id,
+        environment,
+        spec,
+        help_arguments,
+        "[PROMPT]",
+    )
 }
 
 #[tauri::command(async)]
@@ -826,10 +875,7 @@ pub fn prepare_opencode_launch(
         merge_opencode_mcp_servers(&mut environment, &servers)?;
     }
     log_proxy_environment(&environment);
-    launch_environment
-        .put(request.terminal_id, environment)
-        .map_err(|error| error.to_string())?;
-    OpenCodeAdapter::new()
+    let spec = OpenCodeAdapter::new()
         .build_launch_command(&OpenCodeLaunchOptions {
             initial_prompt: request.initial_prompt,
             session_id: request.session_id,
@@ -837,7 +883,15 @@ pub fn prepare_opencode_launch(
             continue_last: request.continue_last,
             auto_confirm: request.auto_confirm,
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    record_agent_launch(
+        &launch_environment,
+        request.terminal_id,
+        environment,
+        spec,
+        &[],
+        "--prompt",
+    )
 }
 
 fn collect_mcp_profile_ids(single: Option<&str>, many: &[String]) -> Vec<String> {
@@ -1255,19 +1309,32 @@ pub fn prepare_antigravity_launch(
             auto_confirm: request.auto_confirm,
         })
         .map_err(|error| error.to_string())?;
-    let mut command = Some(spec.command);
+    let mut command = Some(
+        spec.base_command
+            .clone()
+            .unwrap_or_else(|| spec.command.clone()),
+    );
     ensure_antigravity_status_feed(&hooks, &request.terminal_id, &mut command, &mut environment);
-    spec.command = command.unwrap_or_default();
-    if let Some(base) = spec.base_command.as_mut() {
-        if let Some(settings_path) = AntigravityAdapter::extract_settings_arg(&spec.command) {
-            AntigravityAdapter::ensure_settings_arg(base, &settings_path);
-        }
+    let command = command.unwrap_or_default();
+    if let Some(base) = &spec.base_command {
+        let arguments = spec
+            .command
+            .strip_prefix(base)
+            .ok_or("Invalid Antigravity handoff command")?;
+        spec.command = format!("{command}{arguments}");
+        spec.base_command = Some(command);
+    } else {
+        spec.command = command;
     }
     log_proxy_environment(&environment);
-    launch_environment
-        .put(request.terminal_id, environment)
-        .map_err(|error| error.to_string())?;
-    Ok(spec)
+    record_agent_launch(
+        &launch_environment,
+        request.terminal_id,
+        environment,
+        spec,
+        &[],
+        "--prompt-interactive",
+    )
 }
 
 #[tauri::command(async)]
@@ -2315,7 +2382,12 @@ mod tests {
                 hooks.codex_hook_environment("worker").into_iter().collect(),
             )
             .unwrap();
-        assert!(!stash.take("worker").unwrap().unwrap().is_empty());
+        assert!(!stash
+            .take("worker")
+            .unwrap()
+            .unwrap()
+            .environment
+            .is_empty());
         assert!(stash.take("worker").unwrap().is_none());
         let environment = relaunch_environment(
             &database,

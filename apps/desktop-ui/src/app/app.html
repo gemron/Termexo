@@ -809,7 +809,7 @@
             (launchRequested)="launchAgent($event)"
             (installRequested)="installAgent($event)"
             (terminalStatusChanged)="handleTerminalStatus($event)"
-            (terminalRuntimeAttached)="handleTerminalRuntimeAttached($event)"
+            (terminalRuntimeAttached)="state.adoptTerminalRuntime($event.terminalId, $event.runtimeRevision)"
             (terminalCompletionConfirmed)="confirmTerminalCompletion($event)"
             (terminalRenamed)="state.renameTerminal($event.terminalId, $event.name)"
             (linkOpenFailed)="reportFailure($event)"
