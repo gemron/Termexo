@@ -10,9 +10,11 @@
   } @else {
   <header [attr.data-tauri-drag-region]="focusMode() ? 'deep' : null">
     <div class="terminal-identity">
-      <span class="agent-icon" [attr.data-agent]="session().agentType">
-        <app-icon [name]="agentIcon()" [size]="14" />
-      </span>
+      @if (!nameShownInTab()) {
+        <span class="agent-icon" [attr.data-agent]="session().agentType">
+          <app-icon [name]="agentIcon()" [size]="14" />
+        </span>
+      }
       @if (renaming()) {
         <input
           #renameInput
@@ -26,7 +28,7 @@
           (keydown.escape)="renaming.set(false)"
           (blur)="commitRename(renameInput.value)"
         />
-      } @else {
+      } @else if (!nameShownInTab()) {
         <strong
           class="terminal-name"
           [title]="'terminal.renameHint' | t"

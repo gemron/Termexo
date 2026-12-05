@@ -36,6 +36,7 @@ export class TerminalWorkbenchComponent {
   readonly activeTerminalId = input<string | null>(null);
   readonly activeGitBranch = input('');
   readonly visibleTerminalIds = input<string[]>([]);
+  readonly tabNamedTerminalId = input<string | null>(null);
   readonly terminalFillsLayout = input(false);
   readonly focusMode = input(false);
   readonly windowControlsTemplate = input<TemplateRef<unknown> | null>(null);
@@ -85,6 +86,10 @@ export class TerminalWorkbenchComponent {
 
   focusActiveTerminal(): void {
     this.panels().find((panel) => panel.active() && panel.visible())?.focus();
+  }
+
+  renameActiveTerminal(): void {
+    this.panels().find((panel) => panel.active() && panel.visible())?.startRename();
   }
 
   protected accountName(terminal: TerminalSession): string {

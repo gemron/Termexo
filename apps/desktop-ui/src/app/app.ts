@@ -486,11 +486,27 @@ export class App {
       overflow: tabs.filter((tab) => !visible.has(this.workbenchTabId(tab.view, tab.id))),
     };
   });
+  protected readonly tabNamedTerminalId = computed(() => {
+    if (this.terminalFocusMode() || this.workspaceView() !== 'terminal') return null;
+    const [terminalId, secondTerminalId] = this.visibleTerminalIds();
+    if (!terminalId || secondTerminalId) return null;
+    const { visible, overflow } = this.tabVisibility();
+    const width = this.tabAvailableWidth();
+    const minimum = this.tabMinWidth + this.tabBarGap +
+      (overflow.length ? this.tabOverflowWidth + this.tabBarGap : 0);
+    return width !== null && width >= minimum && visible.has(this.workbenchTabId('terminal', terminalId))
+      ? terminalId
+      : null;
+  });
   protected readonly tabMenuOpen = linkedSignal({
     source: computed(() => this.tabVisibility().overflow.length && !this.terminalFocusMode()
       ? this.workspaceTabScope()
       : null),
     computation: () => false,
+  });
+  protected readonly tabRenameMenu = linkedSignal({
+    source: () => this.terminalFocusMode() ? null : this.workspaceTabScope(),
+    computation: (): { terminalId: string; anchor: HTMLElement } | null => null,
   });
   protected readonly busyTodoTaskId = signal<string | null>(null);
   protected readonly editingWorkspaceId = signal<string | null>(null);
@@ -2711,7 +2727,25 @@ export class App {
       ...(terminal.model ? [terminal.model] : []),
       terminal.workingDirectory,
       `${action} · ${this.i18n.t('terminal.tabHint')}`,
+      this.i18n.t('terminal.renameHint'),
     ].join('\n');
+  }
+
+  protected openTabRenameMenu(event: MouseEvent, terminalId: string, anchor: HTMLElement): void {
+    event.preventDefault();
+    this.tabMenuOpen.set(false);
+    this.tabRenameMenu.set({ terminalId, anchor });
+  }
+
+  protected renameTerminalFromTab(terminalId: string): void {
+    this.tabRenameMenu.set(null);
+    const workspaceId = this.workspaceTabScope();
+    this.selectTerminal(terminalId);
+    afterNextRender(() => {
+      if (this.workspaceTabScope() !== workspaceId || this.workspaceView() !== 'terminal' ||
+          this.activeTerminalId() !== terminalId) return;
+      this.workbenches().find((bench) => bench.workspaceId() === workspaceId)?.renameActiveTerminal();
+    }, { injector: this.injector });
   }
 
   protected isTerminalVisible(terminalId: string): boolean {

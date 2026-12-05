@@ -197,6 +197,7 @@
                 (dragend)="endTabDrag()"
               >
                 <button
+                  #terminalTab
                   [id]="workbenchTabId('terminal', terminal.id)"
                   type="button"
                   role="tab"
@@ -207,7 +208,10 @@
                   [attr.data-pulse]="statusMeta(terminal.status)?.pulse ?? false"
                   [attr.aria-selected]="workspaceView() === 'terminal' && terminal.id === activeTerminalId()"
                   [title]="terminalTabTitle(terminal)"
-                  (click)="selectTerminal(terminal.id)"
+                  (click)="tabRenameMenu.set(null); selectTerminal(terminal.id)"
+                  (dblclick)="renameTerminalFromTab(terminal.id)"
+                  (contextmenu)="openTabRenameMenu($event, terminal.id, terminalTab)"
+                  (keydown.f2)="$event.preventDefault(); renameTerminalFromTab(terminal.id)"
                   (auxclick)="closeTerminalOnMiddleClick($event, terminal.id)"
                 >
                   @if (terminal.status === 'COMPLETED') {
@@ -219,10 +223,12 @@
                   <span class="tab-caption">
                     <span>{{ terminal.name }}</span>
                     @if (
-                      (terminal.id === activeTerminalId() && terminal.status !== 'IDLE') ||
-                      statusTone(terminal.status) === 'attention' ||
-                      terminal.status === 'FAILED' ||
-                      terminal.status === 'RATE_LIMITED'
+                      terminal.id !== tabNamedTerminalId() && (
+                        (terminal.id === activeTerminalId() && terminal.status !== 'IDLE') ||
+                        statusTone(terminal.status) === 'attention' ||
+                        terminal.status === 'FAILED' ||
+                        terminal.status === 'RATE_LIMITED'
+                      )
                     ) {
                       <small [attr.data-tone]="statusTone(terminal.status)">{{ statusLabel(terminal.status) }}</small>
                     }
@@ -369,6 +375,23 @@
                 }
               </div>
             }
+          </div>
+        }
+        @if (tabRenameMenu(); as menu) {
+          <div
+            class="tab-overflow-menu tab-rename-menu"
+            role="menu"
+            data-tauri-drag-region="false"
+            [attr.aria-label]="'terminal.renameAction' | t"
+            [appAnchoredMenu]="menu.anchor"
+            appAnchoredMenuAlign="start"
+            (dismissed)="tabRenameMenu.set(null)"
+          >
+            <button type="button" role="menuitem" class="tab-overflow-item tab-rename-action"
+              (click)="renameTerminalFromTab(menu.terminalId)">
+              <app-icon name="edit" [size]="14" />
+              <span>{{ 'terminal.renameAction' | t }}</span>
+            </button>
           </div>
         }
         <div #newTabAnchor class="menu-anchor">
@@ -792,6 +815,7 @@
                 : ''
             "
             [visibleTerminalIds]="workspace.id === activeWorkspace.id ? visibleTerminalIds() : []"
+            [tabNamedTerminalId]="workspace.id === activeWorkspace.id ? tabNamedTerminalId() : null"
             [terminalFillsLayout]="workspace.id === activeWorkspace.id && terminalFillsLayout()"
             [focusMode]="workspace.id === activeWorkspace.id && terminalFocusMode()"
             [windowControlsTemplate]="windowControls.available ? nativeWindowButtons : null"

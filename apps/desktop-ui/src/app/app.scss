@@ -1146,6 +1146,15 @@ app-inspector-panel {
   box-shadow: 0 14px 35px rgb(0 0 0 / 42%);
 }
 
+.tab-rename-menu {
+  width: max-content;
+  min-width: 132px;
+}
+
+.tab-rename-action:is(:hover, :focus-visible) {
+  background: var(--surface-2);
+}
+
 .tab-overflow-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

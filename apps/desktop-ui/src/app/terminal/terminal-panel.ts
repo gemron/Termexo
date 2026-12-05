@@ -287,6 +287,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   readonly workspaceId = input('');
   readonly active = input(false);
   readonly visible = input(true);
+  readonly nameShownInTab = input(false);
   readonly fillsLayout = input(false);
   readonly focusMode = input(false);
   readonly windowControlsTemplate = input<TemplateRef<unknown> | null>(null);
@@ -372,7 +373,8 @@ export class TerminalPanelComponent implements AfterViewInit {
     this.terminal.input(quickKeySequence(key, this.terminal.modes.applicationCursorKeysMode));
   }
 
-  protected startRename(): void {
+  startRename(): void {
+    if (this.readOnly() || this.renaming()) return;
     this.renaming.set(true);
     // The input only exists after this render, so focusing waits for it to be in the DOM.
     setTimeout(() => {
@@ -1485,7 +1487,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.fitTerminal();
       // Never grab focus (and trigger a viewport claim) when another app or remote viewer is
       // active and this desktop window is in the background.
-      if (document.hasFocus()) {
+      if (document.hasFocus() && !this.renaming()) {
         this.terminal.focus();
       }
     });

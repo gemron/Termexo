@@ -19,6 +19,7 @@
         [workspaceId]="workspaceId()"
         [active]="terminal.id === activeTerminalId()"
         [visible]="isVisible(terminal.id)"
+        [nameShownInTab]="terminal.id === tabNamedTerminalId()"
         [fillsLayout]="terminalFillsLayout() && terminal.id === activeTerminalId()"
         [focusMode]="focusMode() && terminal.id === activeTerminalId()"
         [windowControlsTemplate]="windowControlsTemplate()"
