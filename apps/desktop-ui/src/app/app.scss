@@ -822,8 +822,8 @@ app-inspector-panel {
     min-width: 0;
     flex: 1;
     align-items: center;
-    gap: 7px;
-    padding: 0 30px 0 8px;
+    gap: 6px;
+    padding: 0 28px 0 8px;
     border: 1px solid transparent;
     border-radius: inherit;
     color: var(--text-secondary);
@@ -874,7 +874,7 @@ app-inspector-panel {
   .tab-agent-mark {
     position: relative;
     display: grid;
-    width: 17px;
+    width: 16px;
     height: 17px;
     flex: none;
     place-items: center;

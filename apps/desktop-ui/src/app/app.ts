@@ -447,7 +447,7 @@ export class App {
     return this.openedWorkspaceTools().filter((tab) => tab.workspaceId === workspaceId);
   });
   protected readonly workspaceToolTabs = WORKSPACE_TOOL_TABS;
-  private readonly tabMinWidth = 116;
+  private readonly tabMinWidth = 144;
   private readonly tabGap = 4;
   private readonly tabBar = viewChild<ElementRef<HTMLElement>>('tabBar');
   private readonly activeTabActions = viewChild<ElementRef<HTMLButtonElement>>('activeTabActions');

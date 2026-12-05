@@ -263,6 +263,10 @@ try {
   await inlineRename.fill('Cancelled rename');
   await inlineRename.press('Escape');
   await terminalTabs.first().getByText('Renamed in the tab').waitFor();
+  await terminalTabs.first().press('F2');
+  await inlineRename.fill(originalNames[0].trim());
+  await inlineRename.press('Enter');
+  await terminalTabs.first().getByText(originalNames[0].trim(), { exact: true }).waitFor();
 
   const currentStatus = async (status) => page.evaluate((status) => {
     const app = globalThis.ng.getComponent(document.querySelector('app-root'));
@@ -535,6 +539,13 @@ try {
     app.state.selectTerminal(initialId);
     return last.name;
   });
+  await page.getByTestId('tab-overflow-toggle').waitFor();
+  const normalTitles = terminalTabs.filter({ hasText: /Claude - Core|Codex - Tests/ }).locator('.tab-caption');
+  if (!(await normalTitles.evaluateAll((labels) =>
+    labels.length === 2 && labels.every((label) => label.scrollWidth <= label.clientWidth + 1),
+  ))) {
+    throw new Error('short session titles should fit in desktop tabs when the strip overflows');
+  }
   await page.getByTestId('tab-overflow-toggle').click();
   const tabSearch = page.getByRole('searchbox', { name: '查找标签页' });
   await tabSearch.fill('no matching terminal');
