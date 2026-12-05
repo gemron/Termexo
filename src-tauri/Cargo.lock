@@ -2448,7 +2448,7 @@ dependencies = [
 
 [[package]]
 name = "jni"
-version = "0.21.2"
+version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1a87aa2bb7d2af34197c04845522473242e1aa17c12f4935d5856491a7fb8c97"
 dependencies = [
@@ -4875,7 +4875,7 @@ dependencies = [
  "gdkwayland-sys",
  "gdkx11-sys",
  "gtk",
- "jni 0.21.2",
+ "jni 0.21.1",
  "libc",
  "log",
  "ndk",
@@ -4942,7 +4942,7 @@ dependencies = [
  "gtk",
  "heck 0.5.0",
  "http",
- "jni 0.21.2",
+ "jni 0.21.1",
  "libc",
  "log",
  "mime",
@@ -5140,7 +5140,7 @@ dependencies = [
  "dpi",
  "gtk",
  "http",
- "jni 0.21.2",
+ "jni 0.21.1",
  "objc2",
  "objc2-ui-kit",
  "objc2-web-kit",
@@ -5163,7 +5163,7 @@ checksum = "4e6fac707727b7a2f48e4ded90976324267371073edbb415ffb73bb0458d203f"
 dependencies = [
  "gtk",
  "http",
- "jni 0.21.2",
+ "jni 0.21.1",
  "log",
  "objc2",
  "objc2-app-kit",
@@ -6850,7 +6850,7 @@ dependencies = [
  "gtk",
  "http",
  "javascriptcore-rs",
- "jni 0.21.2",
+ "jni 0.21.1",
  "libc",
  "ndk",
  "objc2",
