@@ -94,13 +94,12 @@ impl ProcessJob {
 mod tests {
     use super::*;
     use base64::Engine;
-    use portable_pty::{native_pty_system, CommandBuilder, PtySize};
-    use std::io::Read;
-    use std::sync::{Arc, Mutex};
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::WAIT_OBJECT_0;
     use windows::Win32::System::Threading::{
-        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+        OpenProcess, WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_SYNCHRONIZE,
     };
 
     fn encoded(command: &str) -> String {
@@ -126,37 +125,22 @@ mod tests {
             "{worker} $mcp = [Diagnostics.Process]::Start($info); \
              Set-Content -LiteralPath {marker_arg} -Value \"$PID $($mcp.Id)\"; Start-Sleep -Seconds 60"
         ));
-        let startup = format!("{service} [Diagnostics.Process]::Start($info) | Out-Null");
+        let startup = format!(
+            "{service} [Diagnostics.Process]::Start($info) | Out-Null; Start-Sleep -Seconds 60"
+        );
         let job = ProcessJob::new(true).unwrap();
-        let mut shell = CommandBuilder::new("powershell.exe");
-        shell.cwd(temp.path());
         let gated = job.gate_command(&startup).unwrap();
-        assert!(super::super::configure_shell(
-            &mut shell,
-            "powershell.exe",
-            Some(&gated)
-        ));
-        let pair = native_pty_system()
-            .openpty(PtySize {
-                rows: 24,
-                cols: 80,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
+        // Test the Windows job and its startup gate independently of ConPTY teardown.
+        let mut child = Command::new("powershell.exe")
+            .args(["-NoProfile", "-EncodedCommand", &encoded(&gated)])
+            .current_dir(temp.path())
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
             .unwrap();
-        let mut child = pair.slave.spawn_command(shell).unwrap();
-        job.attach(child.as_raw_handle().unwrap()).unwrap();
-        drop(pair.slave);
-        let _writer = pair.master.take_writer().unwrap();
-        let mut reader = pair.master.try_clone_reader().unwrap();
-        let output = Arc::new(Mutex::new(Vec::new()));
-        let collected = output.clone();
-        std::thread::spawn(move || {
-            let mut buffer = [0; 1024];
-            while let Ok(n @ 1..) = reader.read(&mut buffer) {
-                collected.lock().unwrap().extend_from_slice(&buffer[..n]);
-            }
-        });
+        job.attach(child.as_raw_handle()).unwrap();
         job.release_startup().unwrap();
 
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -171,9 +155,8 @@ mod tests {
             }
             assert!(
                 Instant::now() < deadline,
-                "the fixture did not start its descendants; shell status {:?}, output {}",
+                "the fixture did not start its descendants; shell status {:?}",
                 child.try_wait(),
-                String::from_utf8_lossy(&output.lock().unwrap()),
             );
             std::thread::sleep(Duration::from_millis(25));
         };

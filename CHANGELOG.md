@@ -2,7 +2,7 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
-## V0.21.0
+## V0.21.1
 
 - **Background operation**. Closing the workbench offers to keep running, exit, or cancel. Restore the window from the Windows tray, the macOS menu bar or Dock, or the Linux tray or taskbar. Exiting stops the terminal process trees that Termexo manages.
 - **Linux ARM64**. Added native Debian packages, application archives, npm payload selection, and the ARM64 installer path for in-app updates.
