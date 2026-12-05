@@ -725,12 +725,13 @@ app-inspector-panel {
   align-items: center;
   gap: 5px;
   padding-inline: 8px 4px;
-  border-bottom: 1px solid color-mix(in oklab, var(--accent) 16%, var(--border-strong));
-  background: color-mix(in oklab, var(--surface-0) 84%, var(--surface-1));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-0);
 }
 
 /* Takes every pixel the toolbar does not need: the tabs are the control used most here. */
 .tab-bar {
+  --tab-overflow-width: 46px;
   display: flex;
   min-width: 0;
   height: 100%;
@@ -779,101 +780,39 @@ app-inspector-panel {
   display: flex;
   min-width: 0;
   height: 100%;
-  // Fit the displayed tabs without moving the New button to the far end of the row.
   flex: 0 1 auto;
   flex-wrap: nowrap;
-  align-items: flex-end;
-  gap: 3px;
-  // Give the active tab's outer concave feet room to flare without shifting flex layout width.
-  padding-inline: 8px;
-  margin-inline: -8px;
-  overflow-x: clip;
-  overflow-y: visible;
+  align-items: center;
+  gap: 4px;
+  overflow: clip;
 
-  /* Holds the tab and its close button, which cannot nest inside the tab's own button. */
   .tab-slot {
-    --tab-preferred-width: 148px;
     position: relative;
     display: flex;
-    height: 28px;
+    height: 30px;
     min-width: 0;
-    width: var(--tab-preferred-width);
-    flex: 0 1 var(--tab-preferred-width);
+    flex: 0 1 172px;
+    width: 172px;
     align-items: center;
-    margin-bottom: 2px;
-    border-radius: 6px;
-    transition: height 140ms ease, margin-bottom 140ms ease;
+    border-radius: 7px;
 
-    &[hidden] {
-      display: none;
-    }
+    &[hidden] { display: none; }
+    &.dragging { opacity: 0.45; }
 
-    &:has(.tab.active) {
-      z-index: 3;
-      height: 33px;
-      margin-bottom: -1px;
-      border-radius: 9px 9px 0 0;
-    }
-
-    &:not(:first-child)::before {
-      position: absolute;
-      top: 6px;
-      bottom: 6px;
-      left: -2px;
-      width: 1px;
-      border-radius: 1px;
-      background: color-mix(in oklab, var(--border-strong) 58%, transparent);
-      content: '';
-      pointer-events: none;
-      transition: opacity 140ms ease;
-    }
-
-    &:is(
-      :hover,
-      :focus-within,
-      :has(.tab.active),
-      :has(.tab.visible),
-      :has(.tab[data-tone='attention']),
-      :has(.tab[data-tone='warning']),
-      :has(.tab[data-tone='danger'])
-    )::before,
-    &:is(
-      :hover,
-      :focus-within,
-      :has(.tab.active),
-      :has(.tab.visible),
-      :has(.tab[data-tone='attention']),
-      :has(.tab[data-tone='warning']),
-      :has(.tab[data-tone='danger'])
-    ) + .tab-slot::before {
-      opacity: 0;
-    }
-
-    &.dragging {
-      opacity: 0.45;
-    }
-
-    /* Marks the gap the dragged tab will drop into. */
-    &.drop-before::after,
+    &.drop-before::before,
     &.drop-after::after {
       position: absolute;
       z-index: 4;
-      top: 3px;
-      bottom: 3px;
+      inset-block: 3px;
       width: 2px;
-      border-radius: 999px;
+      border-radius: 2px;
       background: var(--accent);
-      box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 65%, transparent);
       content: '';
+      pointer-events: none;
     }
 
-    &.drop-before::after {
-      left: -2px;
-    }
-
-    &.drop-after::after {
-      right: -2px;
-    }
+    &.drop-before::before { inset-inline-start: 0; }
+    &.drop-after::after { inset-inline-end: 0; }
   }
 
   .tab {
@@ -883,185 +822,100 @@ app-inspector-panel {
     min-width: 0;
     flex: 1;
     align-items: center;
-    gap: 6px;
-    /* Room for the close button, which overlays the tab's trailing edge. */
-    padding: 0 24px 0 9px;
+    gap: 7px;
+    padding: 0 30px 0 8px;
     border: 1px solid transparent;
-    border-radius: 6px;
-    color: var(--text-muted);
+    border-radius: inherit;
+    color: var(--text-secondary);
     background: transparent;
-    font-size: var(--ui-text-11-5);
-    font-weight: 550;
-    letter-spacing: 0.005em;
-    transition:
-      color 140ms ease,
-      background-color 140ms ease,
-      border-color 140ms ease,
-      box-shadow 140ms ease;
+    font-size: var(--ui-text-12);
+    font-weight: 530;
+    transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+
+    > app-icon { flex: none; }
+
+    > span:not(.tab-agent-mark) {
+      min-width: 0;
+      overflow: hidden;
+      text-align: start;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
 
     &.visible:not(.active) {
-      border-color: color-mix(in oklab, var(--border) 78%, transparent);
-      color: var(--text-secondary);
-      background: color-mix(in oklab, var(--surface-raised) 44%, transparent);
-    }
-
-    // Inactive status tabs stay detached, borderless, and softly tinted so only the
-    // docked active sheet carries the elevated container silhouette.
-    &[data-tone='attention']:not(.active) {
-      color: color-mix(in srgb, var(--color-warning) 78%, var(--text));
-      background: color-mix(in srgb, var(--color-warning) 8%, transparent);
-      animation: terminal-tab-attention 2.2s ease-in-out infinite;
-    }
-
-    &[data-tone='warning']:not(.active) {
-      color: color-mix(in srgb, var(--color-warning) 76%, var(--text));
-      background: color-mix(in srgb, var(--color-warning) 7%, transparent);
-    }
-
-    &[data-tone='danger']:not(.active) {
-      color: color-mix(in srgb, var(--color-error) 80%, var(--text));
-      background: color-mix(in srgb, var(--color-error) 8%, transparent);
-    }
-
-    // Completed inactive tabs signal via the emerald checkmark and a subtle text tint only —
-    // never a bordered pill that could compete with the selected tab.
-    &[data-tone='success']:not(.active) {
-      color: color-mix(in oklab, var(--color-success) 30%, var(--text-secondary));
-      background: transparent;
+      background: color-mix(in oklab, var(--surface-raised) 52%, transparent);
     }
 
     &:hover:not(.active) {
       color: var(--text);
-      background: color-mix(in oklab, var(--surface-2) 56%, transparent);
+      background: var(--surface-2);
     }
 
     &.active {
-      --tab-seam-border: color-mix(in oklab, var(--accent) 20%, var(--border-strong));
-      border: 1px solid var(--tab-seam-border);
-      border-bottom: 0;
-      border-radius: 9px 9px 0 0;
-      padding-bottom: 1px;
+      border-color: color-mix(in oklab, var(--accent) 24%, var(--border));
       color: var(--text);
-      background: linear-gradient(
-        180deg,
-        color-mix(in oklab, var(--accent) 7%, var(--surface-raised)) 0%,
-        var(--surface-raised) 74%,
-        var(--surface-raised) 100%
-      );
-      box-shadow:
-        inset 0 1px 0 color-mix(in srgb, var(--accent) 72%, var(--surface-raised)),
-        0 -1px 5px rgb(0 0 0 / 12%);
+      background: color-mix(in oklab, var(--accent) 9%, var(--surface-raised));
       font-weight: 640;
-      animation: none;
 
-      // Sculpted concave outer fillets physically weld the active tab into the panel below.
-      &::before,
       &::after {
         position: absolute;
-        bottom: 0;
-        width: 8px;
-        height: 8px;
+        inset-block-end: 0;
+        inset-inline-start: 8px;
+        width: 16px;
+        height: 2px;
+        border-radius: 2px 2px 0 0;
+        background: var(--accent);
         pointer-events: none;
         content: '';
       }
-
-      &::before {
-        left: -8px;
-        background: radial-gradient(
-          circle at 0 0,
-          transparent 6.7px,
-          var(--tab-seam-border) 7.1px 7.9px,
-          var(--surface-raised) 8.2px
-        );
-      }
-
-      &::after {
-        right: -8px;
-        background: radial-gradient(
-          circle at 100% 0,
-          transparent 6.7px,
-          var(--tab-seam-border) 7.1px 7.9px,
-          var(--surface-raised) 8.2px
-        );
-      }
-
-      app-icon {
-        color: color-mix(in srgb, var(--accent) 76%, var(--text));
-        opacity: 1;
-      }
     }
+  }
 
-    i {
-      width: 6px;
-      height: 6px;
-      flex: 0 0 auto;
-      border-radius: 50%;
-      background: color-mix(in srgb, var(--text-muted) 72%, transparent);
+  .tab-agent-mark {
+    position: relative;
+    display: grid;
+    width: 17px;
+    height: 17px;
+    flex: none;
+    place-items: center;
+    color: var(--text-muted);
+  }
 
-      &[data-tone='progress'] {
-        background: var(--accent);
-        box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent);
-      }
+  .tab.active .tab-agent-mark { color: var(--accent); }
 
-      &[data-tone='attention'] {
-        background: var(--color-warning);
-        box-shadow: 0 0 7px color-mix(in srgb, var(--color-warning) 60%, transparent);
-        animation: terminal-tab-attention 1.6s ease-in-out infinite;
-      }
+  .tab-state {
+    position: absolute;
+    inset-block-end: -1px;
+    inset-inline-end: -2px;
+    width: 7px;
+    height: 7px;
+    border: 1px solid var(--surface-0);
+    border-radius: 50%;
+    background: var(--accent);
 
-      &[data-tone='warning'] {
-        background: var(--color-warning);
-      }
+    &:is([data-tone='warning'], [data-tone='attention']) { background: var(--color-warning); }
+    &[data-tone='danger'] { background: var(--color-error); }
+    &[data-tone='success'] { background: var(--color-success); }
 
-      &[data-tone='danger'] {
-        background: var(--color-error);
-        box-shadow: 0 0 7px color-mix(in srgb, var(--color-error) 58%, transparent);
-      }
-
-      &[data-tone='success'] {
-        background: var(--color-success);
-        box-shadow: 0 0 7px color-mix(in srgb, var(--color-success) 48%, transparent);
-      }
-    }
-
-    app-icon {
-      flex: 0 0 auto;
-      opacity: 0.78;
-      transition: opacity 140ms ease, color 140ms ease;
-    }
-
-    /* Completion mark: crisp emerald glyph without borrowing selection chrome. */
-    .tab-done {
-      color: var(--color-success);
-      opacity: 1;
-      filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-success) 42%, transparent));
-    }
-
-    span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+    @media (prefers-reduced-motion: no-preference) {
+      &[data-tone='attention'] { animation: terminal-tab-attention 1.8s ease-in-out infinite; }
     }
   }
 
   .tab-caption {
-    display: flex;
-    min-width: 0;
+    display: block;
     flex: 1;
-    align-items: center;
-    text-align: start;
-    line-height: 1.25;
-    white-space: nowrap;
+    line-height: 1.35;
   }
 
-  .tab-slot.tab-editing > :is(.tab, .tab-close) { visibility: hidden; }
+  .tab-slot.tab-editing > :is(.tab, .tab-close, .tab-actions) { visibility: hidden; }
 
   .tab-rename-input {
     position: absolute;
     inset: 1px 0;
     width: 100%;
     min-width: 0;
-    padding: 0 7px;
+    padding: 0 8px;
     border: 1px solid var(--accent);
     border-radius: 6px;
     color: var(--text);
@@ -1069,31 +923,57 @@ app-inspector-panel {
     font-size: var(--ui-text-12);
   }
 
-  /* Revealed on hover, on focus, and on the active tab, so a full strip stays readable at rest. */
-  .tab-close {
+  .tab-close,
+  .tab-actions {
     position: absolute;
-    top: 50%;
-    right: 4px;
+    inset-block-start: 50%;
+    inset-inline-end: 3px;
     display: grid;
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
     place-items: center;
+    padding: 0;
     border: 0;
     border-radius: 5px;
     color: var(--text-muted);
     background: transparent;
-    opacity: 0;
     transform: translateY(-50%);
-    transition:
-      opacity 130ms ease,
-      color 130ms ease,
-      background-color 130ms ease;
+    transition: color 120ms ease, background-color 120ms ease, opacity 120ms ease;
   }
 
-  .tab-slot:hover .tab-close,
-  .tab-slot:focus-within .tab-close,
-  .tab-slot:has(.tab.active) .tab-close {
-    opacity: 1;
+  .tab-actions {
+    color: var(--text-secondary);
+
+    &:is(:hover, :focus-visible, [aria-expanded='true']) {
+      color: var(--accent);
+      background: var(--primary-soft);
+    }
+
+    .tab-auto {
+      position: absolute;
+      inset-block-start: 3px;
+      inset-inline-end: 3px;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--color-warning);
+    }
+  }
+
+  .tab-close {
+    opacity: 0;
+
+    &:hover {
+      color: var(--color-error);
+      background: var(--error-soft);
+    }
+  }
+
+  .tab-slot:is(:hover, :focus-within, :has(.tab.active)) .tab-close { opacity: 1; }
+
+  :is(.tab, .tab-actions, .tab-close):focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -2px;
   }
 }
 
@@ -1139,7 +1019,7 @@ app-inspector-panel {
   z-index: var(--z-popover);
   inset: auto;
   display: grid;
-  width: 276px;
+  width: 326px;
   gap: 2px;
   margin: 0;
   padding: 6px;
@@ -1148,6 +1028,42 @@ app-inspector-panel {
   border-radius: var(--radius-box);
   background: var(--surface-raised);
   box-shadow: 0 14px 35px rgb(0 0 0 / 42%);
+}
+
+.tab-search {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  min-width: 0;
+  min-height: 34px;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-secondary);
+  background: var(--surface-inset);
+
+  &:focus-within { border-color: var(--accent); }
+
+  input {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    color: var(--text);
+    background: transparent;
+    font-size: var(--ui-text-12);
+  }
+}
+
+.tab-search-empty {
+  margin: 4px 8px 6px;
+  color: var(--text-secondary);
+  font-size: var(--ui-text-12);
 }
 
 .tab-rename-menu {
@@ -1268,16 +1184,6 @@ app-inspector-panel {
 
   @media (hover: none) {
     opacity: 1;
-  }
-}
-
-.tab-close {
-  color: var(--text-muted);
-  background: transparent;
-
-  &:hover {
-    color: var(--color-error);
-    background: color-mix(in srgb, var(--color-error) 15%, transparent);
   }
 }
 
@@ -1590,9 +1496,7 @@ app-inspector-panel {
     }
   }
 
-  .tab-overflow {
-    width: 28px;
-  }
+  .tab-bar { --tab-overflow-width: 28px; }
 
   .tab-overflow-trigger {
     padding: 0;
@@ -1603,16 +1507,12 @@ app-inspector-panel {
   }
 
   .tab-strip .tab {
-    gap: 3px;
-    padding-inline: 5px 24px;
-
-    > i {
-      display: none;
-    }
+    gap: 5px;
+    padding-inline: 6px 27px;
   }
 
-  .tab-strip .tab-close {
-    right: 1px;
+  .tab-strip :is(.tab-close, .tab-actions) {
+    inset-inline-end: 1px;
     min-width: 24px;
     min-height: 26px;
   }
@@ -1622,27 +1522,13 @@ app-inspector-panel {
   .workspace-reveal {
     max-width: 32px;
 
-    > span {
-      display: none;
-    }
+    > span { display: none; }
   }
 }
 
 @container terminal-tabs (max-width: 420px) {
-  .tab-strip .terminal-tab-slot .tab {
-    padding-inline: 5px;
-
-    > i { display: block; }
-  }
-
-  .tab-strip .terminal-tab-slot .tab > app-icon:not(.tab-done) {
-    // The icon component sets its display inline.
-    display: none !important;
-  }
-
-  .terminal-tab-slot > .tab-close {
-    display: none;
-  }
+  .tab-strip .terminal-tab-slot:has(.tab-close) .tab { padding-inline-end: 6px; }
+  .tab-strip .terminal-tab-slot > .tab-close { display: none; }
 }
 
 // More tools already opens Work status in the phone layout.

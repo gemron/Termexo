@@ -170,7 +170,7 @@
         <ng-container *ngTemplateOutlet="appTools" />
       </div>
     }
-      <div #tabBar class="tab-bar" [style.--tab-overflow-width.px]="tabOverflowWidth">
+      <div #tabBar class="tab-bar">
         @let overflow = tabVisibility().overflow;
         @let visibleTabs = tabVisibility().visible;
         @if (hasWorkspace || workspaceTools().length) {
@@ -184,6 +184,8 @@
               track terminal.id;
               let index = $index
             ) {
+              @let selected = workspaceView() === 'terminal' && terminal.id === activeTerminalId();
+              @let tone = statusTone(terminal.status);
               <div
                 class="tab-slot terminal-tab-slot"
                 [hidden]="!visibleTabs.has(workbenchTabId('terminal', terminal.id))"
@@ -203,11 +205,10 @@
                   type="button"
                   role="tab"
                   class="tab"
-                  [class.active]="workspaceView() === 'terminal' && terminal.id === activeTerminalId()"
+                  [class.active]="selected"
                   [class.visible]="workspaceView() === 'terminal' && isTerminalVisible(terminal.id)"
-                  [attr.data-tone]="statusTone(terminal.status)"
-                  [attr.data-pulse]="statusMeta(terminal.status)?.pulse ?? false"
-                  [attr.aria-selected]="workspaceView() === 'terminal' && terminal.id === activeTerminalId()"
+                  [attr.data-tone]="tone"
+                  [attr.aria-selected]="selected"
                   [attr.aria-controls]="'terminal-pane-' + terminal.id"
                   [title]="terminalTabTitle(terminal)"
                   (click)="selectTerminalTab(terminal.id)"
@@ -216,25 +217,46 @@
                   (keydown.f2)="$event.preventDefault(); renameTerminalFromTab(terminal.id)"
                   (auxclick)="closeTerminalOnMiddleClick($event, terminal.id)"
                 >
-                  @if (terminal.status === 'COMPLETED') {
-                    <app-icon class="tab-done" name="check" [size]="12" />
-                  } @else {
-                    <i [attr.data-tone]="statusTone(terminal.status)"></i>
-                  }
-                  <app-icon [name]="agentIcons[terminal.agentType]" [size]="12" />
+                  <span class="tab-agent-mark" aria-hidden="true">
+                    <app-icon [name]="agentIcons[terminal.agentType]" [size]="14" />
+                    @if (tone !== 'neutral') {
+                      <i class="tab-state" [attr.data-tone]="tone"></i>
+                    }
+                  </span>
                   <span class="tab-caption">
                     <span>{{ terminal.name }}</span>
                   </span>
                 </button>
-                <button
-                  type="button"
-                  class="tab-close"
-                  [title]="'terminal.close' | t"
-                  [attr.aria-label]="'terminal.close' | t"
-                  (click)="requestCloseTerminal(terminal.id, $event)"
-                >
-                  <app-icon name="x" [size]="11" />
-                </button>
+                @if (selected) {
+                  <button
+                    #activeTabActions
+                    type="button"
+                    class="tab-actions"
+                    data-testid="terminal-session-menu"
+                    aria-haspopup="menu"
+                    [attr.aria-expanded]="terminalMenuOpen()"
+                    [attr.aria-controls]="terminalMenuOpen() ? 'terminal-session-actions' : null"
+                    [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + terminal.name"
+                    [title]="'terminal.sessionActions' | t"
+                    (click)="terminalMenuOpen.set(!terminalMenuOpen())"
+                    (keydown.arrowdown)="$event.preventDefault(); terminalMenuOpen.set(true)"
+                  >
+                    <app-icon name="chevron-down" [size]="13" />
+                    @if (terminal.autoConfirm) {
+                      <span class="tab-auto" [title]="'terminal.autoConfirmActive' | t"></span>
+                    }
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="tab-close"
+                    [title]="'terminal.close' | t"
+                    [attr.aria-label]="'terminal.close' | t"
+                    (click)="requestCloseTerminal(terminal.id, $event)"
+                  >
+                    <app-icon name="x" [size]="11" />
+                  </button>
+                }
                 @if (renamingTerminalId() === terminal.id) {
                   <input
                     #tabRenameInput
@@ -308,7 +330,7 @@
               type="button"
               class="tab-overflow-trigger"
               data-testid="tab-overflow-toggle"
-              aria-haspopup="menu"
+              [attr.aria-haspopup]="tabSearchEnabled() ? 'dialog' : 'menu'"
               [attr.aria-expanded]="tabMenuOpen()"
               [attr.aria-controls]="tabMenuOpen() ? 'workbench-overflow-tabs' : null"
               [attr.aria-label]="'terminal.moreTabs' | t: { count: overflow.length }"
@@ -323,15 +345,35 @@
               <div
                 id="workbench-overflow-tabs"
                 class="tab-overflow-menu"
-                role="menu"
+                [attr.role]="tabSearchEnabled() ? 'dialog' : 'menu'"
                 data-tauri-drag-region="false"
                 [attr.aria-label]="'terminal.moreTabs' | t: { count: overflow.length }"
                 [appAnchoredMenu]="tabMenuTrigger"
                 (dismissed)="tabMenuOpen.set(false)"
               >
-                @for (tab of overflow; track workbenchTabId(tab.view, tab.id)) {
+                @if (tabSearchEnabled()) {
+                  <label class="tab-search">
+                    <app-icon name="search" [size]="14" />
+                    <input
+                      #tabSearchInput
+                      type="search"
+                      [attr.autofocus]="phoneLayout() ? null : ''"
+                      [attr.aria-label]="'terminal.searchTabs' | t"
+                      [placeholder]="'terminal.searchTabs' | t"
+                      [value]="tabQuery()"
+                      (input)="tabQuery.set(tabSearchInput.value)"
+                      (keydown)="handleTabSearchKey($event)"
+                    />
+                  </label>
+                }
+                @for (tab of tabPickerItems(); track workbenchTabId(tab.view, tab.id)) {
                   <div class="tab-overflow-row">
-                    <button type="button" role="menuitem" class="tab-overflow-item" (click)="selectOverflowTab(tab)">
+                    <button
+                      type="button"
+                      [attr.role]="tabSearchEnabled() ? null : 'menuitem'"
+                      class="tab-overflow-item"
+                      (click)="selectOverflowTab(tab)"
+                    >
                       @if (tab.view === 'terminal') {
                         <i class="tab-overflow-dot" [attr.data-tone]="statusTone(tab.terminal.status)" aria-hidden="true"></i>
                         <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="14" />
@@ -376,6 +418,8 @@
                       </button>
                     }
                   </div>
+                } @empty {
+                  <p class="tab-search-empty">{{ 'terminal.noMatchingTabs' | t }}</p>
                 }
               </div>
             }
@@ -514,12 +558,13 @@
           }
         </div>
         }
-      </div>
-
       @if (workspaceView() === 'terminal') {
         @if (state.activeTerminal(); as terminal) {
           <app-terminal-tab-controls
+            #terminalQuickActions
             [terminal]="terminal"
+            [menuAnchor]="terminalActionsAnchor()"
+            [(menuOpen)]="terminalMenuOpen"
             [accountProfiles]="agents.accountProfiles()"
             [layoutAction]="paneLayoutAction()"
             [focusMode]="terminalFocusMode()"
@@ -529,10 +574,12 @@
             (accountRequested)="openAccountSwitch($event)"
             (layoutRequested)="toggleTerminalLayoutFill($event)"
             (focusRequested)="toggleTerminalFocus($event)"
+            (renameRequested)="renameTerminalFromTab($event)"
             (closeRequested)="requestCloseTerminal($event.terminalId, $event.event)"
           />
         }
       }
+      </div>
 
       @if (hasWorkspace && workspaceView() === 'terminal' && !terminalFocusMode()) {
       <app-terminal-toolbar

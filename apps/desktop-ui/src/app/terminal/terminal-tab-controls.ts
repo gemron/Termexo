@@ -1,4 +1,4 @@
-import { Component, computed, input, linkedSignal, output, type OutputEmitterRef } from '@angular/core';
+import { Component, computed, input, model, output, type OutputEmitterRef } from '@angular/core';
 
 import { type AccountProfile, terminalAccountName } from '../core/models/agent.models';
 import { type TerminalSession, TERMINAL_STATUS_META } from '../core/models/workspace.models';
@@ -21,12 +21,15 @@ export class TerminalTabControlsComponent {
   readonly accountProfiles = input<AccountProfile[]>([]);
   readonly layoutAction = input<TerminalPaneLayoutAction | null>(null);
   readonly focusMode = input(false);
+  readonly menuAnchor = input<HTMLButtonElement>();
+  readonly menuOpen = model(false);
   readonly completionConfirmed = output<string>();
   readonly idleRequested = output<string>();
   readonly modelRequested = output<string>();
   readonly accountRequested = output<string>();
   readonly layoutRequested = output<string>();
   readonly focusRequested = output<string>();
+  readonly renameRequested = output<string>();
   readonly closeRequested = output<TerminalCloseRequest>();
 
   protected readonly status = computed(() => TERMINAL_STATUS_META[this.terminal().status]);
@@ -38,10 +41,6 @@ export class TerminalTabControlsComponent {
   protected readonly accountName = computed(() => {
     const { agentType, accountProfileId } = this.terminal();
     return terminalAccountName(this.accountProfiles(), agentType, accountProfileId);
-  });
-  protected readonly menuOpen = linkedSignal({
-    source: () => this.terminal().id,
-    computation: () => false,
   });
   protected readonly layoutLabels = {
     split: 'terminal.splitColumns',

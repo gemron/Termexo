@@ -448,14 +448,15 @@ export class App {
   });
   protected readonly workspaceToolTabs = WORKSPACE_TOOL_TABS;
   private readonly tabMinWidth = 116;
-  protected readonly tabOverflowWidth = 46;
-  private readonly tabGap = 3;
-  private readonly tabBarGap = 5;
+  private readonly tabGap = 4;
   private readonly tabBar = viewChild<ElementRef<HTMLElement>>('tabBar');
+  private readonly activeTabActions = viewChild<ElementRef<HTMLButtonElement>>('activeTabActions');
+  private readonly terminalQuickActions = viewChild('terminalQuickActions', { read: ElementRef<HTMLElement> });
+  protected readonly terminalActionsAnchor = computed(() => this.activeTabActions()?.nativeElement);
   private readonly tabRenameInput = viewChild<ElementRef<HTMLInputElement>>('tabRenameInput');
   private readonly workbenches = viewChildren(TerminalWorkbenchComponent);
   private readonly newTabAnchor = viewChild<ElementRef<HTMLElement>>('newTabAnchor');
-  private readonly tabAvailableWidth = signal<number | null>(null);
+  private readonly tabSpace = signal<{ width: number; overflowWidth: number; gap: number } | null>(null);
   private readonly workbenchTabs = computed<WorkbenchTab[]>(() => {
     const terminals = (this.state.activeWorkspace()?.terminals ?? []).map((terminal) => ({
       view: 'terminal' as const, id: terminal.id, terminal,
@@ -475,29 +476,59 @@ export class App {
       : view === 'preview' ? this.preview.activeTab()?.id : view;
     return this.workbenchTabs().findIndex((tab) => tab.view === view && tab.id === id);
   });
-  protected readonly tabVisibility = computed(() => {
-    const tabs = this.workbenchTabs();
-    const width = this.tabAvailableWidth();
-    const stride = this.tabMinWidth + this.tabGap;
-    const totalNeeded = tabs.length * stride - (tabs.length ? this.tabGap : 0) + this.tabBarGap;
-    const stripBudget = width === null ? null : width - this.tabOverflowWidth - this.tabBarGap * 2;
-    const count = width === null || totalNeeded <= width
-      ? tabs.length
-      : Math.max(1, Math.floor((stripBudget! + this.tabGap) / stride));
-    const shown = tabs.slice(0, count);
-    const activeIndex = this.activeWorkbenchTabIndex();
-    if (activeIndex >= count) shown[count - 1] = tabs[activeIndex];
-    const visible = new Set(shown.map((tab) => this.workbenchTabId(tab.view, tab.id)));
-    return {
-      visible,
-      overflow: tabs.filter((tab) => !visible.has(this.workbenchTabId(tab.view, tab.id))),
-    };
+  protected readonly tabVisibility = linkedSignal({
+    source: () => ({
+      tabs: this.workbenchTabs(),
+      space: this.tabSpace(),
+      active: this.activeWorkbenchTabIndex(),
+      workspace: this.workspaceTabScope(),
+    }),
+    computation: ({ tabs, space, active, workspace }, previous): {
+      start: number;
+      visible: Set<string>;
+      overflow: WorkbenchTab[];
+    } => {
+      const stride = this.tabMinWidth + this.tabGap;
+      const needsOverflow = space && tabs.length * stride - this.tabGap > space.width;
+      const count = needsOverflow
+        ? Math.max(1, Math.floor((space.width - space.overflowWidth - space.gap + this.tabGap) / stride))
+        : tabs.length;
+      // Keep the same collection in the strip while switching among visible tabs.
+      const priorStart = previous?.source.workspace === workspace ? previous?.value.start ?? 0 : 0;
+      const first = active < 0 ? priorStart : Math.min(priorStart, active);
+      const start = Math.max(0, Math.min(Math.max(active - count + 1, first), tabs.length - count));
+      return {
+        start,
+        visible: new Set(tabs.slice(start, start + count).map((tab) => this.workbenchTabId(tab.view, tab.id))),
+        overflow: [...tabs.slice(0, start), ...tabs.slice(start + count)],
+      };
+    },
+  });
+  protected readonly terminalMenuOpen = linkedSignal({
+    source: () => this.workspaceView() === 'terminal' ? this.activeTerminalId() : null,
+    computation: () => false,
   });
   protected readonly tabMenuOpen = linkedSignal({
     source: computed(() => this.tabVisibility().overflow.length
       ? this.workspaceTabScope()
       : null),
     computation: () => false,
+  });
+  protected readonly tabSearchEnabled = computed(() => this.workbenchTabs().length >= 7);
+  protected readonly tabQuery = linkedSignal({
+    source: this.tabMenuOpen,
+    computation: () => '',
+  });
+  protected readonly tabPickerItems = computed(() => {
+    const query = this.tabQuery().trim().toLocaleLowerCase();
+    if (!query) return this.tabVisibility().overflow;
+
+    return this.workbenchTabs().filter((tab) => {
+      const label = tab.view === 'terminal' ? tab.terminal.name
+        : tab.view === 'preview' ? tab.preview.title()
+        : this.i18n.t(WORKSPACE_TOOL_TABS[tab.view].label);
+      return label.toLocaleLowerCase().includes(query);
+    });
   });
   protected readonly tabRenameMenu = linkedSignal({
     source: this.workspaceTabScope,
@@ -773,9 +804,6 @@ export class App {
     return TERMINAL_STATUS_META[status].tone;
   }
 
-  protected statusMeta(status: TerminalStatus): { tone: string; labelKey: string; pulse: boolean } {
-    return TERMINAL_STATUS_META[status];
-  }
   protected readonly visibleTerminalIds = computed(() => {
     const workspace = this.state.activeWorkspace();
     if (!workspace) {
@@ -803,15 +831,22 @@ export class App {
     effect((onCleanup) => {
       const bar = this.tabBar()?.nativeElement;
       const newTab = this.newTabAnchor()?.nativeElement;
+      const quickActions = this.terminalQuickActions()?.nativeElement;
       if (!bar) return;
-      let previousWidth: number | null = null;
+      const companions = [newTab, quickActions].filter((item): item is HTMLElement => !!item);
+      let previous: ReturnType<typeof this.tabSpace> = null;
       const measure = () => {
-        const barWidth = bar.getBoundingClientRect().width;
-        if (!barWidth) return;
-        const width = Math.max(0, barWidth - (newTab?.getBoundingClientRect().width ?? 0));
-        if (width === previousWidth) return;
-        previousWidth = width;
-        this.tabAvailableWidth.set(width);
+        const style = getComputedStyle(bar);
+        const gap = Number.parseFloat(style.columnGap);
+        const overflowWidth = Number.parseFloat(style.getPropertyValue('--tab-overflow-width'));
+        const used = companions.reduce((sum, item) => {
+          const width = item.getBoundingClientRect().width;
+          return width ? sum + width + gap : sum;
+        }, 0);
+        const width = Math.max(0, bar.getBoundingClientRect().width - used);
+        if (previous?.width === width && previous.overflowWidth === overflowWidth && previous.gap === gap) return;
+        previous = { width, overflowWidth, gap };
+        this.tabSpace.set(previous);
         this.tabMenuOpen.set(false);
       };
       measure();
@@ -822,7 +857,7 @@ export class App {
       }
       const observer = new ResizeObserver(measure);
       observer.observe(bar);
-      if (newTab) observer.observe(newTab);
+      for (const item of companions) observer.observe(item);
       onCleanup(() => observer.disconnect());
     });
     effect(() => {
@@ -2823,6 +2858,14 @@ export class App {
         document.getElementById(this.workbenchTabId(tab.view, tab.id))?.focus({ preventScroll: true });
       });
     }
+  }
+
+  protected handleTabSearchKey(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    const first = this.tabPickerItems()[0];
+    if (!first) return;
+    event.preventDefault();
+    this.selectOverflowTab(first);
   }
 
   private activateWorkbenchTab(tab: WorkbenchTab): void {

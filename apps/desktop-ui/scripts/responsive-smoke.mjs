@@ -107,7 +107,7 @@ try {
         screens: screens.map(toRect),
         footers: panels.map((panel) => getComputedStyle(panel.querySelector('footer')).display),
         paneHeaderCount: panels.filter((panel) => panel.querySelector('header')).length,
-        headerControls: [...(toolbar?.querySelectorAll('app-terminal-tab-controls button') ?? [])]
+        headerControls: [...(toolbar?.querySelectorAll('app-terminal-tab-controls button, .tab-actions') ?? [])]
           .filter((button) => button.getClientRects().length)
           .map(toRect),
         toolbarClipped: toolbar ? toolbar.scrollWidth - toolbar.clientWidth : 0,
@@ -234,6 +234,7 @@ try {
   );
   const terminalMenu = page.getByTestId('terminal-session-menu');
   const terminalTabs = page.locator('.terminal-tab-slot:not([hidden]) > .tab');
+  await page.locator('.terminal-tab-slot:has(.tab.active)').getByTestId('terminal-session-menu').waitFor();
   const activePane = page.locator('app-terminal-workbench:not(.workspace-hidden) .terminal-panel.active');
   const terminalScreens = await page.locator('.terminal-panel .xterm-screen').elementHandles();
   const originalNames = await terminalTabs.locator('.tab-caption').allTextContents();
@@ -522,6 +523,33 @@ try {
     app.selectTerminal(app.state.activeTerminal().id);
   });
   await workStatus.waitFor();
+
+  await page.setViewportSize({ width: 1440, height: 800 });
+  const lastTerminal = await page.evaluate(() => {
+    const app = globalThis.ng.getComponent(document.querySelector('app-root'));
+    const initialId = app.activeTerminalId();
+    for (let index = 1; index <= 7; index++) {
+      app.state.createTerminal({ agentType: 'codex', name: 'Agent session ' + index });
+    }
+    const last = app.state.activeTerminal();
+    app.state.selectTerminal(initialId);
+    return last.name;
+  });
+  await page.getByTestId('tab-overflow-toggle').click();
+  const tabSearch = page.getByRole('searchbox', { name: '查找标签页' });
+  await tabSearch.fill('no matching terminal');
+  await page.getByText('没有匹配的标签页', { exact: true }).waitFor();
+  await tabSearch.fill(lastTerminal);
+  await tabSearch.press('Enter');
+  await terminalTabs.filter({ hasText: lastTerminal }).and(page.locator('[aria-selected="true"]')).waitFor();
+
+  const shownTabNames = () => terminalTabs.locator('.tab-caption').allTextContents();
+  const shown = await shownTabNames();
+  if (shown.length < 2) throw new Error('the desktop test needs multiple visible terminal tabs');
+  await terminalTabs.first().click();
+  if (JSON.stringify(await shownTabNames()) !== JSON.stringify(shown)) {
+    throw new Error('switching to another visible tab changed which tabs are displayed');
+  }
 
   if (errors.length > 0) {
     throw new Error(`browser errors:\n${errors.join('\n')}`);

@@ -244,10 +244,11 @@ try {
     throw new Error('creating a Shell did not add a terminal panel');
   }
 
-  // A tab closes from the strip itself, which is the only way to close one the layout hides.
+  // Close the running session through its tab actions and confirm the interruption.
   await createShell();
   await page.locator('.terminal-panel').nth(updatedTerminalCount).waitFor();
-  await page.locator('.tab-strip .tab-slot').last().locator('.tab-close').click();
+  await page.getByTestId('terminal-session-menu').click();
+  await page.locator('#terminal-session-actions .close-terminal').click();
   await page
     .getByRole('alertdialog', { name: '关闭终端' })
     .getByRole('button', { name: '仍然关闭', exact: true })

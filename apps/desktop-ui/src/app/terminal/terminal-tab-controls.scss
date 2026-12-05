@@ -1,11 +1,12 @@
 :host {
-  --status-width: 94px;
-  --model-width: 126px;
+  --status-width: 88px;
+  --model-width: 110px;
   display: flex;
   flex: none;
   align-items: center;
-  gap: 5px;
-  padding-inline-start: 6px;
+  gap: 3px;
+  margin-inline-start: 2px;
+  padding-inline-start: 5px;
   border-inline-start: 1px solid var(--border);
 }
 
@@ -13,8 +14,7 @@
 .model-slot { width: var(--model-width); }
 
 .terminal-status,
-.terminal-model,
-.terminal-menu-trigger {
+.terminal-model {
   display: flex;
   width: 100%;
   min-width: 0;
@@ -78,12 +78,16 @@
 }
 
 .terminal-model,
-.terminal-menu-trigger {
-  border-color: var(--border-strong);
-  background: var(--surface-raised);
+.confirm-completion {
+  &:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
 
-  &:is(:hover, :focus-visible, [aria-expanded='true']) {
-    border-color: color-mix(in srgb, var(--accent) 48%, var(--border-strong));
+.terminal-model {
+  &:is(button):is(:hover, :focus-visible) {
+    border-color: var(--border);
     color: var(--text);
     background: var(--surface-2);
   }
@@ -100,28 +104,12 @@
   }
 }
 
-.terminal-menu-trigger {
-  position: relative;
-  width: 30px;
-  padding: 0;
-}
-
-.terminal-menu-trigger > .auto-confirm-indicator {
-  position: absolute;
-  inset-block-start: 3px;
-  inset-inline-end: 3px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--color-warning);
-}
-
 .terminal-session-menu {
   position: fixed;
   z-index: var(--z-popover);
   inset: auto;
   display: grid;
-  width: 272px;
+  width: 294px;
   gap: 3px;
   margin: 0;
   padding: 7px;
@@ -208,10 +196,8 @@
 
 @container terminal-tabs (max-width: 880px) {
   :host {
-    --status-width: 76px;
-    --model-width: 96px;
-    gap: 4px;
-    padding-inline-start: 4px;
+    --status-width: 72px;
+    --model-width: 90px;
   }
 }
 
@@ -244,13 +230,18 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .terminal-menu-trigger { width: 28px; }
   .model-slot { display: none; }
   .terminal-session-menu > .compact-model { display: flex; }
 }
 
 @container terminal-tabs (max-width: 420px) {
-  :host { padding-inline-start: 0; border-inline-start: 0; }
+  :host {
+    // The popover still renders from this host when its quick actions are in the tab menu.
+    position: absolute;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
   .status-slot { display: none; }
   .terminal-session-menu > .compact-completion {
     display: flex;

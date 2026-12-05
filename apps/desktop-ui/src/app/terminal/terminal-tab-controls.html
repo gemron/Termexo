@@ -43,26 +43,7 @@
   }
 </div>
 
-<button
-  #menuTrigger
-  type="button"
-  class="terminal-menu-trigger"
-  data-testid="terminal-session-menu"
-  aria-haspopup="menu"
-  [attr.aria-expanded]="menuOpen()"
-  [attr.aria-controls]="menuOpen() ? 'terminal-session-actions' : null"
-  [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + current.name"
-  [title]="'terminal.sessionActions' | t"
-  (click)="menuOpen.set(!menuOpen())"
-  (keydown.arrowdown)="$event.preventDefault(); menuOpen.set(true)"
->
-  <app-icon name="more" [size]="16" />
-  @if (current.autoConfirm) {
-    <span class="auto-confirm-indicator" [title]="'terminal.autoConfirmActive' | t"></span>
-  }
-</button>
-
-@if (menuOpen()) {
+@if (menuOpen() && menuAnchor(); as menuTrigger) {
   <div
     id="terminal-session-actions"
     class="terminal-session-menu"
@@ -134,6 +115,10 @@
         <span>{{ 'terminal.setIdle' | t }}</span>
       </button>
     }
+    <button type="button" role="menuitem" (click)="runMenuAction(menuTrigger, renameRequested)">
+      <app-icon name="edit" [size]="15" />
+      <span>{{ 'terminal.renameAction' | t }}</span>
+    </button>
     @if (layoutAction(); as layout) {
       <button
         type="button"
