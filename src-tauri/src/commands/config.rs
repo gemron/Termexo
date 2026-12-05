@@ -488,6 +488,7 @@ pub fn validate_claude_profile(
     }
     ClaudeCodeAdapter::new()
         .build_launch_command(&ClaudeLaunchOptions {
+            initial_prompt: None,
             session_id: None,
             name: None,
             model: Some(profile.claude_model),

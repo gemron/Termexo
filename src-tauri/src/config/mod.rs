@@ -391,9 +391,15 @@ mod tests {
     }
 }
 
+pub struct PreparedTerminalLaunch {
+    pub environment: HashMap<String, String>,
+    /// The saved command and its one-time argument suffix.
+    pub one_shot_arguments: Option<(String, String)>,
+}
+
 #[derive(Default)]
 pub struct LaunchEnvironmentStore {
-    values: Mutex<HashMap<String, HashMap<String, String>>>,
+    values: Mutex<HashMap<String, PreparedTerminalLaunch>>,
 }
 
 impl LaunchEnvironmentStore {
@@ -402,14 +408,29 @@ impl LaunchEnvironmentStore {
         terminal_id: String,
         environment: HashMap<String, String>,
     ) -> Result<(), ConfigError> {
+        self.put_launch(terminal_id, environment, None)
+    }
+
+    pub fn put_launch(
+        &self,
+        terminal_id: String,
+        environment: HashMap<String, String>,
+        one_shot_arguments: Option<(String, String)>,
+    ) -> Result<(), ConfigError> {
         self.values
             .lock()
             .map_err(|_| ConfigError::LockPoisoned)?
-            .insert(terminal_id, environment);
+            .insert(
+                terminal_id,
+                PreparedTerminalLaunch {
+                    environment,
+                    one_shot_arguments,
+                },
+            );
         Ok(())
     }
 
-    pub fn take(&self, terminal_id: &str) -> Result<Option<HashMap<String, String>>, ConfigError> {
+    pub fn take(&self, terminal_id: &str) -> Result<Option<PreparedTerminalLaunch>, ConfigError> {
         Ok(self
             .values
             .lock()

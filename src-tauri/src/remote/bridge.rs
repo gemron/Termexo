@@ -89,6 +89,7 @@ pub const REMOTE_ALLOWED: &[&str] = &[
     "prepare_kimi_launch",
     "prepare_account_login",
     "prepare_session_context_handoff",
+    "prepare_manual_handoff_document",
     "read_live_token_usage",
     "list_prompt_assets",
     "save_prompt_asset",

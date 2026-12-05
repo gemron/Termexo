@@ -250,11 +250,27 @@
           <footer class="send-bar">
             <label>
               <span>{{ 'handoff.sendTo' | t }}</span>
-              <select [ngModel]="targetTerminalId()" (ngModelChange)="targetTerminalId.set($event)">
-                @for (terminal of terminals(); track terminal.id) {
-                  <option [value]="terminal.id">
-                    {{ terminal.name }} · {{ terminal.agentType }} · {{ terminal.model }}
-                  </option>
+              <select
+                [ngModel]="targetSelection()"
+                (ngModelChange)="targetSelection.set($event)"
+              >
+                @if (availableAgents().length) {
+                  <optgroup [label]="'handoff.groupNewSession' | t">
+                    @for (agent of availableAgents(); track agent) {
+                      <option [value]="'new:' + agent">
+                        {{ 'handoff.newSessionOption' | t: { agent: agentDisplayName(agent) } }}
+                      </option>
+                    }
+                  </optgroup>
+                }
+                @if (terminals().length) {
+                  <optgroup [label]="'handoff.groupExistingTerminal' | t">
+                    @for (terminal of terminals(); track terminal.id) {
+                      <option [value]="'terminal:' + terminal.id">
+                        {{ terminal.name }} · {{ terminal.agentType }} · {{ terminal.model }}
+                      </option>
+                    }
+                  </optgroup>
                 }
               </select>
             </label>
@@ -262,9 +278,9 @@
               type="button"
               class="btn btn-primary btn-sm"
               [disabled]="
-                busy() || !targetTerminalId() || !taskDraft().trim() || !nextDraft().trim()
+                busy() || !targetSelection() || !taskDraft().trim() || !nextDraft().trim()
               "
-              (click)="sent.emit({ terminalId: targetTerminalId(), handoff })"
+              (click)="emitSend(handoff)"
             >
               <app-icon name="play" [size]="13" />
               {{ 'handoff.sendAndContinue' | t }}

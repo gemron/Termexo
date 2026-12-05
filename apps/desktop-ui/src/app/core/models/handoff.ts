@@ -1,8 +1,18 @@
-import type { AgentSession } from './agent.models';
+import type { AgentSession, NativeAgentType } from './agent.models';
 import type { PromptAsset } from './prompt-assets';
 import { redactSensitiveContent } from './prompt-assets';
 import { stripTerminalControl } from './terminal-output';
 import type { TerminalSession, Workspace } from './workspace.models';
+
+const NATIVE_AGENT_TYPES: readonly NativeAgentType[] = [
+  'claude',
+  'codex',
+  'opencode',
+  'pi',
+  'grok',
+  'antigravity',
+  'kimi',
+];
 
 export interface GitContext {
   available: boolean;
@@ -18,7 +28,7 @@ export interface GitContext {
 export interface HandoffSource {
   terminalId: string;
   terminalName: string;
-  agentType: 'claude' | 'codex' | 'opencode';
+  agentType: NativeAgentType;
   model: string;
   status: string;
   nativeSessionId?: string;
@@ -86,7 +96,7 @@ export function buildHandoffPackage(input: HandoffBuildInput): HandoffPackage {
   const now = input.now ?? Date.now();
   const budget = Math.min(32_000, Math.max(512, Math.round(input.tokenBudget)));
   const terminals = input.terminals.filter(
-    (terminal): terminal is TerminalSession & { agentType: 'claude' | 'codex' | 'opencode' } =>
+    (terminal): terminal is TerminalSession & { agentType: NativeAgentType } =>
       terminal.agentType !== 'shell' &&
       (input.scope === 'workspace' || terminal.id === input.sourceTerminalId),
   );
@@ -434,7 +444,8 @@ function isHandoffPackage(value: unknown): value is HandoffPackage {
         typeof source === 'object' &&
         typeof source.terminalId === 'string' &&
         typeof source.terminalName === 'string' &&
-        ['claude', 'codex', 'opencode'].includes(source.agentType) &&
+        typeof source.agentType === 'string' &&
+        (NATIVE_AGENT_TYPES as readonly string[]).includes(source.agentType) &&
         typeof source.model === 'string' &&
         typeof source.status === 'string',
     )

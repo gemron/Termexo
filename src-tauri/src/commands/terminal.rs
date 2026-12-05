@@ -109,6 +109,7 @@ pub fn create_terminal(
                     model: None,
                     auto_confirm: false,
                     reasoning_effort: None,
+                    initial_prompt: None,
                 },
                 app.state(),
                 app.state(),
@@ -125,6 +126,7 @@ pub fn create_terminal(
                     mcp_profile_ids: Vec::new(),
                     auto_confirm: false,
                     continue_last: false,
+                    initial_prompt: None,
                 },
                 app.state(),
                 app.state(),
@@ -142,8 +144,16 @@ pub fn create_terminal(
         .take(&request.terminal_id)
         .map_err(|error| error.to_string())?;
     let from_prepared_launch = prepared_environment.is_some();
+    let mut one_shot_arguments = None;
     let mut environment = match prepared_environment {
-        Some(environment) => environment,
+        Some(prepared) => {
+            if let Some((base, arguments)) = prepared.one_shot_arguments {
+                if request.command.as_deref() == Some(base.as_str()) {
+                    one_shot_arguments = Some(arguments);
+                }
+            }
+            prepared.environment
+        }
         None => {
             // None means this terminal is reconnecting rather than starting from a fresh
             // prepare_*_launch stash (which may legitimately be empty for a system account with
@@ -210,6 +220,11 @@ pub fn create_terminal(
     }
     app.state::<std::sync::Arc<crate::mcp::McpManager>>()
         .prepare_agent_launch(&mut request, &mut environment)?;
+    if let (Some(command), Some(arguments)) = (&mut request.command, one_shot_arguments) {
+        // MCP and agent configuration add CLI options to the base command. Keep the
+        // initial prompt last so positional parsers never interpret those options as input.
+        command.push_str(&arguments);
+    }
     apply_terminal_environment(&mut environment, &request.environment);
     if let Err(error) = repositories.capture_baseline(
         request.workspace_id.as_deref(),

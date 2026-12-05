@@ -135,6 +135,8 @@ export function compatibleNativeSessionId(
 export interface AgentLaunchSpec {
   command: string;
   executablePath: string;
+  baseCommand?: string;
+  initialPromptHandled?: boolean;
 }
 
 export interface CliOperationRequest {
@@ -250,6 +252,7 @@ export interface ClaudeLaunchRequest {
   context1m?: boolean;
   /** Overrides the profile's reasoning depth for this terminal only; omitted keeps it. */
   effort?: string;
+  initialPrompt?: string;
 }
 
 /** What to do with a session the CLI is still running when its terminal wants it back. */
@@ -281,6 +284,7 @@ export interface CodexLaunchRequest {
   autoConfirm?: boolean;
   /** Overrides the profile's reasoning depth for this terminal only; omitted keeps it. */
   reasoningEffort?: string;
+  initialPrompt?: string;
 }
 
 export interface AntigravityLaunchRequest {
@@ -293,6 +297,7 @@ export interface AntigravityLaunchRequest {
   effort?: string;
   continueLast?: boolean;
   autoConfirm?: boolean;
+  initialPrompt?: string;
 }
 
 export interface OpenCodeLaunchRequest {
@@ -304,6 +309,7 @@ export interface OpenCodeLaunchRequest {
   mcpProfileIds?: string[];
   continueLast?: boolean;
   autoConfirm?: boolean;
+  initialPrompt?: string;
 }
 
 export interface PiLaunchRequest {
@@ -358,6 +364,18 @@ export interface SessionContextHandoff {
   messageCount: number;
   hasTranscript: boolean;
   hasScrollback: boolean;
+  prompt: string;
+}
+
+export interface ManualHandoffDocumentRequest {
+  title?: string;
+  targetAgentType: NativeAgentType;
+  markdown: string;
+  language?: string;
+}
+
+export interface ManualHandoffDocumentResult {
+  documentPath: string;
   prompt: string;
 }
 

@@ -28,6 +28,7 @@ const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
 /// Listing models reaches the service, so it is given longer than a local version check.
 const MODEL_LIST_TIMEOUT: Duration = Duration::from_secs(45);
 const SETTINGS_FLAG: &str = "--settings";
+const INTERACTIVE_PROMPT_FLAG: &str = "--prompt-interactive";
 
 /// Cached `--settings` capability probes keyed by executable path and last-modified time,
 /// so upgrading `agy` in place automatically refreshes capability detection.
@@ -305,9 +306,23 @@ impl AgentAdapter for AntigravityAdapter {
             // The CLI's own wording for it: every tool runs without asking.
             command.push_str(" --dangerously-skip-permissions");
         }
+        let normalized_prompt = options
+            .initial_prompt
+            .as_deref()
+            .map(crate::session_context::normalize_cli_prompt)
+            .filter(|prompt| !prompt.is_empty());
+        let base_command = normalized_prompt.as_ref().map(|_| command.clone());
+        let initial_prompt_handled = normalized_prompt.is_some();
+        append_option(
+            &mut command,
+            INTERACTIVE_PROMPT_FLAG,
+            normalized_prompt.as_deref(),
+        );
         Ok(AgentLaunchSpec {
             command,
             executable_path: executable.to_string_lossy().into_owned(),
+            base_command,
+            initial_prompt_handled,
         })
     }
 }
@@ -724,6 +739,7 @@ mod tests {
 
         let spec = adapter
             .build_launch_command(&AntigravityLaunchOptions {
+                initial_prompt: None,
                 session_id: Some("abc-123".into()),
                 model: Some("gemini-3.8-flash-high".into()),
                 effort: None,
@@ -755,6 +771,7 @@ mod tests {
 
         let spec = adapter
             .build_launch_command(&AntigravityLaunchOptions {
+                initial_prompt: None,
                 session_id: None,
                 model: None,
                 effort: None,
@@ -784,6 +801,7 @@ mod tests {
 
         let spec = adapter
             .build_launch_command(&AntigravityLaunchOptions {
+                initial_prompt: Some("Continue\n  handoff".into()),
                 session_id: None,
                 model: None,
                 effort: None,
@@ -796,6 +814,15 @@ mod tests {
         assert!(spec
             .command
             .contains("--settings '/tmp/antigravity-term-1.settings.json'"));
+        assert!(spec.initial_prompt_handled);
+        assert!(spec
+            .command
+            .ends_with(" --prompt-interactive 'Continue handoff'"));
+        assert!(!spec
+            .base_command
+            .as_deref()
+            .unwrap()
+            .contains(" --prompt-interactive "));
     }
 
     #[test]

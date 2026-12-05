@@ -271,6 +271,8 @@ impl AgentAdapter for KimiAdapter {
         Ok(AgentLaunchSpec {
             command,
             executable_path: executable.to_string_lossy().into_owned(),
+            base_command: None,
+            initial_prompt_handled: false,
         })
     }
 }

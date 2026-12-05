@@ -218,4 +218,38 @@ describe('handoff package', () => {
 
     expect(hasSubstantiveContext(substantive)).toBe(true);
   });
+
+  it('accepts broadened native agent types such as antigravity and kimi in sources', () => {
+    const agyTerminal: TerminalSession = {
+      ...terminal,
+      id: 'terminal-agy',
+      name: 'Antigravity 1',
+      agentType: 'antigravity',
+      model: 'gemini-3.8-flash-high',
+    };
+    const handoff = buildHandoffPackage({
+      workspace,
+      terminals: [agyTerminal],
+      sourceTerminalId: agyTerminal.id,
+      scope: 'terminal',
+      promptAssets: [],
+      agentSessions: [],
+      outputByTerminal: new Map([[agyTerminal.id, 'Ready']]),
+      git: {
+        available: false,
+        branch: '',
+        status: '',
+        changedFiles: [],
+        diff: '',
+        recentCommits: [],
+        truncated: false,
+        diagnostic: '',
+      },
+      tokenBudget: 8000,
+    });
+    expect(handoff.sources).toHaveLength(1);
+    expect(handoff.sources[0]?.agentType).toBe('antigravity');
+    const parsed = parseHandoffDocument(handoffToMarkdown(handoff));
+    expect(parsed.sources[0]?.agentType).toBe('antigravity');
+  });
 });
