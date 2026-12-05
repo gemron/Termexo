@@ -167,7 +167,7 @@ Keep the token private. Closing Termexo or stopping the PC ends the running proc
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.21.1 release notes](docs/releases/v0.21.1.md) cover background operation, Linux ARM64 packages, Windows npm upgrades, and native context handoff.
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.21.2 release notes](docs/releases/v0.21.2.md) cover background operation, Linux ARM64 packages, Windows npm upgrades, and native context handoff.
 [Full changelog](CHANGELOG.md).
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
@@ -522,7 +522,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.18.7 | Resumable direct Antigravity (`agy`) downloads with live progress and Windows post-update reopen fix | Released |
 | V0.19.0 | Four color themes, interface typography and per-session Antigravity status lines | Released |
 | V0.20.0 | Full Kimi Code CLI integration, refined terminal tab strip & pane header, and workspace agent-icon switching | Released |
-| V0.21.1 | Background operation, Linux ARM64, Windows npm upgrades, and native context handoff | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
+| V0.21.2 | Background operation, Linux ARM64, Windows npm upgrades, and native context handoff | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.20.1 | Proxy-auth test & npm-proxy updater fixes, fractional-DPI floating HUD fix, and docked fused tabs & sidebars | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V1.0 | Stability, security hardening, and recovery experience | Planned |
 

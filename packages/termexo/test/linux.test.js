@@ -57,7 +57,7 @@ test(
   },
 );
 
-test('Linux x64 and ARM64 payloads use separate cached application paths', (t) => {
+test('Linux x64 and ARM64 payloads use separate cached application paths', unix, (t) => {
   const options = fixture(t);
   const x64 = prepareLinuxApplication(options);
   const arm64 = prepareLinuxApplication({ ...options, arch: 'arm64' });
