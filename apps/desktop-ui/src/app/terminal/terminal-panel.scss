@@ -103,9 +103,13 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 8px 0 10px;
+  padding-inline: 10px 8px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-raised);
+}
+
+header.tab-labelled {
+  flex-basis: 34px;
 }
 
 header[data-tauri-drag-region='deep'] {
@@ -193,6 +197,7 @@ header[data-tauri-drag-region='deep'] {
 // Sized to match the title it replaces, so the header does not shift while renaming.
 .terminal-rename {
   width: 180px;
+  min-width: 0;
   height: 22px;
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--accent) 52%, var(--border));
@@ -230,11 +235,11 @@ header[data-tauri-drag-region='deep'] {
 
 .status-pill {
   display: inline-flex;
-  height: 20px;
+  height: 22px;
   flex: 0 0 auto;
   align-items: center;
-  gap: 5px;
-  padding: 0 8px 0 6px;
+  gap: 6px;
+  padding: 0 8px 0 7px;
   border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
   border-radius: 999px;
   background: color-mix(in oklab, var(--surface-inset) 64%, transparent);
@@ -309,9 +314,9 @@ header[data-tauri-drag-region='deep'] {
 
 .status-label {
   flex: 0 0 auto;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   background: transparent;
-  font-size: var(--ui-text-10);
+  font-size: var(--ui-text-10-5);
   font-weight: 540;
   line-height: 1;
   white-space: nowrap;
@@ -339,7 +344,7 @@ header[data-tauri-drag-region='deep'] {
 }
 
 .terminal-meta {
-  gap: 5px;
+  gap: 6px;
 
   .auto-confirm-chip {
     display: inline-flex;
@@ -386,18 +391,31 @@ header[data-tauri-drag-region='deep'] {
     background: color-mix(in oklab, var(--surface-2) 48%, transparent);
     cursor: pointer;
 
+    app-icon {
+      flex: none;
+    }
+
     > span {
       overflow: hidden;
-      font: var(--ui-text-10)/1 var(--mono);
+      font: 550 var(--ui-text-10-5)/1.2 var(--mono);
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    &:hover {
+    &:is(:hover, :focus-visible) {
       border-color: color-mix(in srgb, var(--accent) 40%, transparent);
       color: var(--text);
       background: var(--surface-2);
     }
+  }
+
+  .account-chip > span {
+    font-family: var(--sans);
+  }
+
+  .model-chip .compact-model-icon {
+    // The icon component applies its display directly on the host.
+    display: none !important;
   }
 
   .meta-divider {
@@ -427,7 +445,7 @@ header[data-tauri-drag-region='deep'] {
     color: var(--text-muted);
     background: transparent;
 
-    &:hover {
+    &:is(:hover, :focus-visible) {
       color: var(--text);
       background: color-mix(in oklab, var(--surface-2) 85%, transparent);
     }
@@ -437,7 +455,7 @@ header[data-tauri-drag-region='deep'] {
       background: var(--primary-soft);
     }
 
-    &.pane-close:hover {
+    &.pane-close:is(:hover, :focus-visible) {
       color: var(--color-error);
       background: color-mix(in srgb, var(--color-error) 15%, transparent);
     }
@@ -595,8 +613,61 @@ footer {
     display: none;
   }
 
+  .terminal-meta .model-chip {
+    max-width: clamp(56px, 24cqi, 116px);
+  }
+
   footer {
     gap: 7px;
+  }
+}
+
+@container terminal-panel (max-width: 340px) {
+  header {
+    gap: 6px;
+    padding-inline: 8px 6px;
+  }
+
+  .terminal-identity {
+    gap: 5px;
+
+    .agent-icon {
+      display: none;
+    }
+
+    .terminal-name {
+      padding-inline: 0;
+      margin-inline: 0;
+    }
+  }
+
+  .terminal-meta {
+    gap: 4px;
+  }
+
+  .status-pill {
+    max-width: 70%;
+  }
+
+  .status-label {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@container terminal-panel (max-width: 300px) {
+  .terminal-meta .model-chip {
+    padding-inline: 5px;
+
+    > span {
+      display: none;
+    }
+
+    .compact-model-icon {
+      display: inline-flex !important;
+    }
   }
 }
 
@@ -633,12 +704,6 @@ footer {
   .terminal-panel,
   .terminal-panel::after {
     transition: none;
-  }
-
-  .terminal-panel.active .terminal-identity strong {
-    color: color-mix(in srgb, var(--accent) 72%, white);
-    text-shadow: none;
-    animation: none;
   }
 
   .status-indicator .status-light {

@@ -8,7 +8,10 @@
   @if (readOnly()) {
     <header><strong>{{ session().name }}</strong><span>{{ statusLabel(session().status) }}</span></header>
   } @else {
-  <header [attr.data-tauri-drag-region]="focusMode() ? 'deep' : null">
+  <header
+    [class.tab-labelled]="nameShownInTab()"
+    [attr.data-tauri-drag-region]="focusMode() ? 'deep' : null"
+  >
     <div class="terminal-identity">
       @if (!nameShownInTab()) {
         <span class="agent-icon" [attr.data-agent]="session().agentType">
@@ -31,18 +34,22 @@
       } @else if (!nameShownInTab()) {
         <strong
           class="terminal-name"
-          [title]="'terminal.renameHint' | t"
+          [title]="session().name + '\n' + ('terminal.renameHint' | t)"
           (dblclick)="$event.stopPropagation(); startRename()"
         >
           {{ session().name }}
         </strong>
       }
-      <span class="status-pill" [attr.data-status]="session().status" [attr.data-tone]="statusTone()">
+      <span
+        class="status-pill"
+        [attr.data-status]="session().status"
+        [attr.data-tone]="statusTone()"
+        [title]="statusLabel(session().status)"
+      >
         <span
           class="status-indicator"
           [attr.data-status]="session().status"
           [attr.data-tone]="statusTone()"
-          [title]="statusLabel(session().status)"
           aria-hidden="true"
         >
           <i class="status-light"></i>
@@ -71,6 +78,7 @@
         <button
           type="button"
           class="completion-confirm header-action-chip"
+          [title]="'terminal.confirmCompleted' | t"
           (click)="$event.stopPropagation(); completionConfirmed.emit(session().id)"
         >
           {{ 'terminal.confirmCompleted' | t }}
@@ -99,9 +107,10 @@
           class="model-chip"
           aria-haspopup="dialog"
           [attr.aria-label]="('terminal.switchOneTitle' | t: { name: session().name }) + ' · ' + modelLabel"
-          [title]="'terminal.switchThisModel' | t"
+          [title]="modelLabel + ' · ' + ('terminal.switchThisModel' | t)"
           (click)="$event.stopPropagation(); modelSwitchRequested.emit(session().id)"
         >
+          <app-icon class="compact-model-icon" name="sparkles" [size]="13" />
           <span>{{ modelLabel }}</span>
           <app-icon name="chevron-down" [size]="11" />
         </button>

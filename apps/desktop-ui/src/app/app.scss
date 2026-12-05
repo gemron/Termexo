@@ -791,12 +791,12 @@ app-inspector-panel {
   .tab-slot {
     position: relative;
     display: flex;
-    height: 26px;
+    height: 28px;
     min-width: var(--tab-min-width);
     max-width: 196px;
     flex: 0 1 auto;
     align-items: center;
-    margin-bottom: 6px;
+    margin-bottom: 2px;
     border-radius: 6px;
     transition: height 140ms ease, margin-bottom 140ms ease;
 
@@ -886,8 +886,8 @@ app-inspector-panel {
     border-radius: 6px;
     color: var(--text-muted);
     background: transparent;
-    font-size: var(--ui-text-11);
-    font-weight: 540;
+    font-size: var(--ui-text-11-5);
+    font-weight: 550;
     letter-spacing: 0.005em;
     transition:
       color 140ms ease,
@@ -932,7 +932,7 @@ app-inspector-panel {
     }
 
     &.active {
-      --tab-seam-border: color-mix(in oklab, var(--accent) 24%, var(--border-strong));
+      --tab-seam-border: color-mix(in oklab, var(--accent) 20%, var(--border-strong));
       border: 1px solid var(--tab-seam-border);
       border-bottom: 0;
       border-radius: 9px 9px 0 0;
@@ -940,14 +940,13 @@ app-inspector-panel {
       color: var(--text);
       background: linear-gradient(
         180deg,
-        color-mix(in oklab, var(--accent) 11%, var(--surface-raised)) 0%,
-        var(--surface-raised) 56%,
+        color-mix(in oklab, var(--accent) 7%, var(--surface-raised)) 0%,
+        var(--surface-raised) 74%,
         var(--surface-raised) 100%
       );
       box-shadow:
-        inset 0 2px 0 0 var(--accent),
-        inset 0 8px 12px -8px color-mix(in srgb, var(--accent) 42%, transparent),
-        0 -1px 8px rgb(0 0 0 / 16%);
+        inset 0 1px 0 color-mix(in srgb, var(--accent) 72%, var(--surface-raised)),
+        0 -1px 5px rgb(0 0 0 / 12%);
       font-weight: 640;
       animation: none;
 
