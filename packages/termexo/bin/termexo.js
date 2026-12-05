@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { prepareMacApplication } from '../lib/macos.js';
 import { checkLinuxRuntime, prepareLinuxApplication } from '../lib/linux.js';
 import { launchNativeApplication, openNativeDownloadPage } from '../lib/native-launch.js';
+import { prepareWindowsApplication } from '../lib/windows.js';
 import {
+  BUNDLED_EXECUTABLE,
   RELEASES_URL,
   findExecutable,
   launchExecutable,
@@ -48,7 +50,7 @@ if (command === '--help' || command === '-h' || command === 'help') {
   }
 } else if (command === 'start') {
   try {
-    const executable =
+    let executable =
       process.platform === 'darwin'
         ? process.env.TERMEXO_PATH || prepareMacApplication({ version: packageJson.version })
         : process.platform === 'linux'
@@ -67,7 +69,13 @@ For a custom installation, set TERMEXO_PATH to termexo.exe, Termexo.app or the L
     if (process.platform === 'linux') checkLinuxRuntime(executable);
     if (process.platform === 'linux' || process.platform === 'darwin')
       await launchNativeApplication(executable);
-    else launchExecutable(executable);
+    else {
+      const npmSource = executable === BUNDLED_EXECUTABLE ? executable : undefined;
+      if (npmSource) {
+        executable = prepareWindowsApplication({ executable: npmSource, version: packageJson.version });
+      }
+      launchExecutable(executable, { npmSource });
+    }
     console.log(`Started Termexo from ${executable}`);
   } catch (error) {
     console.error(`Could not start Termexo: ${error.message}`);

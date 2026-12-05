@@ -2,9 +2,8 @@
 //!
 //! Windows only routes a toast to the Action Center when the sending process carries an
 //! AppUserModelID (AUMID) that is registered on the machine. The MSI/NSIS installers register
-//! one through the Start Menu shortcut they create, but Termexo launched from the npm package
-//! runs `termexo.exe` straight out of `node_modules` — no installer ran, so no AUMID exists and
-//! every toast is dropped silently by the shell.
+//! one through the Start Menu shortcut they create. An npm installation skips that registration,
+//! so the shell silently drops its toasts until Termexo registers itself.
 //!
 //! Registering the AUMID under `HKCU\Software\Classes\AppUserModelId` and calling
 //! `SetCurrentProcessExplicitAppUserModelID` makes the shell accept toasts from any launch

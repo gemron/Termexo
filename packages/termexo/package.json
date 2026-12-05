@@ -1,6 +1,6 @@
 {
   "name": "termexo",
-  "version": "0.20.1",
+  "version": "0.21.0",
   "description": "Run the Termexo AI development workspace directly from npm on Windows, macOS and Linux",
   "type": "module",
   "bin": {
@@ -15,6 +15,7 @@
     "vendor/darwin-arm64/Termexo.app.tar.gz",
     "vendor/darwin-x64/Termexo.app.tar.gz",
     "vendor/linux-x64/Termexo.tar.gz",
+    "vendor/linux-arm64/Termexo.tar.gz",
     "installers/",
     "README.md"
   ],

@@ -54,7 +54,8 @@ pub(crate) enum PackageKind {
     WindowsMsi,
     MacArm,
     MacIntel,
-    LinuxDeb,
+    LinuxAmd64,
+    LinuxArm64,
     Manual,
 }
 
@@ -66,7 +67,8 @@ impl PackageKind {
             Self::WindowsMsi => format!("Termexo_{version}_x64_en-US.msi"),
             Self::MacArm => format!("Termexo_{version}_aarch64.dmg"),
             Self::MacIntel => format!("Termexo_{version}_x64.dmg"),
-            Self::LinuxDeb => format!("Termexo_{version}_amd64.deb"),
+            Self::LinuxAmd64 => format!("Termexo_{version}_amd64.deb"),
+            Self::LinuxArm64 => format!("Termexo_{version}_arm64.deb"),
             Self::Manual => return None,
         })
     }
@@ -74,7 +76,9 @@ impl PackageKind {
     fn install_method(self) -> InstallMethod {
         match self {
             Self::Npm | Self::WindowsExe | Self::WindowsMsi => InstallMethod::Restart,
-            Self::MacArm | Self::MacIntel | Self::LinuxDeb => InstallMethod::OpenInstaller,
+            Self::MacArm | Self::MacIntel | Self::LinuxAmd64 | Self::LinuxArm64 => {
+                InstallMethod::OpenInstaller
+            }
             Self::Manual => InstallMethod::Manual,
         }
     }
@@ -88,11 +92,12 @@ struct Installation {
 
 fn installation() -> Installation {
     let executable = std::env::current_exe().unwrap_or_default();
-    let windows_npm = windows_npm_prefix(&executable).is_some();
     let path = executable.to_string_lossy().replace('\\', "/");
-    let via_npm = windows_npm || path.contains("/Termexo/npm/");
+    let via_npm = windows_npm_prefix(&executable).is_some() || path.contains("/Termexo/npm/");
     let package = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("windows", "x86_64") if windows_npm && !path.contains("/_npx/") => PackageKind::Npm,
+        ("windows", "x86_64") if windows_npm_install_prefix(&executable).is_some() => {
+            PackageKind::Npm
+        }
         _ if via_npm => PackageKind::Manual,
         ("windows", "x86_64") => {
             if executable.with_file_name("Uninstall.exe").is_file() {
@@ -103,18 +108,40 @@ fn installation() -> Installation {
         }
         ("macos", "aarch64") => PackageKind::MacArm,
         ("macos", "x86_64") => PackageKind::MacIntel,
-        ("linux", "x86_64") if Path::new("/usr/bin/dpkg").is_file() => PackageKind::LinuxDeb,
+        ("linux", "x86_64") if Path::new("/usr/bin/dpkg").is_file() => PackageKind::LinuxAmd64,
+        ("linux", "aarch64") if Path::new("/usr/bin/dpkg").is_file() => PackageKind::LinuxArm64,
         _ => PackageKind::Manual,
     };
     Installation { package, via_npm }
 }
 
-pub(crate) fn windows_npm_prefix(executable: &Path) -> Option<&Path> {
+pub(crate) fn windows_npm_install_prefix(executable: &Path) -> Option<PathBuf> {
+    let source = std::env::var_os("TERMEXO_NPM_SOURCE").map(PathBuf::from);
+    windows_npm_install_prefix_from(executable, source.as_deref()).map(Path::to_path_buf)
+}
+
+fn windows_npm_install_prefix_from<'a>(
+    executable: &'a Path,
+    source: Option<&'a Path>,
+) -> Option<&'a Path> {
+    let cached = executable
+        .parent()
+        .and_then(Path::parent)
+        .is_some_and(|root| root.ends_with("Termexo/npm"));
+    let package_executable = if cached { source? } else { executable };
+    let prefix = windows_npm_prefix(package_executable)?;
+    // An npx run has a package beneath the npm cache instead of a global installation.
+    (!prefix.components().any(|part| part.as_os_str() == "_npx")).then_some(prefix)
+}
+
+fn windows_npm_prefix(executable: &Path) -> Option<&Path> {
     let platform = executable.parent()?;
     let vendor = platform.parent()?;
     let package = vendor.parent()?;
     let modules = package.parent()?;
-    (platform.file_name()? == "win32-x64"
+    (executable.is_absolute()
+        && executable.file_name()? == "termexo.exe"
+        && platform.file_name()? == "win32-x64"
         && vendor.file_name()? == "vendor"
         && package.file_name()? == "termexo"
         && modules.file_name()? == "node_modules")
@@ -752,18 +779,29 @@ mod tests {
         assert!(is_update_available("0.4", "0.4.1"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn recognizes_only_the_npm_wrapper_layout() {
-        // The check runs on the real current_exe, so this pins the path shape it looks for.
-        let npm_path =
-            "C:/Users/x/AppData/Roaming/npm/node_modules/termexo/vendor/win32-x64/termexo.exe";
-        let installed_path = "C:/Program Files/Termexo/termexo.exe";
-        assert!(npm_path
-            .replace('\\', "/")
-            .contains("/node_modules/termexo/vendor/"));
-        assert!(!installed_path
-            .replace('\\', "/")
-            .contains("/node_modules/termexo/vendor/"));
+        let prefix = Path::new("C:/Users/x/AppData/Roaming/npm");
+        let payload = "node_modules/termexo/vendor/win32-x64/termexo.exe";
+        let source = prefix.join(payload);
+        let cached =
+            Path::new("C:/Users/x/AppData/Local/Termexo/npm/1.2.3-win32-x64-abc/termexo.exe");
+        let installed = Path::new("C:/Program Files/Termexo/termexo.exe");
+        let npx = Path::new("C:/Users/x/AppData/Local/npm-cache/_npx/abc").join(payload);
+
+        assert_eq!(windows_npm_install_prefix_from(&source, None), Some(prefix));
+        assert_eq!(
+            windows_npm_install_prefix_from(cached, Some(&source)),
+            Some(prefix)
+        );
+        assert_eq!(windows_npm_install_prefix_from(cached, None), None);
+        assert_eq!(
+            windows_npm_install_prefix_from(installed, Some(&source)),
+            None
+        );
+        assert_eq!(windows_npm_install_prefix_from(cached, Some(&npx)), None);
+        assert_eq!(windows_npm_install_prefix_from(&npx, None), None);
     }
 
     #[test]
@@ -781,8 +819,12 @@ mod tests {
             Some("Termexo_1.2.3_aarch64.dmg")
         );
         assert_eq!(
-            PackageKind::LinuxDeb.filename("1.2.3").as_deref(),
+            PackageKind::LinuxAmd64.filename("1.2.3").as_deref(),
             Some("Termexo_1.2.3_amd64.deb")
+        );
+        assert_eq!(
+            PackageKind::LinuxArm64.filename("1.2.3").as_deref(),
+            Some("Termexo_1.2.3_arm64.deb")
         );
         assert_eq!(version_tag("v1.2.3"), Some("1.2.3"));
         assert_eq!(version_tag("1.2.3/../../latest"), None);

@@ -5265,7 +5265,7 @@ dependencies = [
 
 [[package]]
 name = "termexo"
-version = "0.20.1"
+version = "0.21.0"
 dependencies = [
  "aes-gcm",
  "avt",
@@ -5276,6 +5276,7 @@ dependencies = [
  "data-encoding",
  "flate2",
  "futures-util",
+ "gio",
  "hkdf",
  "hmac",
  "hyper",

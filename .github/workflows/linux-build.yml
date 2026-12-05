@@ -27,7 +27,20 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    name: Linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            cache-key: linux-x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            cache-key: linux-aarch64
     timeout-minutes: 60
     env:
       CI: "true"
@@ -49,7 +62,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          shared-key: linux-x86_64
+          shared-key: ${{ matrix.cache-key }}
           save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'pull_request' }}
       - name: Install native build and desktop test dependencies
         run: |
@@ -81,7 +94,7 @@ jobs:
         run: npm run tauri:build -- --bundles deb
       - name: Stage and pack the Linux npm application
         env:
-          TERMEXO_LINUX_ARTIFACT_DIR: artifacts/x86_64-unknown-linux-gnu
+          TERMEXO_LINUX_ARTIFACT_DIR: artifacts/${{ matrix.target }}
         run: |
           npm run npm:stage:linux
           npm run npm:pack:linux
@@ -99,14 +112,14 @@ jobs:
         run: dbus-run-session -- xvfb-run -a npm run test:npm:linux
       - uses: actions/upload-artifact@v7
         with:
-          name: Termexo-Linux-x86_64-unknown-linux-gnu
-          path: artifacts/x86_64-unknown-linux-gnu/
+          name: Termexo-Linux-${{ matrix.target }}
+          path: artifacts/${{ matrix.target }}/
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: Termexo-Linux-test-results
+          name: Termexo-Linux-test-results-${{ matrix.arch }}
           path: |
             validation-results/linux/
             validation-results/linux-bash/

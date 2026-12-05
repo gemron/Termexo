@@ -89,7 +89,7 @@
 
 ## 在 Windows、macOS 或 Linux 上开始使用
 
-1. **[下载最新稳定版](https://github.com/gemron/Termexo/releases/latest)**。Windows 选择 EXE/MSI，Mac 按芯片选择 Apple Silicon（`aarch64`）或 Intel（`x64`）的 DMG，Linux x64 可选择 Debian 安装包。无需 Rust 或编译工具。
+1. **[下载最新稳定版](https://github.com/gemron/Termexo/releases/latest)**。Windows 选择 EXE/MSI，Mac 按芯片选择 Apple Silicon（`aarch64`）或 Intel（`x64`）的 DMG，Linux 按架构选择 x64（`amd64`）或 ARM64（`arm64`）的 Debian 安装包。无需 Rust 或编译工具。
 2. 打开 Termexo，为本机项目目录创建工作区。
 3. 在工作区中新建终端，选择已安装的 Agent；若尚未安装，可在设置中查看检测结果并安装 CLI。
 4. 运行一个任务，查看终端标签和右侧面板的状态；手机访问可在本地流程跑通后按需启用。
@@ -102,9 +102,9 @@ npx termexo@latest
 
 也可以从 [GitHub Packages](packages/termexo/README.md#github-packages) 安装 `@gemron/termexo`，需要登录 GitHub npm 注册表。
 
-Windows 需要 Windows 10 build 17763+ 与 WebView2 Chromium 111+；Mac 需要 macOS 12+，支持 Apple Silicon 与 Intel；Linux 支持 x64，需要 glibc、GTK 3、WebKitGTK 4.1 和图形桌面会话。同一个 npm 包包含这三个操作系统的四种构建，启动时在本地选择对应应用。
+Windows 需要 Windows 10 build 17763+ 与 WebView2 Chromium 111+。Mac 需要 macOS 12+，支持 Apple Silicon 与 Intel。Linux 支持 x64 和 ARM64，需要 glibc、GTK 3、WebKitGTK 4.1 和图形桌面会话。同一个 npm 包包含五种构建，启动时在本地选择对应应用。
 
-Mac 会缓存完整应用并通过系统启动。Linux 用户需要先安装系统库，npm 不会代装桌面依赖或执行 `sudo`；保存 API Key 还需要已解锁的 Secret Service 钥匙环。Ubuntu 安装命令与平台要求见 [npm 安装说明](packages/termexo/README.md#linux-system-libraries)。目前不包含 Linux ARM 或 Alpine/musl 构建。
+Mac 会缓存完整应用并通过系统启动。Linux 用户需要先安装系统库，保存 API Key 还需要已解锁的 Secret Service 钥匙环。Ubuntu 安装命令与平台要求见 [npm 安装说明](packages/termexo/README.md#linux-system-libraries)。Alpine/musl 需要从源码构建。
 
 Windows 正式签名仍在等待 SignPath 审核；Mac 使用 ad-hoc 临时签名，尚未公证，首次打开可能需要在“隐私与安全性”中允许运行。Mac 的更多界面流程仍需实机验证。
 使用 Agent 需安装相应 CLI 并配置模型服务；Termexo 不包含模型订阅。
@@ -155,7 +155,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 桌面主动建立出站隧道，无需公网 IP 或路由器端口映射。**电脑需保持开机、Termexo 运行并连接中继。** 同一可信局域网或受控 VPN 内，也可直接连接桌面地址。
 
-中继登录与桌面访问令牌独立校验；v2 会话握手后使用 AES-256-GCM 加密会话帧，中继转发加密的终端会话。中继服务支持 Linux、macOS、Windows 的 x64 / arm64 和容器部署；Termexo 桌面版提供 Windows x64、macOS Apple Silicon / Intel 和 Linux x64 安装包。只读远程链接允许查看工作台，不允许发送终端输入或修改设置。
+中继登录与桌面访问令牌独立校验；v2 会话握手后使用 AES-256-GCM 加密会话帧，中继转发加密的终端会话。中继服务支持 Linux、macOS、Windows 的 x64 / arm64 和容器部署；Termexo 桌面版提供 Windows x64、macOS Apple Silicon / Intel 和 Linux x64 / ARM64 安装包。只读远程链接允许查看工作台，不允许发送终端输入或修改设置。
 
 [![Termexo 手机工作台](website/assets/termexo-phone.png)](https://www.termexo.com/guide.html#remote)
 
@@ -164,7 +164,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.20.1 发布说明](docs/releases/v0.20.1.md)，了解代理鉴权与软件更新 npm 代理修复、悬浮窗分数 DPI 残影修复，以及底部融合选中页签与左右侧栏美化。
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.21.0 发布说明](docs/releases/v0.21.0.md)，了解后台运行、Linux ARM64 安装包、Windows npm 升级和原生上下文交接。
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -333,7 +333,7 @@ Termexo 将扩展写入自己的运行时目录，以 `--extension` 注入每个
 ## 当前边界
 
 - macOS 通过新版 DMG 或 `npm install --global termexo@latest` 手动更新；Mac 当前不提供应用内自动更新及 Windows 系统代理导入。
-- Linux x64 可通过 `.deb` 或 npm 安装，需要图形桌面与 GTK / WebKitGTK 系统库，保存 API Key 需要已解锁的 Secret Service 钥匙环。通过新版安装包或 npm 手动更新；Windows 专属的微信窗口自动化和系统代理导入不适用。
+- Linux x64 和 ARM64 可通过 `.deb` 或 npm 安装，需要图形桌面与 GTK / WebKitGTK 系统库，保存 API Key 需要已解锁的 Secret Service 钥匙环。通过新版安装包或 npm 手动更新。
 - Windows 和 macOS 构建均支持六类 Agent 的检测与启动，并从会话中心寻找和恢复原生会话。macOS 各 Agent 的运行验证范围不同，已知限制见发布说明。各 CLI 提供的状态事件与启动选项不同；兼容供应商模型切换目前适用于 Claude 终端。
 - 应用退出后，已退出的操作系统进程不会被“伪恢复”。Termexo 恢复终端配置；历史 Agent 会话需从会话中心显式恢复。
 - 原生会话文件只读，Termexo 不修改、重命名或删除。跨 Agent 交接使用脱敏上下文包，不改写供应商私有记录。
@@ -499,6 +499,7 @@ flowchart LR
 | V0.18.7 | Antigravity (`agy`) 断点续传直连下载与实时进度、修复 Windows 更新后关闭自启 | 已发布 |
 | V0.19.0 | 四套配色主题、持久化界面字体设置和 Antigravity 会话状态栏 | 已发布 |
 | V0.20.0 | Kimi Code CLI 全链路集成、标签栏与终端标题栏视觉焕新及工作区 Agent 图标快捷切换 | 已发布 |
+| V0.21.0 | 后台运行、Linux ARM64、Windows npm 升级和原生上下文交接 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.20.1 | 代理鉴权与 npm 代理更新修复、悬浮窗分数 DPI 残影修复，以及融合式选中页签与左右侧栏美化 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V1.0 | 稳定性、安全加固与恢复体验 | 规划中 |
 

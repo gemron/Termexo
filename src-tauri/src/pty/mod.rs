@@ -1,10 +1,16 @@
 pub mod backend;
 mod colour_query;
+#[cfg(unix)]
+mod unix_lifecycle;
+#[cfg(windows)]
+mod windows_lifecycle;
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
 #[cfg(unix)]
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::sync::atomic::AtomicU32;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -508,6 +514,11 @@ fn lock_recovering<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 struct PtyProcess {
+    // Close the job before the PTY master, whose cleanup may wait on child processes.
+    #[cfg(windows)]
+    job: Option<windows_lifecycle::ProcessJob>,
+    #[cfg(unix)]
+    session_leader: Option<Arc<AtomicU32>>,
     writer: SharedWriter,
     master: Box<dyn MasterPty + Send>,
     /// The child itself is owned by the exit watcher, which blocks on it; closing a terminal only
@@ -529,6 +540,32 @@ struct PtyProcess {
     /// The grid the PTY was last actually resized to. A viewer reporting the size it already has
     /// must not be read as a change, or every report would re-lay out the screen kept for replay.
     applied_viewport: Option<TerminalViewport>,
+}
+
+impl PtyProcess {
+    fn stop(&mut self) -> Result<(), PtyError> {
+        #[cfg(windows)]
+        if let Some(job) = &self.job {
+            return job
+                .terminate()
+                .map_err(|error| PtyError::Backend(error.to_string()));
+        }
+        #[cfg(unix)]
+        if self.session_leader.is_some() {
+            return self.unix_session_leader().map_or(Ok(()), |leader| {
+                normalize_kill_result(unix_lifecycle::stop_sessions(&[leader]))
+            });
+        }
+        normalize_kill_result(self.killer.kill())
+    }
+
+    #[cfg(unix)]
+    fn unix_session_leader(&self) -> Option<libc::pid_t> {
+        self.session_leader
+            .as_ref()
+            .and_then(|pid| libc::pid_t::try_from(pid.load(Ordering::Acquire)).ok())
+            .filter(|&pid| pid > 1)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -681,19 +718,36 @@ impl PtyManager {
             command.env(key, value);
         }
         let initial_command = request.command.as_deref().filter(|value| !value.is_empty());
-        let command_started_without_echo = configure_shell(
-            &mut command,
-            &shell,
-            request
-                .hide_initial_command
-                .then_some(initial_command)
-                .flatten(),
-        );
+        let hidden_command = initial_command.filter(|_| request.hide_initial_command);
+        #[cfg(windows)]
+        let job =
+            windows_lifecycle::ProcessJob::new(hidden_command.is_some() && is_powershell(&shell))
+                .map_err(PtyError::Spawn)?;
+        #[cfg(windows)]
+        let gated_command = hidden_command.and_then(|command| job.gate_command(command));
+        #[cfg(windows)]
+        let hidden_command = gated_command.as_deref().or(hidden_command);
+        let command_started_without_echo = configure_shell(&mut command, &shell, hidden_command);
 
         let child = pair
             .slave
             .spawn_command(command)
             .map_err(|error| PtyError::Spawn(error.to_string()))?;
+        #[cfg(unix)]
+        let session_leader = child.process_id().map(|pid| Arc::new(AtomicU32::new(pid)));
+        #[cfg(windows)]
+        {
+            let attached = child
+                .as_raw_handle()
+                .ok_or_else(|| {
+                    std::io::Error::other("the terminal shell did not provide a process handle")
+                })
+                .and_then(|process| job.attach(process));
+            if let Err(error) = attached {
+                let _ = child.clone_killer().kill();
+                return Err(PtyError::Spawn(error.to_string()));
+            }
+        }
         drop(pair.slave);
         let killer = child.clone_killer();
         let reader = pair
@@ -704,6 +758,8 @@ impl PtyManager {
             .master
             .take_writer()
             .map_err(|error| PtyError::Backend(error.to_string()))?;
+        #[cfg(windows)]
+        job.release_startup()?;
 
         if let Some(initial_command) = initial_command.filter(|_| !command_started_without_echo) {
             let typed_line = typed_initial_command(&app, &request.terminal_id, initial_command);
@@ -737,11 +793,17 @@ impl PtyManager {
             self.hub.clone(),
             child,
             stop_requested.clone(),
+            #[cfg(unix)]
+            session_leader.clone(),
         );
 
         sessions.insert(
             request.terminal_id,
             PtyProcess {
+                #[cfg(windows)]
+                job: Some(job),
+                #[cfg(unix)]
+                session_leader,
                 writer,
                 master: pair.master,
                 killer,
@@ -881,7 +943,7 @@ impl PtyManager {
             return Ok(());
         };
         let was_stopping = session.stop_requested.swap(true, Ordering::AcqRel);
-        if let Err(error) = normalize_kill_result(session.killer.kill()) {
+        if let Err(error) = session.stop() {
             session
                 .stop_requested
                 .store(was_stopping, Ordering::Release);
@@ -892,6 +954,32 @@ impl PtyManager {
         drop(sessions);
         drop(closed);
         Ok(())
+    }
+
+    #[cfg(windows)]
+    pub fn stop_process_trees(&self) {
+        for terminal in lock_recovering(&self.sessions).values_mut() {
+            terminal.stop_requested.store(true, Ordering::Release);
+            if let Some(job) = terminal.job.take() {
+                // Closing the last handle terminates the job, including detached services.
+                drop(job);
+            }
+        }
+    }
+
+    #[cfg(unix)]
+    pub fn stop_process_trees(&self) {
+        let sessions = lock_recovering(&self.sessions);
+        let leaders = sessions
+            .values()
+            .filter_map(|terminal| {
+                terminal.stop_requested.store(true, Ordering::Release);
+                terminal.unix_session_leader()
+            })
+            .collect::<Vec<_>>();
+        if let Err(error) = unix_lifecycle::stop_sessions(&leaders) {
+            tracing::warn!(%error, "could not stop a terminal process group on exit");
+        }
     }
 }
 
@@ -939,6 +1027,7 @@ fn spawn_exit_watcher(
     hub: Arc<RemoteEventHub>,
     mut child: Box<dyn Child + Send>,
     stop_requested: Arc<AtomicBool>,
+    #[cfg(unix)] session_leader: Option<Arc<AtomicU32>>,
 ) {
     thread::spawn(move || {
         let (exit_code, success) = match child.wait() {
@@ -948,6 +1037,10 @@ fn spawn_exit_watcher(
                 (-1, false)
             }
         };
+        #[cfg(unix)]
+        if let Some(leader) = session_leader {
+            leader.store(0, Ordering::Release);
+        }
         let event = TerminalExitEvent {
             terminal_id,
             runtime_revision,
@@ -1152,16 +1245,17 @@ fn stage_command_script(
     Ok(path)
 }
 
+fn is_powershell(shell: &str) -> bool {
+    let shell = shell.to_ascii_lowercase();
+    shell.contains("powershell") || shell.ends_with("pwsh") || shell.ends_with("pwsh.exe")
+}
+
 fn configure_shell(
     command: &mut CommandBuilder,
     shell: &str,
     hidden_initial_command: Option<&str>,
 ) -> bool {
-    let normalized_shell = shell.to_ascii_lowercase();
-    if normalized_shell.contains("powershell")
-        || normalized_shell.ends_with("pwsh")
-        || normalized_shell.ends_with("pwsh.exe")
-    {
+    if is_powershell(shell) {
         command.args(["-NoLogo", "-NoProfile"]);
         if let Some(initial_command) = hidden_initial_command {
             command.args(["-NoExit", "-Command"]);
@@ -1256,6 +1350,10 @@ mod tests {
             })
             .unwrap();
         PtyProcess {
+            #[cfg(windows)]
+            job: None,
+            #[cfg(unix)]
+            session_leader: None,
             writer: Arc::new(Mutex::new(pair.master.take_writer().unwrap())),
             master: pair.master,
             killer: Box::new(killer),
@@ -1342,6 +1440,10 @@ mod tests {
         lock_recovering(&manager.sessions).insert(
             "shared".into(),
             PtyProcess {
+                #[cfg(windows)]
+                job: None,
+                #[cfg(unix)]
+                session_leader: None,
                 writer: Arc::new(Mutex::new(pair.master.take_writer().unwrap())),
                 master: pair.master,
                 killer: Box::new(AttachmentKiller),

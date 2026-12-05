@@ -245,9 +245,8 @@ impl AgentAdapter for OpenCodeAdapter {
     }
 
     fn list_sessions(&self, project_path: Option<&str>) -> Result<Vec<AgentSession>, Self::Error> {
-        let args: &[&str] = if self.data_home_override.is_some()
-            && self.supports_private_server().unwrap_or(false)
-        {
+        // V2 can start a detached shared daemon even for a read-only session query.
+        let args: &[&str] = if self.supports_private_server().unwrap_or(false) {
             &["session", "list", "--format", "json", STANDALONE_FLAG]
         } else {
             &["session", "list", "--format", "json"]
@@ -480,10 +479,10 @@ mod tests {
         let marker_text = marker.to_string_lossy();
         let contents = if cfg!(windows) {
             format!(
-                "@echo off\r\necho x>> \"{marker_text}\"\r\necho boom 1>&2\r\nexit /b 1\r\n"
+                "@echo off\r\nif \"%2\"==\"--version\" (echo 1.9.0& exit /b 0)\r\necho x>> \"{marker_text}\"\r\necho boom 1>&2\r\nexit /b 1\r\n"
             )
         } else {
-            format!("#!/bin/sh\necho x >> \"{marker_text}\"\necho boom >&2\nexit 1\n")
+            format!("#!/bin/sh\nif [ \"$2\" = \"--version\" ]; then echo 1.9.0; exit 0; fi\necho x >> \"{marker_text}\"\necho boom >&2\nexit 1\n")
         };
         let (directory, executable) = write_test_script("termexo-opencode-boom", &contents, true);
         let adapter = OpenCodeAdapter::with_executable(executable);

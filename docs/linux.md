@@ -2,8 +2,8 @@
 
 Linux builds use GTK 3 and WebKitGTK 4.1. The source build supports native PTYs,
 Secret Service credentials, Fontconfig font discovery, and opening paths/URLs through
-`xdg-open`. Linux x64 desktop and npm distribution are published in v0.12.1. The
-release workflow combines the Linux application with Windows and macOS payloads
+`xdg-open`. The release workflow builds Linux x64 and ARM64 on native runners
+and combines both applications with Windows and macOS payloads
 in the same npm package; this guide covers source builds and local validation.
 
 ## Build and run
@@ -45,6 +45,10 @@ npm run tauri:build -- --debug      # Faster debug .deb in src-tauri/target/debu
 Linux packaging excludes Windows ConPTY resources. The `.deb` declares GTK/WebKitGTK, font and desktop utility
 dependencies. Windows-only features such as WeChat window automation remain unavailable.
 
+The close dialog can keep terminal tasks and services running in the background.
+On desktops with a StatusNotifier/AppIndicator tray, use the icon menu to open or
+exit Termexo. Other desktops can restore the minimized window from the taskbar.
+
 ### Linux npm distribution
 
 After building the `.deb`, prepare a Linux-only npm archive and test a real installation:
@@ -57,14 +61,14 @@ npm install --global ./validation-results/linux-npm/termexo-0.12.1.tgz
 termexo
 ```
 
-The stage command validates the `.deb` version/architecture, executable permissions,
-and the x86_64 ELF header of the native binary. It produces
+The stage command validates the `.deb` version and architecture, executable permissions,
+and the x86_64 or AArch64 ELF header of the native binary. It produces
 the Linux app archive, `.deb`, build record and SHA256 checksums. The npm launcher
 extracts the entire `usr/` tree to `$XDG_CACHE_HOME/Termexo/npm/` (or `~/.cache`),
 preserving executable modes and Tauri's resource layout; no root access or runtime
 application download is needed. It checks graphical-session availability and uses
-bounded `ldd` probes to explain missing shared libraries. Only Linux x64 with glibc
-is bundled; other architectures and musl require a source build.
+bounded `ldd` probes to explain missing shared libraries. The published npm package
+includes Linux x64 and ARM64 with glibc. Other architectures and musl require a source build.
 Local build records mark a dirty workspace explicitly; release artifacts come from the
 tagged CI commit. Updating an npm installation uses `npm install --global termexo@latest`
 and restarting the app; the Windows-only in-app automatic updater is not used on Unix.
@@ -226,7 +230,7 @@ for sidebars; it also checks the separate narrow-window layout.
 
 The following remain explicitly platform-specific:
 
-- Linux npm payloads currently target x64/glibc only; Linux ARM and musl are not bundled.
+- Linux npm payloads target x64 and ARM64 with glibc. Musl requires a source build.
 - WebView2/CDP desktop recording (`capture:demo`, `e2e:desktop`, `e2e:desktop:v05`)
   remains Windows-only. Linux native testing uses `test:desktop:linux` instead.
 - MSI/NSIS/ConPTY/MSVC scripts, Windows WeChat window automation, and macOS signing

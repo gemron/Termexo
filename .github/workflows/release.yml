@@ -127,6 +127,7 @@ jobs:
           import { createHash } from 'node:crypto';
           import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
           import { dirname } from 'node:path';
+          import { LINUX_TARGETS } from './packages/termexo/lib/linux.js';
           import { validateWindowsPayloadInventory, WINDOWS_PAYLOAD_FILES } from './packages/termexo/lib/windows-payload.js';
           const { VERSION: version, GITHUB_SHA: commit } = process.env;
           const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -135,7 +136,7 @@ jobs:
             ['Windows', 'x86_64-pc-windows-msvc'],
             ['macOS', 'aarch64-apple-darwin'],
             ['macOS', 'x86_64-apple-darwin'],
-            ['Linux', 'x86_64-unknown-linux-gnu'],
+            ...Object.values(LINUX_TARGETS).map(({ rust }) => ['Linux', rust]),
           ];
           for (const [platform, target] of targets) {
             const suffix = platform === 'Windows' && process.env.SIGN_WINDOWS === 'true' ? '-signed' : '';
@@ -180,8 +181,10 @@ jobs:
             mkdirSync(`packages/termexo/vendor/darwin-${arch}`, { recursive: true });
             copyFileSync(`release-assets/Termexo_${version}_${archiveArch}.app.tar.gz`, `packages/termexo/vendor/darwin-${arch}/Termexo.app.tar.gz`);
           }
-          mkdirSync('packages/termexo/vendor/linux-x64', { recursive: true });
-          copyFileSync(`release-assets/Termexo_${version}_linux_x64.tar.gz`, 'packages/termexo/vendor/linux-x64/Termexo.tar.gz');
+          for (const arch of Object.keys(LINUX_TARGETS)) {
+            mkdirSync(`packages/termexo/vendor/linux-${arch}`, { recursive: true });
+            copyFileSync(`release-assets/Termexo_${version}_linux_${arch}.tar.gz`, `packages/termexo/vendor/linux-${arch}/Termexo.tar.gz`);
+          }
           // The domestic npm mirror can deliver the exact native installer if GitHub is slow.
           // Its bytes are checked against metadata from npm's official registry and the original
           // release artifacts, also when this workflow is publishing signed Windows packages.
@@ -192,7 +195,7 @@ jobs:
             `Termexo_${version}_x64_en-US.msi`,
             `Termexo_${version}_aarch64.dmg`,
             `Termexo_${version}_x64.dmg`,
-            `Termexo_${version}_amd64.deb`,
+            ...Object.values(LINUX_TARGETS).map(({ deb }) => `Termexo_${version}_${deb}.deb`),
           ];
           mkdirSync('packages/termexo/installers');
           manifest.termexoInstallers = Object.fromEntries(installers.map(name => {
@@ -215,6 +218,7 @@ jobs:
           import { createHash } from 'node:crypto';
           import { execFileSync } from 'node:child_process';
           import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+          import { LINUX_ARCHITECTURES } from './packages/termexo/lib/linux.js';
           import { validateWindowsPayloadInventory, WINDOWS_PAYLOAD_FILES } from './packages/termexo/lib/windows-payload.js';
           const { VERSION: version, GITHUB_SHA: commit } = process.env;
           const archive = `release-assets/termexo-${version}.tgz`;
@@ -226,7 +230,7 @@ jobs:
           assert.equal(pkg.version, version);
           assert.deepEqual(pkg.os, ['win32', 'darwin', 'linux']);
           assert.equal(pkg.engines.node, '>=18.18.0');
-          assert.equal(Object.keys(pkg.termexoInstallers).length, 5);
+          assert.equal(Object.keys(pkg.termexoInstallers).length, 4 + LINUX_ARCHITECTURES.length);
           for (const [name, checksum] of Object.entries(pkg.termexoInstallers)) {
             assert.equal(checksum, sha256(readFileSync(`release-assets/${name}`)));
             assert.equal(checksum, sha256(unpack(`installers/${name}`)));
@@ -240,10 +244,13 @@ jobs:
           for (const [arch, archiveArch] of [['arm64', 'arm64'], ['x64', 'x86_64']]) {
             assert.equal(sha256(unpack(`vendor/darwin-${arch}/Termexo.app.tar.gz`)), sha256(readFileSync(`release-assets/Termexo_${version}_${archiveArch}.app.tar.gz`)));
           }
-          assert.equal(sha256(unpack('vendor/linux-x64/Termexo.tar.gz')), sha256(readFileSync(`release-assets/Termexo_${version}_linux_x64.tar.gz`)));
-          writeFileSync('release-assets/build-info-npm.json', JSON.stringify({ version, commit, platforms: ['win32-x64', 'darwin-arm64', 'darwin-x64', 'linux-x64'], packageSha256: sha256(readFileSync(archive)) }, null, 2) + '\n');
+          for (const arch of LINUX_ARCHITECTURES) {
+            assert.equal(sha256(unpack(`vendor/linux-${arch}/Termexo.tar.gz`)), sha256(readFileSync(`release-assets/Termexo_${version}_linux_${arch}.tar.gz`)));
+          }
+          const platforms = ['win32-x64', 'darwin-arm64', 'darwin-x64', ...LINUX_ARCHITECTURES.map(arch => `linux-${arch}`)];
+          writeFileSync('release-assets/build-info-npm.json', JSON.stringify({ version, commit, platforms, packageSha256: sha256(readFileSync(archive)) }, null, 2) + '\n');
           const files = readdirSync('release-assets').sort();
-          assert.equal(files.length, 14, 'Expected nine packages and five build records');
+          assert.equal(files.length, 2 + 3 * platforms.length, 'Expected two assets and a build record per platform, plus the npm archive and build record');
           writeFileSync('release-assets/SHA256SUMS.txt', files.map(name => `${sha256(readFileSync(`release-assets/${name}`))}  ${name}\n`).join(''));
           NODE
       - name: Prepare draft release

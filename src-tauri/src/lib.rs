@@ -26,6 +26,8 @@ mod token_usage;
 mod update;
 mod webview;
 mod wechat;
+#[cfg(desktop)]
+mod window_tray;
 
 use std::fs;
 use std::sync::Arc;
@@ -184,6 +186,11 @@ pub fn run() {
             app.manage(QuotaCache::default());
             app.manage(floating_widget::FloatingWidgetState::default());
             app.manage(token_usage::TokenUsageTracker::default());
+            #[cfg(desktop)]
+            {
+                app.manage(window_tray::CloseState::default());
+                app.on_menu_event(window_tray::handle_menu_event);
+            }
 
             let remote = RemoteAccessManager::new(app.handle().clone(), events);
             app.manage(remote.clone());
@@ -197,10 +204,24 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
+            #[cfg(desktop)]
+            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
+                api.prevent_close();
+                window_tray::request_close(window);
+            }
             tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed => {
                 if window.label() == "main" {
                     floating_widget::close_floating_window(window.app_handle());
+                    #[cfg(desktop)]
+                    if matches!(event, tauri::WindowEvent::Destroyed) {
+                        // A separate remote-workbench window can otherwise keep the host alive.
+                        window.app_handle().exit(0);
+                    }
                 }
+            }
+            #[cfg(target_os = "linux")]
+            tauri::WindowEvent::Focused(true) if window.label() == "main" => {
+                window_tray::restore_from_taskbar(window);
             }
             tauri::WindowEvent::Moved(position) => {
                 if window.label() == floating_widget::WINDOW_LABEL {
@@ -358,6 +379,13 @@ pub fn run() {
             commands::remote_hosts::open_remote_host,
             commands::remote_hosts::close_remote_host,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run Termexo");
+        .build(tauri::generate_context!())
+        .expect("failed to build Termexo")
+        .run(|_app, event| match event {
+            #[cfg(any(windows, unix))]
+            tauri::RunEvent::Exit => _app.state::<pty::PtyManager>().stop_process_trees(),
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => window_tray::reopen_from_dock(_app),
+            _ => {}
+        });
 }

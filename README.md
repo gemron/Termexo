@@ -89,7 +89,7 @@ With several AI coding tools running, you spend time sending requests, checking 
 
 ## Get started on Windows, macOS or Linux
 
-1. **[Download the latest stable release](https://github.com/gemron/Termexo/releases/latest)**. Choose Windows EXE/MSI, the Mac DMG for Apple Silicon (`aarch64`) or Intel (`x64`), or the Linux x64 Debian package. No Rust or build tools needed.
+1. **[Download the latest stable release](https://github.com/gemron/Termexo/releases/latest)**. Choose Windows EXE/MSI, the Mac DMG for Apple Silicon (`aarch64`) or Intel (`x64`), or the Linux Debian package for x64 (`amd64`) or ARM64 (`arm64`). No Rust or build tools needed.
 2. Open Termexo and create a workspace for a project folder on your PC.
 3. Start a terminal with an installed agent. If none is installed, check detection and install a CLI from Settings.
 4. Run a task and watch its status in the terminal tab and right panel. Enable phone access later if you need it.
@@ -102,9 +102,9 @@ npx termexo@latest
 
 You can also install through [GitHub Packages](packages/termexo/README.md#github-packages).
 
-Windows requires Windows 10 build 17763+ and WebView2 Chromium 111+. Mac builds require macOS 12+ on Apple Silicon or Intel. Linux builds support x64 with glibc, GTK 3, WebKitGTK 4.1 and a graphical desktop session. The same npm package contains four builds across these three operating systems and selects the matching application locally.
+Windows requires Windows 10 build 17763+ and WebView2 Chromium 111+. Mac builds require macOS 12+ on Apple Silicon or Intel. Linux builds support x64 and ARM64 with glibc, GTK 3, WebKitGTK 4.1 and a graphical desktop session. The same npm package contains five builds across these three operating systems and selects the matching application locally.
 
-On Mac, npm caches the complete app and opens it through Launch Services. On Linux, install the required system libraries first; npm does not install desktop libraries or run `sudo`. API key storage requires an unlocked Secret Service keyring. See the [npm installation guide](packages/termexo/README.md#linux-system-libraries) for the Ubuntu command and platform requirements. Linux ARM and Alpine/musl builds are not included.
+On Mac, npm caches the complete app and opens it through Launch Services. On Linux, install the required system libraries first. API key storage requires an unlocked Secret Service keyring. See the [npm installation guide](packages/termexo/README.md#linux-system-libraries) for the Ubuntu command and platform requirements. Alpine/musl builds require a source build.
 
 Windows code signing is awaiting SignPath approval. Mac builds use ad-hoc signing and are not notarized; macOS may require allowing the app in Privacy & Security. Broader Mac GUI testing is still needed.
 Install and configure your chosen agent CLI and model access; Termexo does not include a model subscription.
@@ -157,7 +157,7 @@ Check out **[Termexo Fleet](https://github.com/gemron/Termexo-Fleet)** — the s
 
 The desktop opens an outbound tunnel, with no public IP or router port forwarding required. **Keep the PC on with Termexo running and connected to the relay.** Direct access over a trusted LAN or controlled VPN is also available.
 
-Relay login and the desktop access token are independent checks. After the v2 handshake, session frames use AES-256-GCM; the relay forwards encrypted terminal sessions. The relay has Linux, macOS and Windows x64 / arm64 binaries and container deployment; Termexo desktop packages are available for Windows x64, macOS Apple Silicon / Intel and Linux x64. Read-only remote links let a viewer inspect the workbench without sending terminal input or changing settings.
+Relay login and the desktop access token are independent checks. After the v2 handshake, session frames use AES-256-GCM; the relay forwards encrypted terminal sessions. The relay has Linux, macOS and Windows x64 / arm64 binaries and container deployment; Termexo desktop packages are available for Windows x64, macOS Apple Silicon / Intel and Linux x64 / ARM64. Read-only remote links let a viewer inspect the workbench without sending terminal input or changing settings.
 
 [![Termexo mobile workbench](website/assets/termexo-phone.png)](https://www.termexo.com/guide.en.html#remote)
 
@@ -167,7 +167,7 @@ Keep the token private. Closing Termexo or stopping the PC ends the running proc
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.20.1 release notes](docs/releases/v0.20.1.md) cover proxy-auth connection test and npm-proxy updater fixes, fractional-DPI floating widget canvas fixes, and docked active tabs with refined sidebars.
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.21.0 release notes](docs/releases/v0.21.0.md) cover background operation, Linux ARM64 packages, Windows npm upgrades, and native context handoff.
 [Full changelog](CHANGELOG.md).
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
@@ -352,7 +352,7 @@ Set `TERMEXO_PI_PATH` to override the executable. Session discovery respects `PI
 ## Current Boundaries
 
 - macOS updates use a new DMG or `npm install --global termexo@latest`; in-app automatic updates and Windows system-proxy discovery are not provided on Mac.
-- Linux x64 is available through `.deb` or npm. It requires a graphical desktop, GTK / WebKitGTK libraries and an unlocked Secret Service keyring for API keys. Update through a new package or npm; Windows-only WeChat automation and system-proxy discovery do not apply.
+- Linux x64 and ARM64 are available through `.deb` or npm. They require a graphical desktop, GTK / WebKitGTK libraries and an unlocked Secret Service keyring for API keys. Update through a new package or npm.
 - Windows and macOS builds support detection and launch for all six Agent types, with native sessions discoverable and resumable from the session center. macOS runtime coverage varies by Agent; see the release notes for known limits. Status events and launch options vary by CLI; compatible-provider model switching currently applies to Claude terminals.
 - Termexo restores terminal configuration after an app restart. An exited operating-system process is not treated as still running; resume a historical agent session explicitly from the session center.
 - Native session files remain read-only. Cross-agent handoff uses a redacted context package rather than rewriting a provider's private transcript.
@@ -522,6 +522,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.18.7 | Resumable direct Antigravity (`agy`) downloads with live progress and Windows post-update reopen fix | Released |
 | V0.19.0 | Four color themes, interface typography and per-session Antigravity status lines | Released |
 | V0.20.0 | Full Kimi Code CLI integration, refined terminal tab strip & pane header, and workspace agent-icon switching | Released |
+| V0.21.0 | Background operation, Linux ARM64, Windows npm upgrades, and native context handoff | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.20.1 | Proxy-auth test & npm-proxy updater fixes, fractional-DPI floating HUD fix, and docked fused tabs & sidebars | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V1.0 | Stability, security hardening, and recovery experience | Planned |
 

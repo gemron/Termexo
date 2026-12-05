@@ -7,7 +7,7 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libsecret-1-0", "gnome-keyring", "fontconfig", "xdg-utils"]
+        "depends": ["libayatana-appindicator3-1", "libsecret-1-0", "gnome-keyring", "fontconfig", "xdg-utils"]
       }
     }
   }

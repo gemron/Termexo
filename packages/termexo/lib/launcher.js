@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -57,11 +58,14 @@ export function findExecutable(
 
 export function launchExecutable(
   executable,
-  spawnProcess = spawn,
-  platform = process.platform,
-  nodeExecutable = process.execPath,
+  { spawnProcess = spawn, platform = process.platform, nodeExecutable = process.execPath, npmSource } = {},
 ) {
   const macApplication = platform === 'darwin' && executable.endsWith('.app');
+  const windowsEnvironment = { ...process.env, TERMEXO_NODE_PATH: nodeExecutable };
+  // A bundled launch carries its package location for updates. A custom app can be launched
+  // from a Termexo terminal that inherited an older value.
+  delete windowsEnvironment.TERMEXO_NPM_SOURCE;
+  if (npmSource) windowsEnvironment.TERMEXO_NPM_SOURCE = npmSource;
   const child = spawnProcess(
     macApplication ? '/usr/bin/open' : executable,
     macApplication ? ['-a', executable] : [],
@@ -69,7 +73,8 @@ export function launchExecutable(
       detached: true,
       stdio: 'ignore',
       windowsHide: false,
-      ...(platform === 'win32' ? { env: { ...process.env, TERMEXO_NODE_PATH: nodeExecutable } } : {}),
+      ...(platform === 'win32' ? { env: windowsEnvironment } : {}),
+      ...(npmSource ? { cwd: homedir() } : {}),
     },
   );
   child.unref();

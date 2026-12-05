@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { LINUX_ARCHITECTURES } from '../lib/linux.js';
 import { WINDOWS_PAYLOAD_FILES } from '../lib/windows-payload.js';
 
 const pkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -18,7 +19,11 @@ for (const arch of pkg.os.includes('darwin') ? ['arm64', 'x64'] : []) {
   assert.equal(bytes.readUInt16BE(0), 0x1f8b, `Missing or invalid macOS ${arch} app archive`);
 }
 if (pkg.os.includes('linux')) {
-  const bytes = await readFile(new URL('../vendor/linux-x64/Termexo.tar.gz', import.meta.url));
-  assert.equal(bytes.readUInt16BE(0), 0x1f8b, 'Missing or invalid Linux x64 app archive');
+  const arches = pkg.cpu ?? LINUX_ARCHITECTURES;
+  assert(arches.length > 0 && arches.every((arch) => LINUX_ARCHITECTURES.includes(arch)), 'Invalid Linux package architecture');
+  for (const arch of arches) {
+    const bytes = await readFile(new URL(`../vendor/linux-${arch}/Termexo.tar.gz`, import.meta.url));
+    assert.equal(bytes.readUInt16BE(0), 0x1f8b, `Missing or invalid Linux ${arch} app archive`);
+  }
 }
 console.log(`Verified npm payloads for ${pkg.os.join(', ')}.`);

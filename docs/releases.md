@@ -8,17 +8,17 @@
 
 - Windows x64：NSIS EXE、MSI。
 - macOS：Apple Silicon、Intel 的 DMG 与 `.app.tar.gz`。
-- Linux x64/glibc：`.deb` 与保留完整应用目录的 `.tar.gz`，以及真实桌面和 npm 安装测试。
-- npm：`termexo`，内含同一次构建的 Windows 主程序及 ConPTY 组件、两种 macOS 架构的应用压缩包，以及 Linux x64 完整应用压缩包。
+- Linux x64 和 ARM64（glibc）：`.deb` 与保留完整应用目录的 `.tar.gz`，两个架构均运行原生桌面和 npm 安装测试。
+- npm：`termexo`，内含同一次构建的 Windows 主程序及 ConPTY 组件，以及 macOS 和 Linux 各两种架构的完整应用压缩包。
 - GitHub Release：以上文件、各平台构建记录和统一的 `SHA256SUMS.txt`。
-- GitHub Packages：`@gemron/termexo`，包含同一版的四种平台载荷。
+- GitHub Packages：`@gemron/termexo`，包含同一版的五种平台载荷。
 
 前端单元测试与所有平台的 Rust 测试通过后，工作流校验安装包和 npm 包的版本、
 源码提交、目标架构及校验和，先上传草稿 Release，再发布 npm，最后公开 Release。
 npm 使用 OIDC 和来源证明，不需要保存长期 npm 令牌。
 发布后会等待 npm 完成处理，并校验公开版本的包完整性，再公开 GitHub Release。
 
-新的联合发布包含 Windows、Mac 和 Linux x64，可使用 `npx termexo` 或 `npm install --global termexo`；已发布的旧版本不会自动新增 Linux 载荷。
+联合发布包含 Windows、Mac 和 Linux x64 / ARM64，可使用 `npx termexo` 或 `npm install --global termexo`。Linux ARM64 从含该架构载荷的版本开始提供。
 The npm launcher requires Node.js 18.18 or later. Desktop packages carry no bundled Node.js runtime. The combined npm archive is limited to 180 MB before publication.
 Mac 首次启动时按 Node.js 架构选择应用，将其解压到
 `~/Library/Caches/Termexo/npm/` 后通过系统 `open` 命令启动。

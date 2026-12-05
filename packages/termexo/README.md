@@ -17,17 +17,23 @@ The npm launcher requires Node.js 18.18 or later.
 | --- | --- | --- |
 | Windows | x64 | Windows 10 build 17763+; WebView2 Chromium 111+ |
 | macOS | Apple Silicon (arm64) and Intel (x64) | macOS 12+ |
-| Linux | x64 | glibc, GTK 3, WebKitGTK 4.1 and a graphical desktop session |
+| Linux | x64 and ARM64 (aarch64) | glibc, GTK 3, WebKitGTK 4.1 and a graphical desktop session |
 
 ```sh
 npm install --global termexo@latest
 termexo
 ```
 
-The same npm package includes four complete application builds across these three
+The same npm package includes five complete application builds across these three
 operating systems, selecting the matching one locally. No separate Termexo
 application download is needed. To update a global installation, run the install
 command again, then restart Termexo and your Agent terminals.
+
+On Windows, the npm launcher runs a versioned copy from `%LOCALAPPDATA%\Termexo\npm`.
+If the first upgrade from an older release reports `EBUSY` or `EPERM` in the
+Termexo npm directory, exit Termexo and stop any OpenCode or MCP processes still
+using that directory. If a background process persists, restart Windows and run
+the install command before reopening Termexo.
 
 You can also run without a global installation:
 
@@ -35,7 +41,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For a specific published release, run `npx termexo@0.20.1`.
+For a specific published release, run `npx termexo@0.21.0`.
 
 ### GitHub Packages
 
@@ -60,8 +66,8 @@ sudo apt-get install libwebkit2gtk-4.1-0 libgtk-3-0t64 libayatana-appindicator3-
   libsecret-1-0 gnome-keyring fontconfig xdg-utils
 ```
 
-Other distributions require equivalent libraries; musl/Alpine and Linux ARM builds
-are not included. Saving API keys needs an unlocked Secret Service keyring.
+Other distributions require equivalent libraries. Alpine/musl requires a source build.
+Saving API keys needs an unlocked Secret Service keyring.
 
 ## Commands
 
@@ -89,6 +95,13 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.21.0
+
+- Close the workbench to keep terminal tasks running in the background or exit and stop them.
+- Linux ARM64 joins x64 in the bundled npm app and in the Debian downloads.
+- Windows runs the bundled desktop app from a versioned cache outside the npm package so running processes leave package files available for upgrade.
+- Supported Agent CLIs can receive the handoff prompt at launch.
 
 ## Version 0.20.1
 
@@ -162,7 +175,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.20.1)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.21.0)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

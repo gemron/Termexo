@@ -55,6 +55,11 @@ jobs:
             shared_key: linux-x86_64
             target: x86_64-unknown-linux-gnu
             use_target_flag: false
+          - label: Linux ARM64
+            runner: ubuntu-24.04-arm
+            shared_key: linux-aarch64
+            target: aarch64-unknown-linux-gnu
+            use_target_flag: false
     env:
       CI: "true"
       CARGO_TERM_COLOR: always

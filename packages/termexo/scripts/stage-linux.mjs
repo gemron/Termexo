@@ -5,15 +5,18 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { linuxPayloadComplete } from '../lib/linux.js';
+import { LINUX_TARGETS, linuxPayloadComplete } from '../lib/linux.js';
 
 assert.equal(process.platform, 'linux', 'Stage Linux payloads on Linux.');
-assert.equal(process.arch, 'x64', 'The certified Linux build target is x64.');
+const arch = process.arch;
+const target = LINUX_TARGETS[arch];
+assert.ok(target, `Unsupported Linux build architecture: ${arch}`);
 const repository = fileURLToPath(new URL('../../../', import.meta.url));
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const debName = `Termexo_${pkg.version}_${target.deb}.deb`;
 const deb = resolve(
   repository,
-  process.argv[2] ?? `src-tauri/target/release/bundle/deb/Termexo_${pkg.version}_amd64.deb`,
+  process.argv[2] ?? `src-tauri/target/release/bundle/deb/${debName}`,
 );
 const output = resolve(
   repository,
@@ -22,7 +25,7 @@ const output = resolve(
 const field = (name) =>
   execFileSync('dpkg-deb', ['--field', deb, name], { encoding: 'utf8' }).trim();
 assert.equal(field('Version'), pkg.version, 'Debian package version mismatch');
-assert.equal(field('Architecture'), 'amd64', 'Debian package architecture mismatch');
+assert.equal(field('Architecture'), target.deb, 'Debian package architecture mismatch');
 const temporary = mkdtempSync(join(tmpdir(), 'termexo-linux-stage-'));
 try {
   execFileSync('dpkg-deb', ['-x', deb, temporary]);
@@ -36,12 +39,11 @@ try {
     assert.equal(header.subarray(0, 4).toString(), '\x7fELF', `${name}: invalid ELF`);
     assert.equal(header[4], 2, `${name}: expected ELF64`);
     assert.equal(header[5], 1, `${name}: expected little endian`);
-    assert.equal(header.readUInt16LE(18), 62, `${name}: expected x86_64`);
+    assert.equal(header.readUInt16LE(18), target.elf, `${name}: expected ${target.rust}`);
   }
   mkdirSync(output, { recursive: true });
-  const archiveName = `Termexo_${pkg.version}_linux_x64.tar.gz`;
+  const archiveName = `Termexo_${pkg.version}_linux_${arch}.tar.gz`;
   execFileSync('tar', ['-czf', join(output, archiveName), '-C', temporary, 'usr']);
-  const debName = `Termexo_${pkg.version}_amd64.deb`;
   copyFileSync(deb, join(output, debName));
   const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
   const files = [debName, archiveName].map((name) => ({
@@ -62,12 +64,12 @@ try {
     );
   writeFileSync(
     join(output, 'build-info.json'),
-    `${JSON.stringify({ version: pkg.version, commit, dirty, target: 'x86_64-unknown-linux-gnu', files }, null, 2)}\n`,
+    `${JSON.stringify({ version: pkg.version, commit, dirty, target: target.rust, files }, null, 2)}\n`,
   );
-  const vendor = fileURLToPath(new URL('../vendor/linux-x64/Termexo.tar.gz', import.meta.url));
+  const vendor = fileURLToPath(new URL(`../vendor/linux-${arch}/Termexo.tar.gz`, import.meta.url));
   mkdirSync(dirname(vendor), { recursive: true });
   copyFileSync(join(output, archiveName), vendor);
-  console.log(`Staged Linux x64 application and resources: ${output}`);
+  console.log(`Staged Linux ${arch} application and resources: ${output}`);
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

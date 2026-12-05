@@ -57,6 +57,15 @@ test(
   },
 );
 
+test('Linux x64 and ARM64 payloads use separate cached application paths', (t) => {
+  const options = fixture(t);
+  const x64 = prepareLinuxApplication(options);
+  const arm64 = prepareLinuxApplication({ ...options, arch: 'arm64' });
+  assert.match(x64, /linux-x64-/);
+  assert.match(arm64, /linux-arm64-/);
+  assert.notEqual(arm64, x64);
+});
+
 test(
   'Linux extraction rejects incomplete or non-executable applications and cleans its temporary files',
   unix,
@@ -83,7 +92,7 @@ test(
 
 test('Linux rejects unsupported architecture/version paths before opening an archive', unix, () => {
   assert.throws(
-    () => prepareLinuxApplication({ version: '0.11.0', arch: 'arm64' }),
+    () => prepareLinuxApplication({ version: '0.11.0', arch: 'arm' }),
     /Unsupported Linux architecture/,
   );
   assert.throws(

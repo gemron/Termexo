@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { homedir } from 'node:os';
 import test from 'node:test';
 import {
   RELEASES_URL,
@@ -87,14 +88,15 @@ test('findExecutable uses the bundled executable before installed copies', () =>
 test('launchExecutable starts a detached GUI process', () => {
   let invocation;
   let unrefCalled = false;
-  launchExecutable('C:\\Termexo\\termexo.exe', (command, args, options) => {
+  const spawnProcess = (command, args, options) => {
     invocation = { command, args, options };
     return {
       unref() {
         unrefCalled = true;
       },
     };
-  }, 'linux');
+  };
+  launchExecutable('C:\\Termexo\\termexo.exe', { spawnProcess, platform: 'linux' });
 
   assert.deepEqual(invocation, {
     command: 'C:\\Termexo\\termexo.exe',
@@ -108,16 +110,21 @@ test('launchExecutable starts a detached GUI process', () => {
   assert.equal(unrefCalled, true);
 });
 
-test('Windows npm launch forwards the exact host Node path without a shell', () => {
+test('Windows npm launch starts outside the package and forwards the package and Node paths', () => {
   let invocation;
   const node = 'C:\\Program Files\\nodejs\\node.exe';
-  launchExecutable('C:\\npm\\termexo.exe', (command, args, options) => {
+  const cachedExecutable = 'C:\\Local\\Termexo\\npm\\payload\\termexo.exe';
+  const npmSource = 'C:\\npm\\node_modules\\termexo\\vendor\\win32-x64\\termexo.exe';
+  const spawnProcess = (command, args, options) => {
     invocation = { command, args, options };
     return { unref() {} };
-  }, 'win32', node);
-  assert.equal(invocation.command, 'C:\\npm\\termexo.exe');
+  };
+  launchExecutable(cachedExecutable, { spawnProcess, platform: 'win32', nodeExecutable: node, npmSource });
+  assert.equal(invocation.command, cachedExecutable);
   assert.deepEqual(invocation.args, []);
+  assert.equal(invocation.options.cwd, homedir());
   assert.equal(invocation.options.env.TERMEXO_NODE_PATH, node);
+  assert.equal(invocation.options.env.TERMEXO_NPM_SOURCE, npmSource);
   const pathKey = Object.keys(process.env).find((name) => name.toLowerCase() === 'path');
   if (pathKey) assert.equal(invocation.options.env[pathKey], process.env[pathKey]);
   assert.equal(invocation.options.shell, undefined);
@@ -145,11 +152,13 @@ test('macOS launches the complete app through Launch Services, including paths w
   let invocation;
   launchExecutable(
     '/Users/test/Library/Caches/Termexo/npm/app with spaces/Termexo.app',
-    (command, args) => {
-      invocation = { command, args };
-      return { unref() {} };
+    {
+      spawnProcess: (command, args) => {
+        invocation = { command, args };
+        return { unref() {} };
+      },
+      platform: 'darwin',
     },
-    'darwin',
   );
   assert.deepEqual(invocation, {
     command: '/usr/bin/open',

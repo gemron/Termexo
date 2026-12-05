@@ -145,6 +145,11 @@ try {
         'npm' {
             & npm.cmd install --global --offline --ignore-scripts --no-audit --no-fund --prefix $env:TERMEXO_UPDATE_PREFIX $termexoPackage *> $termexoLog
             if ($LASTEXITCODE -ne 0) { throw "npm exited with code $LASTEXITCODE." }
+            $termexoLauncher = Join-Path $env:TERMEXO_UPDATE_PREFIX 'node_modules\termexo\bin\termexo.js'
+            $termexoNode = if ($env:TERMEXO_NODE_PATH) { $env:TERMEXO_NODE_PATH } else { 'node.exe' }
+            & $termexoNode $termexoLauncher start *>> $termexoLog
+            if ($LASTEXITCODE -ne 0) { throw "Termexo launcher exited with code $LASTEXITCODE." }
+            $termexoShouldRelaunch = $false
         }
         'exe' {
             $termexoInstaller = Start-Process -FilePath $termexoPackage -WindowStyle Normal -PassThru
@@ -200,7 +205,7 @@ fn launch_installer(
     let mode = match package {
         PackageKind::Npm => {
             let prefix =
-                update::windows_npm_prefix(&executable).ok_or("无法确定 npm 安装路径。")?;
+                update::windows_npm_install_prefix(&executable).ok_or("无法确定 npm 安装路径。")?;
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             let output = Command::new("cmd.exe")
                 .args(["/D", "/C", "npm.cmd prefix --global"])
@@ -215,7 +220,9 @@ fn launch_installer(
                     "当前 npm 的全局目录与 Termexo 的安装目录不同，请从原安装环境更新。".into(),
                 );
             }
-            helper.env("TERMEXO_UPDATE_PREFIX", prefix);
+            helper
+                .env("TERMEXO_UPDATE_PREFIX", prefix)
+                .current_dir(std::env::temp_dir());
             "npm"
         }
         PackageKind::WindowsExe => "exe",

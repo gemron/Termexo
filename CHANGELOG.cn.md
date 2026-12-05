@@ -2,6 +2,13 @@
 
 按版本倒序记录每个版本的变更。当前版本的要点见 [README.cn.md](README.cn.md)。
 
+## V0.21.0
+
+- **后台运行**。关闭工作台时可以保留后台运行、退出或取消。可从 Windows 托盘、macOS 菜单栏或 Dock，以及 Linux 托盘或任务栏恢复窗口。退出会清理 Termexo 管理的终端进程树。
+- **Linux ARM64**。新增原生 Debian 安装包和完整应用归档，npm 可按架构启动，应用内更新可选择 ARM64 安装包。
+- **Windows npm 升级**。程序从 `node_modules` 外的版本缓存运行，应用内更新后通过新版启动器重启。
+- **原生上下文交接**。支持的 Agent CLI 可在启动时接收首条提示词，其余场景仍可通过终端输入完成交接。
+
 ## V0.20.1
 
 - **代理鉴权测试与软件更新 npm 代理修复**：网络 Profile 测试连接现自动携带 `Proxy-Authorization: Basic` 请求头并读取完整响应头，区分未填凭据与 407 鉴权失败；软件更新改为通过 `custom_http_auth` 与按请求 `User-Agent` 发送标准 `Proxy-Authorization`（兼容特殊字符密码与严格企业代理），企业 CA 证书对 GitHub/npm 统一生效，兼容私有 npm 源的 `http://` tarball 并直接展开底层错误原因。

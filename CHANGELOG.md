@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.21.0
+
+- **Background operation**. Closing the workbench offers to keep running, exit, or cancel. Restore the window from the Windows tray, the macOS menu bar or Dock, or the Linux tray or taskbar. Exiting stops the terminal process trees that Termexo manages.
+- **Linux ARM64**. Added native Debian packages, application archives, npm payload selection, and the ARM64 installer path for in-app updates.
+- **Windows npm upgrades**. The launcher runs a versioned copy outside `node_modules`, and in-app updates restart through the newly installed launcher.
+- **Native context handoff**. Supported Agent CLIs receive the first prompt at launch, with terminal input as a fallback.
+
 ## V0.20.1
 
 - **Proxy auth probe & npm-proxy updater fixes**: Network Profile connection tests now include `Proxy-Authorization: Basic` on HTTP `CONNECT` probes and read full response headers; in-app updates now send clean Title-Case `Proxy-Authorization` headers via `custom_http_auth` (handling special-character passwords reliably), apply enterprise CA certificates across both GitHub and npm clients, support `http://` tarballs from configured private npm registries, validate `npm proxy`/`npm https-proxy` schemes, and display actionable root causes for request errors.

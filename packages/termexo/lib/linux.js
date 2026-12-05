@@ -16,7 +16,11 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const vendorRoot = fileURLToPath(new URL('../vendor/', import.meta.url));
-export const LINUX_ARCHITECTURES = ['x64'];
+export const LINUX_TARGETS = {
+  x64: { deb: 'amd64', rust: 'x86_64-unknown-linux-gnu', elf: 62 },
+  arm64: { deb: 'arm64', rust: 'aarch64-unknown-linux-gnu', elf: 183 },
+};
+export const LINUX_ARCHITECTURES = Object.keys(LINUX_TARGETS);
 
 export function linuxCacheRoot(environment = process.env, home = homedir()) {
   const configured = environment.XDG_CACHE_HOME;
@@ -51,7 +55,7 @@ export function prepareLinuxApplication({
 } = {}) {
   if (!LINUX_ARCHITECTURES.includes(arch))
     throw new Error(
-      `Unsupported Linux architecture: ${arch}. The npm payload currently supports Linux x64; build other architectures from source.`,
+      `Unsupported Linux architecture: ${arch}. The npm payload supports Linux x64 and ARM64; build other architectures from source.`,
     );
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Termexo package version');
   const archive = archivePath ?? join(vendorRoot, `linux-${arch}`, 'Termexo.tar.gz');
