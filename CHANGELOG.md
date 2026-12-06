@@ -2,7 +2,7 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
-## V0.21.4
+## V0.21.5
 
 - **Terminal tabs and switcher**. Single-pane tabs keep terminal controls within reach. Browse live terminal previews, search by name, and reveal clipped cards by hovering near the switcher edge.
 - **Mobile remote access**. Running terminals accept input while their size is synchronizing. Switching tabs keeps loaded output and reading position. Choose or paste an image with progress feedback, and use the Backspace shortcut to edit a draft or send a terminal key.

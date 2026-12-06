@@ -167,7 +167,7 @@ Keep the token private. Closing Termexo or stopping the PC ends the running proc
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.21.4 release notes](docs/releases/v0.21.4.md) cover the terminal switcher, mobile image uploads, wrapped terminal links, and floating widget docking.
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.21.5 release notes](docs/releases/v0.21.5.md) cover the terminal switcher, mobile image uploads, wrapped terminal links, and floating widget docking.
 [Full changelog](CHANGELOG.md).
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
@@ -525,7 +525,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.21.2 | Background operation, Linux ARM64, Windows npm upgrades, and native context handoff | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.20.1 | Proxy-auth test & npm-proxy updater fixes, fractional-DPI floating HUD fix, and docked fused tabs & sidebars | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.3 | Persistent tray, visible floating widget in the background, and configurable close behavior | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
-| V0.21.4 | Terminal previews, remote image uploads and Backspace, wrapped links, and floating widget docking improvements | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
+| V0.21.5 | Terminal previews, remote image uploads and Backspace, wrapped links, and floating widget docking improvements | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V1.0 | Stability, security hardening, and recovery experience | Planned |
 
 See [open issues](https://github.com/gemron/Termexo/issues) for ongoing work and

@@ -229,7 +229,10 @@ try {
   });
   assert(!(await invoke('list_live_terminals')).some((item) => item.terminalId === terminalId));
   await until(
-    () => evaluate(() => Boolean(document.querySelector('.status-indicator[data-status="STOPPED"]'))),
+    () => evaluate(
+      (id) => Boolean(document.querySelector(`.terminal-panel[data-terminal-id="${CSS.escape(id)}"][data-status="STOPPED"]`)),
+      terminalId,
+    ),
     'intentional terminal close is stopped rather than failed',
   );
   const notification = process.env.TERMEXO_SMOKE_NOTIFICATION === '1'
