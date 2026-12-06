@@ -4,7 +4,7 @@ import { TerminalPromptCapture } from '../models/prompt-assets';
 import { TerminalSession } from '../models/workspace.models';
 import { invoke, listen, UnlistenFn } from './backend-bridge';
 import { RemoteConnectionService } from './remote-connection.service';
-import { hasBackend, runtimeClientId } from './tauri-runtime';
+import { hasBackend, runtimeClientId, runtimeMode } from './tauri-runtime';
 
 interface TerminalOutputEvent {
   terminalId: string;
@@ -245,6 +245,24 @@ export class TerminalGatewayService {
   }
 
   /**
+   * Reads the backend's rendered ANSI screen snapshot without attaching or resizing the PTY.
+   * Used by the terminal switcher on remote/mobile clients where hidden tabs attach lazily.
+   */
+  async readScreenPreview(terminalId: string): Promise<string | null> {
+    if (!hasBackend()) {
+      return null;
+    }
+    try {
+      const scrollback = await this.withReplayTimeout(
+        invoke<TerminalScrollback>('read_terminal_scrollback', { terminalId }),
+      );
+      return scrollback.data || null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Subscribes to the output stream once for the whole app, rather than once per terminal.
    *
    * The backend raises one event per PTY read for every terminal, so a listener per terminal made
@@ -413,6 +431,18 @@ export class TerminalGatewayService {
     }
 
     this.handleBrowserInput(session, data);
+  }
+
+  async pasteImage(session: TerminalSession, runtimeRevision: number, imageBase64: string): Promise<void> {
+    if (runtimeMode() !== 'remote' || this.remoteConnection.readOnly()) {
+      throw new Error('Image paste requires a remote control session');
+    }
+    await invoke('paste_terminal_image', {
+      terminalId: session.id,
+      runtimeRevision,
+      imageBase64,
+      shellArgument: session.agentType === 'shell',
+    });
   }
 
   /**

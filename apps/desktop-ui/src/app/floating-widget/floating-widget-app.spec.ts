@@ -36,8 +36,8 @@ describe('FloatingWidgetApp docking and display modes', () => {
     expect(root.querySelector('.hud-viewport')?.classList.contains('is-docked')).toBe(true);
 
     // Click without dragging restores back to the compact pod.
-    pill.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 20, clientY: 40 }));
-    window.dispatchEvent(new PointerEvent('pointerup', { button: 0, clientX: 20, clientY: 40 }));
+    pill.dispatchEvent(new PointerEvent('pointerdown', { button: 0, isPrimary: true, clientX: 20, clientY: 40 }));
+    window.dispatchEvent(new PointerEvent('pointerup', { button: 0, isPrimary: true, clientX: 20, clientY: 40 }));
     fixture.detectChanges();
 
     expect(root.querySelector('.compact-pod')).toBeTruthy();

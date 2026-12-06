@@ -2,6 +2,7 @@
 @let statusLabel = status().labelKey | t;
 @let modelLabel = current.model || ('common.defaultModel' | t);
 
+@if (!menuOnly()) {
 <div class="status-slot">
   @if (current.status === 'COMPLETED') {
     <button
@@ -34,14 +35,28 @@
       [title]="modelLabel + ' · ' + ('terminal.switchThisModel' | t)"
       (click)="modelRequested.emit(current.id)"
     >
-      <app-icon class="model-icon" name="sparkles" [size]="14" />
+      <app-icon class="model-icon" name="sparkles" [size]="13" />
       <span>{{ modelLabel }}</span>
-      <app-icon class="model-chevron" name="chevron-down" [size]="12" />
+      <app-icon class="model-chevron" name="chevron-down" [size]="11" />
     </button>
   } @else if (current.model) {
     <span class="terminal-model model-readout" [title]="current.model"><span>{{ current.model }}</span></span>
   }
 </div>
+
+<button
+  type="button"
+  class="quick-focus-btn"
+  data-testid="terminal-focus-quick"
+  [class.active]="focusMode()"
+  [attr.aria-pressed]="focusMode()"
+  [title]="(focusMode() ? 'terminal.restoreShortcut' : 'terminal.maximize') | t"
+  [attr.aria-label]="(focusMode() ? 'terminal.exitFocus' : 'terminal.focusMode') | t"
+  (click)="focusRequested.emit(current.id)"
+>
+  <app-icon [name]="focusMode() ? 'minimize' : 'maximize'" [size]="12" />
+</button>
+}
 
 @if (menuOpen() && menuAnchor(); as menuTrigger) {
   <div

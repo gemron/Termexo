@@ -49,9 +49,26 @@ export class TerminalToolbarComponent {
   protected readonly maxGridDimension = MAX_TERMINAL_GRID_DIMENSION;
   protected readonly minFontSize = MIN_TERMINAL_FONT_SIZE;
   protected readonly maxFontSize = MAX_TERMINAL_FONT_SIZE;
+  protected readonly gridPresets = [
+    { columns: 2, rows: 1, label: '2×1' },
+    { columns: 2, rows: 2, label: '2×2' },
+    { columns: 3, rows: 2, label: '3×2' },
+    { columns: 2, rows: 3, label: '2×3' },
+  ] as const;
 
   protected readonly open = signal(false);
   protected readonly gridCapacity = computed(() => this.gridColumns() * this.gridRows());
+
+  protected applyGridPreset(columns: number, rows: number): void {
+    const colDelta = columns - this.gridColumns();
+    const rowDelta = rows - this.gridRows();
+    for (let step = 0; step < Math.abs(colDelta); step += 1) {
+      this.gridDimensionChange.emit({ axis: 'columns', delta: colDelta > 0 ? 1 : -1 });
+    }
+    for (let step = 0; step < Math.abs(rowDelta); step += 1) {
+      this.gridDimensionChange.emit({ axis: 'rows', delta: rowDelta > 0 ? 1 : -1 });
+    }
+  }
 
   protected close(trigger: HTMLButtonElement): void {
     trigger.focus({ preventScroll: true });

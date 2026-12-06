@@ -7,7 +7,6 @@
       testId="inspector-floating-widget-toggle"
       (failed)="floatingWidgetFailed.emit($event)"
     />
-    <span class="terminal-count">{{ workspace()?.terminals?.length ?? 0 }}</span>
     <button
       type="button"
       class="rail-collapse"
@@ -24,94 +23,53 @@
     <!-- Overview stays open: the one Agent in front of the user and the numbers worth a glance. -->
     <section class="overview">
       @if (activeTerminal(); as terminal) {
-        <div class="overview-agent" [attr.data-status]="terminal.status">
-          <span class="agent-avatar" [attr.data-agent]="terminal.agentType">
-            <app-icon [name]="agentIcon(terminal.agentType)" [size]="16" />
-          </span>
-          <span class="overview-id">
-            <strong>{{ terminal.name }}</strong>
-            <small>{{ terminal.model }}</small>
-          </span>
-          <span class="state badge" [attr.data-status]="terminal.status">
-            <i></i>{{ statusLabel(terminal.status) }}
-          </span>
-        </div>
-        <div class="overview-stats">
-          <button
-            type="button"
-            class="stat"
-            [class.alerting]="overviewQuota()?.alerting"
-            [title]="'quota.title' | t"
-            (click)="openSection('quota')"
-          >
-            <small>{{ 'inspector.statQuota' | t }}</small>
-            <b>{{ overviewQuota() ? overviewQuota()!.remaining + '%' : '—' }}</b>
-          </button>
-          <button
-            type="button"
-            class="stat"
-            [disabled]="!repository()?.available"
-            [title]="'git.openFull' | t"
-            (click)="gitRequested.emit()"
-          >
-            <small>{{ 'inspector.statChanges' | t }}</small>
-            <b>{{ repository()?.available ? changeCount() : '—' }}</b>
-          </button>
-          <div class="stat">
-            <small>{{ 'inspector.statBranch' | t }}</small>
-            <b class="stat-branch" [title]="overviewBranch()">{{ overviewBranch() || '—' }}</b>
+        <div class="overview-card" [attr.data-status]="terminal.status">
+          <div class="overview-agent" [attr.data-status]="terminal.status">
+            <span class="agent-avatar" [attr.data-agent]="terminal.agentType">
+              <app-icon [name]="agentIcon(terminal.agentType)" [size]="15" />
+            </span>
+            <span class="overview-id">
+              <strong>{{ terminal.name }}</strong>
+              <small>{{ terminal.model }}</small>
+            </span>
+            <span class="state badge" [attr.data-status]="terminal.status">
+              <i></i>{{ statusLabel(terminal.status) }}
+            </span>
           </div>
-          <div class="stat">
-            <small>{{ 'inspector.statAgents' | t }}</small>
-            <b>{{ runningAgentCount() }}</b>
+          <div class="overview-stats">
+            <button
+              type="button"
+              class="stat stat-kpi"
+              [class.alerting]="overviewQuota()?.alerting"
+              [title]="'quota.title' | t"
+              (click)="openSection('quota')"
+            >
+              <small>{{ 'inspector.statQuota' | t }}</small>
+              <b>{{ overviewQuota() ? overviewQuota()!.remaining + '%' : '—' }}</b>
+            </button>
+            <button
+              type="button"
+              class="stat stat-kpi"
+              [disabled]="!repository()?.available"
+              [title]="'git.openFull' | t"
+              (click)="gitRequested.emit()"
+            >
+              <small>{{ 'inspector.statChanges' | t }}</small>
+              <b>{{ repository()?.available ? changeCount() : '—' }}</b>
+            </button>
+            <div class="stat stat-kpi">
+              <small>{{ 'inspector.statAgents' | t }}</small>
+              <b [class.has-running]="runningAgentCount() > 0">{{ runningAgentCount() }}</b>
+            </div>
+            <div class="stat stat-branch-row">
+              <app-icon class="branch-icon" name="git-branch" [size]="11" />
+              <small>{{ 'inspector.statBranch' | t }}</small>
+              <b class="stat-branch" [title]="overviewBranch()">{{ overviewBranch() || '—' }}</b>
+            </div>
           </div>
         </div>
       } @else {
         <p class="inline-empty">{{ 'inspector.noActiveAgents' | t }}</p>
-      }
-    </section>
-
-    <!-- 活动 Agent -->
-    <section class="collapsible">
-      <button
-        type="button"
-        class="section-toggle"
-        [attr.aria-expanded]="isOpen('agents')"
-        [attr.data-section]="'agents'"
-        (click)="toggleSection('agents')"
-      >
-        <app-icon name="chevron-down" [size]="14" class="chevron" [class.open]="isOpen('agents')" />
-        <span class="section-title">{{ 'inspector.workspaceTerminals' | t }}</span>
-        <span class="section-count">{{ workspace()?.terminals?.length ?? 0 }}</span>
-      </button>
-      @if (isOpen('agents')) {
-        <div class="section-body">
-          <div class="agent-list">
-            @for (terminal of workspace()?.terminals ?? []; track terminal.id) {
-              <button
-                type="button"
-                (click)="terminalSelected.emit(terminal.id)"
-                [attr.aria-pressed]="terminal.id === activeTerminal()?.id"
-                class="agent-row card"
-                [class.selected]="terminal.id === activeTerminal()?.id"
-                [attr.data-status]="terminal.status"
-              >
-                <span class="agent-avatar" [attr.data-agent]="terminal.agentType">
-                  <app-icon [name]="agentIcon(terminal.agentType)" [size]="14" />
-                </span>
-                <span class="agent-copy">
-                  <strong>{{ terminal.name }}</strong>
-                  <small>{{ terminal.model }}</small>
-                </span>
-                <span class="state badge badge-sm" [attr.data-status]="terminal.status">
-                  <i></i>{{ statusLabel(terminal.status) }}
-                </span>
-              </button>
-            } @empty {
-              <p class="inline-empty">{{ 'inspector.noActiveAgents' | t }}</p>
-            }
-          </div>
-        </div>
       }
     </section>
 
@@ -127,10 +85,11 @@
         >
           <app-icon
             name="chevron-down"
-            [size]="14"
+            [size]="12"
             class="chevron"
             [class.open]="isOpen('details')"
           />
+          <app-icon name="info" [size]="12" class="section-icon" />
           <span class="section-title">{{ 'inspector.sessionDetails' | t }}</span>
         </button>
         @if (isOpen('details')) {
@@ -170,10 +129,11 @@
         >
           <app-icon
             name="chevron-down"
-            [size]="14"
+            [size]="12"
             class="chevron"
             [class.open]="isOpen('changes')"
           />
+          <app-icon name="git-branch" [size]="12" class="section-icon" />
           <span class="section-title">{{ 'git.sidebarTitle' | t }}</span>
           <span class="section-count">{{ changeCount() }}</span>
         </button>
@@ -222,7 +182,8 @@
         [attr.data-section]="'quota'"
         (click)="toggleSection('quota')"
       >
-        <app-icon name="chevron-down" [size]="14" class="chevron" [class.open]="isOpen('quota')" />
+        <app-icon name="chevron-down" [size]="12" class="chevron" [class.open]="isOpen('quota')" />
+        <app-icon name="gauge" [size]="12" class="section-icon" />
         <span class="section-title">{{ 'quota.title' | t }}</span>
         @if (overviewQuota(); as quota) {
           <span class="section-count" [class.alerting]="quota.alerting"
@@ -356,10 +317,11 @@
       >
         <app-icon
           name="chevron-down"
-          [size]="14"
+          [size]="12"
           class="chevron"
           [class.open]="isOpen('activity')"
         />
+        <app-icon name="radio" [size]="12" class="section-icon" />
         <span class="section-title">{{ 'inspector.recentActivity' | t }}</span>
         <span class="section-count">{{ recentEvents().length }}</span>
       </button>
@@ -386,10 +348,12 @@
                   [size]="12"
                 />
               </span>
-              <span>
-                <strong>{{ eventLabel(event) }}</strong>
+              <span class="event-copy">
+                <span class="event-head">
+                  <strong>{{ eventLabel(event) }}</strong>
+                  <time [attr.datetime]="event.createdAt">{{ eventTime(event) }}</time>
+                </span>
                 <small>{{ eventDetail(event) }}</small>
-                <time [attr.datetime]="event.createdAt">{{ eventTime(event) }}</time>
               </span>
             </div>
           } @empty {

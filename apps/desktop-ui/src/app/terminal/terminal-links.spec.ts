@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { continueTerminalPath, detectTerminalLinks, readLogicalLine, TerminalCell } from './terminal-links';
+import { detectTerminalLinks, locateTerminalLinks, readLogicalLine, TerminalCell } from './terminal-links';
 
 describe('detectTerminalLinks', () => {
   it('finds an address and hands over exactly what it covers', () => {
@@ -116,24 +116,57 @@ function cells(text: string): TerminalCell[] {
   );
 }
 
-describe('continueTerminalPath', () => {
-  it('finds the rest of a Windows filename on the next independently wrapped row', () => {
-    const prefix = 'D:/devlop/inv3d/install/Output/inv3d-0.0.1-SNAPSHOT-';
-    const line = readLogicalLine([{ row: 1, cells: cells(prefix + '  ') }]);
-    const [link] = detectTerminalLinks(line.text);
-    const continued = continueTerminalPath(link, line, '  x64-setup.exe:9:4', 95);
-    expect(continued).toMatchObject({ text: prefix + 'x64-setup.exe', line: 9, column: 4 });
-    expect(continueTerminalPath(link, line, 'D:/another/file.exe', 95)).toBeUndefined();
-    expect(continueTerminalPath(link, line, 'https://example.com/test', 95)).toBeUndefined();
+describe('locateTerminalLinks', () => {
+  function lines(...rows: string[]) {
+    return rows.map((text, index) => readLogicalLine([{ row: index + 1, cells: cells(text) }]));
+  }
+
+  it('opens both complete installer paths when a continuation shares a row with the next link', () => {
+    const prefix = 'D:/devlop/Termexo/src-tauri/target/windows-local-20261206-200002/release/bundle/';
+    const exe = 'nsis/Termexo_0.21.3_x64-setup.exe';
+    const msi = 'Termexo_0.21.3_x64_en-US.msi';
+    const [first, second] = locateTerminalLinks(lines(
+      `Windows x64 EXE (/${prefix}`,
+      `${exe}) · MSI (/${prefix}msi/`,
+      `${msi})`,
+    ), 150);
+    expect(first.link.text).toBe(prefix + exe);
+    expect(first.fallback?.text).toBe(prefix);
+    expect(first.range).toEqual({ start: { y: 1, x: 18 }, end: { y: 2, x: exe.length } });
+    expect(second.link.text).toBe(prefix + 'msi/' + msi);
+    expect(second.range.start.y).toBe(2);
+    expect(second.range.end).toEqual({ y: 3, x: msi.length });
   });
 
-  it('only extends a path at a plausible split', () => {
-    const line = readLogicalLine([{ row: 1, cells: cells('D:/output/very-long') }]);
-    const full = readLogicalLine([{ row: 1, cells: cells('D:/output/file') }]);
-    expect(continueTerminalPath(detectTerminalLinks(line.text)[0], line, 'name.zip', 19)?.text)
-      .toBe('D:/output/very-longname.zip');
-    expect(continueTerminalPath(detectTerminalLinks(full.text)[0], full, 'another message', 80))
-      .toBeUndefined();
+  it('joins multiple rows and keeps a line and column suffix', () => {
+    const prefix = 'D:/output/';
+    const [match] = locateTerminalLinks(lines(prefix, '  reports/', '  setup.txt:9:4'), 80);
+    expect(match.link).toMatchObject({ text: prefix + 'reports/setup.txt', line: 9, column: 4 });
+    expect(match.range.end).toEqual({ y: 3, x: 15 });
+  });
+
+  it('keeps the first path as the fallback for a wrap at the edge', () => {
+    const prefix = 'D:/output/very-long';
+    const [match] = locateTerminalLinks(lines(prefix, 'name.zip'), 19);
+    expect(match.link.text).toBe(prefix + 'name.zip');
+    expect(match.fallback?.text).toBe(prefix);
+  });
+
+  it('keeps separate addresses and prose on following rows out of the path', () => {
+    for (const following of ['D:/other/file.exe', 'https://example.com/test', 'another message']) {
+      const [match] = locateTerminalLinks(lines('D:/output/file', following), 80);
+      expect(match.link.text).toBe('D:/output/file');
+      expect(match.range.end.y).toBe(1);
+    }
+  });
+
+  it('joins web addresses across rows without consuming the next sentence', () => {
+    const prefix = 'https://termexo.com/';
+    const [joined] = locateTerminalLinks(lines(prefix, 'docs/install?lang=zh'), prefix.length);
+    expect(joined.link.text).toBe(prefix + 'docs/install?lang=zh');
+    expect(joined.range.end.y).toBe(2);
+    const [standalone] = locateTerminalLinks(lines(prefix, 'Read more in the manual.'), prefix.length);
+    expect(standalone.link.text).toBe(prefix);
   });
 });
 

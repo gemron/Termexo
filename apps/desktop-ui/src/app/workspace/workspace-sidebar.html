@@ -1,19 +1,21 @@
 <aside id="workspace-sidebar" class="workspace-sidebar bg-base-200" [attr.aria-label]="'workspace.section' | t">
   <header class="sidebar-heading" data-tauri-drag-region="deep">
     <ng-content select="[workspace-brand]" />
-    <button
-      type="button"
-      class="icon-button btn btn-square btn-ghost btn-sm"
-      data-testid="workspace-sidebar-toggle"
-      aria-controls="workspace-sidebar"
-      aria-expanded="true"
-      [title]="'workspace.collapseSidebar' | t"
-      [attr.aria-label]="'workspace.collapseSidebar' | t"
-      (click)="collapseRequested.emit()"
-    >
-      <app-icon name="panel-left-close" [size]="15" />
-    </button>
-    <ng-content select="[workspace-tools]" />
+    <div class="sidebar-heading-actions">
+      <ng-content select="[workspace-tools]" />
+      <button
+        type="button"
+        class="icon-button sidebar-collapse-btn"
+        data-testid="workspace-sidebar-toggle"
+        aria-controls="workspace-sidebar"
+        aria-expanded="true"
+        [title]="'workspace.collapseSidebar' | t"
+        [attr.aria-label]="'workspace.collapseSidebar' | t"
+        (click)="collapseRequested.emit()"
+      >
+        <app-icon name="panel-left-close" [size]="14" />
+      </button>
+    </div>
   </header>
   <div class="sidebar-tools">
     <label class="search-field input input-bordered input-sm">
@@ -99,18 +101,21 @@
         @if (editor.mode === 'create') {
           <label>
             <span>{{ 'workspace.parentFolder' | t }}</span>
-            <select
-              [value]="editor.parentId ?? ''"
-              (change)="updateFolderParent($event)"
-              [attr.aria-label]="'workspace.parentFolder' | t"
-            >
-              <option value="" [selected]="!editor.parentId">{{ 'workspace.topLevel' | t }}</option>
-              @for (option of folderOptions(); track option.id) {
-                <option [value]="option.id" [selected]="editor.parentId === option.id">
-                  {{ option.label }}
-                </option>
-              }
-            </select>
+            <span class="workspace-select-wrap">
+              <select
+                [value]="editor.parentId ?? ''"
+                (change)="updateFolderParent($event)"
+                [attr.aria-label]="'workspace.parentFolder' | t"
+              >
+                <option value="" [selected]="!editor.parentId">{{ 'workspace.topLevel' | t }}</option>
+                @for (option of folderOptions(); track option.id) {
+                  <option [value]="option.id" [selected]="editor.parentId === option.id">
+                    {{ option.label }}
+                  </option>
+                }
+              </select>
+              <app-icon class="select-chevron" name="chevron-down" [size]="12" />
+            </span>
           </label>
         }
         @if (folderNameError(); as error) {
@@ -183,69 +188,87 @@
               <strong>{{ folder.name }}</strong>
             </button>
             <button
+              #folderMoreBtn
               class="workspace-more folder-more"
               type="button"
               [attr.aria-label]="'workspace.more' | t"
               [attr.aria-expanded]="openFolderActions() === folder.id"
               (click)="toggleFolderActions(folder.id)"
             >
-              <app-icon name="more" [size]="16" />
+              <app-icon name="more" [size]="15" />
             </button>
             @if (openFolderActions() === folder.id) {
-              <div class="workspace-actions folder-actions" (click)="$event.stopPropagation()">
-                <button
-                  type="button"
-                  class="workspace-action folder-action"
-                  [title]="'workspace.newSubfolder' | t"
-                  [attr.aria-label]="'workspace.newSubfolder' | t"
-                  (click)="beginFolderCreate(folder.id)"
-                >
-                  <app-icon name="plus" [size]="12" />
-                  <span>{{ 'workspace.newSubfolder' | t }}</span>
-                </button>
-                <button
-                  type="button"
-                  class="workspace-action folder-action"
-                  [title]="'workspace.renameFolder' | t"
-                  [attr.aria-label]="'workspace.renameFolder' | t"
-                  (click)="beginFolderRename(folder)"
-                >
-                  <app-icon name="edit" [size]="12" />
-                  <span>{{ 'workspace.renameFolder' | t }}</span>
-                </button>
-                <label class="workspace-move">
-                  <span>{{ 'workspace.moveToFolder' | t }}</span>
-                  <select
-                    [value]="folder.parentId ?? ''"
-                    [attr.aria-label]="'workspace.moveToFolder' | t"
-                    (change)="moveFolderFromMenu(folder.id, $event)"
+              <div
+                class="workspace-actions folder-actions"
+                data-tauri-drag-region="false"
+                [appAnchoredMenu]="folderMoreBtn"
+                appAnchoredMenuAlign="end"
+                (dismissed)="openFolderActions.set(null); folderPendingDeletion.set(null)"
+                (click)="$event.stopPropagation()"
+              >
+                <div class="workspace-actions-list">
+                  <button
+                    type="button"
+                    class="workspace-action folder-action"
+                    [title]="'workspace.newSubfolder' | t"
+                    [attr.aria-label]="'workspace.newSubfolder' | t"
+                    (click)="beginFolderCreate(folder.id)"
                   >
-                    <option
-                      value=""
-                      [selected]="!folder.parentId"
-                      [disabled]="!canMoveFolderTo(folder, null)"
+                    <span class="action-icon"><app-icon name="plus" [size]="13" /></span>
+                    <span class="action-label">{{ 'workspace.newSubfolder' | t }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="workspace-action folder-action"
+                    [title]="'workspace.renameFolder' | t"
+                    [attr.aria-label]="'workspace.renameFolder' | t"
+                    (click)="beginFolderRename(folder)"
+                  >
+                    <span class="action-icon"><app-icon name="edit" [size]="13" /></span>
+                    <span class="action-label">{{ 'workspace.renameFolder' | t }}</span>
+                  </button>
+                </div>
+                <label class="workspace-move">
+                  <span class="workspace-move-label">
+                    <app-icon name="folder" [size]="11" />
+                    {{ 'workspace.moveToFolder' | t }}
+                  </span>
+                  <span class="workspace-select-wrap">
+                    <select
+                      [value]="folder.parentId ?? ''"
+                      [attr.aria-label]="'workspace.moveToFolder' | t"
+                      (change)="moveFolderFromMenu(folder.id, $event)"
                     >
-                      {{ 'workspace.topLevel' | t }}
-                    </option>
-                    @for (option of folderOptions(); track option.id) {
-                      @if (canMoveFolderTo(folder, option.id)) {
-                        <option [value]="option.id" [selected]="folder.parentId === option.id">
-                          {{ option.label }}
-                        </option>
+                      <option
+                        value=""
+                        [selected]="!folder.parentId"
+                        [disabled]="!canMoveFolderTo(folder, null)"
+                      >
+                        {{ 'workspace.topLevel' | t }}
+                      </option>
+                      @for (option of folderOptions(); track option.id) {
+                        @if (canMoveFolderTo(folder, option.id)) {
+                          <option [value]="option.id" [selected]="folder.parentId === option.id">
+                            {{ option.label }}
+                          </option>
+                        }
                       }
-                    }
-                  </select>
+                    </select>
+                    <app-icon class="select-chevron" name="chevron-down" [size]="12" />
+                  </span>
                 </label>
-                <button
-                  type="button"
-                  class="workspace-action folder-action delete"
-                  [title]="'workspace.deleteFolder' | t"
-                  [attr.aria-label]="'workspace.deleteFolder' | t"
-                  (click)="folderPendingDeletion.set(folder.id)"
-                >
-                  <app-icon name="trash" [size]="12" />
-                  <span>{{ 'workspace.deleteFolder' | t }}</span>
-                </button>
+                <div class="workspace-actions-danger">
+                  <button
+                    type="button"
+                    class="workspace-action folder-action delete"
+                    [title]="'workspace.deleteFolder' | t"
+                    [attr.aria-label]="'workspace.deleteFolder' | t"
+                    (click)="folderPendingDeletion.set(folder.id)"
+                  >
+                    <span class="action-icon"><app-icon name="trash" [size]="13" /></span>
+                    <span class="action-label">{{ 'workspace.deleteFolder' | t }}</span>
+                  </button>
+                </div>
                 @if (folderPendingDeletion() === folder.id) {
                   <div class="folder-delete-confirm" role="alert">
                     <p>{{ 'workspace.deleteFolderHelp' | t }}</p>
@@ -300,6 +323,7 @@
             <div
               class="workspace-card"
               [class.active]="workspace.id === activeWorkspaceId()"
+              [class.menu-open]="openActions() === workspace.id"
               [style.--workspace-indent]="(8 + entry.level * 14) + 'px'"
               (click)="selectWorkspaceFromCard($event, workspace.id)"
             >
@@ -360,78 +384,108 @@
               }
             </div>
             <button
+              #workspaceMoreBtn
               class="workspace-more"
               type="button"
               [attr.aria-label]="'workspace.more' | t"
               [attr.aria-expanded]="openActions() === workspace.id"
               (click)="toggleWorkspaceActions(workspace.id)"
             >
-              <app-icon name="more" [size]="16" />
+              <app-icon name="more" [size]="15" />
             </button>
             @if (openActions() === workspace.id) {
-              <div class="workspace-actions" (click)="openActions.set(null)">
-                <button
-                  type="button"
-                  class="workspace-action"
-                  [disabled]="!canOpenDirectory()"
-                  [title]="'common.openInExplorer' | t"
-                  [attr.aria-label]="'common.openInExplorer' | t"
-                  (click)="directoryOpenRequested.emit(workspace.projectPath)"
-                >
-                  <app-icon name="folder" [size]="12" />
-                </button>
-                <button
-                  type="button"
-                  class="workspace-action edit"
-                  [title]="'workspace.edit' | t"
-                  [attr.aria-label]="'workspace.edit' | t"
-                  (click)="editRequested.emit(workspace.id)"
-                >
-                  <app-icon name="edit" [size]="12" />
-                </button>
-                <button
-                  type="button"
-                  class="workspace-action delete"
-                  [title]="'workspace.delete' | t"
-                  [attr.aria-label]="'workspace.delete' | t"
-                  (click)="deleteRequested.emit(workspace.id)"
-                >
-                  <app-icon name="trash" [size]="12" />
-                </button>
-                <button
-                  type="button"
-                  class="workspace-action favorite"
-                  [class.selected]="workspace.favorite"
-                  [attr.aria-label]="
-                    workspace.favorite ? ('workspace.unfavorite' | t) : ('workspace.favorite' | t)
-                  "
-                  (click)="favoriteToggled.emit(workspace.id)"
-                >
-                  <app-icon name="star" [size]="13" />
-                </button>
-                <label class="workspace-move" (click)="$event.stopPropagation()">
-                  <span>{{ 'workspace.moveToFolder' | t }}</span>
-                  <select
-                    [value]="organization().workspaces[workspace.id]?.folderId ?? ''"
-                    [attr.aria-label]="'workspace.moveToFolder' | t"
-                    (change)="moveWorkspaceFromMenu(workspace.id, $event)"
+              <div
+                class="workspace-actions"
+                data-tauri-drag-region="false"
+                [appAnchoredMenu]="workspaceMoreBtn"
+                appAnchoredMenuAlign="end"
+                (dismissed)="openActions.set(null)"
+                (click)="$event.stopPropagation()"
+              >
+                <div class="workspace-actions-list">
+                  <button
+                    type="button"
+                    class="workspace-action favorite"
+                    [class.selected]="workspace.favorite"
+                    [title]="
+                      workspace.favorite ? ('workspace.unfavorite' | t) : ('workspace.favorite' | t)
+                    "
+                    [attr.aria-label]="
+                      workspace.favorite ? ('workspace.unfavorite' | t) : ('workspace.favorite' | t)
+                    "
+                    (click)="openActions.set(null); favoriteToggled.emit(workspace.id)"
                   >
-                    <option
-                      value=""
-                      [selected]="!organization().workspaces[workspace.id]?.folderId"
-                    >
-                      {{ 'workspace.topLevel' | t }}
-                    </option>
-                    @for (option of folderOptions(); track option.id) {
-                      <option
-                        [value]="option.id"
-                        [selected]="organization().workspaces[workspace.id]?.folderId === option.id"
-                      >
-                        {{ option.label }}
-                      </option>
+                    <span class="action-icon"><app-icon name="star" [size]="13" /></span>
+                    <span class="action-label">{{
+                      (workspace.favorite ? 'workspace.unfavorite' : 'workspace.favorite') | t
+                    }}</span>
+                    @if (workspace.favorite) {
+                      <span class="action-badge" aria-hidden="true"></span>
                     }
-                  </select>
+                  </button>
+                  <button
+                    type="button"
+                    class="workspace-action edit"
+                    [title]="'workspace.edit' | t"
+                    [attr.aria-label]="'workspace.edit' | t"
+                    (click)="openActions.set(null); editRequested.emit(workspace.id)"
+                  >
+                    <span class="action-icon"><app-icon name="edit" [size]="13" /></span>
+                    <span class="action-label">{{ 'workspace.edit' | t }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="workspace-action"
+                    [disabled]="!canOpenDirectory()"
+                    [title]="'common.openInExplorer' | t"
+                    [attr.aria-label]="'common.openInExplorer' | t"
+                    (click)="openActions.set(null); directoryOpenRequested.emit(workspace.projectPath)"
+                  >
+                    <span class="action-icon"><app-icon name="folder" [size]="13" /></span>
+                    <span class="action-label">{{ 'common.openInExplorer' | t }}</span>
+                  </button>
+                </div>
+                <label class="workspace-move" (click)="$event.stopPropagation()">
+                  <span class="workspace-move-label">
+                    <app-icon name="folder" [size]="11" />
+                    {{ 'workspace.moveToFolder' | t }}
+                  </span>
+                  <span class="workspace-select-wrap">
+                    <select
+                      [value]="organization().workspaces[workspace.id]?.folderId ?? ''"
+                      [attr.aria-label]="'workspace.moveToFolder' | t"
+                      (change)="moveWorkspaceFromMenu(workspace.id, $event)"
+                    >
+                      <option
+                        value=""
+                        [selected]="!organization().workspaces[workspace.id]?.folderId"
+                      >
+                        {{ 'workspace.topLevel' | t }}
+                      </option>
+                      @for (option of folderOptions(); track option.id) {
+                        <option
+                          [value]="option.id"
+                          [selected]="organization().workspaces[workspace.id]?.folderId === option.id"
+                        >
+                          {{ option.label }}
+                        </option>
+                      }
+                    </select>
+                    <app-icon class="select-chevron" name="chevron-down" [size]="12" />
+                  </span>
                 </label>
+                <div class="workspace-actions-danger">
+                  <button
+                    type="button"
+                    class="workspace-action delete"
+                    [title]="'workspace.delete' | t"
+                    [attr.aria-label]="'workspace.delete' | t"
+                    (click)="openActions.set(null); deleteRequested.emit(workspace.id)"
+                  >
+                    <span class="action-icon"><app-icon name="trash" [size]="13" /></span>
+                    <span class="action-label">{{ 'workspace.delete' | t }}</span>
+                  </button>
+                </div>
               </div>
             }
           </li>

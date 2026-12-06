@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Terminal } from '@xterm/xterm';
 import { I18nService } from '../core/i18n/i18n.service';
@@ -9,7 +9,7 @@ import { splitReplayChunks, TerminalPanelComponent } from './terminal-panel';
 
 interface AttachmentHandlers {
   terminal: Terminal;
-  viewReady: boolean;
+  viewReady: WritableSignal<boolean>;
   runtimeReady: boolean;
   connectionNotice(): string | null;
   initializeRuntime(): Promise<void>;
@@ -122,7 +122,7 @@ describe('terminal view attachment', () => {
       const focus = vi.spyOn(handlers.terminal, 'focus').mockImplementation(() => undefined);
       vi.spyOn(handlers.terminal, 'write').mockImplementation(() => undefined);
       fixture.detectChanges();
-      handlers.viewReady = true;
+      handlers.viewReady.set(true);
       for (let i = 0; i < 3; i++) {
         handlers.handleOutput('output');
         handlers.scheduleActivation();
@@ -216,7 +216,7 @@ describe('terminal view attachment', () => {
   });
 
   it('does not re-initialize when adopting a live revision, but re-attaches on a genuine restart', async () => {
-    handlers.viewReady = true;
+    handlers.viewReady.set(true);
     gateway.start.mockResolvedValueOnce({ attached: true, runtimeRevision: 2, cols: 80, rows: 24 });
     await handlers.initializeRuntime();
     expect(gateway.start).toHaveBeenCalledTimes(1);
@@ -251,10 +251,11 @@ describe('terminal view attachment', () => {
 
   it('keeps a phone connection error local and retries when the bridge reconnects', async () => {
     remote();
-    handlers.viewReady = true;
+    handlers.viewReady.set(true);
     const statuses = vi.fn();
     fixture.componentInstance.statusChanged.subscribe(statuses);
     gateway.start.mockRejectedValueOnce(new Error('Connection closed'));
+    gateway.start.mockResolvedValueOnce({ attached: true, runtimeRevision: 1, cols: 80, rows: 24 });
     await handlers.initializeRuntime();
     expect(handlers.connectionNotice()).toContain('Connection closed');
     expect(statuses).not.toHaveBeenCalled();
@@ -378,7 +379,7 @@ describe('terminal view attachment', () => {
     fixture.componentRef.setInput('visible', false);
     handlers = fixture.componentInstance as unknown as AttachmentHandlers;
     vi.spyOn(handlers.terminal, 'writeln').mockImplementation(() => undefined);
-    handlers.viewReady = true;
+    handlers.viewReady.set(true);
     fixture.detectChanges();
 
     expect(gateway.connect).not.toHaveBeenCalled();
@@ -386,9 +387,22 @@ describe('terminal view attachment', () => {
     expect(gateway.replayInitial).not.toHaveBeenCalled();
 
     // Switching to the tab attaches it on demand.
+    gateway.start.mockRejectedValueOnce(new Error('Attachment interrupted'));
+    gateway.start.mockResolvedValueOnce({ attached: true, runtimeRevision: 1, cols: 80, rows: 24 });
     fixture.componentRef.setInput('visible', true);
     fixture.detectChanges();
-    await vi.waitFor(() => expect(gateway.replayInitial).toHaveBeenCalledExactlyOnceWith(session.id));
+    await vi.waitFor(() => expect(handlers.connectionNotice()).toContain('Attachment interrupted'));
+    fixture.detectChanges();
+    expect(gateway.start).toHaveBeenCalledOnce();
+
+    fixture.componentRef.setInput('visible', false);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(handlers.runtimeReady).toBe(true));
+    expect(gateway.start).toHaveBeenCalledTimes(2);
+    expect(handlers.connectionNotice()).toBeNull();
+    expect(gateway.replayInitial).toHaveBeenCalledExactlyOnceWith(session.id);
   });
 
   it('streams large remote replays across animation frames without reordering live output', () => {
@@ -427,5 +441,150 @@ describe('terminal view attachment', () => {
     expect(handlers.replayGate.replaying).toBe(false);
     expect(written.join('')).toBe(largeReplay + 'LIVE_TAIL');
     expect(written[written.length - 1]).toBe('LIVE_TAIL');
+  });
+
+  it('fits stable mobile heights without replaying the history or resizing for the keyboard', async () => {
+    const matchMediaDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    const viewportDescriptor = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const windowHeightDescriptor = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const composer = document.createElement('textarea');
+    const viewport = { height: 740, scale: 1 };
+    vi.useFakeTimers();
+    try {
+      Object.defineProperty(window, 'matchMedia', {
+        configurable: true,
+        value: () => ({ matches: true }),
+      });
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: viewport });
+      function setHeights(layoutHeight: number, visibleHeight = layoutHeight) {
+        Object.defineProperty(window, 'innerHeight', { configurable: true, value: layoutHeight });
+        viewport.height = visibleHeight;
+      }
+      setHeights(740);
+      document.body.append(composer);
+      fixture.destroy();
+      handlers.terminal.dispose();
+      remote();
+      fixture = TestBed.createComponent(TerminalPanelComponent);
+      fixture.componentRef.setInput('session', { ...session, status: 'FAILED' });
+      fixture.componentRef.setInput('visible', true);
+      fixture.componentRef.setInput('active', true);
+      fixture.detectChanges();
+
+      const panel = fixture.componentInstance as unknown as AttachmentHandlers & {
+        fitAddon: { proposeDimensions(): { cols: number; rows: number } | undefined };
+        fitTerminal(): void;
+        mobileInputDisabled(): boolean;
+        sendMobileRaw(data: string): Promise<void>;
+        claimTerminalSize(): Promise<void>;
+        container(): { nativeElement: HTMLElement };
+      };
+      vi.spyOn(panel.terminal, 'writeln').mockImplementation(() => undefined);
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+
+      let width = 376;
+      let height = 620;
+      let scrollHeight = 620;
+      const host = document.createElement('div');
+      Object.defineProperty(host, 'offsetWidth', { configurable: true, get: () => width });
+      Object.defineProperty(host, 'clientHeight', { configurable: true, get: () => height });
+      Object.defineProperty(host, 'scrollHeight', { configurable: true, get: () => scrollHeight });
+      vi.spyOn(panel, 'container').mockReturnValue({ nativeElement: host });
+
+      let proposed = { cols: 46, rows: 38 };
+      vi.spyOn(panel.fitAddon, 'proposeDimensions').mockImplementation(() => proposed);
+      gateway.start.mockResolvedValueOnce({ attached: true, runtimeRevision: 1, cols: 46, rows: 38 });
+      let resized!: (event: { terminalId: string; cols: number; rows: number }) => void;
+      gateway.onResized.mockImplementation(async (callback) => {
+        resized = callback;
+        return stopResize;
+      });
+      panel.viewReady.set(true);
+
+      let finishReplay!: () => void;
+      gateway.replayInitial.mockImplementationOnce(() => new Promise<void>((resolve) => {
+        finishReplay = resolve;
+      }));
+      const attaching = panel.initializeRuntime();
+      await vi.waitFor(() => expect(gateway.replayInitial).toHaveBeenCalledOnce());
+      expect(panel.mobileInputDisabled()).toBe(false);
+      await panel.sendMobileRaw('/');
+      expect(gateway.write).toHaveBeenCalledExactlyOnceWith({ ...session, status: 'FAILED' }, '/');
+      expect(gateway.resize).not.toHaveBeenCalled();
+      finishReplay();
+      await attaching;
+      gateway.resize.mockClear();
+
+      // A queued fit from a browser toolbar must not go out after the Android keyboard opens.
+      setHeights(760);
+      height = 640;
+      proposed = { cols: 46, rows: 40 };
+      panel.fitTerminal();
+      composer.focus();
+      setHeights(420);
+      height = 300;
+      proposed = { cols: 46, rows: 18 };
+      panel.fitTerminal();
+      await panel.claimTerminalSize();
+      await vi.advanceTimersByTimeAsync(400);
+
+      expect(gateway.resize).not.toHaveBeenCalled();
+      expect(host.scrollTop).toBe(320);
+
+      // The keyboard can close without blurring the composer or restoring the exact old height.
+      setHeights(748);
+      height = 628;
+      proposed = { cols: 48, rows: 39 };
+      panel.fitTerminal();
+      await vi.advanceTimersByTimeAsync(400);
+      expect(gateway.resize).toHaveBeenCalledExactlyOnceWith(session.id, 46, 39);
+      resized({ terminalId: session.id, cols: 46, rows: 39 });
+      expect(panel.terminal.rows).toBe(39);
+      expect(gateway.redraw).not.toHaveBeenCalled();
+      expect(gateway.replayInitial).toHaveBeenCalledExactlyOnceWith(session.id);
+      expect(host.scrollTop).toBe(0);
+
+      // The iOS visual viewport can shrink while the layout viewport stays in place.
+      gateway.resize.mockClear();
+      composer.blur();
+      scrollHeight = 780;
+      host.scrollTop = 32;
+      setHeights(760, 420);
+      height = 300;
+      proposed = { cols: 46, rows: 18 };
+      panel.fitTerminal();
+      await vi.advanceTimersByTimeAsync(400);
+      expect(gateway.resize).not.toHaveBeenCalled();
+      expect(host.scrollTop).toBe(32);
+
+      setHeights(740);
+      height = 620;
+      proposed = { cols: 46, rows: 38 };
+      panel.fitTerminal();
+      await vi.advanceTimersByTimeAsync(400);
+      expect(gateway.resize).toHaveBeenCalledExactlyOnceWith(session.id, 46, 38);
+      resized({ terminalId: session.id, cols: 46, rows: 38 });
+      expect(gateway.redraw).not.toHaveBeenCalled();
+      expect(host.scrollTop).toBe(32);
+
+      // Rotating the phone to landscape changes width -> triggers PTY resize cleanly.
+      width = 830;
+      setHeights(420);
+      height = 320;
+      proposed = { cols: 102, rows: 20 };
+      panel.fitTerminal();
+      await vi.advanceTimersByTimeAsync(400);
+
+      expect(gateway.resize).toHaveBeenCalledWith(session.id, 102, 20);
+      handlers = panel;
+    } finally {
+      vi.useRealTimers();
+      composer.remove();
+      if (matchMediaDescriptor) Object.defineProperty(window, 'matchMedia', matchMediaDescriptor);
+      else Reflect.deleteProperty(window, 'matchMedia');
+      if (viewportDescriptor) Object.defineProperty(window, 'visualViewport', viewportDescriptor);
+      else Reflect.deleteProperty(window, 'visualViewport');
+      if (windowHeightDescriptor) Object.defineProperty(window, 'innerHeight', windowHeightDescriptor);
+    }
   });
 });

@@ -16,12 +16,13 @@ import {
 } from '@angular/core';
 import { FitAddon } from '@xterm/addon-fit';
 import type { WebglAddon } from '@xterm/addon-webgl';
-import type { ILink, ITheme } from '@xterm/xterm';
+import type { ILink, IMarker, ITheme } from '@xterm/xterm';
 import { Terminal } from '@xterm/xterm';
 
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
+  AGENT_ICONS,
   type CommonAction,
   normalizeTerminalFontSize,
   TerminalSession,
@@ -34,8 +35,10 @@ import { PtyBackendService } from '../core/services/pty-backend.service';
 import { runtimeMode } from '../core/services/tauri-runtime';
 import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
 import { AccountLoginFeedbackService } from '../core/services/account-login-feedback.service';
+import { AppStateService } from '../core/services/app-state.service';
 import { IconComponent } from '../shared/icon/icon';
 import { TerminalCompositionAnchor } from './terminal-composition-anchor';
+import type { TerminalCloseRequest } from './terminal-close-request';
 import { DEFAULT_TERMINAL_FONT_NAME, terminalFontFamily } from './terminal-font';
 import {
   type QuickKey,
@@ -44,8 +47,8 @@ import {
   workbenchShortcut,
 } from './terminal-key-sequences';
 import {
-  continueTerminalPath,
-  detectTerminalLinks,
+  locateTerminalLinks,
+  type LocatedTerminalLink,
   readLogicalLine,
   TerminalCell,
   TerminalLineText,
@@ -53,6 +56,10 @@ import {
   TerminalRow,
 } from './terminal-links';
 import { TerminalReplayGate } from './terminal-replay-gate';
+import {
+  captureTerminalScreenSnapshot,
+  type TerminalScreenSnapshot,
+} from './terminal-screen-snapshot';
 import { terminalStatusAfterStart } from './terminal-startup-status';
 import { isFinishedCommonAction, type CommonActionTerminalRequest } from '../core/models/common-action';
 import { CommonActionTerminalControlsComponent } from './common-action-terminal-controls';
@@ -86,7 +93,13 @@ import {
   terminalScrollRoute,
   wheelScrollRows,
 } from './terminal-scroll-route';
-import { OSC_CLIPBOARD, readClipboardWrite } from './terminal-clipboard';
+import {
+  clipboardImage,
+  encodeClipboardImage,
+  OSC_CLIPBOARD,
+  readBrowserClipboardImage,
+  readClipboardWrite,
+} from './terminal-clipboard';
 import { TerminalQuickKeysComponent } from './terminal-quick-keys';
 import { createTerminalTheme } from './terminal-theme';
 import { AppearancePreferencesService } from '../core/services/appearance-preferences.service';
@@ -113,6 +126,8 @@ function offersQuickKeys(): boolean {
  * in a native terminal. Anything above it visibly loosens dense output such as diffs and logs.
  */
 const TERMINAL_LINE_HEIGHT = 1;
+/** Browser chrome can be tens of pixels tall even when no software keyboard is showing. */
+const MOBILE_VIEWPORT_OCCLUSION_PX = 100;
 /**
  * Maximum characters fed into xterm per animation frame during a large remote scrollback replay.
  * Splitting on newline boundaries keeps touch interactions responsive even for 600-row ANSI logs.
@@ -205,6 +220,10 @@ export class TerminalPanelComponent implements AfterViewInit {
     offersQuickKeys() ? 220 : 80,
   );
   private resizeObserver?: ResizeObserver;
+  private lastMobileViewportHeight: number | null = null;
+  private lastMobileHostHeight: number | null = null;
+  private mobileFitColumns: { width: number; cols: number } | null = null;
+  private readingPositionAfterResize?: IMarker;
   private fitFrame?: number;
   private stabilizationFrame?: number;
   private activationFrame?: number;
@@ -225,11 +244,12 @@ export class TerminalPanelComponent implements AfterViewInit {
   private initialReplayCompleted = false;
   protected readonly connectingRuntime = signal(false);
   protected readonly connectionNotice = signal<string | null>(null);
+  protected readonly imageUpload = signal<{ phase: 'reading' | 'sending'; percent: number | null } | null>(null);
   private retryAfterReconnect = false;
   protected readonly startupVisible = signal(false);
   private startupShownAt = 0;
   private startupTimer?: number;
-  private viewReady = false;
+  private readonly viewReady = signal(false);
   private attachedRevision: number | null = null;
   private runtimeCleanup?: () => void;
   /** Set when output reaches this view while it is off screen and cannot draw it properly. */
@@ -237,7 +257,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   private outputTail = '';
   private lastRuntimeIssue: TerminalRuntimeIssue = null;
   private readonly replayGate = new TerminalReplayGate();
-  private readonly remoteOutput = runtimeMode() === 'remote';
+  protected readonly remoteOutput = runtimeMode() === 'remote';
+  private readonly appState = inject(AppStateService);
   private readonly outputBuffer = new TerminalOutputBuffer((data, replayed) => this.writeOutput(data, replayed));
   private readonly inputStatus = new TerminalInputStatusTracker();
 
@@ -276,13 +297,35 @@ export class TerminalPanelComponent implements AfterViewInit {
   readonly workspaceId = input('');
   readonly active = input(false);
   readonly visible = input(true);
+  /** 0-based visible slot index when rendered in a multi-pane split or grid. */
+  readonly paneIndex = input(-1);
+  readonly multiPane = input(false);
   readonly autoFocusEnabled = input(true);
   readonly layoutExpanded = input(false);
   readonly layoutRevision = input(0);
   readonly fontSize = input(12);
   readonly fontName = input(DEFAULT_TERMINAL_FONT_NAME);
   readonly themeColor = input<string>();
+  readonly switchableCount = input(0);
+  readonly switcherOpen = input(false);
+  readonly sessionMenuOpen = input(false);
+  readonly paneDragging = input(false);
+  readonly paneDropTarget = input(false);
   readonly selected = output<string>();
+  readonly closeRequested = output<TerminalCloseRequest>();
+  readonly focusModeRequested = output<string>();
+  readonly layoutFillRequested = output<string>();
+  readonly completionConfirmed = output<string>();
+  readonly renameRequested = output<{ terminalId: string; name: string }>();
+  readonly modelSwitchRequested = output<string>();
+  readonly switcherRequested = output<void>();
+  readonly switcherWheelRequested = output<WheelEvent>();
+  readonly sessionMenuRequested = output<HTMLButtonElement>();
+  readonly paneDragStarted = output<string>();
+  readonly paneDragOver = output<string>();
+  readonly paneDragLeft = output<string>();
+  readonly paneDropped = output<string>();
+  readonly paneDragEnded = output<void>();
   readonly statusChanged = output<{ terminalId: string; status: TerminalStatus }>();
   readonly runtimeAttached = output<{ terminalId: string; runtimeRevision: number }>();
   readonly accountLoginRetryRequested = output<string>();
@@ -291,18 +334,50 @@ export class TerminalPanelComponent implements AfterViewInit {
   /** User actions that failed, reported by the shell without touching the terminal buffer. */
   readonly interactionFailed = output<string>();
 
+  protected readonly agentIcon = computed(() => AGENT_ICONS[this.session().agentType]);
+  protected readonly canSwitchModel = computed(() => {
+    const { agentType } = this.session();
+    return agentType === 'claude' || agentType === 'codex';
+  });
+  protected readonly paneSlotNumber = computed(() => {
+    const index = this.paneIndex();
+    return this.multiPane() && index >= 0 ? index + 1 : null;
+  });
+  protected readonly renaming = signal(false);
+
+  startRename(): void {
+    this.renaming.set(true);
+    setTimeout(() => {
+      const input = this.container()
+        .nativeElement.closest('.terminal-panel')
+        ?.querySelector<HTMLInputElement>('.pane-rename-input');
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  protected commitRename(value: string): void {
+    if (!this.renaming()) {
+      return;
+    }
+    this.renaming.set(false);
+    const name = value.trim();
+    if (name && name !== this.session().name) {
+      this.renameRequested.emit({ terminalId: this.session().id, name });
+    }
+  }
+
   protected readonly touchInput = offersQuickKeys();
   protected readonly quickKeysEnabled = this.touchInput;
-  protected readonly mobileInputDisabled = computed(
-    () =>
-      this.readOnly() ||
-      this.connectingRuntime() ||
-      !this.runtimeReadyState() ||
-      isFinishedCommonAction(this.session()) ||
-      ['FAILED', 'STOPPED', 'DISCONNECTED'].includes(this.session().status),
-  );
+  protected readonly mobileInputDisabled = computed(() => {
+    const session = this.session();
+    if (this.readOnly() || !this.runtimeReadyState() || isFinishedCommonAction(session)) return true;
+    // A saved agent status can describe a failed turn even though its PTY is still accepting input.
+    if (this.remoteOutput) return this.appState.hasTerminalExited(session.id);
+    return this.connectingRuntime() || ['FAILED', 'STOPPED', 'DISCONNECTED'].includes(session.status);
+  });
   protected readonly sendMobileText = async (text: string): Promise<void> => {
-    if (this.mobileInputDisabled() || this.replayGate.replaying) {
+    if (this.mobileInputDisabled()) {
       throw new Error('Terminal input is unavailable');
     }
     const hasNewline = /[\r\n]/.test(text);
@@ -312,14 +387,15 @@ export class TerminalPanelComponent implements AfterViewInit {
       : text.replace(/\r?\n/g, '\r').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
 
     if (!hasNewline && !this.terminal.modes.bracketedPasteMode && this.session().agentType === 'shell') {
-      await this.handleUserInput(payload + TERMINAL_SUBMIT_KEY);
+      await this.writeUserInput(payload + TERMINAL_SUBMIT_KEY);
       return;
     }
 
     // Deliver the text and the submitting Enter as separate PTY writes: Ink/Bubble Tea/Crossterm
     // agent TUIs (Claude Code, Codex, Antigravity) otherwise collapse a bracketed paste and its
     // trailing Enter into one chunk and leave the draft sitting unsubmitted in the prompt box.
-    await this.handleUserInput(payload);
+    const revision = this.attachedRevision;
+    await this.writeUserInput(payload);
     if (this.destroyRef.destroyed) return;
     const settleMs = useBracketedPaste
       ? this.session().agentType === 'codex'
@@ -327,27 +403,26 @@ export class TerminalPanelComponent implements AfterViewInit {
         : TERMINAL_INPUT_SETTLE_MS
       : 40;
     await new Promise<void>((resolve) => window.setTimeout(resolve, settleMs));
-    if (this.destroyRef.destroyed) return;
-    await this.handleUserInput(TERMINAL_SUBMIT_KEY);
+    if (this.destroyRef.destroyed || this.mobileInputDisabled() || this.attachedRevision !== revision) return;
+    await this.writeUserInput(TERMINAL_SUBMIT_KEY);
   };
   protected readonly sendMobileRaw = async (data: string): Promise<void> => {
-    if (this.mobileInputDisabled() || this.replayGate.replaying) throw new Error('Terminal input is unavailable');
-    await this.handleUserInput(data);
+    if (this.mobileInputDisabled()) throw new Error('Terminal input is unavailable');
+    await this.writeUserInput(data);
   };
 
-  /**
-   * Types a keypad key as if it came from a keyboard.
-   *
-   * Going through xterm's own input path rather than straight to the PTY keeps a keypad Enter
-   * doing what a typed one does — scrolling to the bottom, recording the prompt and moving the
-   * status — and lets the arrows follow the cursor-key mode the agent asked for.
-   */
+  /** Sends a keypad key using the current terminal cursor-key mode. */
   protected async sendQuickKey(key: QuickKey): Promise<void> {
-    if (this.mobileInputDisabled() || this.replayGate.replaying) return;
+    if (this.mobileInputDisabled()) return;
     // Touch-only encodings stay out of the desktop's initial bundle.
     const { quickKeySequence } = await import('./terminal-quick-key-sequences');
-    if (this.destroyRef.destroyed) return;
-    this.terminal.input(quickKeySequence(key, this.terminal.modes.applicationCursorKeysMode));
+    if (this.destroyRef.destroyed || this.mobileInputDisabled()) return;
+    this.terminal.scrollToBottom();
+    try {
+      await this.writeUserInput(quickKeySequence(key, this.terminal.modes.applicationCursorKeysMode));
+    } catch {
+      this.connectionNotice.set(this.i18n.t('terminal.mobileSendFailed'));
+    }
   }
 
   private readonly runtimeIssue = signal<TerminalRuntimeIssue>(null);
@@ -360,9 +435,9 @@ export class TerminalPanelComponent implements AfterViewInit {
   constructor() {
     this.destroyRef.onDestroy(() => this.outputBuffer.dispose());
     const stopReconnect = this.gateway.onReconnected(() => {
-      if (!this.viewReady || this.destroyRef.destroyed || this.runtimeReady) return;
+      if (!this.viewReady() || this.destroyRef.destroyed || this.runtimeReady) return;
       // Remote hidden tabs that have never been opened attach lazily when first viewed.
-      if (this.remoteOutput && !this.visible() && !this.runtimeInitialized) return;
+      if (this.remoteOutput && !this.visible()) return;
       if (this.connectingRuntime()) {
         this.retryAfterReconnect = true;
       } else {
@@ -372,13 +447,15 @@ export class TerminalPanelComponent implements AfterViewInit {
     this.destroyRef.onDestroy(stopReconnect);
     effect(() => {
       this.terminal.options.fontSize = normalizeTerminalFontSize(this.fontSize());
-      if (this.viewReady && this.visible()) {
+      this.mobileFitColumns = null;
+      if (untracked(this.viewReady) && this.visible()) {
         this.scheduleFit();
       }
     });
     effect(() => {
       this.terminal.options.fontFamily = terminalFontFamily(this.fontName());
-      if (this.viewReady && this.visible()) {
+      this.mobileFitColumns = null;
+      if (untracked(this.viewReady) && this.visible()) {
         this.scheduleFit();
       }
     });
@@ -398,7 +475,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       const color = this.appearance.useWorkspaceAccent() ? this.themeColor() : undefined;
       const theme = createTerminalTheme(color, this.appearance.theme());
       this.terminal.options.theme = theme;
-      if (this.viewReady && this.visible()) {
+      if (this.viewReady() && this.visible()) {
         this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1));
       }
       // Read without tracking: the session changes with every status update, the colours do not.
@@ -412,33 +489,34 @@ export class TerminalPanelComponent implements AfterViewInit {
     });
     effect(() => {
       const shouldActivate = this.active() && this.visible();
-      if (this.viewReady && shouldActivate) {
+      if (this.viewReady() && shouldActivate) {
         this.scheduleActivation();
       }
     });
     effect(() => {
-      if (!this.viewReady || !this.visible()) {
+      if (!this.viewReady() || !this.visible()) {
         return;
       }
-      // Remote hidden tabs skip connecting, scrollback replay, and WebGL setup on initial page load
-      // so opening a workspace with many terminals never stalls the active session.
-      if (this.remoteOutput && !this.runtimeInitialized && !this.connectingRuntime()) {
-        void this.initializeRuntime();
-        return;
-      }
-      if (this.runtimeReady) {
-        this.scheduleGpuRenderer();
-      }
-      // Switching to a panel that received output while it was hidden: it is showing a screen laid
-      // out for a grid it never had, so it takes its own grid and is drawn again from the backend.
-      if (this.wroteWhileHidden) {
-        this.wroteWhileHidden = false;
-        void this.redrawForOwnGrid();
-      }
+      // Retry when an unattached tab is revealed. An attachment failure alone should never loop.
+      untracked(() => {
+        if (this.remoteOutput && !this.runtimeReady &&
+            (!this.runtimeInitialized || !isFinishedCommonAction(this.session()))) {
+          void this.initializeRuntime();
+          return;
+        }
+        if (this.runtimeReady) {
+          this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1));
+          this.scheduleGpuRenderer();
+        }
+        if (this.wroteWhileHidden) {
+          this.wroteWhileHidden = false;
+          void this.redrawForOwnGrid();
+        }
+      });
     });
     effect(() => {
       this.layoutRevision();
-      if (this.viewReady && this.visible()) {
+      if (this.viewReady() && this.visible()) {
         this.scheduleFit();
       }
     });
@@ -448,7 +526,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       // running PTY never tears down and remounts the view that just attached to it.
       const nextRevision = this.session().runtimeRevision ?? 0;
       if (
-        this.viewReady &&
+        this.viewReady() &&
         this.attachedRevision !== null &&
         nextRevision !== this.attachedRevision &&
         !this.connectingRuntime()
@@ -464,7 +542,6 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   ngAfterViewInit(): void {
-    this.viewReady = true;
     this.terminal.attachCustomKeyEventHandler(this.handleCustomKey);
     // Links are offered whether or not Ctrl is down. xterm keeps the links it was given for a line
     // until the pointer leaves that line, so offering them only with Ctrl held meant pressing Ctrl
@@ -520,6 +597,10 @@ export class TerminalPanelComponent implements AfterViewInit {
     terminalContainer.addEventListener('compositionend', this.endComposition);
     terminalContainer.addEventListener('focusin', this.prepareComposition);
     terminalContainer.addEventListener('focusin', this.claimOnFocus);
+    if (this.remoteOutput) {
+      // Observe the browser paste before xterm consumes its plain text representation.
+      terminalContainer.addEventListener('paste', this.handleBrowserPaste, true);
+    }
     // Focus alone misses the case where this view never lost it — returning to a window that was
     // already focused fires nothing — so any desktop press in the terminal claims it too. Touch
     // views skip raw pointerdown claiming so scrolling to read never triggers a resize fight.
@@ -533,7 +614,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.scheduleActivation();
     }
 
-    if (!this.remoteOutput || this.visible()) {
+    if (!this.remoteOutput) {
       void this.initializeRuntime();
     }
     const inputDisposable = this.terminal.onData((data) => {
@@ -552,6 +633,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       }
     });
     this.resizeObserver.observe(terminalContainer);
+    this.viewReady.set(true);
 
     this.destroyRef.onDestroy(() => {
       inputDisposable.dispose();
@@ -571,6 +653,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       terminalContainer.removeEventListener('compositionend', this.endComposition);
       terminalContainer.removeEventListener('focusin', this.prepareComposition);
       terminalContainer.removeEventListener('focusin', this.claimOnFocus);
+      terminalContainer.removeEventListener('paste', this.handleBrowserPaste, true);
       terminalContainer.removeEventListener('pointerdown', this.claimOnFocus);
       terminalContainer.removeEventListener('focusout', this.endComposition);
       terminalContainer.removeEventListener('wheel', this.prepareWheelInteraction, true);
@@ -608,9 +691,12 @@ export class TerminalPanelComponent implements AfterViewInit {
   private async handleUserInput(data: string): Promise<void> {
     // History being redrawn, not the user typing: xterm is answering a query the replayed
     // scrollback still carried, and sending that answer would type it into the program.
-    if (this.replayGate.replaying || this.readOnly()) {
-      return;
-    }
+    if (this.replayGate.replaying) return;
+    await this.writeUserInput(data);
+  }
+
+  private async writeUserInput(data: string): Promise<void> {
+    if (this.readOnly()) return;
     const session = this.session();
     if (isFinishedCommonAction(session)) return;
     this.inputCaptured.emit({ terminalId: session.id, data });
@@ -695,6 +781,10 @@ export class TerminalPanelComponent implements AfterViewInit {
     this.activateTerminal();
   }
 
+  captureScreenSnapshot(maxRows = 28, maxCols = 110): TerminalScreenSnapshot | null {
+    return captureTerminalScreenSnapshot(this.terminal, maxRows, maxCols);
+  }
+
   protected dismissRuntimeNotice(): void {
     this.runtimeIssue.set(null);
     this.connectionNotice.set(null);
@@ -702,6 +792,131 @@ export class TerminalPanelComponent implements AfterViewInit {
 
   protected retryConnection(): void {
     void this.initializeRuntime();
+  }
+
+  private touchPaneDrag: {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+    targetId: string | null;
+  } | null = null;
+
+  protected startPaneDrag(event: DragEvent): void {
+    if (!this.multiPane() || this.renaming()) {
+      event.preventDefault();
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, input')) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer?.setData('text/plain', this.session().id);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+    }
+    this.paneDragStarted.emit(this.session().id);
+  }
+
+  protected handlePaneDragOver(event: DragEvent): void {
+    if (!this.multiPane()) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+    this.paneDragOver.emit(this.session().id);
+  }
+
+  protected handlePaneDragLeave(event: DragEvent): void {
+    if (!this.multiPane()) return;
+    const current = event.currentTarget as HTMLElement | null;
+    const related = event.relatedTarget as Node | null;
+    if (current && related && current.contains(related)) return;
+    this.paneDragLeft.emit(this.session().id);
+  }
+
+  protected handlePaneDrop(event: DragEvent): void {
+    if (!this.multiPane()) return;
+    event.preventDefault();
+    this.paneDropped.emit(this.session().id);
+  }
+
+  protected startTouchPaneDrag(event: PointerEvent): void {
+    if (event.pointerType === 'mouse' || !this.multiPane() || this.renaming()) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('button, input')) return;
+    this.touchPaneDrag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+      targetId: null,
+    };
+  }
+
+  protected moveTouchPaneDrag(event: PointerEvent): void {
+    const drag = this.touchPaneDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag.active) {
+      if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 10) return;
+      drag.active = true;
+      try {
+        (event.currentTarget as HTMLElement | null)?.setPointerCapture(event.pointerId);
+      } catch {
+        // Synthetic or detached pointers may reject capture; continue hit-testing cleanly.
+      }
+      this.paneDragStarted.emit(this.session().id);
+    }
+    event.preventDefault();
+    const targetId = this.resolvePaneIdAtPoint(event.clientX, event.clientY);
+    if (targetId !== drag.targetId) {
+      drag.targetId = targetId;
+      this.paneDragOver.emit(targetId ?? this.session().id);
+    }
+  }
+
+  protected finishTouchPaneDrag(event: PointerEvent): void {
+    const drag = this.touchPaneDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    this.touchPaneDrag = null;
+    try {
+      (event.currentTarget as HTMLElement | null)?.releasePointerCapture(event.pointerId);
+    } catch {
+      // Ignore if pointer capture was not held.
+    }
+    if (!drag.active) return;
+    const dropTargetId = this.resolvePaneIdAtPoint(event.clientX, event.clientY) ?? drag.targetId;
+    if (dropTargetId && dropTargetId !== this.session().id) {
+      this.paneDropped.emit(dropTargetId);
+    } else {
+      this.paneDragEnded.emit();
+    }
+  }
+
+  protected cancelTouchPaneDrag(event: PointerEvent): void {
+    const drag = this.touchPaneDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const wasActive = drag.active;
+    this.touchPaneDrag = null;
+    try {
+      (event.currentTarget as HTMLElement | null)?.releasePointerCapture(event.pointerId);
+    } catch {
+      // Ignore if pointer capture was not held.
+    }
+    if (wasActive) {
+      this.paneDragEnded.emit();
+    }
+  }
+
+  private resolvePaneIdAtPoint(clientX: number, clientY: number): string | null {
+    const elements = document.elementsFromPoint(clientX, clientY);
+    for (const element of elements) {
+      if (element instanceof HTMLElement && element.matches('section.terminal-panel[data-terminal-id]')) {
+        return element.dataset['terminalId'] ?? null;
+      }
+    }
+    return null;
   }
 
   protected statusLabel(status: TerminalStatus): string {
@@ -716,6 +931,8 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (this.connectingRuntime() || this.destroyRef.destroyed) return;
     this.runtimeInitialized = true;
     this.initialReplayCompleted = false;
+    this.lastMobileHostHeight = null;
+    this.mobileFitColumns = null;
     this.connectingRuntime.set(true);
     this.connectionNotice.set(null);
     this.runtimeCleanup?.();
@@ -806,21 +1023,17 @@ export class TerminalPanelComponent implements AfterViewInit {
       // a phone, or the desktop joining a terminal a phone started — has to draw that grid rather
       // than its own, or the agent's redraws would land on the wrong columns.
       this.applyDimensions(cols, rows);
-      // A view the user is working in takes the grid the moment it is focused, and focusing a
-      // window it has just opened is the ordinary case. Letting that happen after the history is
-      // written resizes the emulator underneath a screen an agent drew for the grid before it,
-      // and what xterm makes of that — a frame rewrapped or clipped, with the agent's next redraw
-      // painted over the remains — is precisely the mangled terminal a focused browser came back
-      // to, while one left in the background stayed clean. Taking the grid first leaves nothing
-      // written for a grid this view is about to leave behind.
-      if (this.active() && this.visible()) {
+      // Desktop claims its grid before reading history to avoid rewrapping that first screen.
+      // A mobile browser loads at the negotiated grid so a slow resize cannot hide the output.
+      const remoteMobile = this.remoteOutput && this.touchInput;
+      if (!remoteMobile && this.active() && this.visible()) {
         await this.claimTerminalSize();
       }
-      // Only now, with the grid settled, is history worth writing.
       await this.gateway.replayInitial(this.session().id);
       if (this.destroyRef.destroyed) return;
       this.initialReplayCompleted = true;
       if (this.visible()) {
+        this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1));
         this.scheduleGpuRenderer();
       }
       // A startup hook can report that the agent has reached its prompt before the PTY returns.
@@ -829,13 +1042,16 @@ export class TerminalPanelComponent implements AfterViewInit {
       if (startedStatus && runtimeMode() !== 'remote') {
         this.statusChanged.emit({ terminalId: this.session().id, status: startedStatus });
       }
+      if (remoteMobile && this.active()) void this.claimTerminalSize();
       this.fitTerminal();
     } catch (error) {
       this.startupVisible.set(false);
       if (this.startupTimer !== undefined) window.clearTimeout(this.startupTimer);
-      // The subscription holds output back until the history is written, so a launch that failed
-      // still has to release it or anything the PTY produced afterwards is stranded in the buffer.
-      await this.gateway.replayInitial(this.session().id).catch(() => undefined);
+      // Keep diagnostics from a failed local launch. A failed remote attachment has no confirmed
+      // PTY revision, so leave history to the next successful attachment.
+      if (!this.remoteOutput) {
+        await this.gateway.replayInitial(this.session().id).catch(() => undefined);
+      }
       this.runtimeCleanup?.();
       this.runtimeCleanup = undefined;
       this.runtimeReady = false;
@@ -870,18 +1086,30 @@ export class TerminalPanelComponent implements AfterViewInit {
    * watching: the agent only redraws the columns it believes exist, and everything past them would
    * keep showing stale output. The negotiated size arrives back as `terminal-resized`.
    */
+  private terminalHostElement(): HTMLElement | null {
+    try {
+      return this.container().nativeElement;
+    } catch {
+      return null;
+    }
+  }
+
   private fitTerminal(): void {
     if (!this.visible()) {
       return;
     }
     try {
-      const proposed = this.fitAddon.proposeDimensions();
-      if (!proposed || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows)) {
-        return;
-      }
+      if (this.keepMobileGridForKeyboard()) return;
+      const proposed = this.proposeTerminalDimensions();
+      if (!proposed) return;
       if (!this.runtimeReady) {
         // Nothing has been negotiated yet, so this client's own size is the best first guess.
         this.applyDimensions(proposed.cols, proposed.rows);
+        return;
+      }
+      if (this.remoteOutput && this.touchInput && !this.initialReplayCompleted) return;
+      if (this.touchInput && proposed.cols === this.terminal.cols && proposed.rows === this.terminal.rows) {
+        this.resizeCoordinator.cancelPending();
         return;
       }
       this.resizeCoordinator.schedule({
@@ -891,6 +1119,64 @@ export class TerminalPanelComponent implements AfterViewInit {
     } catch {
       // The container may be temporarily hidden while the layout is changing.
     }
+  }
+
+  private proposeTerminalDimensions(): { cols: number; rows: number } | undefined {
+    const proposed = this.fitAddon.proposeDimensions();
+    if (!proposed || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows)) return;
+    if (!this.touchInput) return proposed;
+
+    const width = this.terminalHostElement()?.offsetWidth ?? 0;
+    if (width <= 0) return;
+    // Keep the previous column fit at the same layout width. Font measurements can settle during
+    // a keyboard transition, but changing columns then would rewrap and replay the terminal.
+    if (this.mobileFitColumns?.width !== width) this.mobileFitColumns = { width, cols: proposed.cols };
+    return { cols: this.mobileFitColumns.cols, rows: proposed.rows };
+  }
+
+  private keepMobileGridForKeyboard(): boolean {
+    if (!this.touchInput) return false;
+    const host = this.terminalHostElement();
+    if (host && host.clientHeight > 0) this.anchorMobileHostScroll(host);
+
+    const viewport = window.visualViewport;
+    const layoutHeight = window.innerHeight;
+    const height = viewport && viewport.height > 0
+      ? Math.round(viewport.height * viewport.scale)
+      : layoutHeight;
+    const editing = document.activeElement?.matches(
+      'textarea:not([readonly]), input:not([readonly]), [contenteditable="true"]',
+    );
+    // Safari can overlay the layout viewport. Android can shrink both viewports, so compare to
+    // their last unobscured height while a field is focused.
+    const unobscuredHeight = this.lastMobileViewportHeight ?? height;
+    const occluded = layoutHeight - height >= MOBILE_VIEWPORT_OCCLUSION_PX ||
+      (editing && unobscuredHeight - height >= MOBILE_VIEWPORT_OCCLUSION_PX);
+    if (occluded) {
+      this.resizeCoordinator.cancelPending();
+      return true;
+    }
+    this.lastMobileViewportHeight = editing ? Math.max(height, unobscuredHeight) : height;
+    return false;
+  }
+
+  private anchorMobileHostScroll(host: HTMLElement): void {
+    const nextHeight = host.clientHeight;
+    const previousHeight = this.lastMobileHostHeight;
+    this.lastMobileHostHeight = nextHeight;
+    if (previousHeight === null || previousHeight === nextHeight) {
+      return;
+    }
+    const maxScroll = Math.max(0, host.scrollHeight - host.clientHeight);
+    const previousMaxScroll = Math.max(0, host.scrollHeight - previousHeight);
+    // Keep the prompt in view if the user is at the bottom. Leave a reader's position alone.
+    if (host.scrollTop >= Math.min(maxScroll, previousMaxScroll) - 1) {
+      host.scrollTop = maxScroll;
+    }
+  }
+
+  protected refitAfterMobileInputBlur(): void {
+    this.scheduleFit();
   }
 
   /**
@@ -905,14 +1191,45 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (this.terminal.cols === safeCols && this.terminal.rows === safeRows) {
       return false;
     }
+    let readingPosition: IMarker | undefined;
     try {
+      const mobileRowsOnly = this.touchInput && this.terminal.cols === safeCols;
+      if (!mobileRowsOnly) {
+        this.readingPositionAfterResize?.dispose();
+        this.readingPositionAfterResize = undefined;
+      } else if (!this.readingPositionAfterResize && this.visible()) {
+        const buffer = this.terminal.buffer.active;
+        if (buffer.viewportY < buffer.baseY) {
+          readingPosition = this.terminal.registerMarker(buffer.viewportY - buffer.baseY - buffer.cursorY);
+        }
+      }
       this.terminal.resize(safeCols, safeRows);
       this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1));
+      if (readingPosition) this.restoreReadingPositionAfterResize(readingPosition);
       return true;
     } catch {
+      readingPosition?.dispose();
       // A terminal being torn down rejects the resize; the next fit will settle it.
       return false;
     }
+  }
+
+  private restoreReadingPositionAfterResize(marker: IMarker): void {
+    this.readingPositionAfterResize = marker;
+    // Give xterm a frame to update its scroll range before restoring the history anchor.
+    window.requestAnimationFrame(() => {
+      if (this.readingPositionAfterResize !== marker) return;
+      this.readingPositionAfterResize = undefined;
+      if (!this.destroyRef.destroyed && this.visible() && !marker.isDisposed) {
+        const buffer = this.terminal.buffer.active;
+        const line = Math.min(marker.line, buffer.baseY);
+        this.terminal.scrollToLine(line);
+        // xterm's relative scroll can start from a scrollbar offset left over from before resize.
+        // Once it has reconciled that offset, complete the move in the same frame.
+        if (buffer.viewportY !== line) this.terminal.scrollToLine(line);
+      }
+      marker.dispose();
+    });
   }
 
   private scheduleFit(stabilize = true): void {
@@ -1058,16 +1375,35 @@ export class TerminalPanelComponent implements AfterViewInit {
    * at all. Routing each case explicitly keeps a drag tracking the finger row for row.
    */
   private scrollByRows(rows: number): void {
+    let remainingRows = rows;
+    if (this.touchInput && remainingRows !== 0) {
+      const host = this.terminalHostElement();
+      const maxHostScroll = host ? host.scrollHeight - host.clientHeight : 0;
+      if (host && maxHostScroll > 2) {
+        const rowPx = Math.max(12, host.scrollHeight / Math.max(this.terminal.rows, 1));
+        const desired = host.scrollTop + remainingRows * rowPx;
+        const clamped = Math.max(0, Math.min(maxHostScroll, desired));
+        const consumedPx = clamped - host.scrollTop;
+        if (Math.abs(consumedPx) >= 1) {
+          host.scrollTop = clamped;
+          const consumedRows = Math.trunc(consumedPx / rowPx);
+          remainingRows -= consumedRows;
+          if (remainingRows === 0 || (desired >= 0 && desired <= maxHostScroll)) {
+            return;
+          }
+        }
+      }
+    }
     const route = this.scrollRoute();
     if (route === 'mouseReport') {
-      this.reportWheel(rows);
+      this.reportWheel(remainingRows);
       return;
     }
     if (route === 'cursorKeys') {
-      this.sendCursorScroll(rows);
+      this.sendCursorScroll(remainingRows);
       return;
     }
-    this.terminal.scrollLines(rows);
+    this.terminal.scrollLines(remainingRows);
   }
 
   private scrollRoute(): TerminalScrollRoute {
@@ -1141,7 +1477,9 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (workbenchShortcut(event) || restoreLayout) {
       return false;
     }
-    if (terminalPasteShortcut(event)) {
+    if (terminalPasteShortcut(event, this.remoteOutput)) {
+      // Native paste supplies the clipboard payload even on remote pages using HTTP.
+      if (this.remoteOutput && !event.repeat) return false;
       event.preventDefault();
       if (!event.repeat) {
         void this.pasteFromClipboard();
@@ -1258,11 +1596,24 @@ export class TerminalPanelComponent implements AfterViewInit {
    * open neither.
    */
   private linksOnLine(bufferLineNumber: number): ILink[] | undefined {
-    const { text, positions } = this.terminalLine(bufferLineNumber);
-    const links = detectTerminalLinks(text)
-      .map((link) => this.toTerminalLink(link, positions))
-      .filter((link) => link.range.start.y <= bufferLineNumber && link.range.end.y >= bufferLineNumber);
+    const links = this.locatedLinksOnLine(bufferLineNumber).map((link) => this.toTerminalLink(link));
     return links.length ? links : undefined;
+  }
+
+  private locatedLinksOnLine(bufferLineNumber: number): LocatedTerminalLink[] {
+    // Read a handful of neighboring logical lines for programs that issue their own line breaks.
+    // Soft-wrapped rows already belong to the same logical line and are read together.
+    const lines = [this.terminalLine(bufferLineNumber)];
+    const lastBufferRow = this.terminal.buffer.active.length;
+    for (let distance = 0; distance < 6; distance += 1) {
+      const before = (lines[0].positions[0]?.y ?? 1) - 1;
+      const after = (lines.at(-1)?.positions.at(-1)?.y ?? lastBufferRow) + 1;
+      if (before > 0) lines.unshift(this.terminalLine(before));
+      if (after <= lastBufferRow) lines.push(this.terminalLine(after));
+      if (before <= 0 && after > lastBufferRow) break;
+    }
+    return locateTerminalLinks(lines, this.terminal.cols)
+      .filter(({ range }) => range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber);
   }
 
   private terminalLine(bufferLineNumber: number): TerminalLineText {
@@ -1295,15 +1646,10 @@ export class TerminalPanelComponent implements AfterViewInit {
     return readLogicalLine(rows);
   }
 
-  private toTerminalLink(link: TerminalLink, positions: TerminalLineText['positions']): ILink {
-    const last = Math.min(link.end, positions.length) - 1;
+  private toTerminalLink(match: LocatedTerminalLink): ILink {
     const terminalLink: ILink = {
-      range: {
-        start: positions[link.start],
-        // A range ends on the last cell it covers rather than the one after it.
-        end: positions[Math.max(link.start, last)],
-      },
-      text: link.text,
+      range: match.range,
+      text: match.link.text,
       decorations: { underline: this.ctrlHeld, pointerCursor: this.ctrlHeld },
       hover: () => {
         this.hoveredLink = terminalLink;
@@ -1317,26 +1663,21 @@ export class TerminalPanelComponent implements AfterViewInit {
         }
       },
       activate: (event: MouseEvent) => {
-        if (event.ctrlKey) this.activateLink(link, terminalLink.range.start);
+        if (event.ctrlKey) this.activateLink(match);
       },
     };
     return terminalLink;
   }
 
-  private activateLink(link: TerminalLink, start: { x: number; y: number }): void {
+  private activateLink(match: LocatedTerminalLink): void {
     // The link provider may have run before the rest of the path arrived in the buffer.
     // Only refresh the same match, so reused screen cells cannot redirect an earlier link.
-    const line = this.terminalLine(start.y);
-    const current = detectTerminalLinks(line.text).find((candidate) => {
-      const position = line.positions[candidate.start];
-      return position.x === start.x && position.y === start.y
-        && candidate.kind === link.kind && candidate.text.startsWith(link.text);
-    });
-    const lastRow = line.positions.at(-1)?.y;
-    const following = lastRow === undefined ? '' :
-      this.terminal.buffer.active.getLine(lastRow)?.translateToString(true) ?? '';
-    const continuation = current && continueTerminalPath(current, line, following, this.terminal.cols);
-    void this.openLink(current ?? link, continuation);
+    const { link, range: { start } } = match;
+    const current = this.locatedLinksOnLine(start.y).find((candidate) =>
+      candidate.range.start.x === start.x && candidate.range.start.y === start.y &&
+      candidate.link.kind === link.kind && candidate.link.text.startsWith(link.text),
+    ) ?? match;
+    void this.openLink(current.link, current.fallback);
   }
 
   /**
@@ -1410,12 +1751,56 @@ export class TerminalPanelComponent implements AfterViewInit {
   };
 
   /**
-   * Writes clipboard text once through the shared keyboard and context-menu paste path.
-   * The handlers suppress the WebView's default paste before calling this method.
+   * A remote keyboard or browser menu paste exposes the image and text in the same event.
    */
+  private readonly handleBrowserPaste = (event: ClipboardEvent): void => {
+    if (!event.clipboardData || event.defaultPrevented) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (this.readOnly() || isFinishedCommonAction(this.session())) return;
+
+    const image = clipboardImage(event.clipboardData);
+    const text = event.clipboardData.getData('text/plain');
+    const paste = image ? this.pasteRemoteImage(image) : text ? this.gateway.write(this.session(), text) : null;
+    void paste?.catch((error) => this.reportClipboardFailure('paste', error));
+  };
+
+  protected readonly pasteRemoteImage = async (image: Blob): Promise<void> => {
+    const revision = this.attachedRevision;
+    if (
+      !this.runtimeReady || revision === null || this.readOnly() ||
+      isFinishedCommonAction(this.session()) || this.session().accountLogin ||
+      this.appState.hasTerminalExited(this.session().id)
+    ) {
+      throw new Error('Terminal input is unavailable');
+    }
+    if (this.imageUpload()) throw new Error(this.i18n.t('terminal.imageUploadBusy'));
+    const session = this.session();
+    this.imageUpload.set({ phase: 'reading', percent: null });
+    try {
+      const encoded = await encodeClipboardImage(image, (percent) =>
+        this.imageUpload.set({ phase: 'reading', percent }),
+      );
+      // The host acknowledges the WebSocket command after receiving and inserting the image.
+      // It reports no intermediate byte counts, so this phase is indeterminate.
+      this.imageUpload.set({ phase: 'sending', percent: null });
+      await this.gateway.pasteImage(session, revision, encoded);
+    } finally {
+      this.imageUpload.set(null);
+    }
+  };
+
+  /** Desktop shortcuts and the terminal's quick right-click paste use clipboard APIs directly. */
   private async pasteFromClipboard(): Promise<void> {
     if (this.readOnly() || isFinishedCommonAction(this.session())) return;
     try {
+      if (this.remoteOutput) {
+        const image = await readBrowserClipboardImage();
+        if (image) {
+          await this.pasteRemoteImage(image);
+          return;
+        }
+      }
       const text = await readClipboardText();
       if (text) {
         await this.gateway.write(this.session(), text);
@@ -1455,15 +1840,13 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (!this.runtimeReady || !this.visible() || !document.hasFocus()) {
       return;
     }
-    const proposed = this.fitAddon.proposeDimensions();
-    if (!proposed || !Number.isFinite(proposed.cols) || !Number.isFinite(proposed.rows)) {
-      return;
-    }
+    if (this.remoteOutput && this.touchInput && !this.initialReplayCompleted) return;
+    if (this.keepMobileGridForKeyboard()) return;
+    const proposed = this.proposeTerminalDimensions();
+    if (!proposed) return;
     const cols = Math.max(proposed.cols, 1);
     const rows = Math.max(proposed.rows, 1);
-    if (cols === this.terminal.cols && rows === this.terminal.rows) {
-      return;
-    }
+    if (cols === this.terminal.cols && rows === this.terminal.rows) return;
     try {
       await this.gateway.resize(this.session().id, cols, rows, true);
     } catch (error) {
@@ -1535,7 +1918,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       const remaining = Math.max(0, 500 - (performance.now() - this.startupShownAt));
       this.startupTimer = window.setTimeout(() => this.startupVisible.set(false), remaining);
     }
-    if (!this.visible()) {
+    if (!this.visible() && !(this.remoteOutput && this.touchInput)) {
       // A hidden panel is `display: none`: it has no size to fit to, it never claims the terminal,
       // and its renderer has no box to paint onto. Whatever lands here was laid out for whichever
       // grid the PTY happened to have and drawn by a renderer that could not draw, so it has to be

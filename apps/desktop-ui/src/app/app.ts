@@ -21,6 +21,7 @@ import {
   Injector,
   linkedSignal,
   signal,
+  type TemplateRef,
   untracked,
   viewChild,
   viewChildren,
@@ -199,6 +200,11 @@ import {
 import { TerminalToolbarComponent } from './terminal/terminal-toolbar';
 import { TerminalTabControlsComponent, type TerminalPaneLayoutAction } from './terminal/terminal-tab-controls';
 import { TerminalWorkbenchComponent } from './terminal/terminal-workbench';
+import {
+  parseAnsiScreenSnapshot,
+  type TerminalScreenSnapshot,
+} from './terminal/terminal-screen-snapshot';
+import { createTerminalTheme } from './terminal/terminal-theme';
 import { TerminalCloseConfirmComponent } from './terminal/terminal-close-confirm';
 import type { CloseConfirmAnchor } from './terminal/terminal-close-request';
 import { TodoBoardComponent } from './todo/todo-board';
@@ -249,6 +255,10 @@ const WORKSPACE_SIDEBAR_AUTO_COLLAPSE_WIDTH = 760;
  * that only steer splitting leave the toolbar to the tab strip.
  */
 const PHONE_LAYOUT_MAX_WIDTH = 640;
+const RECENTS_EDGE_ZONE_PX = 18;
+const RECENTS_EDGE_DWELL_MS = 140;
+const RECENTS_EDGE_PEEK_PX = 36;
+const RECENTS_ZOOM_DWELL_MS = 65;
 /** How often the repository is re-read while a view that shows it is open and unwatched. */
 const GIT_POLL_INTERVAL_MS = 3_000;
 /**
@@ -427,6 +437,9 @@ export class App {
   private resizeStartX = 0;
   private resizeStartWidth = 0;
   private previousViewportWidth = Number.POSITIVE_INFINITY;
+  private recentsEdgePanRaf: number | null = null;
+  private recentsEdgePanDirection: -1 | 0 | 1 = 0;
+  private recentsZoomTimer: number | undefined;
   /** Pending or settled load of the task-flow wording; see {@link loadTodoTranslations}. */
   private todoTranslations?: Promise<void>;
 
@@ -447,16 +460,19 @@ export class App {
     return this.openedWorkspaceTools().filter((tab) => tab.workspaceId === workspaceId);
   });
   protected readonly workspaceToolTabs = WORKSPACE_TOOL_TABS;
-  private readonly tabMinWidth = 144;
-  private readonly tabGap = 4;
-  private readonly tabBar = viewChild<ElementRef<HTMLElement>>('tabBar');
-  private readonly activeTabActions = viewChild<ElementRef<HTMLButtonElement>>('activeTabActions');
-  private readonly terminalQuickActions = viewChild('terminalQuickActions', { read: ElementRef<HTMLElement> });
-  protected readonly terminalActionsAnchor = computed(() => this.activeTabActions()?.nativeElement);
+  protected readonly activeTabActions = viewChild<ElementRef<HTMLButtonElement>>('activeTabActions');
+  private readonly tabMenuTrigger = viewChild<ElementRef<HTMLButtonElement>>('tabMenuTrigger');
+  private readonly recentsDeck = viewChild<ElementRef<HTMLElement>>('recentsDeck');
+  private readonly tabSearchInput = viewChild<ElementRef<HTMLInputElement>>('tabSearchInput');
+  protected readonly paneSessionMenuAnchor = signal<HTMLButtonElement | undefined>(undefined);
+  protected readonly terminalActionsAnchor = computed(
+    () => this.activeTabActions()?.nativeElement ?? this.paneSessionMenuAnchor(),
+  );
+  protected readonly multiPaneTerminalView = computed(
+    () => this.workspaceView() === 'terminal' && this.visibleTerminalIds().length > 1,
+  );
   private readonly tabRenameInput = viewChild<ElementRef<HTMLInputElement>>('tabRenameInput');
   private readonly workbenches = viewChildren(TerminalWorkbenchComponent);
-  private readonly newTabAnchor = viewChild<ElementRef<HTMLElement>>('newTabAnchor');
-  private readonly tabSpace = signal<{ width: number; overflowWidth: number; gap: number } | null>(null);
   private readonly workbenchTabs = computed<WorkbenchTab[]>(() => {
     const terminals = (this.state.activeWorkspace()?.terminals ?? []).map((terminal) => ({
       view: 'terminal' as const, id: terminal.id, terminal,
@@ -476,33 +492,89 @@ export class App {
       : view === 'preview' ? this.preview.activeTab()?.id : view;
     return this.workbenchTabs().findIndex((tab) => tab.view === view && tab.id === id);
   });
-  protected readonly tabVisibility = linkedSignal({
-    source: () => ({
-      tabs: this.workbenchTabs(),
-      space: this.tabSpace(),
-      active: this.activeWorkbenchTabIndex(),
-      workspace: this.workspaceTabScope(),
-    }),
-    computation: ({ tabs, space, active, workspace }, previous): {
-      start: number;
-      visible: Set<string>;
-      overflow: WorkbenchTab[];
-    } => {
-      const stride = this.tabMinWidth + this.tabGap;
-      const needsOverflow = space && tabs.length * stride - this.tabGap > space.width;
-      const count = needsOverflow
-        ? Math.max(1, Math.floor((space.width - space.overflowWidth - space.gap + this.tabGap) / stride))
-        : tabs.length;
-      // Keep the same collection in the strip while switching among visible tabs.
-      const priorStart = previous?.source.workspace === workspace ? previous?.value.start ?? 0 : 0;
-      const first = active < 0 ? priorStart : Math.min(priorStart, active);
-      const start = Math.max(0, Math.min(Math.max(active - count + 1, first), tabs.length - count));
-      return {
-        start,
-        visible: new Set(tabs.slice(start, start + count).map((tab) => this.workbenchTabId(tab.view, tab.id))),
-        overflow: [...tabs.slice(0, start), ...tabs.slice(start + count)],
-      };
-    },
+  protected readonly tabVisibility = computed(() => {
+    const tabs = this.workbenchTabs();
+    if (!tabs.length) {
+      return { start: 0, visible: new Set<string>(), overflow: [] as WorkbenchTab[] };
+    }
+    const active = this.activeWorkbenchTabIndex();
+    const resolved = active >= 0 ? active : 0;
+    const activeTab = tabs[resolved];
+    const multiPane = this.multiPaneTerminalView();
+    const visible = new Set<string>();
+
+    // In multi-pane terminal layout, each pane renders its own header & in-pane switcher,
+    // so the top strip omits the redundant terminal tab and shows only pinned workspace tools.
+    if (!multiPane) {
+      visible.add(this.workbenchTabId(activeTab.view, activeTab.id));
+
+      // Keep the active terminal 1-click reachable when inspecting a pinned workspace tool or preview.
+      const activeTerminalId = this.activeTerminalId();
+      if (activeTab.view !== 'terminal' && activeTerminalId) {
+        const activeTerminalTab = tabs.find(
+          (tab) => tab.view === 'terminal' && tab.id === activeTerminalId,
+        );
+        if (activeTerminalTab) {
+          visible.add(this.workbenchTabId(activeTerminalTab.view, activeTerminalTab.id));
+        }
+      }
+    }
+
+    // Any enabled workspace tool (常用操作 / 任务 / Git / 会话中心) stays pinned on the tab bar.
+    for (const tab of tabs) {
+      if (tab.view !== 'terminal' && tab.view !== 'preview') {
+        visible.add(this.workbenchTabId(tab.view, tab.id));
+      }
+    }
+
+    const visiblePaneIds = multiPane ? new Set(this.visibleTerminalIds()) : null;
+
+    return {
+      start: resolved,
+      visible,
+      overflow: tabs.filter((tab) => {
+        const key = this.workbenchTabId(tab.view, tab.id);
+        if (visible.has(key)) return false;
+        if (visiblePaneIds && tab.view === 'terminal' && visiblePaneIds.has(tab.id)) {
+          return false;
+        }
+        return true;
+      }),
+    };
+  });
+  protected readonly foldedTabPreviewIcons = computed(() =>
+    this.tabVisibility()
+      .overflow.slice(0, 3)
+      .map((tab) => ({
+        id: this.workbenchTabId(tab.view, tab.id),
+        icon:
+          tab.view === 'terminal'
+            ? this.agentIcons[tab.terminal.agentType]
+            : tab.view === 'preview'
+              ? 'folder'
+              : WORKSPACE_TOOL_TABS[tab.view].icon,
+        tone: tab.view === 'terminal' ? this.statusTone(tab.terminal.status) : ('neutral' as const),
+      })),
+  );
+  protected readonly foldedTabsSummary = computed(() => {
+    let attention = 0;
+    let progress = 0;
+    let completed = 0;
+    for (const tab of this.tabVisibility().overflow) {
+      if (tab.view !== 'terminal') continue;
+      const tone = this.statusTone(tab.terminal.status);
+      if (tone === 'attention' || tone === 'warning' || tone === 'danger') attention += 1;
+      else if (tone === 'progress') progress += 1;
+      else if (tone === 'success') completed += 1;
+    }
+    const pulseTone: 'attention' | 'progress' | 'success' | null = attention
+      ? 'attention'
+      : progress
+        ? 'progress'
+        : completed
+          ? 'success'
+          : null;
+    return { attention, progress, completed, pulseTone };
   });
   protected readonly terminalMenuOpen = linkedSignal({
     source: () => this.workspaceView() === 'terminal' ? this.activeTerminalId() : null,
@@ -514,21 +586,51 @@ export class App {
       : null),
     computation: () => false,
   });
-  protected readonly tabSearchEnabled = computed(() => this.workbenchTabs().length >= 7);
+  protected readonly tabSearchEnabled = computed(() => this.workbenchTabs().length >= 4);
   protected readonly tabQuery = linkedSignal({
     source: this.tabMenuOpen,
     computation: () => '',
   });
   protected readonly tabPickerItems = computed(() => {
     const query = this.tabQuery().trim().toLocaleLowerCase();
-    if (!query) return this.tabVisibility().overflow;
+    const candidates = this.multiPaneTerminalView()
+      ? this.tabVisibility().overflow
+      : query
+        ? this.workbenchTabs()
+        : this.tabVisibility().overflow;
+    if (!query) return candidates;
 
-    return this.workbenchTabs().filter((tab) => {
+    return candidates.filter((tab) => {
       const label = tab.view === 'terminal' ? tab.terminal.name
         : tab.view === 'preview' ? tab.preview.title()
         : this.i18n.t(WORKSPACE_TOOL_TABS[tab.view].label);
       return label.toLocaleLowerCase().includes(query);
     });
+  });
+  protected readonly recentsFocusIndex = linkedSignal({
+    source: () => ({ open: this.tabMenuOpen(), query: this.tabQuery(), items: this.tabPickerItems() }),
+    computation: ({ open, query, items }, previous): number => {
+      if (!open || !previous?.source.open || previous.source.query !== query) return 0;
+      const focused = previous.source.items[previous.value];
+      if (!focused) return 0;
+      const index = items.findIndex((tab) => tab.id === focused.id && tab.view === focused.view);
+      return index >= 0 ? index : Math.max(0, Math.min(previous.value, items.length - 1));
+    },
+  });
+  protected readonly recentsSnapshots = signal<Record<string, TerminalScreenSnapshot>>({});
+  protected readonly recentsZoom = linkedSignal({
+    source: () => ({ open: this.tabMenuOpen(), query: this.tabQuery() }),
+    computation: (): {
+      card: HTMLElement;
+      content: TemplateRef<unknown>;
+      tone: string;
+      left: number;
+      top: number;
+      translateX: number;
+      translateY: number;
+      scale: number;
+      open: boolean;
+    } | null => null,
   });
   protected readonly tabRenameMenu = linkedSignal({
     source: this.workspaceTabScope,
@@ -829,36 +931,89 @@ export class App {
       untracked(() => this.appearance.setWorkspaceColor(color));
     });
     effect((onCleanup) => {
-      const bar = this.tabBar()?.nativeElement;
-      const newTab = this.newTabAnchor()?.nativeElement;
-      const quickActions = this.terminalQuickActions()?.nativeElement;
-      if (!bar) return;
-      const companions = [newTab, quickActions].filter((item): item is HTMLElement => !!item);
-      let previous: ReturnType<typeof this.tabSpace> = null;
-      const measure = () => {
-        const style = getComputedStyle(bar);
-        const gap = Number.parseFloat(style.columnGap);
-        const overflowWidth = Number.parseFloat(style.getPropertyValue('--tab-overflow-width'));
-        const used = companions.reduce((sum, item) => {
-          const width = item.getBoundingClientRect().width;
-          return width ? sum + width + gap : sum;
-        }, 0);
-        const width = Math.max(0, bar.getBoundingClientRect().width - used);
-        if (previous?.width === width && previous.overflowWidth === overflowWidth && previous.gap === gap) return;
-        previous = { width, overflowWidth, gap };
-        this.tabSpace.set(previous);
-        this.tabMenuOpen.set(false);
-      };
-      measure();
-      if (typeof ResizeObserver === 'undefined') {
-        window.addEventListener('resize', measure);
-        onCleanup(() => window.removeEventListener('resize', measure));
+      const open = this.tabMenuOpen();
+      const workspaceId = this.workspaceTabScope();
+      if (!open || !workspaceId) {
         return;
       }
-      const observer = new ResizeObserver(measure);
-      observer.observe(bar);
-      for (const item of companions) observer.observe(item);
-      onCleanup(() => observer.disconnect());
+      let cancelled = false;
+      const remoteSnapshots: Record<string, TerminalScreenSnapshot> = {};
+      const remoteInFlight = new Set<string>();
+      const remoteFetchedAt = new Map<string, number>();
+      let localSnapshots: Record<string, TerminalScreenSnapshot> = {};
+
+      const applySnapshots = (local: Record<string, TerminalScreenSnapshot>) => {
+        const merged: Record<string, TerminalScreenSnapshot> = { ...remoteSnapshots, ...local };
+        this.recentsSnapshots.update((prev) => {
+          let changed = false;
+          const next: Record<string, TerminalScreenSnapshot> = {};
+          for (const [id, snap] of Object.entries(merged)) {
+            if (prev[id]?.fingerprint === snap.fingerprint) {
+              next[id] = prev[id];
+            } else {
+              next[id] = snap;
+              changed = true;
+            }
+          }
+          if (!changed && Object.keys(prev).length === Object.keys(next).length) {
+            return prev;
+          }
+          return next;
+        });
+      };
+
+      const refresh = () => {
+        if (cancelled) return;
+        const board = this.workbenches().find((wb) => wb.workspaceId() === workspaceId);
+        localSnapshots = board?.captureScreenSnapshots(28, 110) ?? {};
+        applySnapshots(localSnapshots);
+
+        if (!hasBackend()) return;
+        const now = performance.now();
+        const themeColor = untracked(() =>
+          this.appearance.useWorkspaceAccent() ? this.state.activeWorkspace()?.themeColor : undefined,
+        );
+        const terminalTheme = createTerminalTheme(themeColor, untracked(() => this.appearance.theme()));
+        const missingIds = untracked(() => this.tabVisibility().overflow)
+          .filter((tab): tab is Extract<WorkbenchTab, { view: 'terminal' }> => tab.view === 'terminal')
+          .map((tab) => tab.terminal.id)
+          .filter(
+            (id) =>
+              !localSnapshots[id] &&
+              !remoteInFlight.has(id) &&
+              now - (remoteFetchedAt.get(id) ?? -Infinity) >= 1500,
+          );
+
+        for (const terminalId of missingIds) {
+          remoteInFlight.add(terminalId);
+          remoteFetchedAt.set(terminalId, now);
+          void this.terminalGateway
+            .readScreenPreview(terminalId)
+            .then((ansi) => {
+              if (cancelled || !ansi) return;
+              const snap = parseAnsiScreenSnapshot(ansi, 28, 110, terminalTheme);
+              if (!snap) return;
+              if (remoteSnapshots[terminalId]?.fingerprint === snap.fingerprint) return;
+              remoteSnapshots[terminalId] = snap;
+              applySnapshots(localSnapshots);
+            })
+            .finally(() => {
+              remoteInFlight.delete(terminalId);
+            });
+        }
+      };
+      // Let the switcher paint before reading terminal buffers.
+      let raf = window.requestAnimationFrame(() => {
+        raf = window.requestAnimationFrame(refresh);
+      });
+      const timer = window.setInterval(refresh, 750);
+      onCleanup(() => {
+        cancelled = true;
+        window.cancelAnimationFrame(raf);
+        window.clearInterval(timer);
+        this.stopRecentsEdgePan();
+        this.dismissRecentsZoom();
+      });
     });
     effect(() => {
       const pending = this.returnToCommonActionReview();
@@ -2816,6 +2971,11 @@ export class App {
   protected renameTerminalFromTab(terminalId: string): void {
     this.tabRenameMenu.set(null);
     this.selectTerminal(terminalId);
+    if (this.multiPaneTerminalView()) {
+      const workspaceId = this.workspaceTabScope();
+      const board = this.workbenches().find((bench) => bench.workspaceId() === workspaceId);
+      if (board?.startTerminalRename(terminalId)) return;
+    }
     this.renamingTerminalId.set(terminalId);
     afterNextRender(() => {
       if (this.renamingTerminalId() !== terminalId) return;
@@ -2840,6 +3000,19 @@ export class App {
     return this.visibleTerminalIds().includes(terminalId);
   }
 
+  /** 1-based slot number matching the grid pane header when multiple panes are on screen. */
+  protected terminalPaneNumber(terminalId: string): number | null {
+    if (this.workspaceView() !== 'terminal') {
+      return null;
+    }
+    const visible = this.visibleTerminalIds();
+    if (visible.length <= 1) {
+      return null;
+    }
+    const index = visible.indexOf(terminalId);
+    return index === -1 ? null : index + 1;
+  }
+
   protected workbenchTabId(view: WorkspaceView, id: string): string {
     if (view === 'terminal') return 'terminal-tab-' + id;
     if (view === 'preview') return 'content-preview-tab-' + id;
@@ -2847,7 +3020,7 @@ export class App {
   }
 
   protected selectOverflowTab(tab: WorkbenchTab): void {
-    this.tabMenuOpen.set(false);
+    this.closeTabRecents(false);
     if (tab.view === 'terminal') {
       this.selectTerminalTab(tab.id);
       return;
@@ -2861,11 +3034,306 @@ export class App {
   }
 
   protected handleTabSearchKey(event: KeyboardEvent): void {
+    const items = this.tabPickerItems();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeTabRecents();
+      return;
+    }
+    if (event.key === 'ArrowDown' || (event.key === 'ArrowRight' && !this.tabQuery().trim())) {
+      if (items.length) {
+        event.preventDefault();
+        this.stepRecentsFocus(1);
+      }
+      return;
+    }
+    if (event.key === 'ArrowUp' || (event.key === 'ArrowLeft' && !this.tabQuery().trim())) {
+      if (items.length) {
+        event.preventDefault();
+        this.stepRecentsFocus(-1);
+      }
+      return;
+    }
     if (event.key !== 'Enter' || event.isComposing) return;
-    const first = this.tabPickerItems()[0];
-    if (!first) return;
+    const chosen = items[this.recentsFocusIndex()] ?? items[0];
+    if (!chosen) return;
     event.preventDefault();
-    this.selectOverflowTab(first);
+    this.selectOverflowTab(chosen);
+  }
+
+  protected swapVisibleTerminals(sourceId: string, targetId: string): void {
+    const workspace = this.state.activeWorkspace();
+    if (!workspace || sourceId === targetId) return;
+    const current = [...this.visibleTerminalIds()];
+    const sourceIndex = current.indexOf(sourceId);
+    const targetIndex = current.indexOf(targetId);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+    [current[sourceIndex], current[targetIndex]] = [current[targetIndex], current[sourceIndex]];
+    this.preferredTerminalIds.update((items) => ({ ...items, [workspace.id]: current }));
+    this.state.selectTerminal(sourceId);
+    this.focusSelectedTerminal();
+  }
+
+  protected togglePaneSessionMenu(anchor: HTMLButtonElement): void {
+    const sameAnchor = this.paneSessionMenuAnchor() === anchor;
+    this.paneSessionMenuAnchor.set(anchor);
+    this.terminalMenuOpen.set(sameAnchor ? !this.terminalMenuOpen() : true);
+  }
+
+  protected closeTabRecents(restoreFocus = true): void {
+    this.stopRecentsEdgePan();
+    this.dismissRecentsZoom();
+    if (!this.tabMenuOpen()) return;
+    this.tabMenuOpen.set(false);
+    if (restoreFocus) {
+      window.requestAnimationFrame(() => {
+        this.tabMenuTrigger()?.nativeElement.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  protected toggleTabRecents(): void {
+    const next = !this.tabMenuOpen();
+    if (!next) {
+      this.stopRecentsEdgePan();
+      this.dismissRecentsZoom();
+    }
+    this.tabMenuOpen.set(next);
+    if (next && !this.phoneLayout()) {
+      window.requestAnimationFrame(() => {
+        this.tabSearchInput()?.nativeElement.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  protected onRecentsCardEnter(cardIndex: number, event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && this.recentsEdgePanDirection === 0) {
+      this.recentsFocusIndex.set(cardIndex);
+    }
+  }
+
+  protected zoomRecentsCard(
+    event: PointerEvent,
+    cardIndex: number,
+    content: TemplateRef<unknown>,
+    tone: string,
+  ): void {
+    const card = event.currentTarget as HTMLElement;
+    const target = event.target as Element;
+    if (target.closest('.recents-card-close')) {
+      this.dismissRecentsZoom();
+      return;
+    }
+    const zoom = this.recentsZoom();
+    if (
+      event.pointerType !== 'mouse' || event.buttons || this.recentsZoomTimer !== undefined ||
+      (zoom?.card === card && zoom.open)
+    ) return;
+    const deck = this.recentsDeck()?.nativeElement;
+    if (!deck || !window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+
+    const { left, right } = deck.getBoundingClientRect();
+    const edgeZone = Math.min(RECENTS_EDGE_ZONE_PX, (right - left) * 0.06);
+    if (Math.min(right - event.clientX, event.clientX - left) < edgeZone) return;
+
+    this.recentsFocusIndex.set(cardIndex);
+    this.recentsZoomTimer = window.setTimeout(() => {
+      this.recentsZoomTimer = undefined;
+      if (card.isConnected && this.tabMenuOpen()) this.showRecentsZoom(deck, card, content, tone);
+    }, RECENTS_ZOOM_DWELL_MS);
+  }
+
+  protected dismissRecentsZoom(): void {
+    if (this.recentsZoomTimer !== undefined) {
+      window.clearTimeout(this.recentsZoomTimer);
+      this.recentsZoomTimer = undefined;
+    }
+    const zoom = this.recentsZoom();
+    if (zoom?.open) this.recentsZoom.set({ ...zoom, open: false });
+  }
+
+  protected onRecentsZoomTransitionEnd(event: TransitionEvent, card: HTMLElement): void {
+    if (event.target !== event.currentTarget || event.propertyName !== 'transform') return;
+    const zoom = this.recentsZoom();
+    if (zoom?.card === card && !zoom.open) this.recentsZoom.set(null);
+  }
+
+  private showRecentsZoom(
+    deck: HTMLElement,
+    card: HTMLElement,
+    content: TemplateRef<unknown>,
+    tone: string,
+  ): void {
+    const inset = 10;
+    const width = card.offsetWidth;
+    const height = card.offsetHeight;
+    const scale = Math.min(
+      2,
+      (deck.clientWidth - inset * 2) / width,
+      (deck.clientHeight - inset * 2) / height,
+    );
+    if (scale <= 1) return;
+    const left = card.offsetLeft - deck.scrollLeft;
+    const top = card.offsetTop;
+    const targetLeft = Math.max(
+      inset,
+      Math.min(left - width * (scale - 1) / 2, deck.clientWidth - inset - width * scale),
+    );
+    const targetTop = Math.max(
+      inset,
+      Math.min(top - height * (scale - 1) / 2, deck.clientHeight - inset - height * scale),
+    );
+    this.recentsZoom.set({
+      card, content, tone, scale, left, top,
+      open: true,
+      translateX: targetLeft - left,
+      translateY: targetTop - top,
+    });
+  }
+
+  protected onRecentsDeckPointerMove(event: PointerEvent): void {
+    if (event.pointerType !== 'mouse' || event.buttons !== 0) {
+      this.stopRecentsEdgePan();
+      return;
+    }
+    const deck = this.recentsDeck()?.nativeElement;
+    if (!deck) return;
+    const rect = deck.getBoundingClientRect();
+    const edgeZone = Math.min(RECENTS_EDGE_ZONE_PX, rect.width * 0.06);
+    const distRight = rect.right - event.clientX;
+    const distLeft = event.clientX - rect.left;
+
+    const direction = distRight < distLeft ? 1 : -1;
+    const distance = Math.min(distRight, distLeft);
+    if (distance < 0 || distance >= edgeZone) {
+      this.stopRecentsEdgePan();
+      return;
+    }
+
+    if (this.recentsEdgePanDirection === direction) return;
+    this.dismissRecentsZoom();
+    this.startRecentsEdgePan(deck, direction, 1 - distance / edgeZone);
+  }
+
+  protected stopRecentsEdgePan(): void {
+    this.recentsEdgePanDirection = 0;
+    if (this.recentsEdgePanRaf !== null) {
+      window.cancelAnimationFrame(this.recentsEdgePanRaf);
+      this.recentsEdgePanRaf = null;
+    }
+  }
+
+  private startRecentsEdgePan(deck: HTMLElement, direction: -1 | 1, depth: number): void {
+    this.stopRecentsEdgePan();
+    this.recentsEdgePanDirection = direction;
+    const startOffset = deck.scrollLeft;
+    const targetOffset = this.recentsEdgePanOffset(deck, direction);
+    const distance = targetOffset - startOffset;
+    if (distance * direction <= 0) return;
+
+    // A short dwell protects the click target when the pointer merely brushes the edge.
+    const startTime = performance.now() + RECENTS_EDGE_DWELL_MS;
+    const duration = 250 + Math.min(180, Math.abs(distance) * 0.5) + (1 - depth) * 80;
+    const tick = (now: number) => {
+      if (!deck.isConnected || !this.tabMenuOpen()) {
+        this.stopRecentsEdgePan();
+        return;
+      }
+      const progress = Math.min(1, (now - startTime) / duration);
+      if (progress > 0) {
+        const eased = progress * progress * (3 - 2 * progress);
+        deck.scrollLeft = startOffset + distance * eased;
+      }
+      if (progress === 1) {
+        // Keep this edge engaged until the mouse leaves it, so the peeking card stays in place.
+        this.recentsEdgePanRaf = null;
+        return;
+      }
+      this.recentsEdgePanRaf = window.requestAnimationFrame(tick);
+    };
+    this.recentsEdgePanRaf = window.requestAnimationFrame(tick);
+  }
+
+  private recentsEdgePanOffset(deck: HTMLElement, direction: -1 | 1): number {
+    const cards = Array.from(deck.querySelectorAll<HTMLElement>('.recents-card'));
+    if (direction < 0) cards.reverse();
+    const left = deck.scrollLeft;
+    const width = deck.clientWidth;
+    const maxScroll = deck.scrollWidth - width;
+    // Layout offsets keep the reveal target steady while hover scales the previews.
+    const index = cards.findIndex((card) => direction > 0
+      ? card.offsetLeft + card.offsetWidth > left + width + 1
+      : card.offsetLeft < left - 1);
+    const card = cards[index];
+    const neighbor = cards[index + 1];
+    if (!card || !neighbor) return direction > 0 ? maxScroll : 0;
+
+    const offset = direction > 0
+      ? Math.min(neighbor.offsetLeft + RECENTS_EDGE_PEEK_PX - width, card.offsetLeft)
+      : Math.max(
+          neighbor.offsetLeft + neighbor.offsetWidth - RECENTS_EDGE_PEEK_PX,
+          card.offsetLeft + card.offsetWidth - width,
+        );
+    return Math.max(0, Math.min(maxScroll, offset));
+  }
+
+  protected stepRecentsFocus(delta: number): void {
+    this.stopRecentsEdgePan();
+    this.dismissRecentsZoom();
+    const count = this.tabPickerItems().length;
+    if (!count) return;
+    const next = (this.recentsFocusIndex() + delta + count) % count;
+    this.recentsFocusIndex.set(next);
+    window.requestAnimationFrame(() => {
+      const deck = this.recentsDeck()?.nativeElement;
+      const card = deck?.querySelectorAll<HTMLElement>('.recents-card')[next];
+      card?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    });
+  }
+
+  protected scrollRecentsDeck(event: WheelEvent): void {
+    this.stopRecentsEdgePan();
+    this.dismissRecentsZoom();
+    const deck = this.recentsDeck()?.nativeElement;
+    if (!deck) return;
+    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+      event.preventDefault();
+      deck.scrollLeft += event.deltaY * 1.15;
+    }
+  }
+
+  protected terminalScreenSnapshot(terminalId: string): TerminalScreenSnapshot | null {
+    return this.recentsSnapshots()[terminalId] ?? null;
+  }
+
+  protected terminalPreviewLines(terminalId: string): string[] {
+    return this.handoffs.previewLines(terminalId, 7);
+  }
+
+  protected shortPath(path: string | undefined): string {
+    if (!path) return '';
+    const parts = path.replace(/[\\/]+$/, '').split(/[\\/]/);
+    return parts.slice(-2).join('/') || path;
+  }
+
+  protected cycleWorkbenchTabOnWheel(event: WheelEvent): void {
+    const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    if (!delta) return;
+    if (this.multiPaneTerminalView()) {
+      const hidden = this.tabVisibility().overflow;
+      if (!hidden.length) return;
+      event.preventDefault();
+      this.selectOverflowTab(delta > 0 ? hidden[0] : hidden[hidden.length - 1]);
+      return;
+    }
+    const tabs = this.workbenchTabs();
+    if (tabs.length < 2) return;
+    event.preventDefault();
+    const active = this.activeWorkbenchTabIndex();
+    const current = active >= 0 ? active : 0;
+    const next = (current + (delta > 0 ? 1 : -1) + tabs.length) % tabs.length;
+    this.selectOverflowTab(tabs[next]);
   }
 
   private activateWorkbenchTab(tab: WorkbenchTab): void {
@@ -3020,6 +3488,7 @@ export class App {
   @HostListener('window:resize')
   protected adaptLayoutToViewport(): void {
     const width = window.innerWidth;
+    const widthChanged = width !== this.previousViewportWidth;
     if (
       this.previousViewportWidth >= INSPECTOR_AUTO_COLLAPSE_WIDTH &&
       width < INSPECTOR_AUTO_COLLAPSE_WIDTH
@@ -3032,9 +3501,14 @@ export class App {
     ) {
       this.workspaceSidebarOpen.set(false);
     }
-    this.phoneLayout.set(width <= PHONE_LAYOUT_MAX_WIDTH);
+    const isPhone = width <= PHONE_LAYOUT_MAX_WIDTH;
+    this.phoneLayout.set(isPhone);
     this.previousViewportWidth = width;
-    this.requestTerminalRefit();
+    // Mobile browser address bars and soft keyboards fire window:resize on height-only changes.
+    // Skip global refit churn while ResizeObserver handles local mobile scroll anchoring.
+    if (!isPhone || widthChanged) {
+      this.requestTerminalRefit();
+    }
   }
 
   private requestTerminalRefit(): void {
@@ -3106,6 +3580,34 @@ export class App {
   @HostListener('window:keydown', ['$event'])
   protected handleWindowKeydown(event: KeyboardEvent): void {
     if (this.remoteConnection.readOnly()) return;
+    if (this.tabMenuOpen()) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        this.closeTabRecents();
+        return;
+      }
+      const inSearch = event.target instanceof HTMLInputElement;
+      if (!inSearch) {
+        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+          event.preventDefault();
+          this.stepRecentsFocus(1);
+          return;
+        }
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          this.stepRecentsFocus(-1);
+          return;
+        }
+        if (event.key === 'Enter') {
+          const chosen = this.tabPickerItems()[this.recentsFocusIndex()] ?? this.tabPickerItems()[0];
+          if (chosen) {
+            event.preventDefault();
+            this.selectOverflowTab(chosen);
+          }
+          return;
+        }
+      }
+    }
     if (event.key === 'Escape') {
       this.restoreMaximizedView(event);
       return;

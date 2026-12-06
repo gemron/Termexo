@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::window::Color;
 use tauri::{
-    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl,
+    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, State, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder,
 };
 
@@ -43,6 +43,7 @@ const EDGE_SNAP_THRESHOLD_LOGICAL: f64 = 24.0;
 const EDGE_UNDOCK_THRESHOLD_LOGICAL: f64 = 56.0;
 const UNDOCK_INSET_LOGICAL: f64 = 36.0;
 const MOVE_SETTLE_DELAY_MS: u64 = 240;
+const DRAG_RELEASE_POLL_MS: u64 = 32;
 const PROGRAMMATIC_MOVE_GRACE_MS: u64 = 350;
 const PROGRAMMATIC_POS_TOLERANCE_PX: i32 = 3;
 
@@ -202,6 +203,11 @@ fn logical_size_for(mode: WidgetDisplayMode) -> (f64, f64) {
     }
 }
 
+fn widget_size_for(mode: WidgetDisplayMode, area: MonitorRect, scale: f64) -> (i32, i32) {
+    let size = scaled_size(logical_size_for(mode), scale);
+    (size.0.min(area.width.max(1)), size.1.min(area.height.max(1)))
+}
+
 fn clamp_position(pos: (i32, i32), size: (i32, i32), area: MonitorRect) -> (i32, i32) {
     let max_x = (area.left + area.width - size.0).max(area.left);
     let max_y = (area.top + area.height - size.1).max(area.top);
@@ -228,6 +234,26 @@ fn detect_snap_edge(
     } else {
         None
     }
+}
+
+#[cfg(windows)]
+fn primary_pointer_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON};
+
+    unsafe {
+        let button = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
+            VK_RBUTTON
+        } else {
+            VK_LBUTTON
+        };
+        GetAsyncKeyState(i32::from(button.0)) < 0
+    }
+}
+
+#[cfg(not(windows))]
+fn primary_pointer_down() -> bool {
+    false
 }
 
 fn nearest_dock_edge(pos: (i32, i32), size: (i32, i32), area: MonitorRect) -> DockEdge {
@@ -303,17 +329,20 @@ fn monitor_work_area(window: &WebviewWindow) -> Option<(MonitorRect, f64)> {
         .ok()
         .flatten()
         .or_else(|| window.primary_monitor().ok().flatten())?;
+    Some(geometry_for_monitor(monitor))
+}
+
+fn geometry_for_monitor(monitor: Monitor) -> (MonitorRect, f64) {
     let work_area = monitor.work_area();
-    let scale = monitor.scale_factor();
-    Some((
+    (
         MonitorRect {
             left: work_area.position.x,
             top: work_area.position.y,
             width: work_area.size.width as i32,
             height: work_area.size.height as i32,
         },
-        scale,
-    ))
+        monitor.scale_factor(),
+    )
 }
 
 fn app_primary_work_area(app: &AppHandle) -> Option<(MonitorRect, f64)> {
@@ -321,17 +350,7 @@ fn app_primary_work_area(app: &AppHandle) -> Option<(MonitorRect, f64)> {
         .get_webview_window("main")
         .and_then(|w| w.current_monitor().ok().flatten())
         .or_else(|| app.primary_monitor().ok().flatten())?;
-    let work_area = monitor.work_area();
-    let scale = monitor.scale_factor();
-    Some((
-        MonitorRect {
-            left: work_area.position.x,
-            top: work_area.position.y,
-            width: work_area.size.width as i32,
-            height: work_area.size.height as i32,
-        },
-        scale,
-    ))
+    Some(geometry_for_monitor(monitor))
 }
 
 fn fallback_work_area(window: &WebviewWindow, app: &AppHandle) -> (MonitorRect, f64) {
@@ -351,25 +370,59 @@ fn fallback_work_area(window: &WebviewWindow, app: &AppHandle) -> (MonitorRect, 
 fn apply_programmatic_geometry(
     window: &WebviewWindow,
     state: &FloatingWidgetState,
-    logical_size: (f64, f64),
+    size: (i32, i32),
     target_pos: (i32, i32),
 ) -> Result<(), String> {
-    // Cancel any pending drag-settle callback and mark this position as programmatic so the
-    // resulting OS `Moved` event never re-triggers edge snapping.
+    let previous_size = window.inner_size().map_err(|error| error.to_string())?;
+    let previous_pos = window.outer_position().map_err(|error| error.to_string())?;
+    mark_programmatic_move(state, target_pos);
+    let size = PhysicalSize::new(size.0 as u32, size.1 as u32);
+    let position = PhysicalPosition::new(target_pos.0, target_pos.1);
+    let apply = (|| -> Result<(), String> {
+        window.set_size(size).map_err(|error| error.to_string())?;
+        window.set_position(position).map_err(|error| error.to_string())?;
+        #[cfg(windows)]
+        {
+            let matches = || -> Result<bool, String> {
+                let actual = window.outer_position().map_err(|error| error.to_string())?;
+                let actual_size = window.inner_size().map_err(|error| error.to_string())?;
+                Ok(actual_size.width.abs_diff(size.width) <= 1
+                    && actual_size.height.abs_diff(size.height) <= 1
+                    && positions_match((actual.x, actual.y), target_pos))
+            };
+            // A per-monitor DPI change can override the first resize during the move.
+            if !matches()? {
+                window.set_position(position).map_err(|error| error.to_string())?;
+                window.set_size(size).map_err(|error| error.to_string())?;
+                if !matches()? {
+                    return Err("悬浮窗未能应用目标尺寸或位置".into());
+                }
+            }
+        }
+        Ok(())
+    })();
+    if apply.is_err() {
+        mark_programmatic_move(state, (previous_pos.x, previous_pos.y));
+        let _ = window.set_position(previous_pos);
+        let _ = window.set_size(previous_size);
+    }
+    apply
+}
+
+fn mark_programmatic_move(state: &FloatingWidgetState, position: (i32, i32)) {
     state.move_seq.fetch_add(1, Ordering::AcqRel);
     *state
         .programmatic_target
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = Some((
-        target_pos,
+        position,
         Instant::now() + Duration::from_millis(PROGRAMMATIC_MOVE_GRACE_MS),
     ));
+}
 
-    window
-        .set_size(LogicalSize::new(logical_size.0, logical_size.1))
-        .map_err(|error| error.to_string())?;
-    let _ = window.set_position(PhysicalPosition::new(target_pos.0, target_pos.1));
-    Ok(())
+fn positions_match(position: (i32, i32), target: (i32, i32)) -> bool {
+    position.0.abs_diff(target.0) <= PROGRAMMATIC_POS_TOLERANCE_PX as u32
+        && position.1.abs_diff(target.1) <= PROGRAMMATIC_POS_TOLERANCE_PX as u32
 }
 
 fn emit_mode(window: &WebviewWindow, mode: WidgetDisplayMode) {
@@ -462,11 +515,12 @@ fn ensure_floating_window(
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = initial_mode;
 
-    let builder = WebviewWindowBuilder::new(
-        app,
-        WINDOW_LABEL,
-        WebviewUrl::App("index.html?window=floating-widget".into()),
-    )
+    let url = match initial_mode {
+        WidgetDisplayMode::Docked(DockEdge::Left) => "index.html?window=floating-widget&docked=left",
+        WidgetDisplayMode::Docked(DockEdge::Right) => "index.html?window=floating-widget&docked=right",
+        _ => "index.html?window=floating-widget",
+    };
+    let builder = WebviewWindowBuilder::new(app, WINDOW_LABEL, WebviewUrl::App(url.into()))
     .title("Termexo Telemetry")
     .inner_size(initial_logical.0, initial_logical.1)
     .resizable(false)
@@ -483,8 +537,15 @@ fn ensure_floating_window(
     let window = builder.build().map_err(|error| error.to_string())?;
     configure_transparent_overlay_window(&window);
 
-    if let Some((area, scale)) = monitor_work_area(&window).or_else(|| app_primary_work_area(app)) {
-        let phys_size = scaled_size(initial_logical, scale);
+    let saved_monitor = settings.x.zip(settings.y).and_then(|(x, y)| {
+        window.monitor_from_point(f64::from(x), f64::from(y)).ok().flatten()
+    });
+    if let Some((area, scale)) = saved_monitor
+        .map(geometry_for_monitor)
+        .or_else(|| app_primary_work_area(app))
+        .or_else(|| monitor_work_area(&window))
+    {
+        let phys_size = widget_size_for(initial_mode, area, scale);
         let pos = match initial_mode {
             WidgetDisplayMode::Docked(edge) => {
                 let anchor_center_y = settings
@@ -498,7 +559,9 @@ fn ensure_floating_window(
                 _ => default_position(phys_size, area, scale),
             },
         };
-        let _ = apply_programmatic_geometry(&window, &state, initial_logical, pos);
+        if let Err(error) = apply_programmatic_geometry(&window, &state, phys_size, pos) {
+            tracing::warn!(%error, "无法还原悬浮窗位置");
+        }
         match initial_mode {
             WidgetDisplayMode::Docked(_) => {
                 *state
@@ -526,6 +589,7 @@ pub fn close_floating_window(app: &AppHandle) {
         let _ = window.destroy();
     }
     if let Some(state) = app.try_state::<FloatingWidgetState>() {
+        state.move_seq.fetch_add(1, Ordering::AcqRel);
         *state.mode.lock().unwrap_or_else(|e| e.into_inner()) = WidgetDisplayMode::Compact;
     }
 }
@@ -567,10 +631,7 @@ pub fn handle_floating_window_moved(app: &AppHandle, position: PhysicalPosition<
             .lock()
             .unwrap_or_else(|e| e.into_inner());
         if let Some((target, expires_at)) = *guard {
-            if Instant::now() <= expires_at
-                && (position.x - target.0).abs() <= PROGRAMMATIC_POS_TOLERANCE_PX
-                && (position.y - target.1).abs() <= PROGRAMMATIC_POS_TOLERANCE_PX
-            {
+            if Instant::now() <= expires_at && positions_match((position.x, position.y), target) {
                 return;
             }
             if Instant::now() > expires_at {
@@ -579,146 +640,130 @@ pub fn handle_floating_window_moved(app: &AppHandle, position: PhysicalPosition<
         }
     }
 
-    let current_mode = *state.mode.lock().unwrap_or_else(|e| e.into_inner());
-    match current_mode {
-        WidgetDisplayMode::Expanded => return,
-        WidgetDisplayMode::Compact => {
-            *state
-                .compact_anchor
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = Some((position.x, position.y));
-        }
-        WidgetDisplayMode::Docked(_) => {
-            *state
-                .docked_anchor
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = Some((position.x, position.y));
-        }
+    if *state.mode.lock().unwrap_or_else(|e| e.into_inner()) == WidgetDisplayMode::Expanded {
+        return;
     }
 
     let seq = state.move_seq.fetch_add(1, Ordering::AcqRel) + 1;
+    schedule_drag_settle(app, seq);
+}
+
+fn schedule_drag_settle(app: &AppHandle, seq: u64) {
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(MOVE_SETTLE_DELAY_MS)).await;
-        settle_floating_window_after_drag(&app_handle, seq);
+        let state = app_handle.state::<FloatingWidgetState>();
+        while state.move_seq.load(Ordering::Acquire) == seq {
+            if !primary_pointer_down() {
+                let ui_app = app_handle.clone();
+                let _ = app_handle.run_on_main_thread(move || {
+                    settle_floating_window_after_drag(&ui_app, seq);
+                });
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(DRAG_RELEASE_POLL_MS)).await;
+        }
     });
 }
 
 fn settle_floating_window_after_drag(app: &AppHandle, expected_seq: u64) {
-    let Some(state) = app.try_state::<FloatingWidgetState>() else {
-        return;
-    };
+    let state = app.state::<FloatingWidgetState>();
     if state.move_seq.load(Ordering::Acquire) != expected_seq {
+        return;
+    }
+    if primary_pointer_down() {
+        schedule_drag_settle(app, expected_seq);
         return;
     }
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
         return;
     };
-    let Ok(outer) = window.outer_position() else {
+    let (Ok(outer), Ok(outer_size), Ok(inner_size)) = (
+        window.outer_position(),
+        window.outer_size(),
+        window.inner_size(),
+    ) else {
         return;
     };
     let pos = (outer.x, outer.y);
     let (area, scale) = fallback_work_area(&window, app);
     let current_mode = *state.mode.lock().unwrap_or_else(|e| e.into_inner());
-
-    match current_mode {
-        WidgetDisplayMode::Expanded => {}
-        WidgetDisplayMode::Compact => {
-            let compact_phys = scaled_size((COMPACT_WIDTH, COMPACT_HEIGHT), scale);
-            let snap_threshold = (EDGE_SNAP_THRESHOLD_LOGICAL * scale.max(1.0)).round() as i32;
-            if let Some(edge) = detect_snap_edge(pos, compact_phys, area, snap_threshold) {
-                let docked_phys = scaled_size((DOCKED_WIDTH, DOCKED_HEIGHT), scale);
-                let target = docked_position(edge, pos.1 + compact_phys.1 / 2, docked_phys, area);
-                let next_mode = WidgetDisplayMode::Docked(edge);
-                *state.mode.lock().unwrap_or_else(|e| e.into_inner()) = next_mode;
-                *state
-                    .collapsed_mode
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = next_mode;
-                *state
-                    .docked_anchor
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = Some(target);
-                let _ = apply_programmatic_geometry(
-                    &window,
-                    &state,
-                    (DOCKED_WIDTH, DOCKED_HEIGHT),
-                    target,
-                );
-                emit_mode(&window, next_mode);
-                persist_position_and_dock(app, target, Some(edge));
-            } else {
-                let clamped = clamp_position(pos, compact_phys, area);
-                if clamped != pos {
-                    let _ = apply_programmatic_geometry(
-                        &window,
-                        &state,
-                        (COMPACT_WIDTH, COMPACT_HEIGHT),
-                        clamped,
-                    );
-                }
-                *state
-                    .compact_anchor
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = Some(clamped);
-                persist_position_and_dock(app, clamped, None);
-            }
-        }
-        WidgetDisplayMode::Docked(current_edge) => {
-            let docked_phys = scaled_size((DOCKED_WIDTH, DOCKED_HEIGHT), scale);
-            let undock_threshold = (EDGE_UNDOCK_THRESHOLD_LOGICAL * scale.max(1.0)).round() as i32;
-            if let Some(edge) = detect_snap_edge(pos, docked_phys, area, undock_threshold) {
-                let target = docked_position(edge, pos.1 + docked_phys.1 / 2, docked_phys, area);
-                let next_mode = WidgetDisplayMode::Docked(edge);
-                *state.mode.lock().unwrap_or_else(|e| e.into_inner()) = next_mode;
-                *state
-                    .collapsed_mode
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = next_mode;
-                *state
-                    .docked_anchor
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = Some(target);
-                if target != pos {
-                    let _ = apply_programmatic_geometry(
-                        &window,
-                        &state,
-                        (DOCKED_WIDTH, DOCKED_HEIGHT),
-                        target,
-                    );
-                }
-                if edge != current_edge {
-                    emit_mode(&window, next_mode);
-                }
-                persist_position_and_dock(app, target, Some(edge));
-            } else {
-                // Pulled far enough away from the monitor bezel: restore the compact pod right there.
-                let compact_phys = scaled_size((COMPACT_WIDTH, COMPACT_HEIGHT), scale);
-                let desired = (
-                    pos.0 + docked_phys.0 / 2 - compact_phys.0 / 2,
-                    pos.1 + docked_phys.1 / 2 - compact_phys.1 / 2,
-                );
-                let clamped = clamp_position(desired, compact_phys, area);
-                *state.mode.lock().unwrap_or_else(|e| e.into_inner()) = WidgetDisplayMode::Compact;
-                *state
-                    .collapsed_mode
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = WidgetDisplayMode::Compact;
-                *state
-                    .compact_anchor
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner()) = Some(clamped);
-                let _ = apply_programmatic_geometry(
-                    &window,
-                    &state,
-                    (COMPACT_WIDTH, COMPACT_HEIGHT),
-                    clamped,
-                );
-                emit_mode(&window, WidgetDisplayMode::Compact);
-                persist_position_and_dock(app, clamped, None);
-            }
+    let Some((next_mode, target)) = geometry_after_drag(
+        current_mode,
+        pos,
+        (outer_size.width as i32, outer_size.height as i32),
+        area,
+        scale,
+    ) else {
+        return;
+    };
+    let size = widget_size_for(next_mode, area, scale);
+    if pos != target || (inner_size.width as i32, inner_size.height as i32) != size {
+        if let Err(error) = apply_programmatic_geometry(&window, &state, size, target) {
+            tracing::warn!(%error, "无法应用悬浮窗贴边位置");
+            return;
         }
     }
+    remember_collapsed_position(app, &state, next_mode, target);
+    if next_mode != current_mode {
+        *state.mode.lock().unwrap_or_else(|e| e.into_inner()) = next_mode;
+        emit_mode(&window, next_mode);
+    }
+}
+
+fn geometry_after_drag(
+    current_mode: WidgetDisplayMode,
+    pos: (i32, i32),
+    actual_size: (i32, i32),
+    area: MonitorRect,
+    scale: f64,
+) -> Option<(WidgetDisplayMode, (i32, i32))> {
+    let threshold = match current_mode {
+        WidgetDisplayMode::Compact => EDGE_SNAP_THRESHOLD_LOGICAL,
+        WidgetDisplayMode::Docked(_) => EDGE_UNDOCK_THRESHOLD_LOGICAL,
+        WidgetDisplayMode::Expanded => return None,
+    };
+    let center_y = pos.1 + actual_size.1 / 2;
+    if let Some(edge) = detect_snap_edge(
+        pos,
+        actual_size,
+        area,
+        (threshold * scale.max(1.0)).round() as i32,
+    ) {
+        let mode = WidgetDisplayMode::Docked(edge);
+        let size = widget_size_for(mode, area, scale);
+        return Some((mode, docked_position(edge, center_y, size, area)));
+    }
+
+    let size = widget_size_for(WidgetDisplayMode::Compact, area, scale);
+    let mut area = area;
+    let desired = if matches!(current_mode, WidgetDisplayMode::Docked(_)) {
+        let inset = (UNDOCK_INSET_LOGICAL * scale.max(1.0)).round() as i32;
+        if area.width >= size.0 + inset * 2 {
+            area.left += inset;
+            area.width -= inset * 2;
+        }
+        (pos.0 + actual_size.0 / 2 - size.0 / 2, center_y - size.1 / 2)
+    } else {
+        pos
+    };
+    Some((WidgetDisplayMode::Compact, clamp_position(desired, size, area)))
+}
+
+fn remember_collapsed_position(
+    app: &AppHandle,
+    state: &FloatingWidgetState,
+    mode: WidgetDisplayMode,
+    pos: (i32, i32),
+) {
+    let (anchor, edge) = match mode {
+        WidgetDisplayMode::Compact => (&state.compact_anchor, None),
+        WidgetDisplayMode::Docked(edge) => (&state.docked_anchor, Some(edge)),
+        WidgetDisplayMode::Expanded => return,
+    };
+    *anchor.lock().unwrap_or_else(|e| e.into_inner()) = Some(pos);
+    *state.collapsed_mode.lock().unwrap_or_else(|e| e.into_inner()) = mode;
+    persist_position_and_dock(app, pos, edge);
 }
 
 fn transition_widget_mode(
@@ -726,131 +771,82 @@ fn transition_widget_mode(
     app: &AppHandle,
     state: &FloatingWidgetState,
 ) -> Result<FloatingWidgetModePayload, String> {
-    let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
-        return Ok(FloatingWidgetModePayload::from(target_mode));
-    };
-
-    let (area, scale) = fallback_work_area(&window, app);
-    let compact_phys = scaled_size((COMPACT_WIDTH, COMPACT_HEIGHT), scale);
-    let expanded_phys = scaled_size((EXPANDED_WIDTH, EXPANDED_HEIGHT), scale);
-    let docked_phys = scaled_size((DOCKED_WIDTH, DOCKED_HEIGHT), scale);
-
+    let window = app.get_webview_window(WINDOW_LABEL).ok_or("悬浮窗已关闭")?;
     let current_mode = *state.mode.lock().unwrap_or_else(|e| e.into_inner());
-    let current_size = scaled_size(logical_size_for(current_mode), scale);
+    let (area, scale) = fallback_work_area(&window, app);
+    let compact_phys = widget_size_for(WidgetDisplayMode::Compact, area, scale);
+    let docked_phys = widget_size_for(WidgetDisplayMode::Docked(DockEdge::Right), area, scale);
+    let target_size = widget_size_for(target_mode, area, scale);
+    let current_size = window
+        .outer_size()
+        .map(|size| (size.width as i32, size.height as i32))
+        .map_err(|error| error.to_string())?;
     let current_pos = window
         .outer_position()
-        .ok()
-        .map(|p| (p.x, p.y))
-        .unwrap_or_else(|| default_position(current_size, area, scale));
-
-    match target_mode {
-        WidgetDisplayMode::Expanded => {
-            match current_mode {
-                WidgetDisplayMode::Compact => {
-                    *state
-                        .compact_anchor
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = Some(current_pos);
-                    *state
-                        .collapsed_mode
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = WidgetDisplayMode::Compact;
-                }
-                WidgetDisplayMode::Docked(edge) => {
-                    *state
+        .map(|position| (position.x, position.y))
+        .map_err(|error| error.to_string())?;
+    let target_pos = match target_mode {
+        WidgetDisplayMode::Expanded =>
+            expanded_position_from_compact(current_pos, current_size, target_size, area),
+        WidgetDisplayMode::Docked(edge) => {
+            let center_y = if current_mode == WidgetDisplayMode::Expanded {
+                let collapsed = *state.collapsed_mode.lock().unwrap_or_else(|e| e.into_inner());
+                match collapsed {
+                    WidgetDisplayMode::Docked(_) => state
                         .docked_anchor
                         .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = Some(current_pos);
-                    *state
-                        .collapsed_mode
+                        .unwrap_or_else(|e| e.into_inner())
+                        .map(|pos| pos.1 + docked_phys.1 / 2),
+                    _ => state
+                        .compact_anchor
                         .lock()
-                        .unwrap_or_else(|e| e.into_inner()) = WidgetDisplayMode::Docked(edge);
+                        .unwrap_or_else(|e| e.into_inner())
+                        .map(|pos| pos.1 + compact_phys.1 / 2),
                 }
-                WidgetDisplayMode::Expanded => {}
+                .unwrap_or(current_pos.1 + current_size.1 / 2)
+            } else {
+                current_pos.1 + current_size.1 / 2
+            };
+            docked_position(edge, center_y, target_size, area)
+        }
+        WidgetDisplayMode::Compact => match current_mode {
+            WidgetDisplayMode::Docked(edge) => {
+                undocked_compact_position(current_pos, edge, current_size, target_size, area, scale)
             }
-            let target_pos =
-                expanded_position_from_compact(current_pos, current_size, expanded_phys, area);
-            *state.mode.lock().unwrap_or_else(|e| e.into_inner()) = WidgetDisplayMode::Expanded;
-            apply_programmatic_geometry(
-                &window,
-                state,
-                (EXPANDED_WIDTH, EXPANDED_HEIGHT),
-                target_pos,
-            )?;
-            emit_mode(&window, WidgetDisplayMode::Expanded);
-            Ok(FloatingWidgetModePayload::from(WidgetDisplayMode::Expanded))
-        }
-        WidgetDisplayMode::Docked(requested_edge) => {
-            let anchor_center_y = match current_mode {
-                WidgetDisplayMode::Expanded => state
-                    .docked_anchor
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .map(|p| p.1 + docked_phys.1 / 2)
-                    .or_else(|| {
-                        state
-                            .compact_anchor
-                            .lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .map(|p| p.1 + compact_phys.1 / 2)
-                    })
-                    .unwrap_or(current_pos.1 + current_size.1 / 2),
-                _ => current_pos.1 + current_size.1 / 2,
-            };
-            let target_pos = docked_position(requested_edge, anchor_center_y, docked_phys, area);
-            let next_mode = WidgetDisplayMode::Docked(requested_edge);
-            *state.mode.lock().unwrap_or_else(|e| e.into_inner()) = next_mode;
-            *state
-                .collapsed_mode
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = next_mode;
-            *state
-                .docked_anchor
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = Some(target_pos);
-            apply_programmatic_geometry(&window, state, (DOCKED_WIDTH, DOCKED_HEIGHT), target_pos)?;
-            emit_mode(&window, next_mode);
-            persist_position_and_dock(app, target_pos, Some(requested_edge));
-            Ok(FloatingWidgetModePayload::from(next_mode))
-        }
-        WidgetDisplayMode::Compact => {
-            let target_pos = match current_mode {
-                WidgetDisplayMode::Docked(edge) => undocked_compact_position(
-                    current_pos,
-                    edge,
-                    docked_phys,
-                    compact_phys,
-                    area,
-                    scale,
-                ),
-                WidgetDisplayMode::Expanded => state
-                    .compact_anchor
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .map(|pos| clamp_position(pos, compact_phys, area))
-                    .unwrap_or_else(|| default_position(compact_phys, area, scale)),
-                WidgetDisplayMode::Compact => clamp_position(current_pos, compact_phys, area),
-            };
-            *state.mode.lock().unwrap_or_else(|e| e.into_inner()) = WidgetDisplayMode::Compact;
-            *state
-                .collapsed_mode
-                .lock()
-                .unwrap_or_else(|e| e.into_inner()) = WidgetDisplayMode::Compact;
-            *state
+            WidgetDisplayMode::Expanded => state
                 .compact_anchor
                 .lock()
-                .unwrap_or_else(|e| e.into_inner()) = Some(target_pos);
-            apply_programmatic_geometry(
-                &window,
-                state,
-                (COMPACT_WIDTH, COMPACT_HEIGHT),
-                target_pos,
-            )?;
-            emit_mode(&window, WidgetDisplayMode::Compact);
-            persist_position_and_dock(app, target_pos, None);
-            Ok(FloatingWidgetModePayload::from(WidgetDisplayMode::Compact))
+                .unwrap_or_else(|e| e.into_inner())
+                .map(|pos| clamp_position(pos, target_size, area))
+                .unwrap_or_else(|| default_position(target_size, area, scale)),
+            WidgetDisplayMode::Compact => clamp_position(current_pos, target_size, area),
+        },
+    };
+
+    apply_programmatic_geometry(&window, state, target_size, target_pos)?;
+    *state.mode.lock().unwrap_or_else(|e| e.into_inner()) = target_mode;
+    if target_mode == WidgetDisplayMode::Expanded {
+        if current_mode != WidgetDisplayMode::Expanded {
+            remember_collapsed_position(app, state, current_mode, current_pos);
         }
+    } else {
+        remember_collapsed_position(app, state, target_mode, target_pos);
     }
+    emit_mode(&window, target_mode);
+    Ok(FloatingWidgetModePayload::from(target_mode))
+}
+
+async fn on_widget_main_thread<T: Send + 'static>(
+    app: AppHandle,
+    action: impl FnOnce(&AppHandle) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let (reply, result) = tokio::sync::oneshot::channel();
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = reply.send(action(&handle));
+    })
+    .map_err(|error| error.to_string())?;
+    result.await.map_err(|error| error.to_string())?
 }
 
 #[tauri::command(async)]
@@ -888,58 +884,49 @@ pub fn set_floating_widget_enabled(
     Ok(settings)
 }
 
-#[tauri::command(async)]
-pub fn set_floating_widget_mode(
+#[tauri::command]
+pub async fn set_floating_widget_mode(
     mode: String,
     dock_edge: Option<DockEdge>,
     app: AppHandle,
-    state: State<'_, FloatingWidgetState>,
 ) -> Result<FloatingWidgetModePayload, String> {
-    let target = match mode.as_str() {
-        "expanded" => WidgetDisplayMode::Expanded,
-        "docked" => {
-            let resolved_edge = dock_edge.unwrap_or_else(|| {
-                let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
-                    return DockEdge::Right;
-                };
-                let (area, scale) = fallback_work_area(&window, &app);
-                let current_mode = *state.mode.lock().unwrap_or_else(|e| e.into_inner());
-                let size = scaled_size(logical_size_for(current_mode), scale);
-                let pos = window
-                    .outer_position()
-                    .ok()
-                    .map(|p| (p.x, p.y))
-                    .unwrap_or_else(|| default_position(size, area, scale));
-                nearest_dock_edge(pos, size, area)
-            });
-            WidgetDisplayMode::Docked(resolved_edge)
-        }
-        "compact" => WidgetDisplayMode::Compact,
-        _ => return Err(format!("不支持的悬浮窗显示模式：{mode}")),
-    };
-    transition_widget_mode(target, &app, &state)
+    on_widget_main_thread(app, move |app| {
+        let state = app.state::<FloatingWidgetState>();
+        let target = match mode.as_str() {
+            "expanded" => WidgetDisplayMode::Expanded,
+            "docked" => WidgetDisplayMode::Docked(match dock_edge {
+                Some(edge) => edge,
+                None => {
+                    let window = app.get_webview_window(WINDOW_LABEL).ok_or("悬浮窗已关闭")?;
+                    let (area, _) = fallback_work_area(&window, app);
+                    let pos = window.outer_position().map_err(|error| error.to_string())?;
+                    let size = window.outer_size().map_err(|error| error.to_string())?;
+                    nearest_dock_edge((pos.x, pos.y), (size.width as i32, size.height as i32), area)
+                }
+            }),
+            "compact" => WidgetDisplayMode::Compact,
+            _ => return Err(format!("不支持的悬浮窗显示模式：{mode}")),
+        };
+        transition_widget_mode(target, app, &state)
+    })
+    .await
 }
 
-#[tauri::command(async)]
-pub fn resize_floating_widget(
+#[tauri::command]
+pub async fn resize_floating_widget(
     expanded: bool,
     app: AppHandle,
-    state: State<'_, FloatingWidgetState>,
-) -> Result<(), String> {
-    let target = if expanded {
-        WidgetDisplayMode::Expanded
-    } else {
-        let collapsed = *state
-            .collapsed_mode
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        match collapsed {
-            WidgetDisplayMode::Docked(edge) => WidgetDisplayMode::Docked(edge),
-            _ => WidgetDisplayMode::Compact,
-        }
-    };
-    transition_widget_mode(target, &app, &state)?;
-    Ok(())
+) -> Result<FloatingWidgetModePayload, String> {
+    on_widget_main_thread(app, move |app| {
+        let state = app.state::<FloatingWidgetState>();
+        let target = if expanded {
+            WidgetDisplayMode::Expanded
+        } else {
+            *state.collapsed_mode.lock().unwrap_or_else(|e| e.into_inner())
+        };
+        transition_widget_mode(target, app, &state)
+    })
+    .await
 }
 
 #[tauri::command(async)]
@@ -1113,6 +1100,65 @@ mod tests {
         let restored = undocked_compact_position(right_pos, DockEdge::Right, docked, compact, area, 1.0);
         assert_eq!(detect_snap_edge(restored, compact, area, 24), None);
         assert!(restored.0 + compact.0 < area.width - 24);
+    }
+
+    #[test]
+    fn crossing_to_a_scaled_monitor_uses_the_dragged_window_size_to_snap() {
+        let area = MonitorRect {
+            left: -2560,
+            top: 80,
+            width: 2560,
+            height: 1360,
+        };
+        let target = geometry_after_drag(
+            WidgetDisplayMode::Compact,
+            (-620, 220),
+            (600, 210),
+            area,
+            1.5,
+        );
+        assert_eq!(target, Some((WidgetDisplayMode::Docked(DockEdge::Right), (-114, 223))));
+    }
+
+    #[test]
+    fn dragging_a_pill_off_either_edge_leaves_the_compact_window_clear_of_snap_range() {
+        let area = MonitorRect {
+            left: 0,
+            top: 0,
+            width: 1920,
+            height: 1040,
+        };
+        let scale = 1.25;
+        let compact = widget_size_for(WidgetDisplayMode::Compact, area, scale);
+        let pill = scaled_size((DOCKED_WIDTH, DOCKED_HEIGHT), scale);
+        for (edge, x) in [(DockEdge::Left, 75), (DockEdge::Right, 1750)] {
+            let (mode, pos) = geometry_after_drag(
+                WidgetDisplayMode::Docked(edge),
+                (x, 300),
+                pill,
+                area,
+                scale,
+            )
+            .unwrap();
+            assert_eq!(mode, WidgetDisplayMode::Compact);
+            assert_eq!(detect_snap_edge(pos, compact, area, 30), None);
+        }
+    }
+
+    #[test]
+    fn expanded_window_fits_above_the_taskbar_at_double_scaling() {
+        let area = MonitorRect {
+            left: 0,
+            top: 0,
+            width: 1920,
+            height: 1040,
+        };
+        let expanded = widget_size_for(WidgetDisplayMode::Expanded, area, 2.0);
+        assert_eq!(expanded, (848, 1040));
+        assert_eq!(
+            expanded_position_from_compact((1110, 700), (760, 280), expanded, area),
+            (1022, 0),
+        );
     }
 
     #[test]

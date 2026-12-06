@@ -13,6 +13,7 @@ describe('quickKeySequence', () => {
     expect(quickKeySequence('escape', false)).toBe(AGENT_INTERRUPT_SEQUENCE);
     expect(quickKeySequence('shiftTab', false)).toBe(REVERSE_TAB_SEQUENCE);
     expect(quickKeySequence('tab', false)).toBe('\t');
+    expect(quickKeySequence('backspace', false)).toBe('\x7f');
     expect(quickKeySequence('enter', false)).toBe('\r');
     expect(quickKeySequence('ctrlC', false)).toBe('\x03');
   });

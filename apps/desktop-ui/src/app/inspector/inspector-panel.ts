@@ -47,11 +47,10 @@ const EVENT_LABELS: Readonly<Record<string, string>> = {
 const DEFAULT_ALERT_THRESHOLD = 80;
 
 /** The collapsible sections below the overview; the overview itself is always open. */
-type SectionKey = 'agents' | 'details' | 'changes' | 'quota' | 'activity';
+type SectionKey = 'details' | 'changes' | 'quota' | 'activity';
 
 /** What opens on a first run: the code changes, since that is what a working Agent produces. */
 const DEFAULT_SECTIONS: Record<SectionKey, boolean> = {
-  agents: false,
   details: false,
   changes: true,
   quota: false,

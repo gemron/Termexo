@@ -27,6 +27,7 @@ export interface VisualViewportLike extends EventTarget {
 }
 
 const VIEWPORT_EVENTS = ['resize', 'scroll'] as const;
+const WINDOW_EVENTS = ['resize', 'pageshow'] as const;
 
 /** Starts following the visual viewport and returns the function that stops it. */
 export function trackVisualViewport(
@@ -43,7 +44,9 @@ export function trackVisualViewport(
   const apply = (): void => {
     const zoomed = Math.abs(viewport.scale - 1) > ZOOM_TOLERANCE;
     // Scaled back up, so pinch-zooming leaves the page its size and only the keyboard shrinks it.
-    const height = `${Math.round(viewport.height * viewport.scale)}px`;
+    const visibleHeight = Math.round(viewport.height * viewport.scale);
+    if (!Number.isFinite(visibleHeight) || visibleHeight <= 0) return;
+    const height = `${visibleHeight}px`;
     // iOS pans the page up to reveal the focused field. Following that pan keeps the page lined up
     // with what is on screen; while zoomed the pan is the user's own, and following it would move
     // the content away from wherever they scroll to.
@@ -63,11 +66,20 @@ export function trackVisualViewport(
   for (const type of VIEWPORT_EVENTS) {
     viewport.addEventListener(type, apply);
   }
+  // An embedded browser or a restored tab can change size without dispatching a viewport event.
+  for (const type of WINDOW_EVENTS) {
+    window.addEventListener(type, apply);
+  }
+  root.ownerDocument.addEventListener('visibilitychange', apply);
 
   return () => {
     for (const type of VIEWPORT_EVENTS) {
       viewport.removeEventListener(type, apply);
     }
+    for (const type of WINDOW_EVENTS) {
+      window.removeEventListener(type, apply);
+    }
+    root.ownerDocument.removeEventListener('visibilitychange', apply);
     root.removeAttribute(VISUAL_VIEWPORT_TRACKED_ATTRIBUTE);
     root.style.removeProperty(VISUAL_VIEWPORT_HEIGHT_PROPERTY);
     root.style.removeProperty(VISUAL_VIEWPORT_OFFSET_PROPERTY);

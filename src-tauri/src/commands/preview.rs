@@ -174,7 +174,7 @@ fn read_preview(
         "pdf" => ("pdf", "application/pdf"),
         "md" | "markdown" | "mdx" => ("markdown", "text/markdown"),
         "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "rtf"
-        | "exe" | "dll" | "zip" | "gz" | "7z" | "mp4" | "mp3" | "woff" | "ttf" => {
+        | "exe" | "msi" | "dll" | "zip" | "gz" | "7z" | "mp4" | "mp3" | "woff" | "ttf" => {
             ("unsupported", "application/octet-stream")
         }
         _ => ("text", "text/plain"),
@@ -275,6 +275,12 @@ mod tests {
             "iVBORw=="
         );
         assert_eq!(list_directory(&root, "").unwrap().entries.len(), 5);
+        std::fs::create_dir(root.join("bundle")).unwrap();
+        std::fs::write(root.join("bundle/install.msi"), [0, 1, 2]).unwrap();
+        let installer = read_preview(&root, "bundle/install.msi", Some("bundle")).unwrap();
+        assert_eq!(installer.kind, "unsupported");
+        assert!(installer.path.ends_with("install.msi"));
+        assert!(!installer.used_continuation);
         std::fs::remove_dir_all(root).unwrap();
     }
 }

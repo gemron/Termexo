@@ -1,4 +1,4 @@
-import { Component, computed, input, output, viewChildren } from '@angular/core';
+import { Component, computed, input, output, signal, viewChildren } from '@angular/core';
 
 import { ManagedAgentType } from '../core/models/agent.models';
 import { terminalCommonAction, type CommonActionTerminalRequest } from '../core/models/common-action';
@@ -15,6 +15,8 @@ import {
 import { WorkspaceOnboardingComponent } from '../workspace/workspace-onboarding';
 import { DEFAULT_TERMINAL_FONT_NAME } from './terminal-font';
 import { TerminalPanelComponent } from './terminal-panel';
+import type { TerminalScreenSnapshot } from './terminal-screen-snapshot';
+import type { TerminalCloseRequest } from './terminal-close-request';
 
 @Component({
   selector: 'app-terminal-workbench',
@@ -43,8 +45,20 @@ export class TerminalWorkbenchComponent {
   readonly themeColor = input<string>();
   readonly gridColumns = input(DEFAULT_TERMINAL_GRID_DIMENSION);
   readonly gridRows = input(DEFAULT_TERMINAL_GRID_DIMENSION);
+  readonly switcherOpen = input(false);
+  readonly sessionMenuOpen = input(false);
 
   readonly terminalSelected = output<string>();
+  readonly terminalClosed = output<TerminalCloseRequest>();
+  readonly terminalFocusRequested = output<string>();
+  readonly terminalLayoutFillRequested = output<string>();
+  readonly terminalCompletionConfirmed = output<string>();
+  readonly terminalRenamed = output<{ terminalId: string; name: string }>();
+  readonly terminalModelSwitchRequested = output<string>();
+  readonly terminalSwitcherRequested = output<void>();
+  readonly terminalSwitcherWheelRequested = output<WheelEvent>();
+  readonly terminalSessionMenuRequested = output<HTMLButtonElement>();
+  readonly terminalSwapRequested = output<{ sourceId: string; targetId: string }>();
   /** Which of the empty state's launch options was picked; the host opens it. */
   readonly launchRequested = output<AgentType>();
   readonly installRequested = output<ManagedAgentType>();
@@ -55,6 +69,12 @@ export class TerminalWorkbenchComponent {
   readonly terminalInput = output<{ terminalId: string; data: string }>();
   readonly terminalOutput = output<{ terminalId: string; data: string }>();
 
+  protected readonly draggedPaneId = signal<string | null>(null);
+  protected readonly dropTargetPaneId = signal<string | null>(null);
+  protected readonly switchableTerminalCount = computed(() => {
+    const visible = new Set(this.visibleTerminalIds());
+    return this.terminals().filter((terminal) => !visible.has(terminal.id)).length;
+  });
   protected readonly renderedGridColumns = computed(() =>
     Math.min(
       normalizeTerminalGridDimension(this.gridColumns()),
@@ -70,6 +90,57 @@ export class TerminalWorkbenchComponent {
 
   focusActiveTerminal(): void {
     this.panels().find((panel) => panel.active() && panel.visible())?.focus();
+  }
+
+  startTerminalRename(terminalId: string): boolean {
+    const panel = this.panels().find((item) => item.session().id === terminalId && item.visible());
+    if (!panel) return false;
+    panel.startRename();
+    return true;
+  }
+
+  captureScreenSnapshots(maxRows = 28, maxCols = 110): Record<string, TerminalScreenSnapshot> {
+    const snapshots: Record<string, TerminalScreenSnapshot> = {};
+    for (const panel of this.panels()) {
+      const snapshot = panel.captureScreenSnapshot(maxRows, maxCols);
+      if (snapshot) {
+        snapshots[panel.session().id] = snapshot;
+      }
+    }
+    return snapshots;
+  }
+
+  protected startPaneDrag(terminalId: string): void {
+    this.draggedPaneId.set(terminalId);
+    this.dropTargetPaneId.set(null);
+  }
+
+  protected trackPaneDragOver(terminalId: string): void {
+    const source = this.draggedPaneId();
+    if (!source || source === terminalId) {
+      this.dropTargetPaneId.set(null);
+      return;
+    }
+    this.dropTargetPaneId.set(terminalId);
+  }
+
+  protected clearPaneDragTarget(terminalId: string): void {
+    if (this.dropTargetPaneId() === terminalId) {
+      this.dropTargetPaneId.set(null);
+    }
+  }
+
+  protected dropOnPane(targetId: string): void {
+    const sourceId = this.draggedPaneId();
+    this.draggedPaneId.set(null);
+    this.dropTargetPaneId.set(null);
+    if (!sourceId || sourceId === targetId) return;
+    this.terminalSwapRequested.emit({ sourceId, targetId });
+  }
+
+  protected endPaneDrag(): void {
+    this.draggedPaneId.set(null);
+    this.dropTargetPaneId.set(null);
   }
 
   protected commonAction(terminal: TerminalSession): CommonAction | undefined {

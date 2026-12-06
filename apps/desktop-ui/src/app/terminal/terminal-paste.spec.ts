@@ -15,7 +15,12 @@ const writeText = vi.fn();
 interface ClipboardHandlers {
   terminal: Terminal;
   replayGate: TerminalReplayGate;
+  runtimeReady: boolean;
+  attachedRevision: number | null;
+  imageUpload(): { phase: string; percent: number | null } | null;
+  pasteRemoteImage(image: Blob): Promise<void>;
   handleCustomKey(event: KeyboardEvent): boolean;
+  handleBrowserPaste(event: ClipboardEvent): void;
   handleContextMenu(event: MouseEvent): void;
   pasteFromClipboard(): Promise<void>;
   copyForProgram(payload: string): boolean;
@@ -25,6 +30,7 @@ describe('terminal clipboard interactions', () => {
   let fixture: ComponentFixture<TerminalPanelComponent>;
   let handlers: ClipboardHandlers;
   const write = vi.fn();
+  const pasteImage = vi.fn();
   const session: TerminalSession = {
     id: 'paste-terminal',
     name: 'PowerShell',
@@ -46,12 +52,13 @@ describe('terminal clipboard interactions', () => {
       },
     };
     write.mockResolvedValue(undefined);
+    pasteImage.mockResolvedValue(undefined);
     vi.mocked(readText).mockResolvedValue('  中文\r\nsecond line\t ');
     TestBed.configureTestingModule({
       providers: [
         {
           provide: TerminalGatewayService,
-          useValue: { write, setPalette: vi.fn(), onReconnected: () => () => undefined },
+          useValue: { write, pasteImage, setPalette: vi.fn(), onReconnected: () => () => undefined },
         },
         { provide: PtyBackendService, useValue: { backend: signal(null) } },
       ],
@@ -73,7 +80,68 @@ describe('terminal clipboard interactions', () => {
     fixture?.destroy();
     handlers?.terminal.dispose();
     delete (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];
+    document.querySelectorAll('meta[name="termexo-remote"]').forEach((element) => element.remove());
     vi.restoreAllMocks();
+  });
+
+  function openRemoteTerminal() {
+    fixture.destroy();
+    handlers.terminal.dispose();
+    const marker = document.createElement('meta');
+    marker.name = 'termexo-remote';
+    marker.content = JSON.stringify({ version: '0.21.3', secure: false });
+    document.head.append(marker);
+    fixture = TestBed.createComponent(TerminalPanelComponent);
+    fixture.componentRef.setInput('session', session);
+    handlers = fixture.componentInstance as unknown as ClipboardHandlers;
+    fixture.detectChanges();
+    handlers.attachedRevision = 5;
+    handlers.runtimeReady = true;
+  }
+
+  function browserPaste(text: string, files: File[] = []): ClipboardEvent {
+    const event = new Event('paste', { cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(event, 'clipboardData', {
+      value: { files, items: [], getData: () => text },
+    });
+    return event;
+  }
+
+  it('lets the browser supply a remote Ctrl+V or Cmd+V paste and sends only the image', async () => {
+    openRemoteTerminal();
+    for (const modifiers of [{ ctrlKey: true }, { metaKey: true }]) {
+      const key = new KeyboardEvent('keydown', { key: 'v', ...modifiers, cancelable: true });
+      expect(handlers.handleCustomKey(key)).toBe(false);
+      expect(key.defaultPrevented).toBe(false);
+    }
+    const image = new File(['fixture'], 'image.png', { type: 'image/png' });
+    const event = browserPaste('text representation', [image]);
+    let acknowledge!: () => void;
+    pasteImage.mockImplementationOnce(() => new Promise<void>((resolve) => { acknowledge = resolve; }));
+    handlers.handleBrowserPaste(event);
+    expect(handlers.imageUpload()).toEqual({ phase: 'reading', percent: null });
+    await vi.waitFor(() => expect(pasteImage).toHaveBeenCalledExactlyOnceWith(session, 5, btoa('fixture')));
+    expect(handlers.imageUpload()).toEqual({ phase: 'sending', percent: null });
+    expect(event.defaultPrevented).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+    acknowledge();
+    await vi.waitFor(() => expect(handlers.imageUpload()).toBeNull());
+  });
+
+  it('clears the image upload progress when the host rejects the image', async () => {
+    openRemoteTerminal();
+    pasteImage.mockRejectedValueOnce(new Error('connection closed'));
+    await expect(handlers.pasteRemoteImage(new Blob(['fixture']))).rejects.toThrow('connection closed');
+    expect(handlers.imageUpload()).toBeNull();
+  });
+
+  it('keeps a remote clipboard paste containing only text unchanged', async () => {
+    openRemoteTerminal();
+    const event = browserPaste('  中文\r\nsecond line\t ');
+    handlers.handleBrowserPaste(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, '  中文\r\nsecond line\t ');
+    expect(pasteImage).not.toHaveBeenCalled();
   });
 
   for (const combination of [

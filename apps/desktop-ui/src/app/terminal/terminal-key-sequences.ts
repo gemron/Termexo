@@ -36,6 +36,7 @@ export type QuickKey =
   | 'escape'
   | 'tab'
   | 'shiftTab'
+  | 'backspace'
   | 'enter'
   | 'ctrlC'
   | 'ctrlO'
@@ -79,10 +80,11 @@ export function terminalKeySequence(event: KeyLike): string | null {
 }
 
 /** Clipboard paste belongs to the terminal input, including full-screen agent prompts. */
-export function terminalPasteShortcut(event: KeyLike): boolean {
-  if (event.type !== 'keydown' || event.altKey || event.metaKey) {
+export function terminalPasteShortcut(event: KeyLike, browser = false): boolean {
+  if (event.type !== 'keydown' || event.altKey) {
     return false;
   }
+  if (event.metaKey) return browser && !event.ctrlKey && event.key.toLowerCase() === 'v';
   return (
     (event.ctrlKey && event.key.toLowerCase() === 'v') ||
     (!event.ctrlKey && event.shiftKey && event.key === 'Insert')

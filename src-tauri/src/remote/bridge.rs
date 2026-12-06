@@ -142,6 +142,7 @@ pub const REMOTE_ALLOWED: &[&str] = &[
     "create_terminal",
     "attach_terminal",
     "write_terminal",
+    "paste_terminal_image",
     "resize_terminal",
     "set_terminal_palette",
     "close_terminal",
@@ -451,6 +452,7 @@ mod tests {
         for command in [
             "create_terminal",
             "write_terminal",
+            "paste_terminal_image",
             "resize_terminal",
             "set_terminal_palette",
             "close_terminal",

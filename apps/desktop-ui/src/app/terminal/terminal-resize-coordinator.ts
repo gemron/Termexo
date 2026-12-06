@@ -44,13 +44,17 @@ export class TerminalResizeCoordinator {
     }, this.debounceMs);
   }
 
-  dispose(): void {
-    this.disposed = true;
+  cancelPending(): void {
     this.pending = undefined;
     if (this.timerId !== undefined) {
       clearTimeout(this.timerId);
       this.timerId = undefined;
     }
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.cancelPending();
   }
 
   private async flush(): Promise<void> {

@@ -1,6 +1,6 @@
 [package]
 name = "termexo"
-version = "0.21.3"
+version = "0.21.4"
 description = "Local-first AI coding workspace"
 authors = ["Termexo contributors"]
 edition = "2021"
@@ -84,6 +84,7 @@ windows = { version = "0.61.3", features = [
     "Win32_System_JobObjects",
     "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }

@@ -49,6 +49,26 @@ export class HandoffService {
     );
   }
 
+  /** Returns the last few readable lines captured from a terminal for lightweight card previews. */
+  previewLines(terminalId: string, maxLines = 7): string[] {
+    const raw = this.outputTails.get(terminalId);
+    if (!raw) return [];
+    const slice = raw.slice(-4000);
+    const cleaned = slice
+      .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+      .replace(/(?:\x1b\[|\x9b)[0-9:;?]*[ -/]*[@-~]/g, '')
+      .replace(/\x1b[@-Z\\-_]/g, '');
+    const lines: string[] = [];
+    for (const rawLine of cleaned.split('\n')) {
+      const resolved = rawLine.includes('\r') ? rawLine.split('\r').at(-1) ?? '' : rawLine;
+      const text = resolved.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').trimEnd();
+      if (text.trim()) {
+        lines.push(text.length > 72 ? `${text.slice(0, 71)}…` : text);
+      }
+    }
+    return lines.slice(-maxLines);
+  }
+
   async generate(
     workspace: Workspace,
     scope: 'terminal' | 'workspace',

@@ -2,14 +2,170 @@
   class="terminal-panel card bg-base-200"
   [attr.aria-label]="session().name"
   [class.active]="active()"
+  [class.multi-pane]="multiPane()"
+  [class.is-pane-dragging]="paneDragging()"
+  [class.is-pane-drop-target]="paneDropTarget()"
+  [attr.data-terminal-id]="session().id"
   [attr.data-status]="session().status"
   [attr.data-tone]="statusTone()"
   (mousedown)="focus()"
+  (dragover)="handlePaneDragOver($event)"
+  (dragleave)="handlePaneDragLeave($event)"
+  (drop)="handlePaneDrop($event)"
 >
   @if (readOnly()) {
     <header class="read-only-header">
       <strong [title]="session().name">{{ session().name }}</strong>
       <span>{{ statusLabel(session().status) }}</span>
+    </header>
+  } @else if (multiPane()) {
+    <header
+      class="pane-header"
+      [draggable]="!renaming()"
+      (dragstart)="startPaneDrag($event)"
+      (dragend)="paneDragEnded.emit()"
+      (pointerdown)="startTouchPaneDrag($event)"
+      (pointermove)="moveTouchPaneDrag($event)"
+      (pointerup)="finishTouchPaneDrag($event)"
+      (pointercancel)="cancelTouchPaneDrag($event)"
+    >
+      <div class="pane-identity">
+        @if (paneSlotNumber(); as slotNumber) {
+          <span class="pane-slot-badge" [class.active]="active()" aria-hidden="true">{{ slotNumber }}</span>
+        }
+        @if (active() && switchableCount() > 0) {
+          <button
+            type="button"
+            class="pane-switcher-btn"
+            data-testid="tab-overflow-toggle"
+            aria-haspopup="dialog"
+            [attr.aria-expanded]="switcherOpen()"
+            [attr.aria-controls]="switcherOpen() ? 'workbench-overflow-tabs' : null"
+            [title]="'terminal.moreTabs' | t: { count: switchableCount() }"
+            [attr.aria-label]="'terminal.moreTabs' | t: { count: switchableCount() }"
+            (mousedown)="$event.stopPropagation()"
+            (click)="$event.stopPropagation(); switcherRequested.emit()"
+            (wheel)="switcherWheelRequested.emit($event)"
+          >
+            <app-icon name="layout" [size]="11" />
+            <span>{{ switchableCount() }}</span>
+            <app-icon class="pane-switcher-chevron" name="chevron-down" [size]="10" />
+          </button>
+        }
+        <span class="pane-agent-mark" [attr.data-agent]="session().agentType" aria-hidden="true">
+          <app-icon [name]="agentIcon()" [size]="12" />
+        </span>
+        @if (renaming()) {
+          <input
+            #paneRenameInput
+            class="pane-rename-input"
+            type="text"
+            [value]="session().name"
+            [attr.aria-label]="'terminal.rename' | t"
+            (click)="$event.stopPropagation()"
+            (mousedown)="$event.stopPropagation()"
+            (keydown.enter)="$event.preventDefault(); commitRename(paneRenameInput.value)"
+            (keydown.escape)="$event.stopPropagation(); renaming.set(false)"
+            (blur)="commitRename(paneRenameInput.value)"
+          />
+        } @else {
+          <strong
+            class="pane-title"
+            [title]="session().name + ' · ' + ('terminal.renameHint' | t)"
+            (dblclick)="$event.stopPropagation(); startRename()"
+          >{{ session().name }}</strong>
+        }
+        @if (session().status === 'COMPLETED') {
+          <button
+            type="button"
+            class="pane-status-pill pane-confirm-pill"
+            [attr.data-testid]="active() ? 'terminal-completion-confirm' : null"
+            [title]="'terminal.confirmCompleted' | t"
+            (mousedown)="$event.stopPropagation()"
+            (click)="$event.stopPropagation(); completionConfirmed.emit(session().id)"
+          >
+            <app-icon name="check" [size]="11" />
+            <span>{{ 'terminal.confirmCompleted' | t }}</span>
+          </button>
+        } @else {
+          <span
+            class="pane-status-pill"
+            [attr.data-tone]="statusTone()"
+            [title]="statusLabel(session().status)"
+          >
+            <i class="pane-status-dot" aria-hidden="true"></i>
+            <span>{{ statusLabel(session().status) }}</span>
+          </span>
+        }
+      </div>
+      <div class="pane-meta">
+        @if (session().autoConfirm) {
+          <span class="pane-auto-chip" [title]="'terminal.autoConfirmActive' | t">AUTO</span>
+        }
+        @if (canSwitchModel()) {
+          @let modelLabel = session().model || ('common.defaultModel' | t);
+          <button
+            type="button"
+            class="pane-model-chip"
+            [attr.data-testid]="active() ? 'terminal-model-switch' : null"
+            [title]="modelLabel + ' · ' + ('terminal.switchThisModel' | t)"
+            (mousedown)="$event.stopPropagation()"
+            (click)="$event.stopPropagation(); modelSwitchRequested.emit(session().id)"
+          >
+            <span>{{ modelLabel }}</span>
+          </button>
+        } @else if (session().model) {
+          <span class="pane-model-chip readonly" [title]="session().model">{{ session().model }}</span>
+        }
+        <div class="pane-quick-actions" (mousedown)="$event.stopPropagation()">
+          @if (active()) {
+            <button
+              #paneSessionMenuBtn
+              type="button"
+              class="pane-action-btn pane-session-menu-btn"
+              data-testid="terminal-session-menu"
+              aria-haspopup="menu"
+              [attr.aria-expanded]="sessionMenuOpen()"
+              [attr.aria-controls]="sessionMenuOpen() ? 'terminal-session-actions' : null"
+              [title]="'terminal.sessionActions' | t"
+              [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + session().name"
+              (click)="$event.stopPropagation(); sessionMenuRequested.emit(paneSessionMenuBtn)"
+            >
+              <app-icon name="chevron-down" [size]="11" />
+            </button>
+          }
+          <button
+            type="button"
+            class="pane-action-btn"
+            data-testid="pane-fill-toggle"
+            [title]="'terminal.fillLayout' | t"
+            [attr.aria-label]="'terminal.fillLayout' | t"
+            (click)="$event.stopPropagation(); layoutFillRequested.emit(session().id)"
+          >
+            <app-icon name="square" [size]="11" />
+          </button>
+          <button
+            type="button"
+            class="pane-action-btn"
+            data-testid="pane-focus-toggle"
+            [title]="'terminal.maximize' | t"
+            [attr.aria-label]="'terminal.maximize' | t"
+            (click)="$event.stopPropagation(); focusModeRequested.emit(session().id)"
+          >
+            <app-icon name="maximize" [size]="11" />
+          </button>
+          <button
+            type="button"
+            class="pane-action-btn pane-close-btn"
+            data-testid="pane-close"
+            [title]="'terminal.close' | t"
+            [attr.aria-label]="'terminal.close' | t"
+            (click)="$event.stopPropagation(); closeRequested.emit({ terminalId: session().id, event: $event })"
+          >
+            <app-icon name="x" [size]="12" />
+          </button>
+        </div>
+      </div>
     </header>
   }
   @if (commonAction(); as action) {
@@ -56,6 +212,21 @@
   -->
   <div class="terminal-frame">
     <div #terminal class="terminal-host" [class.touch-terminal-input]="touchInput" [attr.aria-label]="'terminal.aria' | t"></div>
+    @if (imageUpload(); as upload) {
+      <div class="terminal-image-upload">
+        <div>
+          <span role="status">{{ (upload.phase === 'reading' ? 'terminal.imageReading' : 'terminal.imageSending') | t }}</span>
+          @if (upload.percent !== null) {
+            <span aria-hidden="true">{{ upload.percent }}%</span>
+          }
+        </div>
+        <progress
+          max="100"
+          [attr.value]="upload.percent"
+          [attr.aria-label]="(upload.phase === 'reading' ? 'terminal.imageReading' : 'terminal.imageSending') | t"
+        ></progress>
+      </div>
+    }
     @if (startupVisible() && (session().status === 'STARTING' || session().status === 'RUNNING')) {
       <div class="terminal-startup" role="status" aria-live="polite">
         <span class="terminal-startup-spinner" aria-hidden="true"></span>
@@ -82,6 +253,8 @@
       [disabled]="mobileInputDisabled()"
       [sendText]="sendMobileText"
       [sendRaw]="sendMobileRaw"
+      [pasteImage]="remoteOutput ? pasteRemoteImage : null"
+      (focusout)="refitAfterMobileInputBlur()"
       (quickKey)="sendQuickKey($event)"
     />
   }

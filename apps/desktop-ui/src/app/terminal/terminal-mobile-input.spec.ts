@@ -57,6 +57,50 @@ describe('mobile terminal input', () => {
     expect(view.text()).toBe('');
   });
 
+  it('uses the backspace button to edit a draft at its caret and to erase in the terminal when empty', () => {
+    const { fixture, view, send } = create();
+    const quickKey = vi.fn();
+    fixture.componentInstance.quickKey.subscribe(quickKey);
+    const input = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    const backspace = fixture.nativeElement.querySelector('[data-quick-key="backspace"]') as HTMLButtonElement;
+
+    input.value = '中👩‍💻末';
+    input.dispatchEvent(new Event('input'));
+    input.setSelectionRange(input.value.length - 1, input.value.length - 1);
+    backspace.click();
+    expect(view.text()).toBe('中末');
+    expect(input.selectionStart).toBe(1);
+    expect(quickKey).not.toHaveBeenCalled();
+
+    input.select();
+    backspace.click();
+    expect(view.text()).toBe('');
+    backspace.click();
+    expect(quickKey).toHaveBeenCalledExactlyOnceWith('backspace');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('pastes a remote image into the terminal and waits for a separate send', async () => {
+    const { fixture, view, send } = create();
+    const pasteImage = vi.fn().mockResolvedValue(undefined);
+    const sendRaw = vi.fn().mockResolvedValue(undefined);
+    fixture.componentRef.setInput('pasteImage', pasteImage);
+    fixture.componentRef.setInput('sendRaw', sendRaw);
+    fixture.detectChanges();
+    const textarea = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    const image = new File(['fixture'], 'image.png', { type: 'image/png' });
+    const paste = new Event('paste', { cancelable: true, bubbles: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [image], items: [] } });
+    textarea.dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(true);
+    await fixture.whenStable();
+    expect(pasteImage).toHaveBeenCalledExactlyOnceWith(image);
+    expect(sendRaw).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    await view.send();
+    expect(sendRaw).toHaveBeenCalledExactlyOnceWith('\r');
+  });
+
   it('shows filtered slash-command hints when typing / and supports selection and direct CLI trigger', async () => {
     const send = vi.fn().mockResolvedValue(undefined);
     const sendRaw = vi.fn().mockResolvedValue(undefined);

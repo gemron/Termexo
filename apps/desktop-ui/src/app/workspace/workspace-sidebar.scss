@@ -24,14 +24,34 @@
   min-height: var(--panel-header-height, 36px);
   flex: none;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 6px;
   padding: 0 8px 0 var(--native-window-inset, 10px);
   border-bottom: 1px solid color-mix(in oklab, var(--accent) 12%, var(--border));
   background: color-mix(in oklab, var(--surface-0) 84%, var(--surface-1));
+}
 
-  > button {
-    flex: none;
-  }
+.sidebar-heading-actions {
+  --overflow-trigger-size: 24px;
+
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 2px;
+  border: 1px solid color-mix(in oklab, var(--border) 72%, transparent);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--surface-1) 58%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 4%, transparent);
+}
+
+.sidebar-collapse-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
 }
 
 .sidebar-tools {
@@ -189,12 +209,35 @@ nav {
   select {
     width: 100%;
     min-width: 0;
-    padding: 6px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid color-mix(in oklab, var(--border-strong) 72%, transparent);
+    border-radius: 7px;
     color: var(--text);
-    background: transparent;
+    background: color-mix(in oklab, var(--surface-0) 64%, var(--surface-1));
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 16%);
     font: var(--ui-text-11)/1.2 var(--sans);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+
+    &:focus-visible {
+      outline: none;
+      border-color: color-mix(in srgb, var(--accent) 68%, var(--border));
+      box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 12%, transparent);
+    }
+  }
+
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-inline-end: 26px;
+    cursor: pointer;
+
+    option {
+      color: var(--text);
+      background: var(--surface-raised);
+    }
   }
 }
 
@@ -242,40 +285,102 @@ nav {
   min-width: 0;
   width: 100%;
   gap: 5px;
-  flex-basis: 100%;
-  padding: 6px;
+  margin-top: 3px;
+  padding: 7px 4px 4px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 62%, transparent);
   color: var(--text-muted);
   font-size: var(--ui-text-10);
+}
+
+.workspace-move-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 2px;
+  color: var(--text-muted);
+  font-size: var(--ui-text-10);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.workspace-select-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
 
   select {
+    display: block;
     width: 100%;
     min-width: 0;
-    padding: 5px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    height: 29px;
+    padding: 0 26px 0 9px;
+    border: 1px solid color-mix(in oklab, var(--border-strong) 72%, transparent);
+    border-radius: 7px;
     color: var(--text);
-    background: var(--surface-1);
-    font: var(--ui-text-11)/1.4 var(--sans);
+    background: color-mix(in oklab, var(--surface-0) 60%, var(--surface-1));
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 16%);
+    font: 500 var(--ui-text-11)/1 var(--sans);
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease,
+      box-shadow 140ms ease;
+
+    &:hover {
+      border-color: color-mix(in oklab, var(--border-strong) 94%, var(--accent) 18%);
+      background: color-mix(in oklab, var(--surface-1) 82%, var(--surface-raised));
+    }
+
+    &:focus-visible {
+      outline: none;
+      border-color: color-mix(in srgb, var(--accent) 68%, var(--border));
+      box-shadow:
+        0 0 0 3px color-mix(in oklab, var(--accent) 13%, transparent),
+        inset 0 1px 2px rgb(0 0 0 / 10%);
+    }
+
+    option {
+      color: var(--text);
+      background: var(--surface-raised);
+    }
+  }
+
+  .select-chevron {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    color: var(--text-muted);
+    transform: translateY(-50%);
+    pointer-events: none;
+    transition: color 140ms ease;
+  }
+
+  &:hover .select-chevron,
+  &:focus-within .select-chevron {
+    color: var(--text);
   }
 }
 
 .workspace-list .folder-actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-auto-flow: row;
+  display: flex;
+  flex-direction: column;
   align-items: stretch;
-  justify-content: stretch;
-  gap: 3px;
+  gap: 2px;
 }
 
 .workspace-list .workspace-action.folder-action {
   display: flex;
   width: 100%;
-  height: auto;
-  min-height: 28px;
+  height: 30px;
+  min-height: 30px;
   justify-content: flex-start;
-  gap: 7px;
-  padding: 5px 7px;
+  gap: 8px;
+  padding: 0 7px;
   font-size: var(--ui-text-11);
 }
 
@@ -398,6 +503,12 @@ nav {
     .workspace-copy strong {
       font-weight: 650;
     }
+  }
+
+  &.menu-open:not(.active) {
+    border-color: color-mix(in oklab, var(--border-strong) 78%, transparent);
+    color: var(--text);
+    background: color-mix(in oklab, var(--surface-raised) 76%, var(--surface-1));
   }
 }
 
@@ -620,89 +731,233 @@ nav {
 }
 
 .workspace-actions {
+  position: fixed;
+  z-index: var(--z-popover);
+  inset: auto;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-around;
+  width: 224px;
+  max-height: min(360px, 70vh);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin: 0;
   padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-field);
-  background: var(--surface-2);
+  overflow: auto;
+  border: 1px solid color-mix(in oklab, var(--border-strong) 84%, var(--accent) 14%);
+  border-radius: 12px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--surface-raised) 96%, var(--surface-1)) 0%,
+    color-mix(in oklab, var(--surface-1) 96%, var(--surface-0)) 100%
+  );
+  box-shadow:
+    0 18px 44px rgb(0 0 0 / 52%),
+    0 0 0 1px color-mix(in srgb, white 4%, transparent),
+    inset 0 1px 0 color-mix(in srgb, white 8%, transparent);
+  backdrop-filter: blur(20px) saturate(140%);
+  transform-origin: top right;
+  animation: workspace-actions-in 170ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.workspace-more {
+@keyframes workspace-actions-in {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.workspace-actions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.workspace-actions-danger {
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in oklab, var(--border) 58%, transparent);
+}
+
+.workspace-list .workspace-entry > .workspace-more {
   position: absolute;
   z-index: 2;
-  right: 4px;
-  top: 8px;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 28px;
+  right: 6px;
+  top: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  min-height: 24px;
   padding: 0;
-  border: 0;
-  border-radius: var(--radius-field);
+  gap: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
   color: var(--text-muted);
   background: transparent;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 140ms ease;
+  transition:
+    opacity 140ms ease,
+    color 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 
   &:hover,
-  &[aria-expanded='true'] {
+  &:focus-visible {
+    border-color: color-mix(in oklab, var(--border-strong) 70%, transparent);
     color: var(--text);
-    background: var(--surface-2);
+    background: color-mix(in oklab, var(--surface-raised) 90%, transparent);
+  }
+
+  &[aria-expanded='true'] {
+    border-color: color-mix(in oklab, var(--workspace-color) 38%, var(--border-strong));
+    color: color-mix(in srgb, var(--workspace-color) 88%, white);
+    background: color-mix(in oklab, var(--workspace-color) 18%, var(--surface-raised));
+    box-shadow: inset 0 1px 0 color-mix(in srgb, white 10%, transparent);
   }
 }
 
-.workspace-entry:hover .workspace-more,
-.workspace-entry:focus-within .workspace-more,
-.workspace-more[aria-expanded='true'] {
+.workspace-list .workspace-entry:has(.workspace-agent-statuses) > .workspace-more {
+  top: 6px;
+}
+
+.workspace-list .workspace-entry > .folder-more {
+  top: 5px;
+  right: 5px;
+}
+
+.workspace-list .workspace-entry:hover > .workspace-more,
+.workspace-list .workspace-entry:focus-within > .workspace-more,
+.workspace-list .workspace-entry > .workspace-more[aria-expanded='true'] {
   opacity: 1;
   pointer-events: auto;
 }
 
 @media (hover: none) {
-  .workspace-more {
+  .workspace-list .workspace-entry > .workspace-more {
     opacity: 1;
     pointer-events: auto;
   }
 }
 
 .workspace-list .workspace-action {
-  display: grid;
-  width: 22px;
-  min-width: 22px;
-  height: 22px;
-  min-height: 22px;
-  flex: 0 0 22px;
-  padding: 0;
-  place-items: center;
-  border: 0;
-  border-radius: 3px;
-  color: var(--text-muted);
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text-secondary);
   background: transparent;
+  font-size: var(--ui-text-11);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    color 130ms ease,
+    background-color 130ms ease,
+    border-color 130ms ease;
 
-  &:hover,
-  &:focus-visible {
-    color: var(--text-secondary);
-    background: color-mix(in srgb, var(--workspace-color) 10%, transparent);
+  .action-icon {
+    display: grid;
+    width: 20px;
+    height: 20px;
+    flex: none;
+    place-items: center;
+    border-radius: 5px;
+    color: var(--text-muted);
+    background: color-mix(in oklab, var(--surface-2) 64%, transparent);
+    transition:
+      color 130ms ease,
+      background-color 130ms ease;
+  }
+
+  .action-label {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .action-badge {
+    width: 6px;
+    height: 6px;
+    flex: none;
+    border-radius: 999px;
+    background: var(--warning);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--warning) 65%, transparent);
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    border-color: color-mix(in oklab, var(--border-strong) 62%, transparent);
+    color: var(--text);
+    background: color-mix(in oklab, var(--surface-2) 86%, transparent);
+
+    .action-icon {
+      color: var(--text);
+      background: color-mix(in oklab, var(--workspace-color) 16%, var(--surface-raised));
+    }
+  }
+
+  &:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
   }
 }
 
-.favorite.selected {
-  color: var(--warning);
+.workspace-list .workspace-action.favorite.selected {
+  color: color-mix(in srgb, var(--warning) 86%, var(--text));
+
+  .action-icon {
+    color: var(--warning);
+    background: color-mix(in oklab, var(--warning) 16%, transparent);
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    border-color: color-mix(in oklab, var(--warning) 28%, var(--border));
+    background: color-mix(in oklab, var(--warning) 10%, var(--surface-2));
+  }
 }
 
-.delete:hover,
-.delete:focus-visible {
-  color: var(--color-error);
-  background: color-mix(in srgb, var(--color-error) 12%, transparent);
+.workspace-list .workspace-action.delete {
+  color: color-mix(in srgb, var(--color-error) 72%, var(--text-secondary));
+
+  .action-icon {
+    color: color-mix(in srgb, var(--color-error) 76%, var(--text-muted));
+    background: color-mix(in oklab, var(--color-error) 10%, transparent);
+  }
+
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
+    border-color: color-mix(in oklab, var(--color-error) 30%, transparent);
+    color: var(--color-error);
+    background: color-mix(in oklab, var(--color-error) 12%, transparent);
+
+    .action-icon {
+      color: var(--color-error);
+      background: color-mix(in oklab, var(--color-error) 18%, transparent);
+    }
+  }
 }
 
-.edit {
-  .workspace-item.active + .workspace-actions & {
-    color: color-mix(in srgb, var(--workspace-color) 72%, var(--text));
+@media (prefers-reduced-motion: reduce) {
+  .workspace-actions {
+    animation: none;
   }
 }
 

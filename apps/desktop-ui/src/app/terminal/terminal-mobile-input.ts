@@ -2,7 +2,9 @@ import { Component, computed, effect, ElementRef, inject, input, output, signal,
 
 import { I18nService, registerTranslations } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { TERMINAL_SUBMIT_KEY } from '../core/models/terminal-input';
 import type { AgentType } from '../core/models/workspace.models';
+import { clipboardImage } from './terminal-clipboard';
 import type { QuickKey } from './terminal-key-sequences';
 import {
   AGENT_SLASH_COMMANDS,
@@ -18,6 +20,7 @@ interface InlineQuickKey {
 
 const INLINE_QUICK_KEYS: readonly InlineQuickKey[] = [
   { key: 'escape', label: 'Esc' },
+  { key: 'backspace', label: '⌫' },
   { key: 'tab', label: 'Tab' },
   { key: 'shiftTab', label: '⇧Tab' },
   { key: 'up', label: '↑' },
@@ -41,6 +44,11 @@ registerTranslations({
     'terminal.mobileHistoryPrev': 'Previous message',
     'terminal.mobileHistoryLabel': 'Prev',
     'terminal.mobileQuickBar': 'Terminal shortcut keys',
+    'terminal.mobileBackspace': 'Backspace',
+    'terminal.mobileChooseImage': 'Choose an image',
+    'terminal.mobileImageLabel': 'Image',
+    'terminal.mobileImageReady': 'Image pasted. Tap Send to submit.',
+    'terminal.mobileImageFailed': 'Could not paste the image: {error}',
   },
   'zh-CN': {
     'terminal.mobileMessage': '输入 / 命令或消息',
@@ -54,6 +62,11 @@ registerTranslations({
     'terminal.mobileHistoryPrev': '填入上一条已发送消息',
     'terminal.mobileHistoryLabel': '上一条',
     'terminal.mobileQuickBar': '终端常用快捷键',
+    'terminal.mobileBackspace': '退格',
+    'terminal.mobileChooseImage': '选择要粘贴的图片',
+    'terminal.mobileImageLabel': '图片',
+    'terminal.mobileImageReady': '图片已粘贴，点击发送提交。',
+    'terminal.mobileImageFailed': '无法粘贴图片：{error}',
   },
   de: {
     'terminal.mobileMessage': 'Befehl, /Slash oder Nachricht',
@@ -67,6 +80,10 @@ registerTranslations({
     'terminal.mobileHistoryPrev': 'Vorherige Nachricht',
     'terminal.mobileHistoryLabel': 'Zurück',
     'terminal.mobileQuickBar': 'Terminal-Kurztasten',
+    'terminal.mobileChooseImage': 'Bild auswählen',
+    'terminal.mobileImageLabel': 'Bild',
+    'terminal.mobileImageReady': 'Bild eingefügt. Zum Abschicken auf Senden tippen.',
+    'terminal.mobileImageFailed': 'Bild konnte nicht eingefügt werden: {error}',
   },
 });
 
@@ -133,15 +150,34 @@ registerTranslations({
       [attr.aria-label]="'terminal.mobileQuickBar' | t"
       (mousedown)="$event.preventDefault(); $event.stopPropagation()"
     >
+      @if (pasteImage()) {
+        <input
+          #imagePicker
+          type="file"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          hidden
+          (change)="onImageSelected(imagePicker)"
+        />
+        <button
+          type="button"
+          class="quick-chip"
+          [disabled]="disabled() || sending()"
+          [attr.aria-label]="'terminal.mobileChooseImage' | t"
+          (click)="imagePicker.click()"
+        >
+          {{ 'terminal.mobileImageLabel' | t }}
+        </button>
+      }
       @for (item of inlineQuickKeys; track item.key) {
         <button
           type="button"
           class="quick-chip"
           [class.destructive]="item.destructive"
           [attr.data-quick-key]="item.key"
+          [attr.aria-label]="item.key === 'backspace' ? ('terminal.mobileBackspace' | t) : null"
           [disabled]="disabled()"
           (mousedown)="$event.preventDefault()"
-          (click)="quickKey.emit(item.key)"
+          (click)="onQuickKey(item.key)"
         >
           {{ item.label }}
         </button>
@@ -190,6 +226,7 @@ registerTranslations({
         [placeholder]="'terminal.mobileMessage' | t"
         [disabled]="disabled()"
         (input)="onInput($event)"
+        (paste)="onPaste($event)"
         (beforeinput)="onBeforeInput($event)"
         (compositionstart)="onCompositionStart()"
         (compositionend)="onCompositionEnd($event)"
@@ -199,13 +236,18 @@ registerTranslations({
       <button
         type="submit"
         class="send-btn"
-        [disabled]="disabled() || sending() || !text()"
+        [disabled]="disabled() || sending() || (!text() && !imageReady())"
         (mousedown)="$event.preventDefault()"
       >
         {{ 'terminal.mobileSend' | t }}
       </button>
       @if (failed()) {
         <small class="send-error" role="alert">{{ 'terminal.mobileSendFailed' | t }}</small>
+      }
+      @if (imageError()) {
+        <small class="send-error" role="alert">{{ imageError() }}</small>
+      } @else if (imageReady()) {
+        <small class="image-status" role="status">{{ 'terminal.mobileImageReady' | t }}</small>
       }
     </form>
   `,
@@ -403,6 +445,11 @@ registerTranslations({
       color: var(--danger, var(--color-error, #e06c75));
       font-size: var(--ui-text-11);
     }
+    .image-status {
+      grid-column: 1 / -1;
+      color: var(--text-muted);
+      font-size: var(--ui-text-11);
+    }
   `,
 })
 export class TerminalMobileInputComponent {
@@ -413,12 +460,15 @@ export class TerminalMobileInputComponent {
   readonly disabled = input(false);
   readonly sendText = input.required<(text: string) => Promise<void>>();
   readonly sendRaw = input<((data: string) => Promise<void>) | null>(null);
+  readonly pasteImage = input<((image: Blob) => Promise<void>) | null>(null);
   readonly quickKey = output<QuickKey>();
 
   protected readonly inlineQuickKeys = INLINE_QUICK_KEYS;
   protected readonly text = signal('');
   protected readonly sending = signal(false);
   protected readonly failed = signal(false);
+  protected readonly imageReady = signal(false);
+  protected readonly imageError = signal('');
   protected readonly slashDismissed = signal(false);
   protected readonly activeIndex = signal(0);
   private readonly history = signal<readonly string[]>([]);
@@ -460,6 +510,65 @@ export class TerminalMobileInputComponent {
     const target = event.target as HTMLTextAreaElement;
     this.onTextChange(target.value);
     this.resizeTextarea(target);
+  }
+
+  protected onPaste(event: ClipboardEvent): void {
+    if (!this.pasteImage()) return;
+    const image = clipboardImage(event.clipboardData);
+    if (!image) return;
+    event.preventDefault();
+    void this.insertImage(image);
+  }
+
+  protected onImageSelected(picker: HTMLInputElement): void {
+    const image = picker.files?.item(0);
+    picker.value = '';
+    if (image) void this.insertImage(image);
+  }
+
+  private async insertImage(image: Blob): Promise<void> {
+    const paste = this.pasteImage();
+    if (!paste || this.disabled() || this.sending()) return;
+    this.sending.set(true);
+    this.failed.set(false);
+    this.imageError.set('');
+    try {
+      await paste(image);
+      this.imageReady.set(true);
+    } catch (error) {
+      this.imageError.set(this.i18n.t('terminal.mobileImageFailed', {
+        error: error instanceof Error ? error.message : String(error),
+      }));
+    } finally {
+      this.sending.set(false);
+    }
+  }
+
+  protected onQuickKey(key: QuickKey): void {
+    if (key === 'backspace') {
+      if (this.composing) return;
+      const input = this.messageInput()?.nativeElement;
+      if (input?.value) {
+        this.deleteDraftCharacter(input);
+        return;
+      }
+    }
+    if (key === 'enter' || key === 'ctrlC') {
+      this.imageReady.set(false);
+      this.imageError.set('');
+    }
+    this.quickKey.emit(key);
+  }
+
+  private deleteDraftCharacter(input: HTMLTextAreaElement): void {
+    const { selectionStart, selectionEnd } = input;
+    if (selectionEnd === 0) return;
+    const start = selectionStart === selectionEnd
+      ? new Intl.Segmenter().segment(input.value).containing(selectionStart - 1)!.index
+      : selectionStart;
+    input.setRangeText('', start, selectionEnd, 'end');
+    this.onTextChange(input.value);
+    this.resizeTextarea(input);
   }
 
   protected onCompositionStart(): void {
@@ -612,10 +721,12 @@ export class TerminalMobileInputComponent {
     const input = this.messageInput()?.nativeElement;
     const wasComposing = this.composing;
     const text = input && wasComposing ? input.value : this.text() || input?.value || '';
-    if (!text || this.disabled() || this.sending()) return;
+    const submitImage = this.imageReady() ? this.sendRaw() : null;
+    if ((!text && !submitImage) || this.disabled() || this.sending()) return;
     this.sending.set(true);
     this.failed.set(false);
-    this.recordHistory(text);
+    this.imageError.set('');
+    if (text) this.recordHistory(text);
 
     // Clear optimistically so tapping Send feels immediate like a desktop terminal or native chat
     // app; if delivery fails, the unsent draft is restored automatically unless the user moved on.
@@ -634,7 +745,9 @@ export class TerminalMobileInputComponent {
     }
 
     try {
-      await this.sendText()(text);
+      if (text) await this.sendText()(text);
+      else await submitImage?.(TERMINAL_SUBMIT_KEY);
+      this.imageReady.set(false);
     } catch {
       this.failed.set(true);
       const current = input && this.composing ? input.value : this.text();

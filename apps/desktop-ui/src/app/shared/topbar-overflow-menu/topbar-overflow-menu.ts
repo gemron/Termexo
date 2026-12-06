@@ -120,16 +120,29 @@ registerFullscreenTranslations();
 
     .overflow-trigger {
       display: grid;
-      width: 30px;
-      height: 30px;
+      width: var(--overflow-trigger-size, 26px);
+      height: var(--overflow-trigger-size, 26px);
       place-items: center;
-      border-radius: var(--radius-field);
-      color: var(--text-secondary);
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--text-muted);
+      background: transparent;
+      transition:
+        color 140ms ease,
+        background-color 140ms ease,
+        border-color 140ms ease;
     }
 
-    .overflow-trigger:is(:hover, :focus-visible, .active) {
+    .overflow-trigger:is(:hover, :focus-visible) {
+      border-color: color-mix(in oklab, var(--border-strong) 72%, transparent);
       color: var(--text);
-      background: var(--surface-2);
+      background: color-mix(in oklab, var(--surface-raised) 90%, transparent);
+    }
+
+    .overflow-trigger.active {
+      border-color: color-mix(in oklab, var(--accent) 36%, var(--border-strong));
+      color: var(--text);
+      background: color-mix(in oklab, var(--accent) 14%, var(--surface-raised));
     }
 
     .overflow-menu {
@@ -137,17 +150,20 @@ registerFullscreenTranslations();
       inset: auto;
       z-index: var(--z-popover);
       display: flex;
-      width: 240px;
+      width: 244px;
       flex-direction: column;
       gap: 2px;
-      padding: 5px;
+      padding: 6px;
       margin: 0;
       overflow: auto;
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-box);
+      border: 1px solid color-mix(in oklab, var(--border-strong) 84%, transparent);
+      border-radius: 11px;
       color: var(--text-secondary);
-      background: var(--surface-raised);
-      box-shadow: 0 14px 35px rgb(0 0 0 / 40%);
+      background: color-mix(in oklab, var(--surface-raised) 95%, var(--surface-1));
+      box-shadow:
+        0 18px 42px rgb(0 0 0 / 48%),
+        inset 0 1px 0 color-mix(in srgb, white 7%, transparent);
+      backdrop-filter: blur(16px);
     }
 
     .overflow-trigger.update-available {

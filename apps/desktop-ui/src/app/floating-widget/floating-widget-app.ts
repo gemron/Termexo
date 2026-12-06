@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 import '../core/i18n/floating-widget.i18n';
 import { I18nService } from '../core/i18n/i18n.service';
@@ -347,8 +348,8 @@ const MAX_SATELLITES = 6;
     /* ── Docked Shrunk Edge Pill ─────────────────────────────────────────── */
     .docked-pill {
       position: relative;
-      width: 100%;
-      height: 100%;
+      width: min(100%, 58px);
+      height: min(100%, 102px);
       padding: 6px 6px 5px;
       box-sizing: border-box;
       border-radius: 17px 0 0 17px;
@@ -367,7 +368,8 @@ const MAX_SATELLITES = 6;
       justify-content: space-between;
       gap: 2px;
       cursor: pointer;
-      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s;
+      touch-action: none;
+      transition: border-color 0.16s;
     }
 
     .docked-pill[data-edge='left'] {
@@ -380,8 +382,7 @@ const MAX_SATELLITES = 6;
         2px 3px 8px -1px rgba(4, 10, 14, 0.34);
     }
 
-    .docked-pill:hover { transform: translateX(-2px); border-color: color-mix(in srgb, var(--accent) 42%, transparent); }
-    .docked-pill[data-edge='left']:hover { transform: translateX(2px); }
+    .docked-pill:hover { border-color: color-mix(in srgb, var(--accent) 42%, transparent); }
 
     .docked-pill[data-mood='attention'] {
       border-color: rgba(247, 188, 66, 0.45);
@@ -472,8 +473,8 @@ const MAX_SATELLITES = 6;
       position: relative;
       display: flex;
       align-items: center;
-      width: 100%;
-      height: 100%;
+      width: min(100%, 348px);
+      height: min(100%, 104px);
       cursor: grab;
     }
 
@@ -802,6 +803,9 @@ export class FloatingWidgetApp {
   protected readonly expanded = computed(() => this.displayMode() === 'expanded');
   protected readonly docked = computed(() => this.displayMode() === 'docked');
   private collapsedPreviewMode: 'compact' | 'docked' = 'compact';
+  private nativeModePending = false;
+  private nativeModeEvents = 0;
+  private cancelPointerGesture?: () => void;
 
   protected readonly expandedInitialTab = signal<FloatingDeckTab>('active');
   protected readonly snapshot = signal<FloatingWidgetSnapshot>(
@@ -940,11 +944,16 @@ export class FloatingWidgetApp {
     let unlisteners: UnlistenFn[] = [];
     if (isTauriRuntime()) {
       void this.connectDesktopBridge().then((fns) => {
-        unlisteners = fns;
+        if (this.destroyRef.destroyed) {
+          for (const unlisten of fns) unlisten();
+        } else {
+          unlisteners = fns;
+        }
       });
     }
 
     this.destroyRef.onDestroy(() => {
+      this.cancelPointerGesture?.();
       window.clearInterval(tickerTimer);
       for (const unlisten of unlisteners) {
         unlisten();
@@ -980,29 +989,28 @@ export class FloatingWidgetApp {
   }
 
   private async connectDesktopBridge(): Promise<UnlistenFn[]> {
-    try {
-      const [cached, currentMode] = await Promise.all([
-        invoke<FloatingWidgetSnapshot | null>('read_floating_widget_snapshot').catch(() => null),
-        invoke<FloatingWidgetModePayload | null>('read_floating_widget_mode').catch(() => null),
-      ]);
-      if (cached) {
-        this.snapshot.set({ ...cached, notices: cached.notices ?? [] });
-      }
-      this.applyModePayload(currentMode);
-    } catch {
-      // Initial snapshot/mode may not exist yet during early boot; listeners populate them.
-    }
-    const [unlistenSnapshot, unlistenMode] = await Promise.all([
+    let receivedSnapshot = false;
+    const unlisteners = await Promise.all([
       listen<FloatingWidgetSnapshot>('floating-widget:snapshot', (event) => {
         if (event.payload) {
+          receivedSnapshot = true;
           this.snapshot.set({ ...event.payload, notices: event.payload.notices ?? [] });
         }
       }),
       listen<FloatingWidgetModePayload>('floating-widget:mode', (event) => {
+        this.nativeModeEvents++;
         this.applyModePayload(event.payload);
       }),
     ]);
-    return [unlistenSnapshot, unlistenMode];
+    const [cached, currentMode] = await Promise.all([
+      invoke<FloatingWidgetSnapshot | null>('read_floating_widget_snapshot').catch(() => null),
+      invoke<FloatingWidgetModePayload | null>('read_floating_widget_mode').catch(() => null),
+    ]);
+    if (cached && !receivedSnapshot) {
+      this.snapshot.set({ ...cached, notices: cached.notices ?? [] });
+    }
+    if (this.nativeModeEvents === 0) this.applyModePayload(currentMode);
+    return unlisteners;
   }
 
   protected onPointerMove(event: PointerEvent): void {
@@ -1045,35 +1053,52 @@ export class FloatingWidgetApp {
   }
 
   private trackDragOrClick(event: PointerEvent, onClick: () => void): void {
+    if (this.nativeModePending || !event.isPrimary) return;
+    this.cancelPointerGesture?.();
+    const target = event.currentTarget as HTMLElement;
+    const pointerId = event.pointerId;
     const startX = event.clientX;
     const startY = event.clientY;
-    let dragged = false;
+    const moved = (pointer: PointerEvent) =>
+      Math.hypot(pointer.clientX - startX, pointer.clientY - startY) >= DRAG_THRESHOLD_PX;
 
     const cleanup = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', cleanup);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', cleanup);
+      target.removeEventListener('lostpointercapture', onCancel);
+      this.cancelPointerGesture = undefined;
+      if (target.hasPointerCapture?.(pointerId)) target.releasePointerCapture(pointerId);
     };
 
     const onMove = (moveEvent: PointerEvent) => {
-      if (dragged) return;
-      if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) >= DRAG_THRESHOLD_PX) {
-        dragged = true;
-        cleanup();
-        void this.beginNativeDrag();
-      }
-    };
-
-    const onUp = () => {
+      if (moveEvent.pointerId !== pointerId || !moved(moveEvent)) return;
       cleanup();
-      if (!dragged) {
-        onClick();
-      }
+      void this.beginNativeDrag();
     };
 
+    const onUp = (upEvent: PointerEvent) => {
+      if (upEvent.pointerId !== pointerId) return;
+      cleanup();
+      if (!moved(upEvent)) onClick();
+    };
+
+    const onCancel = (cancelEvent: PointerEvent) => {
+      if (cancelEvent.pointerId === pointerId) cleanup();
+    };
+
+    this.cancelPointerGesture = cleanup;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', cleanup);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', cleanup);
+    target.addEventListener('lostpointercapture', onCancel);
+    try {
+      target.setPointerCapture?.(pointerId);
+    } catch {
+      // The pointer may already have left the webview. The window listeners still cancel it.
+    }
   }
 
   protected onPodPointerDown(event: PointerEvent): void {
@@ -1084,9 +1109,8 @@ export class FloatingWidgetApp {
   }
 
   private async beginNativeDrag(): Promise<void> {
-    if (!isTauriRuntime()) return;
+    if (!isTauriRuntime() || this.nativeModePending) return;
     try {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
       await getCurrentWindow().startDragging();
     } catch {
       // Ignore transient drag cancellation.
@@ -1105,12 +1129,8 @@ export class FloatingWidgetApp {
   protected async collapseFromExpanded(event: Event): Promise<void> {
     event.stopPropagation();
     if (isTauriRuntime()) {
-      try {
-        await invoke('resize_floating_widget', { expanded: false });
-        return;
-      } catch {
-        // Fallback to local state transition when IPC fails.
-      }
+      await this.requestNativeMode('resize_floating_widget', { expanded: false });
+      return;
     }
     this.displayMode.set(this.collapsedPreviewMode);
   }
@@ -1125,20 +1145,24 @@ export class FloatingWidgetApp {
     mode: FloatingDisplayMode,
     dockEdge?: FloatingDockEdge,
   ): Promise<void> {
-    this.displayMode.set(mode);
-    if (dockEdge) {
-      this.dockEdge.set(dockEdge);
-    }
     if (isTauriRuntime()) {
-      try {
-        const applied = await invoke<FloatingWidgetModePayload>('set_floating_widget_mode', {
-          mode,
-          dockEdge: dockEdge ?? null,
-        });
-        this.applyModePayload(applied);
-      } catch {
-        // Keep UI consistent even if native resize is rejected.
-      }
+      await this.requestNativeMode('set_floating_widget_mode', { mode, dockEdge: dockEdge ?? null });
+    } else {
+      this.applyModePayload({ mode, dockEdge });
+    }
+  }
+
+  private async requestNativeMode(command: string, args: Record<string, unknown>): Promise<void> {
+    if (this.nativeModePending) return;
+    this.nativeModePending = true;
+    const previousEvents = this.nativeModeEvents;
+    try {
+      const mode = await invoke<FloatingWidgetModePayload>(command, args);
+      if (this.nativeModeEvents === previousEvents) this.applyModePayload(mode);
+    } catch {
+      // The native geometry is unchanged or has been restored. Retain its current mode.
+    } finally {
+      this.nativeModePending = false;
     }
   }
 

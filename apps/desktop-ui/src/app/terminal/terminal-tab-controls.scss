@@ -1,50 +1,156 @@
 :host {
-  --status-width: 88px;
-  --model-width: 110px;
-  display: flex;
+  --status-width: auto;
+  --model-width: auto;
+  display: inline-flex;
   flex: none;
+  height: 28px;
   align-items: center;
-  gap: 3px;
-  margin-inline-start: 2px;
-  padding-inline-start: 5px;
-  border-inline-start: 1px solid var(--border);
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 2px;
+  border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--surface-inset) 76%, var(--surface-1));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, white 4%, transparent);
 }
 
-.status-slot { width: var(--status-width); }
-.model-slot { width: var(--model-width); }
+:host(.embedded) {
+  height: 24px;
+  margin-inline-start: 0;
+  padding: 0;
+  gap: 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:host(.menu-only) {
+  position: absolute;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+
+  > :not(.terminal-session-menu) {
+    display: none;
+  }
+}
+
+.status-slot {
+  width: var(--status-width);
+  flex: none;
+}
+
+.model-slot {
+  position: relative;
+  width: var(--model-width);
+  max-width: 176px;
+  flex: 0 1 auto;
+  padding-inline-start: 5px;
+
+  &::before {
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block: 4px;
+    width: 1px;
+    background: color-mix(in oklab, var(--border-strong) 68%, transparent);
+    content: '';
+  }
+}
+
+.quick-focus-btn {
+  position: relative;
+  display: inline-grid;
+  width: 24px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  margin-inline-start: 2px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-muted);
+  background: transparent;
+  transition: color 130ms ease, background-color 130ms ease, border-color 130ms ease;
+
+  &::before {
+    position: absolute;
+    inset-inline-start: -3px;
+    inset-block: 3px;
+    width: 1px;
+    background: color-mix(in oklab, var(--border-strong) 75%, transparent);
+    pointer-events: none;
+    content: '';
+  }
+
+  &:is(:hover, :focus-visible) {
+    border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
+    color: var(--text);
+    background: color-mix(in oklab, var(--surface-raised) 86%, transparent);
+  }
+
+  &.active {
+    border-color: color-mix(in srgb, var(--accent) 44%, transparent);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
+  }
+}
 
 .terminal-status,
 .terminal-model {
   display: flex;
   width: 100%;
   min-width: 0;
-  height: 28px;
+  height: 22px;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   padding: 0 7px;
   border: 1px solid transparent;
   border-radius: 6px;
   color: var(--text-secondary);
   background: transparent;
   font-size: var(--ui-text-11);
+  font-weight: 540;
   line-height: 1.2;
   white-space: nowrap;
+  transition: color 130ms ease, background-color 130ms ease, border-color 130ms ease;
 
   > :is(i, app-icon) { flex: none; }
   > span {
     min-width: 0;
     overflow: hidden;
+    background: transparent;
     text-overflow: ellipsis;
   }
 }
 
 .terminal-status,
 .menu-status {
-  &[data-tone='progress'] { color: var(--accent); }
-  &:is([data-tone='warning'], [data-tone='attention']) { color: var(--color-warning); }
-  &[data-tone='danger'] { color: var(--color-error); }
-  &[data-tone='success'] { color: var(--color-success); }
+  &[data-tone='progress'] {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  &:is([data-tone='warning'], [data-tone='attention']) {
+    color: var(--color-warning);
+    background: color-mix(in srgb, var(--color-warning) 11%, transparent);
+  }
+  &[data-tone='danger'] {
+    color: var(--color-error);
+    background: color-mix(in srgb, var(--color-error) 11%, transparent);
+  }
+  &[data-tone='success'] {
+    color: var(--color-success);
+    background: color-mix(in srgb, var(--color-success) 10%, transparent);
+  }
+}
+
+.menu-status {
+  background: transparent !important;
 }
 
 .status-dot {
@@ -53,6 +159,7 @@
   flex: none;
   border-radius: 50%;
   background: currentColor;
+  box-shadow: 0 0 6px color-mix(in srgb, currentColor 55%, transparent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -62,18 +169,18 @@
 }
 
 @keyframes terminal-status-pulse {
-  50% { opacity: 0.55; }
+  50% { opacity: 0.45; }
 }
 
 .confirm-completion {
-  border-color: color-mix(in srgb, var(--color-success) 34%, var(--border));
+  border-color: color-mix(in srgb, var(--color-success) 38%, transparent);
   color: var(--color-success);
-  background: color-mix(in srgb, var(--color-success) 9%, var(--surface-1));
-  font-weight: 600;
+  background: color-mix(in srgb, var(--color-success) 14%, transparent);
+  font-weight: 620;
 
   &:is(:hover, :focus-visible) {
-    border-color: color-mix(in srgb, var(--color-success) 60%, var(--border));
-    background: color-mix(in srgb, var(--color-success) 17%, var(--surface-1));
+    border-color: color-mix(in srgb, var(--color-success) 64%, transparent);
+    background: color-mix(in srgb, var(--color-success) 22%, transparent);
   }
 }
 
@@ -87,9 +194,9 @@
 
 .terminal-model {
   &:is(button):is(:hover, :focus-visible) {
-    border-color: var(--border);
+    border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
     color: var(--text);
-    background: var(--surface-2);
+    background: color-mix(in oklab, var(--surface-raised) 86%, transparent);
   }
 }
 
@@ -101,6 +208,7 @@
   &.model-readout {
     border-color: transparent;
     background: transparent;
+    color: var(--text-secondary);
   }
 }
 
@@ -194,15 +302,23 @@
 
 .terminal-session-menu > :is(.compact-model, .compact-completion) { display: none; }
 
-@container terminal-tabs (max-width: 880px) {
-  :host {
-    --status-width: 72px;
-    --model-width: 90px;
+@container terminal-tabs (max-width: 960px) {
+  .model-slot {
+    max-width: 130px;
   }
 }
 
 @container terminal-tabs (max-width: 720px) {
-  :host { --model-width: 30px; }
+  :host { --model-width: 28px; }
+
+  .model-slot {
+    max-width: 28px;
+    padding-inline-start: 3px;
+  }
+
+  .quick-focus-btn {
+    display: none;
+  }
 
   .terminal-model {
     justify-content: center;
@@ -217,11 +333,14 @@
   .terminal-session-menu > .model-info { display: flex; }
 }
 
-@container terminal-tabs (max-width: 520px) {
+@container terminal-tabs (max-width: 560px) {
   :host {
-    --status-width: 28px;
-    gap: 2px;
-    padding-inline-start: 3px;
+    --status-width: 24px;
+    gap: 0;
+    padding: 0;
+  }
+  .terminal-status {
+    padding: 0;
   }
   .terminal-status > span {
     position: absolute;
@@ -230,19 +349,24 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .model-slot { display: none; }
+  .model-slot,
+  .quick-focus-btn { display: none; }
   .terminal-session-menu > .compact-model { display: flex; }
 }
 
-@container terminal-tabs (max-width: 420px) {
+@container terminal-tabs (max-width: 440px) {
   :host {
     // The popover still renders from this host when its quick actions are in the tab menu.
     position: absolute;
+    height: 0;
     margin: 0;
     padding: 0;
     border: 0;
+    background: transparent;
+    box-shadow: none;
   }
-  .status-slot { display: none; }
+  .status-slot,
+  .quick-focus-btn { display: none; }
   .terminal-session-menu > .compact-completion {
     display: flex;
     color: var(--color-success);

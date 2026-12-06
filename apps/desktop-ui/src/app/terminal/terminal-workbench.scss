@@ -11,9 +11,11 @@
   display: grid;
   height: 100%;
   min-height: 0;
-  gap: 5px;
+  gap: 6px;
+  padding: 6px;
   overflow: hidden;
   overscroll-behavior: contain;
+  background: color-mix(in oklab, var(--surface-0) 72%, var(--surface-inset));
 
   app-terminal-panel.workbench-hidden {
     display: none;
@@ -43,6 +45,9 @@
     --panel-radius: 0px;
     --panel-shadow: none;
     --panel-top-glow-opacity: 0;
+    gap: 0;
+    padding: 0;
+    background: var(--surface-inset);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }

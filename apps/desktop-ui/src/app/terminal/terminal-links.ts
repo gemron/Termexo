@@ -28,7 +28,7 @@ export interface TerminalLink {
 const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/gi;
 
 /** Terminal output may quote or use inline code around a path with spaces. */
-const QUOTED_PATH_PATTERN = /(["'`])((?:[A-Za-z]:[\\/]|\.{1,2}[\\/])[^\r\n]+?)\1/g;
+const QUOTED_PATH_PATTERN = /(["'`])((?:\/?[A-Za-z]:[\\/]|\.{1,2}[\\/])[^\r\n]+?)\1/g;
 
 /** Characters Windows forbids in a path, plus `:`, which only the drive and the suffix may use. */
 const PATH_BODY = String.raw`[^\s<>"'\u0060|?*:]`;
@@ -40,7 +40,7 @@ const PATH_BODY = String.raw`[^\s<>"'\u0060|?*:]`;
  * the separator may not be doubled, which is what an authority looks like and a path never does.
  */
 const ABSOLUTE_PATH_PATTERN = new RegExp(
-  String.raw`(?<![A-Za-z0-9])[A-Za-z]:[\\/](?![\\/])${PATH_BODY}*(?::\d+){0,2}`,
+  String.raw`(?<![A-Za-z0-9])/?[A-Za-z]:[\\/](?![\\/])${PATH_BODY}*(?::\d+){0,2}`,
   'g',
 );
 
@@ -110,7 +110,7 @@ function addPath(
   if (!claim(start, end)) {
     return;
   }
-  const text = matched.replace(LINE_SUFFIX, '');
+  const text = matched.replace(LINE_SUFFIX, '').replace(/^\/(?=[a-z]:[\\/])/i, '');
   if (text) {
     const location = /:(\d+)(?::(\d+))?$/.exec(matched);
     links.push({
@@ -164,25 +164,80 @@ export interface TerminalLineText {
   readonly positions: readonly { readonly x: number; readonly y: number }[];
 }
 
+type TerminalPosition = TerminalLineText['positions'][number];
+
+export interface LocatedTerminalLink {
+  readonly link: TerminalLink;
+  readonly range: { readonly start: TerminalPosition; readonly end: TerminalPosition };
+  readonly fallback?: TerminalLink;
+}
+
 /**
- * Some programs wrap paths with a real newline. Offer the adjoining text as a fallback only
- * when the first fragment reaches the row edge or ends at an obvious split point in the path.
- * The host checks the original path first and opens the longer candidate only if it exists.
+ * Codex and other TUIs can wrap with explicit newlines. Join adjacent fragments for link matching
+ * while keeping their original buffer positions, so continuation rows share the same target.
  */
-export function continueTerminalPath(
-  link: TerminalLink,
-  line: TerminalLineText,
-  following: string,
+export function locateTerminalLinks(
+  lines: readonly TerminalLineText[],
   columns: number,
-): TerminalLink | undefined {
-  if (link.kind !== 'path' || link.line !== undefined || line.text.slice(link.end).trim()) return;
-  const last = line.positions[link.end - 1];
-  if (!last || (last.x < columns - 2 && !/[\\/_-]$/.test(link.text))) return;
-  const tail = following.trimStart();
-  if (!/^[\p{L}\p{M}\p{N}._~+\\/-]/u.test(tail) || /^(?:[a-z]:|[\\/]{2}|[a-z][\w+.-]*:\/\/)/i.test(tail)) return;
-  return detectTerminalLinks(line.text.slice(0, link.end) + tail).find(
-    (candidate) => candidate.kind === 'path' && candidate.start === link.start && candidate.text.length > link.text.length,
-  );
+): LocatedTerminalLink[] {
+  const matches: LocatedTerminalLink[] = [];
+  for (const [lineIndex, line] of lines.entries()) {
+    for (const link of detectTerminalLinks(line.text)) {
+      const start = line.positions[link.start];
+      const covered = matches.at(-1)?.range.end;
+      if (covered && (start.y < covered.y || (start.y === covered.y && start.x <= covered.x))) continue;
+      matches.push(extendTerminalLink(link, lines, lineIndex, columns));
+    }
+  }
+  return matches;
+}
+
+function extendTerminalLink(
+  original: TerminalLink,
+  lines: readonly TerminalLineText[],
+  lineIndex: number,
+  columns: number,
+): LocatedTerminalLink {
+  let link = original;
+  let { text, positions } = lines[lineIndex];
+  let preferJoined = false;
+  for (let index = lineIndex + 1; index < lines.length; index += 1) {
+    const written = text.trimEnd();
+    const remainder = written.slice(link.end);
+    const last = positions[written.length - 1];
+    const atEdge = last.x >= columns - 2;
+    const wrappedAtSeparator = link.kind === 'path' && /[\\/_-]$/.test(link.text);
+    if (link.line !== undefined || (!atEdge && !wrappedAtSeparator) ||
+        (remainder && !(atEdge && /^\.+$/.test(remainder)))) break;
+
+    const next = lines[index];
+    const tail = next.text.trimStart();
+    if (!/^[\p{L}\p{M}\p{N}._~+%#?&=\\/-]/u.test(tail) ||
+        /^(?:[a-z]:|[\\/]{2}|[a-z][\w+.-]*:\/\/)/i.test(tail)) break;
+    const joined = written + tail;
+    const candidate = detectTerminalLinks(joined).find(
+      (value) => value.start === link.start && value.kind === link.kind && value.end > written.length,
+    );
+    if (!candidate) break;
+    const after = joined.slice(candidate.end).trimEnd();
+    const added = joined.slice(written.length, candidate.end);
+    if (link.kind === 'url' && /^\s+\S/.test(after) && !/[/?#=&%._-]/.test(added)) break;
+
+    // A directory ending in a separator is itself a valid path. Prefer its full child path
+    // when the wrap is visible, retaining the original as a fallback for an ambiguous join.
+    preferJoined ||= atEdge || /[\\/]$/.test(link.text) || /^[)\]}]/.test(joined.slice(candidate.end));
+    link = candidate;
+    text = joined;
+    positions = [
+      ...positions.slice(0, written.length),
+      ...next.positions.slice(next.text.length - tail.length),
+    ];
+  }
+  const range = { start: positions[link.start], end: positions[link.end - 1] };
+  if (link === original || link.kind === 'url') return { link, range };
+  return preferJoined
+    ? { link, range, fallback: original }
+    : { link: original, range, fallback: link };
 }
 
 /**

@@ -172,25 +172,20 @@ describe('InspectorPanelComponent provider allowances', () => {
     expect(changes.querySelector('b')?.textContent?.trim()).toBe('—');
   });
 
-  it('lets the workspace terminal list select a shell as well as an Agent', () => {
-    const selected = vi.fn();
-    fixture.componentInstance.terminalSelected.subscribe(selected);
+  it('omits the redundant workspace terminals section while still counting running Agents in overview', () => {
     fixture.componentRef.setInput('workspace', {
       id: 'workspace-1',
       name: 'Project',
       projectPath: 'D:/project',
       terminals: [
         TERMINAL,
-        { ...TERMINAL, id: 'shell-1', name: 'Shell', agentType: 'shell', status: 'STOPPED' },
+        { ...TERMINAL, id: 'shell-1', name: 'Shell', agentType: 'shell', status: 'RUNNING' },
       ],
     });
-    openSection(root, 'agents');
     fixture.detectChanges();
-    const rows = root.querySelectorAll<HTMLButtonElement>('.agent-row');
-    expect(rows).toHaveLength(2);
-    expect(rows[0].getAttribute('aria-pressed')).toBe('true');
-    rows[1].click();
-    expect(selected).toHaveBeenCalledWith('shell-1');
+    expect(root.querySelector('[data-section="agents"]')).toBeNull();
+    const runningStat = root.querySelectorAll<HTMLElement>('.overview-stats .stat')[2];
+    expect(runningStat.querySelector('b')?.textContent?.trim()).toBe('1');
   });
 
   it('uses only the selected login account allowance for an official model', async () => {
@@ -397,7 +392,7 @@ describe('InspectorPanelComponent provider allowances', () => {
     expect(root.querySelector('.event-row strong')?.textContent?.trim()).toBe('OpenCode 正在思考');
   });
 
-  it('places the compact floating HUD toggle in the inspector header between title and count', () => {
+  it('places the compact floating HUD toggle in the inspector header between title and collapse', () => {
     const i18n = TestBed.inject(I18nService);
     i18n.setPreference('zh-CN');
     fixture.detectChanges();
@@ -406,11 +401,12 @@ describe('InspectorPanelComponent provider allowances', () => {
     const children = Array.from(header.children);
     const titleIdx = children.findIndex((el) => el.tagName === 'STRONG');
     const toggleIdx = children.findIndex((el) => el.tagName === 'APP-FLOATING-WIDGET-TOGGLE');
-    const countIdx = children.findIndex((el) => el.classList.contains('terminal-count'));
+    const collapseIdx = children.findIndex((el) => el.classList.contains('rail-collapse'));
 
     expect(titleIdx).toBeGreaterThanOrEqual(0);
     expect(toggleIdx).toBe(titleIdx + 1);
-    expect(countIdx).toBe(toggleIdx + 1);
+    expect(collapseIdx).toBe(toggleIdx + 1);
+    expect(header.querySelector('.terminal-count')).toBeNull();
 
     const toggleBtn = header.querySelector<HTMLButtonElement>(
       '[data-testid="inspector-floating-widget-toggle"]',

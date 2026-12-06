@@ -13,6 +13,7 @@ const FIXED_QUICK_KEY_SEQUENCES: Readonly<
   escape: AGENT_INTERRUPT_SEQUENCE,
   tab: '\t',
   shiftTab: REVERSE_TAB_SEQUENCE,
+  backspace: '\x7f',
   enter: '\r',
   // End of text: cancellation or exit depends on the CLI and its current state.
   ctrlC: '\x03',

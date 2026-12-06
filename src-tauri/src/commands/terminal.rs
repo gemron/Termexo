@@ -368,6 +368,20 @@ pub fn write_terminal(
         .map_err(|error| error.to_string())
 }
 
+/// Stages a browser clipboard image on the host and pastes a path into the running terminal.
+#[tauri::command(async)]
+pub fn paste_terminal_image(
+    terminal_id: String,
+    runtime_revision: u64,
+    image_base64: String,
+    shell_argument: bool,
+    manager: State<'_, PtyManager>,
+) -> Result<(), String> {
+    manager
+        .paste_image(&terminal_id, runtime_revision, &image_base64, shell_argument)
+        .map_err(|error| error.to_string())
+}
+
 /// Records the foreground and background a terminal is drawn in (`#rrggbb`), so the PTY can answer
 /// a program's colour queries itself instead of leaving every viewer to answer them.
 #[tauri::command]

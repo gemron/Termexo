@@ -21,6 +21,7 @@ export class TerminalTabControlsComponent {
   readonly accountProfiles = input<AccountProfile[]>([]);
   readonly layoutAction = input<TerminalPaneLayoutAction | null>(null);
   readonly focusMode = input(false);
+  readonly menuOnly = input(false);
   readonly menuAnchor = input<HTMLButtonElement>();
   readonly menuOpen = model(false);
   readonly completionConfirmed = output<string>();

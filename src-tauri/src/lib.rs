@@ -373,6 +373,7 @@ pub fn run() {
             commands::terminal::create_terminal,
             commands::terminal::attach_terminal,
             commands::terminal::write_terminal,
+            commands::terminal::paste_terminal_image,
             commands::terminal::resize_terminal,
             commands::terminal::set_terminal_palette,
             commands::terminal::close_terminal,

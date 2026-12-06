@@ -8,6 +8,47 @@
 
 /** The operating system command number of a clipboard operation. */
 export const OSC_CLIPBOARD = 52;
+const MAX_CLIPBOARD_IMAGE_BYTES = 8 * 1024 * 1024;
+
+export function clipboardImage(data: DataTransfer | null): File | null {
+  if (!data) return null;
+  return Array.from(data.files).find((file) => file.type.startsWith('image/')) ??
+    Array.from(data.items).find((item) => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile() ??
+    null;
+}
+
+/** Used by the terminal's right-click paste when it did not receive a native paste event. */
+export async function readBrowserClipboardImage(): Promise<Blob | null> {
+  try {
+    for (const item of await navigator.clipboard?.read?.() ?? []) {
+      const type = item.types.find((entry) => entry.startsWith('image/'));
+      if (type) return await item.getType(type);
+    }
+  } catch {
+    // Some browsers only expose their text clipboard through the async API.
+  }
+  return null;
+}
+
+export function encodeClipboardImage(image: Blob, onProgress?: (percent: number) => void): Promise<string> {
+  if (image.size > MAX_CLIPBOARD_IMAGE_BYTES) {
+    return Promise.reject(new Error('Clipboard image exceeds 8 MiB'));
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress?.(Math.round((event.loaded / event.total) * 100));
+      }
+    };
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      resolve(dataUrl.slice(dataUrl.indexOf(',') + 1));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read clipboard image'));
+    reader.readAsDataURL(image);
+  });
+}
 
 /** What a program sends in place of the data to read the clipboard, which is never answered. */
 const CLIPBOARD_QUERY = '?';

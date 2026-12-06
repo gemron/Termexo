@@ -423,6 +423,9 @@ const EN: TranslationTable = {
   'terminal.copyFailed': 'Could not copy to the clipboard: {error}',
   'terminal.pasteFailed': 'Could not paste from the clipboard: {error}',
   'terminal.connectFailed': 'Could not connect to this terminal: {error}',
+  'terminal.imageReading': 'Reading image…',
+  'terminal.imageSending': 'Uploading image…',
+  'terminal.imageUploadBusy': 'An image is already uploading. Try again when it finishes.',
   'terminal.retryConnection': 'Reconnect',
   'terminal.rateLimited':
     'The provider returned HTTP 429. Claude CLI may retry automatically; wait for the status to update before submitting again.',
@@ -1423,6 +1426,9 @@ const ZH_CN: TranslationTable = {
   'terminal.copyFailed': '复制到剪贴板失败：{error}',
   'terminal.pasteFailed': '从剪贴板粘贴失败：{error}',
   'terminal.connectFailed': '无法连接此终端：{error}',
+  'terminal.imageReading': '正在读取图片…',
+  'terminal.imageSending': '正在上传图片…',
+  'terminal.imageUploadBusy': '正在上传另一张图片，请稍后重试。',
   'terminal.retryConnection': '重新连接',
   'terminal.rateLimited':
     '供应商返回 429 限流。Claude CLI 可能自动重试，请先等待状态更新，避免重复提交。',

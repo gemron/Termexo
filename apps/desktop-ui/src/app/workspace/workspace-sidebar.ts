@@ -27,6 +27,7 @@ import {
 } from '../core/services/workspace-organization.service';
 import { AppearancePreferencesService } from '../core/services/appearance-preferences.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { IconComponent } from '../shared/icon/icon';
 
 type DragEntry = { kind: 'folder' | 'workspace'; id: string };
@@ -39,7 +40,7 @@ type FolderEditor = {
 
 @Component({
   selector: 'app-workspace-sidebar',
-  imports: [IconComponent, TranslatePipe],
+  imports: [AnchoredMenuDirective, IconComponent, TranslatePipe],
   templateUrl: './workspace-sidebar.html',
   styleUrl: './workspace-sidebar.scss',
 })
