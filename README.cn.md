@@ -164,7 +164,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.21.7 发布说明](docs/releases/v0.21.7.md)，了解层叠终端切换动画、跟手循环预览，以及更新下载代理容错改进。
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.21.8 发布说明](docs/releases/v0.21.8.md)，了解 Codex 会话恢复与终端切换器的层叠、分栏视图。
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -502,6 +502,7 @@ flowchart LR
 | V0.21.2 | 后台运行、Linux ARM64、Windows npm 升级和原生上下文交接 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.20.1 | 代理鉴权与 npm 代理更新修复、悬浮窗分数 DPI 残影修复，以及融合式选中页签与左右侧栏美化 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.3 | 常驻托盘、后台悬浮窗和可配置的关闭窗口行为 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
+| V0.21.8 | Codex 主会话恢复与终端切换器双视图 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.7 | 层叠终端切换动画、跟手循环完整预览，以及更新下载代理容错 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.6 | 竖排终端切换、键盘操作、标签排序与置顶、Windows 后台窗口恢复 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.5 | 终端预览、远程图片上传与退格、跨行链接和悬浮窗贴边改进 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |

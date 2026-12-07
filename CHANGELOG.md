@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.21.8
+
+- **Codex session recovery**. Session Center identifies subagent records and opens the corresponding main session for confirmation. The launcher checks saved records before starting Codex.
+- **Terminal switcher views**. The switcher sits beside New. Choose between the stacked view and a split view with live terminal output beside the tab list. Termexo remembers the selected view.
+
 ## V0.21.7
 
 - **Layered terminal switcher transition**. Opening the switcher sinks the active terminal and fans the other workspace tabs into a 3D layered stack behind it, rising smoothly back when closed.

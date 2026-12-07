@@ -92,6 +92,9 @@ export interface AgentSession {
   transcriptPath: string;
   createdAt: number;
   lastUsedAt: number;
+  codexSubagent?: {
+    parentSessionId?: string | null;
+  };
 }
 
 export interface AgentEvent {

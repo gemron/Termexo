@@ -214,6 +214,7 @@ impl AgentAdapter for GrokBuildAdapter {
                         .into_owned(),
                     created_at: timestamp("created_at"),
                     last_used_at: timestamp("updated_at"),
+                    codex_subagent: None,
                 });
             }
         }

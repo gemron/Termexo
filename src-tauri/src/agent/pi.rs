@@ -260,6 +260,7 @@ fn read_session(path: &Path) -> Result<Option<AgentSession>, PiError> {
         transcript_path: path.to_string_lossy().into_owned(),
         created_at,
         last_used_at: created_at,
+        codex_subagent: None,
     };
     let mut name = None;
     for line in lines {

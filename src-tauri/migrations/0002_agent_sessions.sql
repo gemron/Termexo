@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS agent_sessions (
     transcript_path TEXT NOT NULL,
     created_at INTEGER NOT NULL,
     last_used_at INTEGER NOT NULL,
+    codex_subagent_json TEXT,
     UNIQUE(agent_type, native_session_id)
 );
 

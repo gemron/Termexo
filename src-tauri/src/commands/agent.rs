@@ -726,6 +726,12 @@ pub fn prepare_codex_launch(
         Some(home) => CodexCliAdapter::with_home(home.into()),
         None => CodexCliAdapter::new(),
     };
+    let resume_path = match request.session_id.as_deref() {
+        Some(session_id) => adapter
+            .resumable_transcript_path(session_id)
+            .map_err(|error| error.to_string())?,
+        None => None,
+    };
     let notify_config = hooks
         .codex_notify_config(&request.terminal_id, &adapter.configured_notify_command())
         .map_err(|error| error.to_string())?;
@@ -772,7 +778,7 @@ pub fn prepare_codex_launch(
     // found" and exits, leaving the terminal at a shell prompt with no agent in it. Starting a
     // fresh session is the outcome the user can still work in.
     let session_id = request.session_id.filter(|session_id| {
-        let exists = adapter.session_exists(session_id);
+        let exists = resume_path.is_some();
         if !exists {
             tracing::warn!(
                 target: "termexo::agent",
@@ -783,11 +789,9 @@ pub fn prepare_codex_launch(
         exists
     });
     hooks.forget_codex_rollout(&request.terminal_id);
-    if let Some(session_id) = session_id.as_deref() {
-        if let Ok(Some(path)) = adapter.session_transcript_path(session_id) {
-            if let Err(error) = hooks.watch_codex_rollout(&request.terminal_id, session_id, path) {
-                tracing::warn!(%error, "Could not watch Codex rollout status");
-            }
+    if let (Some(session_id), Some(path)) = (session_id.as_deref(), resume_path) {
+        if let Err(error) = hooks.watch_codex_rollout(&request.terminal_id, session_id, path) {
+            tracing::warn!(%error, "Could not watch Codex rollout status");
         }
     }
     let help_arguments: &[&str] = if session_id.is_some() {

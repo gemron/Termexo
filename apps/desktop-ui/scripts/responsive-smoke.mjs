@@ -767,6 +767,29 @@ try {
   await page.locator(`[id="terminal-pane-${confirmedId}"] .terminal-panel.active`).waitFor();
   await panePreview.waitFor({ state: 'hidden' });
 
+  // Verify switcher trigger sits before the New (+) button and supports toggling between stack & split views.
+  const switcherBox = await switcher.boundingBox();
+  const newBtnBox = await page.getByTestId('new-terminal-menu').boundingBox();
+  if (!switcherBox || !newBtnBox || switcherBox.x + switcherBox.width > newBtnBox.x + 1) {
+    throw new Error('tab switcher trigger should sit immediately before the New (+) button');
+  }
+  await switcher.click();
+  await page.locator('.recents-stage.is-stack-mode').waitFor();
+  await page.getByTestId('tab-switcher-style-toggle').click();
+  await page.locator('.recents-stage.is-split-mode').waitFor();
+  const splitNonOverlap = await page.locator('.recents-stage.is-split-mode').evaluate((root) => {
+    const preview = root.querySelector('.recents-preview-card')?.getBoundingClientRect();
+    const rail = root.querySelector('.recents-rail')?.getBoundingClientRect();
+    return Boolean(preview && rail && preview.right <= rail.left + 1);
+  });
+  if (!splitNonOverlap) {
+    throw new Error('optional split preview mode should place the live preview cleanly beside the tab rail');
+  }
+  await page.getByTestId('tab-switcher-style-toggle').click();
+  await page.locator('.recents-stage.is-stack-mode').waitFor();
+  await page.keyboard.press('Escape');
+  await recentsDialog.waitFor({ state: 'hidden' });
+
   if (errors.length > 0) {
     throw new Error(`browser errors:\n${errors.join('\n')}`);
   }

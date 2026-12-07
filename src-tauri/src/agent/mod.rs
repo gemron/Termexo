@@ -48,6 +48,14 @@ pub struct AgentSession {
     pub transcript_path: String,
     pub created_at: i64,
     pub last_used_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex_subagent: Option<CodexSubagent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CodexSubagent {
+    pub parent_session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -192,6 +192,43 @@ describe('SessionCenterDialogComponent', () => {
     expect(rows[0].textContent).not.toContain('完善会话中心');
   });
 
+  it('resumes the main Codex session from a nested subagent row', async () => {
+    const main = { ...SESSIONS[1], accountProfileId: 'codex-work' };
+    const parent = {
+      ...main, id: 'parent', nativeSessionId: 'parent', title: 'Codex parent worker',
+      codexSubagent: { parentSessionId: main.nativeSessionId },
+    };
+    const child = {
+      ...main, id: 'child', nativeSessionId: 'child', title: 'Codex child worker',
+      codexSubagent: { parentSessionId: parent.nativeSessionId },
+    };
+    fixture.componentRef.setInput('sessions', [child, parent, main]);
+    fixture.detectChanges();
+
+    const resumed: ResumeSessionValue[] = [];
+    component.resumed.subscribe((value) => resumed.push(value));
+    expect(root.querySelectorAll('.session-subagent')).toHaveLength(2);
+    await openResumeModalFor(child.title);
+    expect(root.querySelector('app-session-resume-dialog')?.textContent).toContain(main.title);
+    await confirmResumeModal();
+    expect(resumed[0]?.session).toEqual(main);
+  });
+
+  it('keeps a Codex subagent visible when the main session is missing from its account', () => {
+    const child = {
+      ...SESSIONS[1], id: 'child', nativeSessionId: 'child', accountProfileId: 'other-codex',
+      codexSubagent: { parentSessionId: SESSIONS[1].nativeSessionId },
+    };
+    fixture.componentRef.setInput('sessions', [child, SESSIONS[1]]);
+    fixture.detectChanges();
+
+    expect(root.querySelectorAll('.session-row')).toHaveLength(2);
+    const button = root.querySelector<HTMLButtonElement>('.session-row .resume-button');
+    expect(button?.disabled).toBe(true);
+    button?.click();
+    expect(root.querySelector('app-session-resume-dialog')).toBeNull();
+  });
+
   it('prompts with previous agent, model profile, and account preselected by default', async () => {
     fixture.componentRef.setInput('sessionLaunchProfiles', (nativeSessionId: string) =>
       nativeSessionId === 'claude-native-session'

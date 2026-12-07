@@ -328,6 +328,7 @@ fn parse_sessions(
             transcript_path: format!("opencode://session/{}", session.id),
             created_at: session.created,
             last_used_at: session.updated,
+            codex_subagent: None,
         })
         .collect::<Vec<_>>();
     sessions.sort_by_key(|session| Reverse(session.last_used_at));

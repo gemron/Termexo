@@ -374,6 +374,7 @@ fn read_session(
         transcript_path: transcript_path.to_string_lossy().into_owned(),
         created_at,
         last_used_at,
+        codex_subagent: None,
     })
 }
 

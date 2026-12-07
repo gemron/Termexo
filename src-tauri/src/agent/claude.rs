@@ -498,6 +498,7 @@ fn parse_session(path: &Path) -> Result<AgentSession, ClaudeError> {
         transcript_path: path.to_string_lossy().into_owned(),
         created_at,
         last_used_at,
+        codex_subagent: None,
     })
 }
 

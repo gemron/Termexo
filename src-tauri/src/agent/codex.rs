@@ -13,7 +13,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use thiserror::Error;
 
-use super::{AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession, CodexLaunchOptions};
+use super::{
+    AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession, CodexLaunchOptions,
+    CodexSubagent,
+};
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 const AGENT_TYPE: &str = "codex";
@@ -36,6 +39,8 @@ pub enum CodexError {
         #[source]
         source: std::io::Error,
     },
+    #[error("这是 Codex 子会话。请刷新会话中心，并从「恢复主会话」继续。")]
+    SubagentResume,
 }
 
 #[derive(Debug, Default)]
@@ -160,17 +165,34 @@ impl CodexCliAdapter {
         Ok(sessions)
     }
 
-    /// Whether a rollout for this session is still on disk, and so can be resumed into.
-    ///
-    /// The CLI answers a resume it cannot satisfy by exiting with "No saved session found",
-    /// which leaves the terminal sitting at its shell prompt with the agent never started.
-    /// A rollout carries its session in its own file name, so this costs a directory walk
-    /// rather than a parse of every session on the machine.
-    pub fn session_exists(&self, session_id: &str) -> bool {
-        // An unreadable directory cannot prove that the resume is invalid.
-        self.session_transcript_path(session_id)
-            .map(|path| path.is_some())
-            .unwrap_or(true)
+    /// Inspect the rollout header before a standalone TUI tries to resume it.
+    pub fn resumable_transcript_path(
+        &self,
+        session_id: &str,
+    ) -> Result<Option<PathBuf>, CodexError> {
+        let Some(path) = self.session_transcript_path(session_id)? else {
+            return Ok(None);
+        };
+        let file = File::open(&path).map_err(|source| CodexError::SessionIo {
+            path: path.display().to_string(),
+            source,
+        })?;
+        for line in BufReader::new(file).lines().take(16) {
+            let line = line.map_err(|source| CodexError::SessionIo {
+                path: path.display().to_string(),
+                source,
+            })?;
+            let Ok(record) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            if let Some(meta) = session_metadata(&record) {
+                if codex_subagent(meta).is_some() {
+                    return Err(CodexError::SubagentResume);
+                }
+                break;
+            }
+        }
+        Ok(Some(path))
     }
 
     pub fn session_transcript_path(&self, session_id: &str) -> Result<Option<PathBuf>, CodexError> {
@@ -368,6 +390,7 @@ fn parse_session(
     })?;
 
     let mut native_session_id = None;
+    let mut subagent = None;
     let mut project_path = None;
     let mut model_name = None;
     let mut branch = None;
@@ -380,12 +403,14 @@ fn parse_session(
         };
         match value.get("type").and_then(Value::as_str) {
             Some("session_meta") => {
-                native_session_id = native_session_id.or_else(|| {
-                    value
-                        .pointer("/payload/id")
-                        .and_then(Value::as_str)
-                        .map(str::to_owned)
-                });
+                // A forked rollout may also contain inherited metadata from its parent.
+                if native_session_id.is_none() {
+                    if let Some(meta) = session_metadata(&value) {
+                        native_session_id =
+                            meta.get("id").and_then(Value::as_str).map(str::to_owned);
+                        subagent = codex_subagent(meta);
+                    }
+                }
                 project_path = project_path.or_else(|| {
                     value
                         .pointer("/payload/cwd")
@@ -468,7 +493,37 @@ fn parse_session(
         transcript_path: path.to_string_lossy().into_owned(),
         created_at,
         last_used_at,
+        codex_subagent: subagent,
     }))
+}
+
+fn session_metadata(record: &Value) -> Option<&Value> {
+    if record.get("type").and_then(Value::as_str) != Some("session_meta") {
+        return None;
+    }
+    let meta = record.get("payload")?;
+    let id = meta.get("id")?.as_str()?;
+    (!id.trim().is_empty()).then_some(meta)
+}
+
+fn codex_subagent(meta: &Value) -> Option<CodexSubagent> {
+    let spawn_parent = meta.pointer("/source/subagent/thread_spawn/parent_thread_id");
+    let parent = [spawn_parent, meta.get("parent_thread_id")]
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::trim)
+        .find(|id| !id.is_empty() && Some(*id) != meta.get("id").and_then(Value::as_str));
+    let is_subagent = meta.pointer("/source/subagent").is_some()
+        || meta.pointer("/source/internal").is_some()
+        || matches!(
+            meta.get("thread_source").and_then(Value::as_str),
+            Some("subagent" | "guardian_review" | "memory_consolidation")
+        )
+        || parent.is_some();
+    is_subagent.then(|| CodexSubagent {
+        parent_session_id: parent.map(str::to_owned),
+    })
 }
 
 fn extract_codex_message(value: &Value) -> Option<String> {
@@ -729,11 +784,73 @@ mod tests {
         .unwrap();
         let adapter = CodexCliAdapter::with_home(directory.clone());
 
-        assert!(adapter.session_exists(id));
+        assert!(adapter.resumable_transcript_path(id).unwrap().is_some());
         // The thread of a finished turn, which never had a rollout of its own.
-        assert!(!adapter.session_exists("01a08a4f-c1f5-7e90-8290-bc91d1ddf881"));
-        assert!(!adapter.session_exists("   "));
+        assert!(adapter
+            .resumable_transcript_path("01a08a4f-c1f5-7e90-8290-bc91d1ddf881")
+            .unwrap()
+            .is_none());
+        assert!(adapter.resumable_transcript_path("   ").unwrap().is_none());
 
+        fs::remove_dir_all(&directory).ok();
+    }
+
+    #[test]
+    fn lists_codex_subagents_but_rejects_standalone_resume() {
+        let directory = test_directory("subagent-resume");
+        let sessions = directory.join("sessions");
+        fs::create_dir_all(&sessions).unwrap();
+        let parent = "019f0000-0000-7000-8000-000000000001";
+        let child = "019f0000-0000-7000-8000-000000000002";
+        let guardian = "019f0000-0000-7000-8000-000000000003";
+        let parent_record = serde_json::json!({
+            "type": "session_meta",
+            "payload": { "id": parent, "source": "cli", "forked_from_id": child }
+        });
+        let child_record = serde_json::json!({
+            "type": "session_meta",
+            "payload": {
+                "id": child,
+                "source": { "subagent": { "thread_spawn": { "parent_thread_id": parent, "depth": 1 } } }
+            }
+        });
+        let guardian_record = serde_json::json!({
+            "type": "session_meta",
+            "payload": { "id": guardian, "thread_source": "guardian_review", "parent_thread_id": parent }
+        });
+        let parent_path = sessions.join(format!("rollout-{parent}.jsonl"));
+        let child_path = sessions.join(format!("rollout-{child}.jsonl"));
+        let guardian_path = sessions.join(format!("rollout-{guardian}.jsonl"));
+        fs::write(&parent_path, format!("{parent_record}\n")).unwrap();
+        let child_transcript = format!("{child_record}\n{parent_record}\n");
+        fs::write(&child_path, &child_transcript).unwrap();
+        fs::write(&guardian_path, format!("{guardian_record}\n")).unwrap();
+
+        let adapter = CodexCliAdapter::with_home(directory.clone());
+        let listed = adapter.list_sessions(None).unwrap();
+        assert_eq!(listed.len(), 3);
+        for id in [child, guardian] {
+            let session = listed
+                .iter()
+                .find(|session| session.native_session_id == id)
+                .unwrap();
+            assert_eq!(
+                session
+                    .codex_subagent
+                    .as_ref()
+                    .and_then(|subagent| subagent.parent_session_id.as_deref()),
+                Some(parent),
+            );
+            assert!(matches!(
+                adapter.resumable_transcript_path(id),
+                Err(CodexError::SubagentResume)
+            ));
+        }
+        assert_eq!(
+            adapter.resumable_transcript_path(parent).unwrap(),
+            Some(parent_path)
+        );
+        assert_eq!(fs::read_to_string(child_path).unwrap(), child_transcript);
         fs::remove_dir_all(&directory).ok();
     }
 

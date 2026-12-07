@@ -1923,6 +1923,21 @@ app-inspector-panel {
     padding: 0;
   }
 
+  > app-terminal-workbench:not(.workspace-hidden) {
+    transform-origin: center top;
+    transition:
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 220ms ease-out,
+      border-radius 260ms ease-out;
+  }
+
+  &.recents-open > app-terminal-workbench:not(.workspace-hidden) {
+    border-radius: 14px;
+    opacity: 0.14;
+    transform: translate3d(0, 20px, 0) scale(0.955);
+    pointer-events: none;
+  }
+
   > app-terminal-workbench.workspace-hidden {
     display: none;
   }
@@ -1935,81 +1950,617 @@ app-inspector-panel {
 .recents-stage {
   --recents-out: cubic-bezier(0.22, 1, 0.36, 1);
   --recents-spring: cubic-bezier(0.24, 0.84, 0.28, 1.12);
-  --recents-row-height: 39px;
   position: absolute;
-  top: calc(100% + 4px);
-  right: var(--recents-inset);
   z-index: var(--z-popover);
   display: flex;
-  width: min(390px, calc(100% - var(--recents-inset) - 7px));
-  max-height: calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px);
   container: tab-switcher / inline-size;
   opacity: 1;
   transition: opacity 190ms ease-out;
 
-  @starting-style { opacity: 0; }
+  @starting-style {
+    opacity: 0;
+  }
 
   &.recents-stage-exit {
     opacity: 0;
     pointer-events: none;
+  }
+}
 
-    .recents-dialog {
-      animation: recents-dialog-exit 180ms var(--recents-out) both;
+// ---------------------------------------------------------------------------
+// Mode 1 (Default, Termexo v0.21.7): Anchored dropdown + sunk 3D pane stack
+// ---------------------------------------------------------------------------
+.recents-stage.is-stack-mode {
+  --recents-row-height: 39px;
+  top: calc(100% + 4px);
+  right: var(--recents-inset);
+  width: min(390px, calc(100% - 8px));
+  max-height: calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px);
+
+  &.recents-stage-exit .recents-dialog {
+    animation: recents-stack-dialog-exit 180ms var(--recents-out) both;
+  }
+
+  .recents-dialog {
+    display: flex;
+    position: relative;
+    flex-direction: column;
+    width: 100%;
+    height: min(
+      calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px),
+      max(148px, calc(var(--recents-count) * var(--recents-row-height) + 68px))
+    );
+    min-height: 0;
+    overflow: hidden;
+    outline: none;
+    border: 1px solid color-mix(in oklab, var(--accent) 22%, var(--border-strong));
+    border-radius: 16px;
+    background: color-mix(in oklab, var(--surface-1) 88%, transparent);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 26px 68px rgb(0 0 0 / 42%), 0 2px 8px rgb(0 0 0 / 22%);
+    transform-origin: right top;
+    animation: recents-stack-dialog-enter 300ms var(--recents-out) both;
+
+    &::before {
+      position: absolute;
+      z-index: 1;
+      inset: 0 10% auto;
+      height: 1px;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in oklab, var(--accent) 66%, transparent),
+        transparent
+      );
+      pointer-events: none;
+      content: '';
+    }
+  }
+
+  .recents-toolbar {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px 9px 12px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(
+      175deg,
+      color-mix(in oklab, var(--surface-raised) 74%, var(--surface-1)),
+      var(--surface-1)
+    );
+  }
+
+  .recents-search {
+    flex: 1;
+    height: 33px;
+    background: var(--surface-inset);
+  }
+
+  .recents-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .recents-deck {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 7px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+
+  .recents-list {
+    position: relative;
+    isolation: isolate;
+
+    &.has-rows::before {
+      position: absolute;
+      inset: 0 0 auto;
+      height: var(--recents-row-height);
+      border: 1px solid color-mix(in oklab, var(--accent) 34%, var(--border));
+      border-radius: 9px;
+      background: linear-gradient(
+        99deg,
+        color-mix(in oklab, var(--accent) 16%, var(--surface-1)),
+        color-mix(in oklab, var(--accent) 6%, var(--surface-1))
+      );
+      transform: translate3d(0, calc(var(--recents-focus-index) * var(--recents-row-height)), 0);
+      transition: transform 210ms var(--recents-out), opacity 140ms ease-out;
+      pointer-events: none;
+      content: '';
+    }
+
+    &.is-sorting::before {
+      opacity: 0;
+    }
+  }
+
+  .recents-drop-line {
+    position: absolute;
+    z-index: 3;
+    inset: -1px 5px auto;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 9px color-mix(in oklab, var(--accent) 58%, transparent);
+    transform: translateY(calc(var(--recents-gap) * var(--recents-row-height)));
+    transition: transform 140ms var(--recents-out);
+    pointer-events: none;
+  }
+
+  .recents-row {
+    position: relative;
+    display: flex;
+    height: var(--recents-row-height);
+    align-items: center;
+    gap: 3px;
+    padding: 2px 4px 2px 2px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    color: var(--text-secondary);
+    scroll-margin-block: 5px;
+    transition: color 150ms ease-out, background-color 160ms ease-out, box-shadow 160ms ease-out;
+
+    &.is-current {
+      color: var(--text);
+      background-color: color-mix(in oklab, var(--accent) 8%, transparent);
+      box-shadow: inset 2px 0 var(--accent);
+
+      .recents-row-label {
+        font-weight: 660;
+      }
+    }
+
+    &.is-focused {
+      color: var(--text);
+    }
+
+    &.is-dragging {
+      z-index: 2;
+      border-color: color-mix(in oklab, var(--accent) 54%, var(--border));
+      background-color: var(--surface-raised);
+      box-shadow: 0 6px 16px rgb(0 0 0 / 30%);
+      pointer-events: none;
+    }
+  }
+
+  .recents-row-status {
+    padding-inline: 4px;
+    background: transparent;
+  }
+
+  .recents-action {
+    width: 27px;
+    height: 27px;
+  }
+}
+
+@keyframes recents-stack-dialog-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes recents-stack-dialog-exit {
+  to {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.985);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Mode 2 (Optional): Split-stage unobstructed live preview + compact card rail
+// ---------------------------------------------------------------------------
+.recents-stage.is-split-mode {
+  --recents-row-height: 40px;
+  --recents-row-gap: 4px;
+  --recents-row-pitch: 44px;
+  inset: 0;
+  justify-content: center;
+  padding: 12px 14px;
+  background:
+    radial-gradient(
+      ellipse 72% 48% at 50% 0%,
+      color-mix(in srgb, var(--accent) 12%, transparent) 0%,
+      transparent 74%
+    ),
+    color-mix(in oklab, var(--surface-0) 86%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+
+  &.recents-stage-exit .recents-dialog {
+    animation: recents-dialog-exit 170ms var(--recents-out) both;
+  }
+
+  .recents-dialog {
+    position: relative;
+    display: grid;
+    width: min(1280px, 100%);
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 32%, 344px);
+    gap: 14px;
+    outline: none;
+    transform-origin: center top;
+    animation: recents-dialog-enter 240ms var(--recents-out) both;
+  }
+
+  .recents-toolbar {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 10px 9px;
+    border-bottom: 1px solid color-mix(in oklab, var(--border) 74%, transparent);
+  }
+
+  .recents-deck {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px 8px 10px 12px;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--border-strong) 75%, transparent) transparent;
+  }
+
+  .recents-list {
+    position: relative;
+    display: flex;
+    width: 100%;
+    flex-direction: column;
+    gap: var(--recents-row-gap);
+    isolation: isolate;
+  }
+
+  .recents-drop-line {
+    position: absolute;
+    z-index: 80;
+    inset: -3px 6px auto;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 10px color-mix(in oklab, var(--accent) 68%, transparent);
+    transform: translate3d(0, calc(var(--recents-gap) * var(--recents-row-pitch)), 0);
+    transition: transform 140ms var(--recents-out);
+    pointer-events: none;
+  }
+
+  .recents-row {
+    position: relative;
+    display: flex;
+    height: var(--recents-row-height);
+    align-items: center;
+    gap: 2px;
+    padding: 0 5px 0 3px;
+    border: 1px solid color-mix(in oklab, var(--border) 66%, transparent);
+    border-radius: 10px;
+    color: var(--text-secondary);
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--surface-raised) 64%, var(--surface-1)) 0%,
+      color-mix(in oklab, var(--surface-1) 88%, var(--surface-inset)) 100%
+    );
+    box-shadow:
+      0 2px 8px rgb(0 0 0 / 18%),
+      inset 0 1px 0 color-mix(in srgb, white 5%, transparent);
+    transition:
+      transform 210ms var(--recents-out),
+      border-color 150ms ease-out,
+      background-color 150ms ease-out,
+      box-shadow 180ms ease-out,
+      color 150ms ease-out;
+
+    &::before {
+      position: absolute;
+      inset: 7px auto 7px -1px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--accent);
+      box-shadow: 0 0 10px color-mix(in oklab, var(--accent) 70%, transparent);
+      opacity: 0;
+      transform: scaleY(0.45);
+      transition: opacity 160ms ease-out, transform 200ms var(--recents-out);
+      pointer-events: none;
+      content: '';
+    }
+
+    &.is-focused {
+      z-index: 2;
+      color: var(--text);
+      border-color: color-mix(in oklab, var(--accent) 52%, var(--border-strong));
+      background: linear-gradient(
+        96deg,
+        color-mix(in oklab, var(--accent) 18%, var(--surface-raised)) 0%,
+        color-mix(in oklab, var(--accent) 7%, var(--surface-1)) 100%
+      );
+      box-shadow:
+        0 8px 22px rgb(0 0 0 / 32%),
+        inset 0 1px 0 color-mix(in oklab, var(--accent) 26%, white 10%);
+      transform: translate3d(-6px, 0, 0);
+
+      &::before {
+        opacity: 1;
+        transform: scaleY(1);
+      }
+
+      .recents-row-label {
+        color: var(--text);
+        font-weight: 630;
+      }
+    }
+
+    &.is-current .recents-row-icon {
+      border-color: color-mix(in oklab, var(--accent) 48%, var(--border));
+      box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent);
+    }
+
+    &.is-dragging {
+      z-index: 60 !important;
+      color: var(--text);
+      border-color: color-mix(in oklab, var(--accent) 62%, var(--border));
+      background: var(--surface-raised);
+      box-shadow: 0 14px 36px rgb(0 0 0 / 48%);
+      transform: none;
+      pointer-events: none;
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    &:not(.is-focused):not(:hover):not(:focus-within) {
+      .recents-pin:not([aria-pressed='true']),
+      .recents-close,
+      .recents-grip {
+        opacity: 0.48;
+      }
     }
   }
 }
 
-.recents-dialog {
-  display: flex;
+@keyframes recents-dialog-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes recents-dialog-exit {
+  to {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+}
+
+.recents-preview-stage {
   position: relative;
-  flex-direction: column;
-  width: 100%;
-  height: min(calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px),
-    max(148px, calc(var(--recents-count) * var(--recents-row-height) + 68px)));
+  display: flex;
+  min-width: 0;
   min-height: 0;
+  padding-top: 14px;
+  isolation: isolate;
+}
+
+.recents-stage-backcard {
+  position: absolute;
+  border: 1px solid color-mix(in oklab, var(--border-strong) 76%, transparent);
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--surface-raised) 90%, var(--surface-1)) 0%,
+    var(--surface-inset) 100%
+  );
+  pointer-events: none;
+
+  &.is-back-1 {
+    z-index: 1;
+    inset: 7px 14px 12px;
+    opacity: 0.72;
+    box-shadow: 0 12px 28px rgb(0 0 0 / 32%);
+  }
+
+  &.is-back-2 {
+    z-index: 0;
+    inset: 0 28px 20px;
+    opacity: 0.42;
+  }
+}
+
+.recents-preview-card {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
   overflow: hidden;
-  outline: none;
-  border: 1px solid color-mix(in oklab, var(--accent) 22%, var(--border-strong));
-  border-radius: 16px;
-  background: color-mix(in oklab, var(--surface-1) 88%, transparent);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 26px 68px rgb(0 0 0 / 42%), 0 2px 8px rgb(0 0 0 / 22%);
-  transform-origin: right top;
-  animation: recents-dialog-enter 300ms var(--recents-out) both;
+  border: 1px solid color-mix(in oklab, var(--accent) 46%, var(--border-strong));
+  border-radius: 14px;
+  background: var(--surface-inset);
+  box-shadow:
+    0 24px 60px rgb(0 0 0 / 54%),
+    inset 0 1px 0 color-mix(in oklab, var(--accent) 30%, white 12%);
+  will-change: transform, opacity;
 
   &::before {
     position: absolute;
-    z-index: 1;
-    inset: 0 10% auto;
+    z-index: 3;
+    inset: 0 12% auto;
+    height: 1.5px;
+    border-radius: 0 0 2px 2px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--accent) 88%, white 12%) 50%,
+      transparent 100%
+    );
+    pointer-events: none;
+    content: '';
+  }
+
+  &[data-direction='1'] {
+    animation: recents-preview-deal-up 210ms var(--recents-out) both;
+  }
+
+  &[data-direction='-1'] {
+    animation: recents-preview-deal-down 210ms var(--recents-out) both;
+  }
+
+  &[data-direction='0'] {
+    animation: recents-preview-deal-open 220ms var(--recents-out) both;
+  }
+}
+
+@keyframes recents-preview-deal-up {
+  from {
+    opacity: 0.55;
+    transform: translate3d(0, 12px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes recents-preview-deal-down {
+  from {
+    opacity: 0.55;
+    transform: translate3d(0, -12px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes recents-preview-deal-open {
+  from {
+    opacity: 0.7;
+    transform: scale(0.986);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.recents-preview-head {
+  display: flex;
+  flex: none;
+  height: 40px;
+  align-items: center;
+  padding: 0 10px;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--accent) 11%, var(--surface-raised)) 0%,
+    color-mix(in oklab, var(--surface-1) 96%, var(--surface-inset)) 100%
+  );
+}
+
+.recents-preview-title {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+}
+
+.recents-preview-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ui-text-13);
+  font-weight: 630;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recents-preview-empty {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  flex: 1 1 0;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 14px;
+  color: var(--text-muted);
+  background: color-mix(in oklab, var(--surface-1) 64%, transparent);
+  font-size: var(--ui-text-12);
+
+  p {
+    margin: 0;
+  }
+}
+
+.recents-rail {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--accent) 20%, var(--border-strong));
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--surface-raised) 94%, transparent) 0%,
+    color-mix(in oklab, var(--surface-1) 94%, transparent) 100%
+  );
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  box-shadow:
+    0 20px 52px rgb(0 0 0 / 46%),
+    inset 0 1px 0 color-mix(in srgb, white 9%, transparent);
+
+  &::before {
+    position: absolute;
+    z-index: 2;
+    inset: 0 16% auto;
     height: 1px;
-    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--accent) 66%, transparent), transparent);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--accent) 62%, transparent),
+      transparent
+    );
     pointer-events: none;
     content: '';
   }
 }
 
-@keyframes recents-dialog-enter {
-  from { opacity: 0; transform: translate3d(0, -10px, 0) scale(.97); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-
-@keyframes recents-dialog-exit {
-  to { opacity: 0; transform: translate3d(0, -6px, 0) scale(.985); }
-}
-
-.recents-toolbar {
+.recents-title-row {
   display: flex;
-  flex: none;
   align-items: center;
-  gap: 12px;
-  padding: 9px 10px 9px 14px;
-  border-bottom: 1px solid var(--border);
-  background: linear-gradient(175deg, color-mix(in oklab, var(--surface-raised) 74%, var(--surface-1)), var(--surface-1));
+  gap: 6px;
 }
 
 .recents-title-group {
   display: flex;
+  min-width: 0;
   flex: none;
   align-items: center;
   gap: 7px;
@@ -2018,12 +2569,17 @@ app-inspector-panel {
   white-space: nowrap;
 }
 
+.recents-rail .recents-title-group {
+  flex: 1 1 0;
+}
+
 .recents-glyph {
   display: grid;
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
+  flex: none;
   place-items: center;
-  border-radius: 8px;
+  border-radius: 7px;
   color: var(--accent);
   background: color-mix(in oklab, var(--accent) 15%, var(--surface-inset));
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent);
@@ -2037,20 +2593,20 @@ app-inspector-panel {
   background: var(--surface-2);
   text-align: center;
   font: 620 var(--ui-text-10)/1 var(--mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .recents-search {
   display: flex;
   min-width: 0;
-  height: 33px;
-  flex: 1;
+  height: 30px;
   align-items: center;
   gap: 7px;
   padding: 0 6px 0 9px;
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text-muted);
-  background: var(--surface-inset);
+  background: color-mix(in oklab, var(--surface-inset) 88%, transparent);
   transition: border-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
 
   &:focus-within {
@@ -2059,7 +2615,9 @@ app-inspector-panel {
     box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 16%, transparent);
   }
 
-  app-icon { flex: none; }
+  app-icon {
+    flex: none;
+  }
 
   input {
     width: 100%;
@@ -2072,7 +2630,9 @@ app-inspector-panel {
     font-size: var(--ui-text-12);
   }
 
-  input::-webkit-search-cancel-button { appearance: none; }
+  input::-webkit-search-cancel-button {
+    appearance: none;
+  }
 }
 
 .recents-kbd-hint {
@@ -2084,96 +2644,13 @@ app-inspector-panel {
 
   kbd {
     display: grid;
-    width: 19px;
-    height: 20px;
+    width: 18px;
+    height: 19px;
     place-items: center;
     border: 1px solid var(--border);
     border-radius: 5px;
     background: var(--surface-1);
-    font: 500 var(--ui-text-11)/1 var(--mono);
-  }
-}
-
-.recents-body {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-
-.recents-deck {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  padding: 6px 7px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-
-.recents-list {
-  position: relative;
-  isolation: isolate;
-
-  &.has-rows::before {
-    position: absolute;
-    inset: 0 0 auto;
-    height: var(--recents-row-height);
-    border: 1px solid color-mix(in oklab, var(--accent) 34%, var(--border));
-    border-radius: 9px;
-    background: linear-gradient(99deg, color-mix(in oklab, var(--accent) 16%, var(--surface-1)),
-      color-mix(in oklab, var(--accent) 6%, var(--surface-1)));
-    transform: translate3d(0, calc(var(--recents-focus-index) * var(--recents-row-height)), 0);
-    transition: transform 210ms var(--recents-out), opacity 140ms ease-out;
-    pointer-events: none;
-    content: '';
-  }
-
-  &.is-sorting::before { opacity: 0; }
-}
-
-.recents-drop-line {
-  position: absolute;
-  z-index: 3;
-  inset: -1px 5px auto;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--accent);
-  box-shadow: 0 0 9px color-mix(in oklab, var(--accent) 58%, transparent);
-  transform: translateY(calc(var(--recents-gap) * var(--recents-row-height)));
-  transition: transform 140ms var(--recents-out);
-  pointer-events: none;
-}
-
-.recents-row {
-  position: relative;
-  display: flex;
-  height: var(--recents-row-height);
-  align-items: center;
-  gap: 3px;
-  padding: 2px 4px 2px 2px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  color: var(--text-secondary);
-  scroll-margin-block: 5px;
-  transition: color 150ms ease-out, background-color 160ms ease-out, box-shadow 160ms ease-out;
-
-  &.is-current {
-    color: var(--text);
-    background-color: color-mix(in oklab, var(--accent) 8%, transparent);
-    box-shadow: inset 2px 0 var(--accent);
-
-    .recents-row-label { font-weight: 660; }
-  }
-
-  &.is-focused { color: var(--text); }
-
-  &.is-dragging {
-    z-index: 2;
-    border-color: color-mix(in oklab, var(--accent) 54%, var(--border));
-    background-color: var(--surface-raised);
-    box-shadow: 0 6px 16px rgb(0 0 0 / 30%);
-    pointer-events: none;
+    font: 500 var(--ui-text-10)/1 var(--mono);
   }
 }
 
@@ -2181,12 +2658,12 @@ app-inspector-panel {
   display: flex;
   min-width: 0;
   min-height: 32px;
-  flex: 1;
+  flex: 1 1 0;
   align-items: center;
-  gap: 8px;
-  padding: 0 2px;
+  gap: 6px;
+  padding: 0 3px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   color: inherit;
   background: transparent;
   cursor: pointer;
@@ -2195,28 +2672,35 @@ app-inspector-panel {
 
 .recents-row-icon {
   display: grid;
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
   flex: none;
   place-items: center;
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--accent);
-  background: color-mix(in oklab, var(--surface-inset) 68%, var(--surface-1));
+  background: color-mix(in oklab, var(--surface-inset) 74%, var(--surface-1));
 }
 
 .recents-row-label {
-  flex: 1;
-  font-size: var(--ui-text-12);
-  font-weight: 530;
-}
-
-.recents-row-label,
-.recents-empty > span {
   min-width: 0;
+  flex: 1 1 0;
   overflow: hidden;
+  font-size: var(--ui-text-12);
+  font-weight: 550;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.recents-card-model {
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font: 500 var(--ui-text-10)/1 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.78;
 }
 
 .recents-row-status {
@@ -2224,8 +2708,11 @@ app-inspector-panel {
   flex: none;
   align-items: center;
   gap: 5px;
-  padding-inline: 4px;
+  margin-inline-start: auto;
+  padding: 3px 7px;
+  border-radius: 999px;
   color: var(--text-muted);
+  background: color-mix(in oklab, var(--surface-0) 60%, transparent);
   font-size: var(--ui-text-10);
   white-space: nowrap;
 
@@ -2236,22 +2723,43 @@ app-inspector-panel {
     background: currentColor;
   }
 
-  &[data-tone='progress'] { color: var(--accent); }
+  &[data-tone='progress'] {
+    color: var(--accent);
+    background: var(--primary-soft);
+  }
   &[data-tone='attention'],
-  &[data-tone='warning'] { color: var(--color-warning); }
-  &[data-tone='success'] { color: var(--color-success); }
-  &[data-tone='danger'] { color: var(--color-error); }
+  &[data-tone='warning'] {
+    color: var(--color-warning);
+    background: var(--warning-soft);
+  }
+  &[data-tone='success'] {
+    color: var(--color-success);
+    background: var(--success-soft);
+  }
+  &[data-tone='danger'] {
+    color: var(--color-error);
+    background: var(--error-soft);
+  }
+}
+
+.recents-rail .recents-row-status {
+  padding: 4px;
+  gap: 0;
+
+  > span {
+    display: none;
+  }
 }
 
 .recents-action {
   display: grid;
-  width: 27px;
-  height: 27px;
+  width: 24px;
+  height: 24px;
   flex: none;
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   color: var(--text-muted);
   background: transparent;
   cursor: pointer;
@@ -2263,27 +2771,42 @@ app-inspector-panel {
     background: var(--surface-2);
   }
 
-  &:active { transform: scale(.89); }
+  &:active {
+    transform: scale(0.89);
+  }
+}
+
+.recents-style-toggle:hover,
+.recents-style-toggle:focus-visible {
+  color: var(--accent);
 }
 
 .recents-action:focus-visible,
-.recents-row-select:focus-visible {
+.recents-row-select:focus-visible,
+.recents-preview-title:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
 
 .recents-grip,
-.recents-grip-spacer { width: 23px; }
+.recents-grip-spacer {
+  width: 20px;
+}
 
 .recents-grip {
   cursor: grab;
   touch-action: none;
   user-select: none;
 
-  &:active { cursor: grabbing; }
+  &:active {
+    cursor: grabbing;
+  }
 }
 
-.recents-action.recents-clear { width: 22px; height: 22px; }
+.recents-action.recents-clear {
+  width: 22px;
+  height: 22px;
+}
 
 .recents-pin {
   app-icon {
@@ -2295,56 +2818,222 @@ app-inspector-panel {
     color: var(--accent);
     background: color-mix(in oklab, var(--accent) 14%, transparent);
 
-    app-icon { transform: rotate(0); }
+    app-icon {
+      transform: rotate(0);
+    }
   }
 }
 
-.tab-pin-mark { animation: recents-pin-arrive 300ms var(--recents-spring) both; }
-
-@keyframes recents-pin-arrive {
-  from { opacity: 0; transform: translateY(-4px) rotate(24deg) scale(.7); }
-  to { opacity: 1; transform: none; }
+.tab-pin-mark {
+  animation: recents-pin-arrive 300ms var(--recents-spring) both;
 }
 
-.recents-close:hover { color: var(--color-error); }
+@keyframes recents-pin-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) rotate(24deg) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
 
-.recents-empty {
-  display: grid;
-  min-height: 96px;
+.recents-close:hover {
+  color: var(--color-error);
+}
+
+.recents-card-screen {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
   min-width: 0;
-  flex: 1;
-  place-content: center;
-  justify-items: center;
-  gap: 7px;
-  padding: 12px;
+  min-height: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--surface-inset);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.recents-screen-viewport {
+  position: absolute;
+  inset: 10px 14px;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: safe flex-end;
   overflow: hidden;
+  font: var(--peek-font-size, 12.5px)/1.28 var(--peek-font, var(--mono));
+  tab-size: 8;
+}
+
+.recents-screen-lines {
+  flex: none;
+  min-width: 0;
+}
+
+.recents-screen-line {
+  min-height: 1lh;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+
+  .bold {
+    font-weight: 700;
+  }
+  .dim {
+    opacity: 0.72;
+  }
+}
+
+.recents-screen-empty,
+.recents-screen-tool {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
   color: var(--text-muted);
   font-size: var(--ui-text-12);
   text-align: center;
 
-  > strong { color: var(--text-secondary); }
-  > span { max-width: 100%; }
-  p { margin: 0; }
+  strong {
+    color: var(--text);
+    font-size: var(--ui-text-13);
+    font-weight: 600;
+  }
+
+  span {
+    max-width: 80%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
-@container tab-switcher (max-width: 345px) {
-  .recents-glyph,
-  .recents-kbd-hint,
-  .recents-row-status > span { display: none; }
-  .recents-toolbar { gap: 8px; padding-inline: 9px; }
-  .recents-row-select { gap: 5px; }
-  .recents-row { gap: 1px; }
+.recents-empty {
+  display: grid;
+  min-height: 120px;
+  min-width: 0;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 16px;
+  color: var(--text-muted);
+  font-size: var(--ui-text-12);
+  text-align: center;
+
+  p {
+    margin: 0;
+  }
+}
+
+@container tab-switcher (max-width: 340px) {
+  .recents-stage.is-stack-mode {
+    .recents-title-group strong,
+    .recents-kbd-hint,
+    .recents-row-status > span {
+      display: none;
+    }
+
+    .recents-toolbar {
+      gap: 6px;
+      padding-inline: 9px;
+    }
+
+    .recents-row-select {
+      gap: 5px;
+    }
+
+    .recents-row {
+      gap: 1px;
+    }
+  }
+}
+
+@container tab-switcher (max-width: 680px) {
+  .recents-stage.is-split-mode {
+    padding: 8px 10px;
+
+    .recents-dialog {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(150px, 40%) minmax(0, 1fr);
+      gap: 10px;
+    }
+
+    .recents-preview-stage {
+      padding-top: 8px;
+    }
+
+    .recents-stage-backcard.is-back-2 {
+      display: none;
+    }
+
+    .recents-stage-backcard.is-back-1 {
+      inset: 3px 10px 8px;
+    }
+
+    .recents-deck {
+      padding: 6px 8px 8px;
+    }
+
+    .recents-row.is-focused {
+      transform: none;
+    }
+
+    .recents-kbd-hint,
+    .recents-card-model {
+      display: none;
+    }
+  }
+}
+
+@media (max-height: 520px) {
+  .recents-stage.is-split-mode {
+    .recents-dialog {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .recents-preview-stage {
+      display: none;
+    }
+  }
 }
 
 @media (pointer: coarse) {
-  .recents-stage { --recents-row-height: 40px; }
-  .recents-action { width: 32px; height: 32px; }
+  .recents-stage.is-stack-mode {
+    --recents-row-height: 40px;
+
+    .recents-action {
+      width: 32px;
+      height: 32px;
+    }
+  }
+
+  .recents-stage.is-split-mode {
+    --recents-row-height: 44px;
+    --recents-row-pitch: 48px;
+
+    .recents-action {
+      width: 28px;
+      height: 28px;
+    }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .workbench-area > app-terminal-workbench,
   .recents-stage,
   .recents-stage *,
-  .recents-list.has-rows::before,
   .tab-pin-mark {
     animation: none !important;
     transition: none !important;

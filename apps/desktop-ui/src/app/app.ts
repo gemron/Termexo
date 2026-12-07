@@ -76,6 +76,8 @@ import { createId } from './core/models/identifiers';
 
 /** Visual tone for the corner toast region; the template maps each tone to a colour and icon. */
 export type ToastTone = 'success' | 'info' | 'attention' | 'error';
+export type TabSwitcherStyle = 'stack' | 'split';
+const TAB_SWITCHER_STYLE_STORAGE_KEY = 'termexo.tabSwitcherStyle';
 import {
   TERMINAL_INPUT_SETTLE_MS,
   TERMINAL_PASTE_SETTLE_MS,
@@ -187,6 +189,7 @@ import {
   DEFAULT_TERMINAL_FONT_NAME,
   isTerminalFontAvailable,
   normalizeTerminalFontName,
+  terminalFontFamily,
   TERMINAL_FONT_NAME_STORAGE_KEY,
 } from './terminal/terminal-font';
 import { TerminalInputStatusTracker } from './terminal/terminal-input-status';
@@ -632,9 +635,14 @@ export class App {
       return index >= 0 ? index : Math.max(0, Math.min(previous.value, items.length - 1));
     },
   });
+  protected readonly tabSwitcherStyle = signal<TabSwitcherStyle>(
+    readStoredString(TAB_SWITCHER_STYLE_STORAGE_KEY, 'stack') === 'split' ? 'split' : 'stack',
+  );
   protected readonly recentsPreviewTab = computed(() => this.tabPickerItems()[this.recentsFocusIndex()]);
   private readonly recentsPeekMode = signal<'pointer' | 'keyboard' | null>(null);
+  protected readonly recentsPreviewDirection = signal<-1 | 0 | 1>(0);
   private readonly recentsPreviewId = computed(() => {
+    if (this.tabSwitcherStyle() !== 'stack') return null;
     const tab = this.recentsPreviewTab();
     return this.tabMenuOpen() && this.recentsPeekMode() && this.workspaceView() === 'terminal' &&
       !this.draggedTerminalId() && tab?.view === 'terminal' && tab.id !== this.activeTerminalId()
@@ -647,7 +655,9 @@ export class App {
     loading: boolean;
   } | null>(null);
   protected readonly terminalSwitcherStack = computed<TerminalStackTab[]>(() => {
-    if (!this.tabMenuOpen() || this.workspaceView() !== 'terminal') return [];
+    if (!this.tabMenuOpen() || this.tabSwitcherStyle() !== 'stack' || this.workspaceView() !== 'terminal') {
+      return [];
+    }
     const activeId = this.activeTerminalId();
     const focused = this.recentsPreviewTab();
     const focusedId = focused?.view === 'terminal' ? focused.id : null;
@@ -663,6 +673,7 @@ export class App {
       }));
   });
   protected readonly terminalPreviewPage = computed<TerminalPreviewPage | null>(() => {
+    if (this.tabSwitcherStyle() !== 'stack') return null;
     const snapshot = this.recentsSnapshot();
     if (!this.recentsPreviewId() || !snapshot) return null;
     const tabs = this.workbenchTabs();
@@ -679,6 +690,10 @@ export class App {
       loading: snapshot.loading,
     };
   });
+  protected readonly recentsInset = signal(8);
+  protected readonly recentsSnapshots = signal<Record<string, TerminalScreenSnapshot>>({});
+  protected readonly recentsCardFontFamily = computed(() => terminalFontFamily(this.terminalFontName()));
+  protected readonly recentsCardFontSize = computed(() => normalizeTerminalFontSize(this.terminalFontSize()));
   private readonly recentsDropTarget = signal<{ id: string; after: boolean } | null>(null);
   protected readonly recentsDropGap = computed(() => {
     const target = this.recentsDropTarget();
@@ -686,7 +701,6 @@ export class App {
     const index = this.tabPickerItems().findIndex((tab) => tab.view === 'terminal' && tab.id === target.id);
     return index < 0 ? null : index + Number(target.after);
   });
-  protected readonly recentsInset = signal(8);
   protected readonly tabRenameMenu = linkedSignal({
     source: this.workspaceTabScope,
     computation: (): { terminalId: string; anchor: HTMLElement } | null => null,
@@ -987,7 +1001,9 @@ export class App {
     });
     effect((onCleanup) => {
       const trigger = this.tabMenuTrigger()?.nativeElement;
-      if (!this.tabMenuOpen() || !trigger || typeof ResizeObserver === 'undefined') return;
+      if (!this.tabMenuOpen() || this.tabSwitcherStyle() !== 'stack' || !trigger || typeof ResizeObserver === 'undefined') {
+        return;
+      }
       const header = trigger.closest('.terminal-tabs');
       if (!header) return;
       const observer = new ResizeObserver(() => this.positionTabRecents(trigger));
@@ -1049,6 +1065,105 @@ export class App {
         cancelled = true;
         window.clearTimeout(remoteTimer);
         window.cancelAnimationFrame(frame);
+        window.clearInterval(timer);
+      });
+    });
+    effect((onCleanup) => {
+      const open = this.tabMenuOpen() && this.tabSwitcherStyle() === 'split';
+      const workspaceId = this.workspaceTabScope();
+      if (!open || !workspaceId) {
+        return;
+      }
+
+      let cancelled = false;
+      const remoteSnapshots: Record<string, TerminalScreenSnapshot> = {};
+      const remoteInFlight = new Set<string>();
+      const remoteFetchedAt = new Map<string, number>();
+
+      const applySnapshots = (local: Record<string, TerminalScreenSnapshot>) => {
+        const merged: Record<string, TerminalScreenSnapshot> = { ...remoteSnapshots, ...local };
+        this.recentsSnapshots.update((prev) => {
+          let changed = false;
+          const next: Record<string, TerminalScreenSnapshot> = {};
+          for (const [id, snap] of Object.entries(merged)) {
+            if (prev[id]?.fingerprint === snap.fingerprint) {
+              next[id] = prev[id];
+            } else {
+              next[id] = snap;
+              changed = true;
+            }
+          }
+          if (!changed && Object.keys(prev).length === Object.keys(next).length) {
+            return prev;
+          }
+          return next;
+        });
+      };
+
+      const refresh = () => {
+        if (cancelled) return;
+        const board = this.workbenches().find((item) => item.workspaceId() === workspaceId);
+        const local = board
+          ? board.captureScreenSnapshots(TERMINAL_PREVIEW_ROWS, TERMINAL_PREVIEW_COLUMNS)
+          : {};
+        applySnapshots(local);
+
+        if (!hasBackend()) return;
+        const now = performance.now();
+        const themeColor = untracked(() =>
+          this.appearance.useWorkspaceAccent() ? this.state.activeWorkspace()?.themeColor : undefined,
+        );
+        const terminalTheme = createTerminalTheme(themeColor, untracked(() => this.appearance.theme()));
+        const items = untracked(() => this.tabPickerItems());
+        const focusIdx = untracked(() => this.recentsFocusIndex());
+        const ordered = items
+          .map((tab, idx) => ({ tab, dist: Math.abs(idx - focusIdx) }))
+          .sort((a, b) => a.dist - b.dist)
+          .map(({ tab }) => tab);
+
+        const missingIds = ordered
+          .filter((tab): tab is Extract<WorkbenchTab, { view: 'terminal' }> => tab.view === 'terminal')
+          .map((tab) => tab.terminal.id)
+          .filter(
+            (id) =>
+              !local[id] &&
+              !remoteInFlight.has(id) &&
+              now - (remoteFetchedAt.get(id) ?? -Infinity) >= 1500,
+          );
+
+        for (const terminalId of missingIds) {
+          remoteInFlight.add(terminalId);
+          remoteFetchedAt.set(terminalId, now);
+          void this.terminalGateway
+            .readScreenPreview(terminalId)
+            .then((ansi) => {
+              if (cancelled || !ansi) return;
+              const snap = parseAnsiScreenSnapshot(
+                ansi,
+                TERMINAL_PREVIEW_ROWS,
+                TERMINAL_PREVIEW_COLUMNS,
+                terminalTheme,
+              );
+              if (!snap || remoteSnapshots[terminalId]?.fingerprint === snap.fingerprint) return;
+              remoteSnapshots[terminalId] = snap;
+              const latestBoard = this.workbenches().find((item) => item.workspaceId() === workspaceId);
+              applySnapshots(
+                latestBoard
+                  ? latestBoard.captureScreenSnapshots(TERMINAL_PREVIEW_ROWS, TERMINAL_PREVIEW_COLUMNS)
+                  : {},
+              );
+            })
+            .finally(() => {
+              remoteInFlight.delete(terminalId);
+            });
+        }
+      };
+
+      // Capture immediately so the active terminal card matches the live terminal on frame 0.
+      refresh();
+      const timer = window.setInterval(refresh, 800);
+      onCleanup(() => {
+        cancelled = true;
         window.clearInterval(timer);
       });
     });
@@ -3176,6 +3291,7 @@ export class App {
     this.recentsHoverOnly = hoverOnly;
     this.recentsPeekMode.set(null);
     this.recentsSnapshot.set(null);
+    this.recentsPreviewDirection.set(0);
     this.tabMenuOpen.set(true);
     afterNextRender(() => {
       if (!this.tabMenuOpen()) return;
@@ -3188,7 +3304,43 @@ export class App {
     const header = trigger.closest('.terminal-tabs')?.getBoundingClientRect();
     if (!header) return;
     const anchor = trigger.getBoundingClientRect();
-    this.recentsInset.set(Math.max(4, Math.min(header.right - anchor.right, header.width - 305)));
+    const menuWidth = Math.min(390, Math.max(0, header.width - 8));
+    const maxInset = Math.max(4, header.width - menuWidth - 4);
+    this.recentsInset.set(Math.max(4, Math.min(header.right - anchor.right, maxInset)));
+  }
+
+  protected toggleTabSwitcherStyle(): void {
+    const next: TabSwitcherStyle = this.tabSwitcherStyle() === 'stack' ? 'split' : 'stack';
+    this.tabSwitcherStyle.set(next);
+    try {
+      localStorage.setItem(TAB_SWITCHER_STYLE_STORAGE_KEY, next);
+    } catch {
+      // Storage may be unavailable in restricted contexts.
+    }
+    const trigger = this.tabMenuTrigger()?.nativeElement;
+    if (next === 'stack' && trigger) {
+      this.positionTabRecents(trigger);
+    }
+    afterNextRender(() => {
+      if (!this.tabMenuOpen()) return;
+      this.scrollRecentsRow(this.recentsFocusIndex(), false);
+      if (!this.recentsHoverOnly) this.focusTabRecents();
+    }, { injector: this.injector });
+  }
+
+  private setRecentsFocus(index: number, mode?: 'pointer' | 'keyboard'): void {
+    const prev = this.recentsFocusIndex();
+    if (prev !== index) {
+      this.recentsPreviewDirection.set(index > prev ? 1 : -1);
+      this.recentsFocusIndex.set(index);
+    }
+    if (mode) {
+      this.recentsPeekMode.set(mode);
+    }
+  }
+
+  protected terminalScreenSnapshot(terminalId: string): TerminalScreenSnapshot | null {
+    return this.recentsSnapshots()[terminalId] ?? null;
   }
 
   private focusTabRecents(): void {
@@ -3201,7 +3353,7 @@ export class App {
     if (event.pointerType !== 'mouse' || this.remoteConnection.readOnly()) return;
     this.stopTabRecentsHover();
     if (this.tabMenuOpen()) return;
-    this.recentsHoverTimer = window.setTimeout(() => this.openTabRecents(true), 90);
+    this.recentsHoverTimer = window.setTimeout(() => this.openTabRecents(true), 120);
   }
 
   protected leaveTabRecents(event: PointerEvent): void {
@@ -3254,6 +3406,7 @@ export class App {
     const count = this.tabPickerItems().length;
     if (!count) return;
     const next = (this.recentsFocusIndex() + delta + count) % count;
+    this.recentsPreviewDirection.set(delta > 0 ? 1 : -1);
     this.recentsPeekMode.set('keyboard');
     this.recentsFocusIndex.set(next);
     this.scrollRecentsRow(next, focusRow, true);
@@ -3262,27 +3415,28 @@ export class App {
   protected searchRecents(value: string): void {
     this.endRecentsDrag();
     this.tabQuery.set(value);
+    this.recentsPreviewDirection.set(0);
     this.recentsPeekMode.set(value.trim() ? 'keyboard' : null);
     const deck = this.recentsDeck()?.nativeElement;
     if (deck) deck.scrollTop = 0;
   }
 
   protected previewRecentsRow(event: PointerEvent, index: number): void {
-    if (event.pointerType !== 'mouse' || this.draggedTerminalId()) return;
+    if (event.pointerType !== 'mouse' || this.draggedTerminalId() || this.recentsDrag) return;
     if (this.recentsFocusIndex() === index && this.recentsPeekMode() === 'pointer') return;
-    this.recentsFocusIndex.set(index);
-    this.recentsPeekMode.set('pointer');
+    this.setRecentsFocus(index, 'pointer');
   }
 
   protected focusRecentsRow(event: FocusEvent, index: number): void {
-    this.recentsFocusIndex.set(index);
-    if (event.target instanceof HTMLElement && event.target.matches(':focus-visible')) {
-      this.recentsPeekMode.set('keyboard');
-    }
+    if (this.recentsDrag || this.draggedTerminalId()) return;
+    const mode = event.target instanceof HTMLElement && event.target.matches(':focus-visible')
+      ? 'keyboard'
+      : undefined;
+    this.setRecentsFocus(index, mode);
   }
 
   protected leaveRecentsRows(event: PointerEvent): void {
-    if (event.pointerType === 'mouse' && this.recentsPeekMode() === 'pointer') {
+    if (this.tabSwitcherStyle() === 'stack' && event.pointerType === 'mouse' && this.recentsPeekMode() === 'pointer') {
       this.recentsPeekMode.set(null);
     }
   }
@@ -3290,11 +3444,11 @@ export class App {
   private scrollRecentsRow(index: number, focusRow: boolean, smooth = false): void {
     window.requestAnimationFrame(() => {
       const row = this.recentsDeck()?.nativeElement.querySelectorAll<HTMLElement>('.recents-row')[index];
-      if (focusRow) row?.querySelector<HTMLButtonElement>('.recents-row-select')?.focus({ preventScroll: true });
-      row?.scrollIntoView({
-        behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
-        inline: 'nearest',
+      if (!row) return;
+      if (focusRow) row.querySelector<HTMLButtonElement>('.recents-row-select')?.focus({ preventScroll: true });
+      row.scrollIntoView({
         block: 'nearest',
+        behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
       });
     });
   }
@@ -3430,8 +3584,8 @@ export class App {
       });
       for (const { row, offset } of offsets) {
         row.animate([{ transform: `translateY(${offset}px)` }, { transform: 'none' }], {
-          duration: 260,
-          easing: 'cubic-bezier(.2, .8, .24, 1)',
+          duration: 210,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
         });
       }
     }, { injector: this.injector });

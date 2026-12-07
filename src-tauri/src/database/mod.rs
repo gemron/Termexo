@@ -241,6 +241,7 @@ impl WorkspaceDatabase {
         let connection = Connection::open(path)?;
         connection.execute_batch(INITIAL_MIGRATION)?;
         connection.execute_batch(AGENT_MIGRATION)?;
+        migrate_codex_subagent_metadata(&connection)?;
         connection.execute_batch(NETWORK_MIGRATION)?;
         connection.execute_batch(ACCOUNT_MIGRATION)?;
         run_account_login_migration(&connection)?;
@@ -602,10 +603,10 @@ impl WorkspaceDatabase {
                 "INSERT INTO agent_sessions (
                      id, agent_type, native_session_id, project_path, model_name,
                      title, summary, branch, status, message_count, transcript_path,
-                     created_at, last_used_at
+                     created_at, last_used_at, codex_subagent_json
                  )
                  VALUES (
-                     ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
+                     ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
                  )
                  ON CONFLICT(agent_type, native_session_id) DO UPDATE SET
                      project_path = excluded.project_path,
@@ -617,7 +618,8 @@ impl WorkspaceDatabase {
                      message_count = excluded.message_count,
                      transcript_path = excluded.transcript_path,
                      created_at = excluded.created_at,
-                     last_used_at = excluded.last_used_at",
+                     last_used_at = excluded.last_used_at,
+                     codex_subagent_json = excluded.codex_subagent_json",
             )?;
 
             for session in sessions {
@@ -635,6 +637,11 @@ impl WorkspaceDatabase {
                     session.transcript_path,
                     session.created_at,
                     session.last_used_at,
+                    session
+                        .codex_subagent
+                        .as_ref()
+                        .map(serde_json::to_string)
+                        .transpose()?,
                 ])?;
             }
         }
@@ -652,7 +659,7 @@ impl WorkspaceDatabase {
             "SELECT
                  id, agent_type, native_session_id, project_path, model_name,
                  title, summary, branch, status, message_count, transcript_path,
-                 created_at, last_used_at
+                 created_at, last_used_at, codex_subagent_json
              FROM agent_sessions
              ORDER BY last_used_at DESC",
         )?;
@@ -672,6 +679,17 @@ impl WorkspaceDatabase {
                 transcript_path: row.get(10)?,
                 created_at: row.get(11)?,
                 last_used_at: row.get(12)?,
+                codex_subagent: row
+                    .get::<_, Option<String>>(13)?
+                    .map(|metadata| serde_json::from_str(&metadata))
+                    .transpose()
+                    .map_err(|error| {
+                        rusqlite::Error::FromSqlConversionFailure(
+                            13,
+                            rusqlite::types::Type::Text,
+                            Box::new(error),
+                        )
+                    })?,
             })
         })?;
 
@@ -1335,6 +1353,21 @@ fn unix_timestamp_millis() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)
         .unwrap_or_default()
+}
+
+fn migrate_codex_subagent_metadata(connection: &Connection) -> Result<(), DatabaseError> {
+    match connection.execute(
+        "ALTER TABLE agent_sessions ADD COLUMN codex_subagent_json TEXT",
+        [],
+    ) {
+        Ok(_) => Ok(()),
+        Err(rusqlite::Error::SqliteFailure(_, Some(message)))
+            if message.contains("duplicate column") =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn run_account_login_migration(connection: &Connection) -> Result<(), DatabaseError> {
@@ -2030,6 +2063,9 @@ mod tests {
             transcript_path: "session-1.jsonl".into(),
             created_at: 1,
             last_used_at: 2,
+            codex_subagent: Some(crate::agent::CodexSubagent {
+                parent_session_id: Some("main-session".into()),
+            }),
         };
 
         database
@@ -2042,6 +2078,7 @@ mod tests {
 
         assert_eq!(stored.len(), 1);
         assert_eq!(stored[0].native_session_id, session.native_session_id);
+        assert_eq!(stored[0].codex_subagent, session.codex_subagent);
     }
 
     #[test]

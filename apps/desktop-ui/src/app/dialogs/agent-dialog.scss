@@ -643,6 +643,10 @@ textarea {
   content: '';
 }
 
+.session-subagent {
+  color: var(--text-secondary);
+}
+
 .session-branch {
   color: var(--text-secondary);
   font-family: var(--mono);
@@ -1157,7 +1161,7 @@ textarea {
 
   /* The strip itself wraps; nothing phone-specific needs to happen here. */
 
-  .session-metadata > span:not(.agent-tag):not(.session-branch) {
+  .session-metadata > span:not(.agent-tag):not(.session-branch):not(.session-subagent) {
     display: none;
   }
 

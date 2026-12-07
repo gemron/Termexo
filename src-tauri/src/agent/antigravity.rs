@@ -399,6 +399,7 @@ fn read_sessions(
             transcript_path: transcript_path(data_directory, &id),
             created_at: last_used,
             last_used_at: last_used,
+            codex_subagent: None,
         });
     }
     Ok(sessions)

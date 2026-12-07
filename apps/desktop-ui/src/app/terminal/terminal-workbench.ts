@@ -100,6 +100,15 @@ export class TerminalWorkbenchComponent {
     return panel?.captureScreenSnapshot(maxRows, maxCols) ?? null;
   }
 
+  captureScreenSnapshots(maxRows: number, maxCols: number): Record<string, TerminalScreenSnapshot> {
+    const snapshots: Record<string, TerminalScreenSnapshot> = {};
+    for (const panel of this.panels()) {
+      const snap = panel.captureScreenSnapshot(maxRows, maxCols);
+      if (snap) snapshots[panel.session().id] = snap;
+    }
+    return snapshots;
+  }
+
   protected startPaneDrag(terminalId: string): void {
     this.draggedPaneId.set(terminalId);
     this.dropTargetPaneId.set(null);

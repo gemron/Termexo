@@ -224,6 +224,8 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
             </div>
           } @else {
             @for (session of visibleSessions(); track session.id) {
+              @let target = resumeTarget(session);
+              @let canResume = target && canResumeSession(target);
               <article class="session-row" [attr.data-agent]="session.agentType">
                 <span class="session-agent" [attr.data-agent]="session.agentType">
                   <app-icon [name]="agentIcon(session)" [size]="15" />
@@ -237,6 +239,11 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
                     <span class="agent-tag" [attr.data-agent]="session.agentType">
                       {{ agentLabel(session) }}
                     </span>
+                    @if (session.codexSubagent) {
+                      <span class="session-subagent" [title]="target?.title ?? ('session.codexParentMissing' | t)">
+                        {{ 'session.codexSubagent' | t }}
+                      </span>
+                    }
                     <span class="session-branch">{{
                       session.branch ?? ('common.noBranch' | t)
                     }}</span>
@@ -256,19 +263,23 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
                 <button
                   type="button"
                   class="resume-button"
-                  [disabled]="busy() || !canResumeSession(session)"
+                  [disabled]="busy() || !canResume"
                   [title]="
-                    canResumeSession(session)
-                      ? ('session.resumeThis' | t)
-                      : ('session.agentUnavailable' | t: { agent: agentLabel(session) })
+                    !target
+                      ? ('session.codexParentMissing' | t)
+                      : canResume
+                        ? (session.codexSubagent ? target.title : ('session.resumeThis' | t))
+                        : ('session.agentUnavailable' | t: { agent: agentLabel(session) })
                   "
-                  (click)="openResumePrompt(session)"
+                  (click)="target && openResumePrompt(target)"
                 >
                   <app-icon name="play" [size]="12" />
                   {{
-                    canResumeSession(session)
-                      ? ('terminal.resume' | t)
-                      : ('common.unavailable' | t)
+                    !target
+                      ? ('session.codexParentUnavailable' | t)
+                      : canResume
+                        ? ((session.codexSubagent ? 'session.resumeCodexParent' : 'terminal.resume') | t)
+                        : ('common.unavailable' | t)
                   }}
                 </button>
               </article>
@@ -398,11 +409,26 @@ export class SessionCenterDialogComponent {
         session.branch,
         session.modelName,
         session.nativeSessionId,
+        session.codexSubagent?.parentSessionId,
         this.agentLabel(session),
       ]
         .filter(Boolean)
         .some((value) => value!.toLocaleLowerCase().includes(query));
     });
+  });
+
+  private readonly codexSessionsByAccount = computed(() => {
+    const accounts = new Map<string | undefined, Map<string, AgentSession>>();
+    for (const session of this.sessions()) {
+      if (session.agentType !== 'codex') continue;
+      let sessions = accounts.get(session.accountProfileId);
+      if (!sessions) {
+        sessions = new Map();
+        accounts.set(session.accountProfileId, sessions);
+      }
+      sessions.set(session.nativeSessionId, session);
+    }
+    return accounts;
   });
 
   /**
@@ -506,6 +532,20 @@ export class SessionCenterDialogComponent {
   /** Any session can be resumed as long as either its native Agent or another Agent is available. */
   protected canResumeSession(session: AgentSession): boolean {
     return Boolean(this.installationFor(session)?.healthy) || this.hasAnyHealthyAgent();
+  }
+
+  protected resumeTarget(session: AgentSession): AgentSession | undefined {
+    if (!session.codexSubagent) return session;
+    const sessions = this.codexSessionsByAccount().get(session.accountProfileId);
+    const visited = new Set<string>();
+    let current: AgentSession | undefined = session;
+    while (current?.codexSubagent) {
+      const parentId: string | null | undefined = current.codexSubagent.parentSessionId;
+      if (!parentId || visited.has(current.nativeSessionId)) return undefined;
+      visited.add(current.nativeSessionId);
+      current = sessions?.get(parentId);
+    }
+    return current;
   }
 
   protected openResumePrompt(session: AgentSession): void {
