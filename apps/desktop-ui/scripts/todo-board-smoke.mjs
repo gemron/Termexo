@@ -26,7 +26,7 @@ const openTaskBoard = async (page) => {
     await tab.click();
   } else {
     await page.getByTestId('tab-overflow-toggle').click();
-    await page.locator('#workbench-overflow-tabs').getByRole('menuitem', { name: /^(任务|Tasks)$/ }).click();
+    await page.locator('#workbench-overflow-tabs').getByRole('button', { name: /^(任务|Tasks)$/ }).click();
   }
 };
 

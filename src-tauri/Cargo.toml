@@ -1,6 +1,6 @@
 [package]
 name = "termexo"
-version = "0.21.5"
+version = "0.21.6"
 description = "Local-first AI coding workspace"
 authors = ["Termexo contributors"]
 edition = "2021"
@@ -70,6 +70,9 @@ yamux = "0.14"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
+
+[target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
+tauri-plugin-single-instance = "=2.4.2"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3.6.3", features = ["windows-native"] }

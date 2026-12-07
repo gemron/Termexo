@@ -164,7 +164,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.21.5 发布说明](docs/releases/v0.21.5.md)，了解终端切换预览、手机图片上传、跨行链接和悬浮窗贴边。
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.21.6 发布说明](docs/releases/v0.21.6.md)，了解竖排终端切换器、标签排序与置顶，以及 Windows 后台窗口恢复。
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -502,6 +502,7 @@ flowchart LR
 | V0.21.2 | 后台运行、Linux ARM64、Windows npm 升级和原生上下文交接 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.20.1 | 代理鉴权与 npm 代理更新修复、悬浮窗分数 DPI 残影修复，以及融合式选中页签与左右侧栏美化 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.3 | 常驻托盘、后台悬浮窗和可配置的关闭窗口行为 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
+| V0.21.6 | 竖排终端切换、键盘操作、标签排序与置顶、Windows 后台窗口恢复 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.5 | 终端预览、远程图片上传与退格、跨行链接和悬浮窗贴边改进 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V1.0 | 稳定性、安全加固与恢复体验 | 规划中 |
 

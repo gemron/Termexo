@@ -733,6 +733,10 @@ export class AppStateService {
     this.updateTerminal(terminalId, (terminal) => ({ ...terminal, name: trimmed }));
   }
 
+  toggleTerminalTabPin(terminalId: string): void {
+    this.updateTerminal(terminalId, (terminal) => ({ ...terminal, tabPinned: !terminal.tabPinned }));
+  }
+
   updateRestoredTerminalLaunch(
     terminalId: string,
     command: string,

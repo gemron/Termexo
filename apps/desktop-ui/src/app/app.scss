@@ -862,6 +862,16 @@ app-inspector-panel {
       }
     }
 
+    &.terminal-tab-slot.is-pinned:not(.is-active) {
+      flex: 0 1 115px;
+      justify-content: flex-start;
+
+      .tab {
+        gap: 5px;
+        overflow: clip;
+      }
+    }
+
     // Pinned workspace tool tabs (常用操作 / 任务 / Git / 会话中心):
     // Identical compact horizontal metrics in both active & inactive states so clicking never shifts tabs.
     &.workspace-tool-tab {
@@ -1033,6 +1043,12 @@ app-inspector-panel {
       color: var(--text);
       font-weight: 640;
     }
+  }
+
+  .tab-pin-mark {
+    flex: none;
+    color: var(--accent);
+    opacity: 0.8;
   }
 
   .tab-pane-index {
@@ -1911,124 +1927,137 @@ app-inspector-panel {
     display: none;
   }
 
-  &.recents-open > :not(.recents-stage) {
-    pointer-events: none;
-    user-select: none;
-  }
-
   &.board-active {
     padding: 7px;
   }
 }
 
 .recents-stage {
+  --recents-out: cubic-bezier(.2, .78, .24, 1);
+  --recents-spring: cubic-bezier(.24, .84, .28, 1.12);
+  --recents-row-height: 39px;
   position: absolute;
-  inset: 0;
+  top: calc(100% + 4px);
+  right: var(--recents-inset);
   z-index: var(--z-popover);
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 0 14px;
-  background:
-    radial-gradient(
-      ellipse 70% 55% at 50% 0%,
-      color-mix(in srgb, var(--accent) 11%, transparent) 0%,
-      transparent 70%
-    ),
-    color-mix(in oklab, var(--surface-0) 94%, transparent);
-  contain: layout style paint;
+  width: min(920px, calc(100% - var(--recents-inset) - 7px));
+  max-height: calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px);
+  container: tab-switcher / inline-size;
   opacity: 1;
-  transition: opacity 170ms ease-out;
+  transition: opacity 190ms ease-out;
 
-  @starting-style {
-    opacity: 0;
-  }
+  @starting-style { opacity: 0; }
 
   &.recents-stage-exit {
     opacity: 0;
     pointer-events: none;
-    transition-duration: 120ms;
+
+    .recents-dialog {
+      animation: recents-dialog-exit 180ms var(--recents-out) both;
+    }
   }
+}
+
+.recents-dialog {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  width: 100%;
+  height: min(calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px),
+    max(318px, calc(var(--recents-count) * var(--recents-row-height) + 68px)));
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  border: 1px solid color-mix(in oklab, var(--accent) 18%, var(--border-strong));
+  border-radius: 16px;
+  background: var(--surface-1);
+  box-shadow: 0 26px 68px rgb(0 0 0 / 38%), 0 2px 8px rgb(0 0 0 / 20%);
+  transform-origin: right top;
+  animation: recents-dialog-enter 340ms var(--recents-out) both;
+
+  &::before {
+    position: absolute;
+    z-index: 1;
+    inset: 0 10% auto;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--accent) 66%, transparent), transparent);
+    pointer-events: none;
+    content: '';
+  }
+}
+
+@keyframes recents-dialog-enter {
+  from { opacity: 0; transform: translateY(-12px) scale(.975); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes recents-dialog-exit {
+  to { opacity: 0; transform: translateY(-7px) scale(.986); }
 }
 
 .recents-toolbar {
   display: flex;
-  width: min(740px, calc(100% - 28px));
   flex: none;
   align-items: center;
-  gap: 10px;
-  padding: 6px 8px 6px 10px;
-  border: 1px solid color-mix(in oklab, var(--border-strong) 86%, var(--accent) 16%);
-  border-radius: 13px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--surface-raised) 92%, transparent) 0%,
-    color-mix(in oklab, var(--surface-1) 92%, transparent) 100%
-  );
-  box-shadow:
-    0 16px 40px rgb(0 0 0 / 42%),
-    inset 0 1px 0 color-mix(in srgb, white 9%, transparent);
+  gap: 12px;
+  padding: 9px 10px 9px 14px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(175deg, color-mix(in oklab, var(--surface-raised) 74%, var(--surface-1)), var(--surface-1));
 }
 
 .recents-title-group {
-  display: inline-flex;
+  display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
-
-  strong {
-    color: var(--text);
-    font-size: var(--ui-text-12);
-    font-weight: 650;
-    letter-spacing: 0.015em;
-    white-space: nowrap;
-  }
+  gap: 7px;
+  color: var(--text);
+  font-size: var(--ui-text-12);
+  white-space: nowrap;
 }
 
 .recents-glyph {
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: 25px;
+  height: 25px;
   place-items: center;
-  border-radius: 7px;
+  border-radius: 8px;
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: color-mix(in oklab, var(--accent) 15%, var(--surface-inset));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent);
 }
 
 .recents-count-pill {
-  display: inline-grid;
   min-width: 20px;
-  height: 19px;
-  place-items: center;
-  padding: 0 6px;
-  border-radius: 999px;
+  padding: 3px 5px;
+  border-radius: 6px;
   color: var(--text-secondary);
-  background: color-mix(in oklab, var(--surface-2) 88%, transparent);
-  font: 660 var(--ui-text-10)/1 var(--mono);
-  font-variant-numeric: tabular-nums;
+  background: var(--surface-2);
+  text-align: center;
+  font: 620 var(--ui-text-10)/1 var(--mono);
 }
 
 .recents-search {
   display: flex;
   min-width: 0;
-  flex: 1 1 auto;
-  height: 30px;
+  height: 33px;
+  flex: 1;
   align-items: center;
   gap: 7px;
-  padding: 0 10px;
-  border: 1px solid color-mix(in oklab, var(--border-strong) 74%, transparent);
+  padding: 0 6px 0 9px;
+  border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text-muted);
-  background: color-mix(in oklab, var(--surface-0) 72%, var(--surface-inset));
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%);
-  transition: border-color 150ms ease, box-shadow 170ms ease, color 150ms ease;
+  background: var(--surface-inset);
+  transition: border-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
 
   &:focus-within {
-    border-color: color-mix(in srgb, var(--accent) 70%, var(--border));
-    color: var(--text);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 16%, transparent);
   }
+
+  app-icon { flex: none; }
 
   input {
     width: 100%;
@@ -2040,678 +2069,383 @@ app-inspector-panel {
     background: transparent;
     font-size: var(--ui-text-12);
   }
-}
 
-.recents-toolbar-right {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
+  input::-webkit-search-cancel-button { appearance: none; }
 }
 
 .recents-kbd-hint {
-  color: var(--text-muted);
-  font: 500 var(--ui-text-9-5)/1 var(--mono);
-  opacity: 0.72;
-  white-space: nowrap;
-}
-
-.recents-dismiss-btn {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  color: var(--text-muted);
-  background: transparent;
-  cursor: pointer;
-  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease;
-
-  &:hover,
-  &:focus-visible {
-    outline: none;
-    border-color: color-mix(in oklab, var(--border-strong) 78%, transparent);
-    color: var(--text);
-    background: color-mix(in oklab, var(--surface-2) 86%, transparent);
-  }
-}
-
-.recents-deck-shell {
-  --recents-card-w: clamp(176px, 16vw, 280px);
-  --recents-card-h: clamp(176px, 48vh, 320px);
-  position: relative;
   display: flex;
-  width: 100%;
-  min-height: 0;
-  flex: 1 1 auto;
-  align-items: center;
-  container-type: size;
-}
-
-@supports (width: 1cqi) {
-  .recents-deck-shell {
-    --recents-card-w: clamp(176px, 21.5cqi, 280px);
-    --recents-card-h: clamp(176px, 64cqh, 320px);
-  }
-}
-
-.recents-nav-btn {
-  display: grid;
-  width: 28px;
-  height: 28px;
   flex: none;
-  place-items: center;
-  border: 1px solid color-mix(in oklab, var(--border-strong) 84%, transparent);
-  border-radius: 999px;
-  color: var(--text-secondary);
-  background: color-mix(in oklab, var(--surface-raised) 86%, transparent);
-  box-shadow:
-    0 10px 26px rgb(0 0 0 / 42%),
-    inset 0 1px 0 color-mix(in srgb, white 9%, transparent);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
-  cursor: pointer;
-  opacity: 0.78;
-  transition:
-    opacity 160ms ease,
-    color 150ms ease,
-    border-color 160ms ease,
-    background-color 160ms ease,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  gap: 3px;
+  color: var(--text-muted);
+  white-space: nowrap;
 
-  &.prev {
-    app-icon {
-      transform: rotate(90deg);
-    }
+  kbd {
+    display: grid;
+    width: 19px;
+    height: 20px;
+    place-items: center;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--surface-1);
+    font: 500 var(--ui-text-11)/1 var(--mono);
   }
+}
 
-  &.next {
-    app-icon {
-      transform: rotate(-90deg);
-    }
-  }
+.recents-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
 
-  &:hover,
-  &:focus-visible {
-    outline: none;
-    opacity: 1;
-    border-color: color-mix(in srgb, var(--accent) 52%, var(--border-strong));
-    color: var(--text);
-    background: color-mix(in oklab, var(--accent) 14%, var(--surface-raised));
-    transform: scale(1.06);
+  &.has-preview {
+    grid-template-columns: minmax(282px, 0.86fr) minmax(0, 1.14fr);
   }
 }
 
 .recents-deck {
-  position: relative;
-  display: flex;
-  width: 100%;
-  height: 100%;
+  min-width: 0;
   min-height: 0;
-  align-items: center;
-  justify-content: safe center;
-  gap: 12px;
-  padding: 14px 18px 18px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-snap-type: none;
+  padding: 6px 7px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--border-strong) 75%, transparent) transparent;
 }
 
-.recents-card {
+.recents-list {
   position: relative;
-  z-index: 1;
-  display: flex;
-  width: var(--recents-card-w);
-  height: var(--recents-card-h);
-  flex: 0 0 var(--recents-card-w);
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--border-strong) 78%, transparent);
-  border-radius: 16px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--surface-raised) 97%, var(--surface-1)) 0%,
-    color-mix(in oklab, var(--surface-1) 97%, var(--surface-0)) 100%
-  );
-  box-shadow:
-    0 18px 44px rgb(0 0 0 / 50%),
-    inset 0 1px 0 color-mix(in srgb, white 7%, transparent);
-  opacity: 0.88;
-  contain: layout style;
-  transition:
-    opacity 140ms ease,
-    border-color 160ms ease;
+  isolation: isolate;
 
-  // Subtle top specular hairline beam matching our flagship tab language.
-  &::before {
+  &.has-rows::before {
     position: absolute;
-    z-index: 2;
-    inset-block-start: 0;
-    inset-inline: 18px;
-    height: 2px;
-    border-radius: 0 0 3px 3px;
-    background: linear-gradient(
-      90deg,
-      transparent 0%,
-      color-mix(in srgb, var(--accent) 88%, white) 50%,
-      transparent 100%
-    );
-    opacity: 0;
+    inset: 0 0 auto;
+    height: var(--recents-row-height);
+    border: 1px solid color-mix(in oklab, var(--accent) 34%, var(--border));
+    border-radius: 9px;
+    background: linear-gradient(99deg, color-mix(in oklab, var(--accent) 16%, var(--surface-1)),
+      color-mix(in oklab, var(--accent) 6%, var(--surface-1)));
+    transform: translateY(calc(var(--recents-focus-index) * var(--recents-row-height)));
+    transition: transform 235ms var(--recents-out), opacity 140ms ease-out;
     pointer-events: none;
     content: '';
-    transition: opacity 160ms ease;
   }
 
-  // Compositor-only inner ambient rim glow on hover/focus (zero box-shadow repaint!).
-  &::after {
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent),
-      inset 0 1px 0 color-mix(in srgb, white 12%, transparent);
-    opacity: 0;
-    pointer-events: none;
-    content: '';
-    transition: opacity 160ms ease;
-  }
-
-  &:is([data-tone='attention'], [data-tone='warning'])::before {
-    background: linear-gradient(90deg, transparent 0%, var(--color-warning) 50%, transparent 100%);
-  }
-
-  &[data-tone='success']::before {
-    background: linear-gradient(90deg, transparent 0%, var(--color-success) 50%, transparent 100%);
-  }
-
-  &[data-tone='danger']::before {
-    background: linear-gradient(90deg, transparent 0%, var(--color-error) 50%, transparent 100%);
-  }
-
-  &:is(:hover, :focus-within, .is-focused) {
-    opacity: 1;
-    border-color: color-mix(in srgb, var(--accent) 62%, var(--border-strong));
-
-    &::before,
-    &::after {
-      opacity: 1;
-    }
-
-    .recents-card-close {
-      opacity: 1;
-    }
-
-    .recents-foot-enter {
-      opacity: 1;
-      transform: translateX(0);
-    }
-  }
-
-  &:is([data-tone='attention'], [data-tone='warning']):is(:hover, .is-focused) {
-    border-color: color-mix(in srgb, var(--color-warning) 54%, var(--border-strong));
-
-    &::after {
-      box-shadow:
-        inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 46%, transparent),
-        inset 0 1px 0 color-mix(in srgb, white 12%, transparent);
-    }
-  }
+  &.is-sorting::before { opacity: 0; }
 }
 
-.recents-card-zoom {
-  --recents-zoom-easing: cubic-bezier(0.42, 0, 0.28, 1);
+.recents-drop-line {
   position: absolute;
   z-index: 3;
+  inset: -1px 5px auto;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 9px color-mix(in oklab, var(--accent) 58%, transparent);
+  transform: translateY(calc(var(--recents-gap) * var(--recents-row-height)));
+  transition: transform 140ms var(--recents-out);
   pointer-events: none;
-  opacity: 1;
-  transform: translate3d(var(--recents-zoom-x), var(--recents-zoom-y), 0)
-    scale(var(--recents-zoom-scale));
-  transform-origin: top left;
-  will-change: transform, opacity;
-  transition:
-    opacity 145ms ease-out,
-    transform 320ms var(--recents-zoom-easing);
-
-  .recents-card-close {
-    visibility: hidden;
-  }
-
-  @starting-style {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-
-  &.recents-card-zoom-exit {
-    opacity: 0;
-    transform: translate3d(0, 0, 0) scale(1);
-    transition:
-      opacity 125ms ease-in 25ms,
-      transform 235ms var(--recents-zoom-easing);
-  }
 }
 
-.recents-card-head {
-  display: grid;
-  flex: none;
-  grid-template-columns: minmax(0, 1fr) auto;
+.recents-row {
+  position: relative;
+  display: flex;
+  height: var(--recents-row-height);
   align-items: center;
-  gap: 2px;
-  padding: 8px 7px 6px 9px;
-  border-bottom: 1px solid color-mix(in oklab, var(--border) 68%, transparent);
+  gap: 3px;
+  padding: 2px 4px 2px 2px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--text-secondary);
+  scroll-margin-block: 5px;
+  transition: color 150ms ease-out, background-color 160ms ease-out, box-shadow 160ms ease-out;
+
+  &.is-current {
+    color: var(--text);
+    background-color: color-mix(in oklab, var(--accent) 8%, transparent);
+    box-shadow: inset 2px 0 var(--accent);
+
+    .recents-row-label { font-weight: 660; }
+  }
+
+  &.is-focused { color: var(--text); }
+
+  &.is-dragging {
+    z-index: 2;
+    border-color: color-mix(in oklab, var(--accent) 54%, var(--border));
+    background-color: var(--surface-raised);
+    box-shadow: 0 6px 16px rgb(0 0 0 / 30%);
+    pointer-events: none;
+  }
 }
 
-.recents-card-hit {
+.recents-row-select {
   display: flex;
   min-width: 0;
+  min-height: 32px;
+  flex: 1;
   align-items: center;
   gap: 8px;
-  padding: 0;
+  padding: 0 2px;
   border: 0;
-  color: var(--text);
+  border-radius: 5px;
+  color: inherit;
   background: transparent;
-  text-align: start;
   cursor: pointer;
-
-  &:focus-visible {
-    outline: none;
-  }
+  text-align: start;
 }
 
-.recents-card-icon {
-  position: relative;
+.recents-row-icon {
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 25px;
+  height: 25px;
   flex: none;
   place-items: center;
-  border: 1px solid color-mix(in oklab, var(--border-strong) 78%, transparent);
-  border-radius: 8px;
-  color: var(--text-secondary);
-  background: color-mix(in oklab, var(--surface-0) 70%, var(--surface-raised));
-
-  &[data-tone='progress'] {
-    color: var(--accent);
-    border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-  }
-
-  &:is([data-tone='attention'], [data-tone='warning']) {
-    color: var(--color-warning);
-    border-color: color-mix(in srgb, var(--color-warning) 36%, transparent);
-  }
-
-  &[data-tone='success'] {
-    color: var(--color-success);
-    border-color: color-mix(in srgb, var(--color-success) 34%, transparent);
-  }
-
-  .deck-item-dot {
-    position: absolute;
-    inset-block-end: -2px;
-    inset-inline-end: -2px;
-    width: 7px;
-    height: 7px;
-    border: 1.5px solid var(--surface-raised);
-    border-radius: 50%;
-    background: var(--accent);
-
-    &[data-tone='progress'] { background: var(--accent); }
-    &[data-tone='attention'],
-    &[data-tone='warning'] { background: var(--color-warning); }
-    &[data-tone='danger'] { background: var(--color-error); }
-    &[data-tone='success'] { background: var(--color-success); }
-  }
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--accent);
+  background: color-mix(in oklab, var(--surface-inset) 68%, var(--surface-1));
 }
 
-.recents-card-id {
-  display: flex;
+.recents-row-label {
+  flex: 1;
+  font-size: var(--ui-text-12);
+  font-weight: 530;
+}
+
+.recents-row-label,
+.recents-preview-title > *,
+.recents-empty > span {
   min-width: 0;
-  flex: 1 1 auto;
-  flex-direction: column;
-  gap: 1px;
-
-  strong {
-    overflow: hidden;
-    color: var(--text);
-    font-size: var(--ui-text-12);
-    font-weight: 640;
-    line-height: 1.25;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
-.recents-card-sub {
   overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--ui-text-10);
-  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.recents-card-status {
+.recents-row-status {
+  display: inline-flex;
   flex: none;
-  padding: 2px 6px;
-  border-radius: 999px;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 4px;
   color: var(--text-muted);
-  background: color-mix(in oklab, var(--surface-0) 70%, transparent);
-  font-size: var(--ui-text-9-5);
-  font-weight: 600;
-  line-height: 1.2;
+  font-size: var(--ui-text-10);
   white-space: nowrap;
 
-  &[data-tone='progress'] {
-    color: var(--accent);
-    background: var(--primary-soft);
+  i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
   }
 
+  &[data-tone='progress'] { color: var(--accent); }
   &[data-tone='attention'],
-  &[data-tone='warning'] {
-    color: color-mix(in srgb, var(--color-warning) 88%, var(--text));
-    background: var(--warning-soft);
-  }
-
-  &[data-tone='danger'] {
-    color: color-mix(in srgb, var(--color-error) 88%, var(--text));
-    background: var(--error-soft);
-  }
-
-  &[data-tone='success'] {
-    color: var(--color-success);
-    background: var(--success-soft);
-  }
+  &[data-tone='warning'] { color: var(--color-warning); }
+  &[data-tone='success'] { color: var(--color-success); }
+  &[data-tone='danger'] { color: var(--color-error); }
 }
 
-.recents-card-close {
+.recents-action {
   display: grid;
-  width: 24px;
-  height: 24px;
+  width: 27px;
+  height: 27px;
+  flex: none;
   place-items: center;
-  margin: 0;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
   color: var(--text-muted);
   background: transparent;
-  opacity: 0.45;
   cursor: pointer;
-  transition: opacity 150ms ease, color 140ms ease, background-color 140ms ease, border-color 140ms ease;
+  transition: color 140ms ease, background-color 140ms ease, transform 190ms var(--recents-spring);
 
   &:hover,
   &:focus-visible {
-    outline: none;
-    opacity: 1;
-    border-color: color-mix(in srgb, var(--color-error) 34%, transparent);
-    color: var(--color-error);
-    background: color-mix(in srgb, var(--color-error) 15%, transparent);
+    color: var(--text);
+    background: var(--surface-2);
   }
+
+  &:active { transform: scale(.89); }
+}
+
+.recents-action:focus-visible,
+.recents-row-select:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.recents-grip,
+.recents-grip-spacer { width: 23px; }
+
+.recents-grip {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  &:active { cursor: grabbing; }
+}
+
+.recents-action.recents-clear { width: 22px; height: 22px; }
+
+.recents-pin {
+  app-icon {
+    transform: rotate(24deg);
+    transition: transform 250ms var(--recents-spring);
+  }
+
+  &[aria-pressed='true'] {
+    color: var(--accent);
+    background: color-mix(in oklab, var(--accent) 14%, transparent);
+
+    app-icon { transform: rotate(0); }
+  }
+}
+
+.tab-pin-mark { animation: recents-pin-arrive 300ms var(--recents-spring) both; }
+
+@keyframes recents-pin-arrive {
+  from { opacity: 0; transform: translateY(-4px) rotate(24deg) scale(.7); }
+  to { opacity: 1; transform: none; }
+}
+
+.recents-close:hover { color: var(--color-error); }
+
+.recents-preview {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-inline-start: 1px solid var(--border);
+  background: radial-gradient(ellipse at 24% 0%, color-mix(in oklab, var(--accent) 8%, transparent), transparent 76%),
+    color-mix(in oklab, var(--surface-0) 60%, var(--surface-1));
+}
+
+.recents-preview-content {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 11px;
+  animation: recents-preview-enter 190ms var(--recents-out) both;
+}
+
+@keyframes recents-preview-enter {
+  from { opacity: .28; transform: translateX(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+.recents-preview-heading {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 0 3px 10px;
+
+  .recents-row-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+  }
+}
+
+.recents-preview-title {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 3px;
+  color: var(--text);
+  font-size: var(--ui-text-13);
+
+  span { color: var(--text-muted); font-size: var(--ui-text-11); }
 }
 
 .recents-screen {
-  position: relative;
   display: flex;
   min-height: 0;
-  flex: 1 1 auto;
-  width: calc(100% - 16px);
-  margin: 8px;
-  padding: 10px 12px;
-  overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--border) 74%, transparent);
+  flex: 1;
+  flex-direction: column-reverse;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background:
-    radial-gradient(
-      circle at 18% 0%,
-      color-mix(in srgb, var(--accent) 6%, transparent),
-      transparent 55%
-    ),
-    color-mix(in oklab, var(--surface-0) 90%, black);
-  box-shadow: inset 0 1px 4px rgb(0 0 0 / 32%);
-  text-align: left;
-  cursor: pointer;
-
-  &.has-live-screen {
-    padding: 9px 11px;
-    align-items: flex-start;
-  }
+  box-shadow: inset 0 1px 9px rgb(0 0 0 / 16%);
+  font: 500 var(--ui-text-12)/1.48 var(--mono);
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
 }
 
-.recents-live-screen {
-  width: 100%;
-  height: 100%;
+.recents-preview-content > .recents-empty {
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-inset);
+}
+
+.recents-screen-lines {
   min-width: 0;
-  // End the preview on a complete line when the content is taller than the card.
-  max-height: round(down, 100%, 1lh);
-  overflow: hidden;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  line-height: 1.4;
-  letter-spacing: 0;
-  font-variant-ligatures: none;
+  flex: none;
 }
 
 .recents-screen-line {
-  width: 100%;
-  overflow: hidden;
-  white-space: pre;
-  text-overflow: ellipsis;
-}
-
-.recents-card-zoom .recents-screen-line {
-  white-space: pre-wrap;
+  min-height: 1lh;
   overflow-wrap: anywhere;
-}
+  white-space: pre-wrap;
 
-.recents-screen-span {
-  &.bold {
-    font-weight: 700;
-  }
-
-  &.dim {
-    opacity: 0.62;
-  }
-}
-
-.recents-terminal-placeholder {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  justify-content: center;
-  gap: 7px;
-
-  .placeholder-prompt {
-    overflow: hidden;
-    color: color-mix(in srgb, var(--accent) 78%, var(--text-secondary));
-    font: 500 10.5px/1.2 var(--mono);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .placeholder-bar {
-    height: 6px;
-    border-radius: 4px;
-    background: color-mix(in oklab, var(--surface-2) 66%, transparent);
-
-    &.w-78 { width: 78%; }
-    &.w-56 { width: 56%; }
-    &.w-66 { width: 66%; }
-  }
-}
-
-.recents-tool-preview {
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--text-muted);
-  font-size: var(--ui-text-11);
-  font-weight: 540;
-}
-
-.recents-card-foot {
-  display: flex;
-  flex: none;
-  height: 26px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px 6px;
-  color: var(--text-muted);
-  font-size: var(--ui-text-10);
-}
-
-.recents-pane-chip {
-  display: inline-grid;
-  height: 16px;
-  place-items: center;
-  padding: 0 5px;
-  border-radius: 4px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  font: 700 var(--ui-text-9)/1 var(--mono);
-}
-
-.recents-foot-path {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  font-family: var(--mono);
-  font-size: var(--ui-text-9-5);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  opacity: 0.76;
-}
-
-.recents-foot-enter {
-  flex: none;
-  color: var(--accent);
-  font: 600 var(--ui-text-10)/1 var(--mono);
-  opacity: 0;
-  transform: translateX(-4px);
-  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  .bold { font-weight: 700; }
+  .dim { opacity: 0.72; }
 }
 
 .recents-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 28px 20px;
-  color: var(--text-muted);
-}
-
-.recents-footer {
-  display: flex;
-  max-width: 100%;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 16px;
-}
-
-.recents-dots {
-  display: inline-flex;
+  display: grid;
+  min-height: 96px;
   min-width: 0;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border: 1px solid color-mix(in oklab, var(--border) 74%, transparent);
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--surface-raised) 74%, transparent);
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 7px;
+  padding: 12px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--ui-text-12);
+  text-align: center;
+
+  > strong { color: var(--text-secondary); }
+  > span { max-width: 100%; }
+  p { margin: 0; }
 }
 
-.recents-dot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in oklab, var(--text-muted) 48%, transparent);
-  cursor: pointer;
-  transition:
-    width 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 180ms ease,
-    box-shadow 180ms ease;
-
-  &:hover {
-    background: var(--text-secondary);
+@container tab-switcher (max-width: 655px) {
+  .recents-dialog {
+    height: min(calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px),
+      max(178px, calc(var(--recents-count) * var(--recents-row-height) + 68px)));
   }
-
-  &.active {
-    width: 22px;
-    background: var(--accent);
-    box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
-  }
+  .recents-body.has-preview { grid-template-columns: minmax(0, 1fr); }
+  .recents-preview,
+  .recents-kbd-hint { display: none; }
+  .recents-toolbar { gap: 8px; padding-inline: 9px; }
 }
 
-@media (hover: none), (pointer: coarse) {
-  .recents-deck {
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .recents-card {
-    scroll-snap-align: center;
-  }
+@container tab-switcher (max-width: 345px) {
+  .recents-glyph,
+  .recents-row-status > span { display: none; }
+  .recents-row-select { gap: 5px; }
+  .recents-row { gap: 1px; }
 }
 
-@media (max-width: 640px) {
-  .recents-toolbar {
-    width: calc(100% - 20px);
-    flex-wrap: nowrap;
-    gap: 6px;
-    padding: 5px 6px 5px 8px;
-  }
-
-  .recents-title-group {
-    gap: 4px;
-
-    strong {
-      display: none;
-    }
-  }
-
-  .recents-search {
-    min-width: 0;
-    flex: 1 1 0;
-    padding: 0 8px;
-  }
-
-  .recents-kbd-hint {
-    display: none;
-  }
-
-  .recents-deck-shell {
-    --recents-card-w: min(240px, 60vw);
-    --recents-card-h: clamp(176px, 48vh, 300px);
-  }
-
-  @supports (width: 1cqi) {
-    .recents-deck-shell {
-      --recents-card-w: min(240px, 60cqi);
-      --recents-card-h: clamp(176px, 64cqh, 300px);
-    }
-  }
-
-  .recents-deck {
-    gap: 10px;
-    padding: 12px;
-  }
+@media (pointer: coarse) {
+  .recents-stage { --recents-row-height: 40px; }
+  .recents-action { width: 32px; height: 32px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .recents-stage,
-  .recents-card,
-  .recents-card-zoom.recents-card-zoom-exit {
-    animation: none;
-    transition: none;
+  .recents-stage *,
+  .recents-list.has-rows::before,
+  .tab-pin-mark {
+    animation: none !important;
+    transition: none !important;
   }
 }
 
@@ -2964,6 +2698,18 @@ app-inspector-panel {
 }
 
 @container terminal-tabs (max-width: 580px) {
+  .tab-strip .tab-slot.terminal-tab-slot.is-pinned:not(.is-active) {
+    flex-basis: 32px;
+    border-color: color-mix(in oklab, var(--accent) 28%, var(--border));
+
+    .tab {
+      justify-content: center;
+      padding-inline: 3px;
+    }
+
+    :is(.tab-caption, .tab-pin-mark, .tab-pane-index) { display: none; }
+  }
+
   .tab-row-brand {
     gap: 4px;
     padding-inline-end: 0;

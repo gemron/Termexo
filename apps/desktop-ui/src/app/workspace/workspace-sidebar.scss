@@ -642,6 +642,34 @@ nav {
   padding: 3px 8px 7px calc(var(--workspace-indent) + 32px);
 }
 
+.workspace-agent-title {
+  position: fixed;
+  z-index: var(--z-popover);
+  max-width: min(240px, calc(100vw - 16px));
+  padding: 5px 8px;
+  border: 1px solid color-mix(in oklab, var(--accent) 28%, var(--border-strong));
+  border-radius: 7px;
+  color: var(--text);
+  background: var(--surface-raised);
+  box-shadow: 0 3px 14px rgb(0 0 0 / 25%);
+  font-size: var(--ui-text-11);
+  font-weight: 570;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  translate: 0 -100%;
+  pointer-events: none;
+  animation: workspace-title-in 125ms cubic-bezier(.2, .8, .25, 1) both;
+}
+
+@keyframes workspace-title-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-agent-title { animation: none; }
+}
+
 .workspace-agent-status {
   position: relative;
   z-index: 1;

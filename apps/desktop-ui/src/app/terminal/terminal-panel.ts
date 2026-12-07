@@ -306,8 +306,6 @@ export class TerminalPanelComponent implements AfterViewInit {
   readonly fontSize = input(12);
   readonly fontName = input(DEFAULT_TERMINAL_FONT_NAME);
   readonly themeColor = input<string>();
-  readonly switchableCount = input(0);
-  readonly switcherOpen = input(false);
   readonly sessionMenuOpen = input(false);
   readonly paneDragging = input(false);
   readonly paneDropTarget = input(false);
@@ -318,8 +316,6 @@ export class TerminalPanelComponent implements AfterViewInit {
   readonly completionConfirmed = output<string>();
   readonly renameRequested = output<{ terminalId: string; name: string }>();
   readonly modelSwitchRequested = output<string>();
-  readonly switcherRequested = output<void>();
-  readonly switcherWheelRequested = output<WheelEvent>();
   readonly sessionMenuRequested = output<HTMLButtonElement>();
   readonly paneDragStarted = output<string>();
   readonly paneDragOver = output<string>();

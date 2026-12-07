@@ -392,7 +392,7 @@ describe('InspectorPanelComponent provider allowances', () => {
     expect(root.querySelector('.event-row strong')?.textContent?.trim()).toBe('OpenCode 正在思考');
   });
 
-  it('places the compact floating HUD toggle in the inspector header between title and collapse', () => {
+  it('places the collapse button before the title and the floating HUD toggle after it', () => {
     const i18n = TestBed.inject(I18nService);
     i18n.setPreference('zh-CN');
     fixture.detectChanges();
@@ -403,9 +403,9 @@ describe('InspectorPanelComponent provider allowances', () => {
     const toggleIdx = children.findIndex((el) => el.tagName === 'APP-FLOATING-WIDGET-TOGGLE');
     const collapseIdx = children.findIndex((el) => el.classList.contains('rail-collapse'));
 
-    expect(titleIdx).toBeGreaterThanOrEqual(0);
+    expect(collapseIdx).toBeGreaterThanOrEqual(0);
+    expect(titleIdx).toBe(collapseIdx + 1);
     expect(toggleIdx).toBe(titleIdx + 1);
-    expect(collapseIdx).toBe(toggleIdx + 1);
     expect(header.querySelector('.terminal-count')).toBeNull();
 
     const toggleBtn = header.querySelector<HTMLButtonElement>(

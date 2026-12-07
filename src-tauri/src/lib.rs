@@ -106,7 +106,21 @@ pub fn run() {
     // pulls in `ring` from making the first TLS user panic on an ambiguous default.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = if window_tray::relaunch_supported() {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            let handle = app.clone();
+            if let Err(error) = app.run_on_main_thread(move || window_tray::restore_window(&handle))
+            {
+                tracing::warn!(%error, "could not handle a second Termexo launch");
+            }
+        }))
+    } else {
+        builder
+    };
+
+    builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())

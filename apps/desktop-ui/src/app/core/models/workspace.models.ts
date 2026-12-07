@@ -109,6 +109,7 @@ export interface CommonAction {
 
 export interface TerminalSession {
   commonActionId?: string;
+  tabPinned?: boolean;
   id: string;
   name: string;
   workingDirectory: string;

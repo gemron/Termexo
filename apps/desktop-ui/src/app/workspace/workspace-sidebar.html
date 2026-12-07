@@ -58,7 +58,7 @@
     </button>
   </div>
 
-  <nav [attr.aria-label]="'workspace.section' | t">
+  <nav [attr.aria-label]="'workspace.section' | t" (scroll)="hideAgentTitle()">
     @if (tagFilters().length) {
       <div class="tag-filters" [attr.aria-label]="'workspace.filterByTag' | t">
         @for (tag of tagFilters(); track tag.name) {
@@ -364,12 +364,17 @@
                         terminal.id === activeTerminalId() && workspace.id === activeWorkspaceId()
                           ? 'true' : null
                       "
-                      [title]="terminal.name"
+                      [attr.title]="agentTitle()?.id === terminal.id ? null : terminal.name"
                       [attr.aria-label]="
                         terminal.name + ': ' + (statusMeta[terminal.status].labelKey | t)
                       "
+                      (pointerenter)="showAgentTitle($event, terminal)"
+                      (pointerleave)="hideAgentTitle()"
+                      (focus)="showAgentTitle($event, terminal)"
+                      (blur)="hideAgentTitle()"
                       (click)="
                         $event.stopPropagation();
+                        hideAgentTitle();
                         closeMenus();
                         terminalSelected.emit({ workspaceId: workspace.id, terminalId: terminal.id })
                       "
@@ -493,6 +498,15 @@
       }
     </ul>
   </nav>
+
+  @if (agentTitle(); as hint) {
+    <div
+      class="workspace-agent-title"
+      aria-hidden="true"
+      [style.left.px]="hint.x"
+      [style.top.px]="hint.y"
+    >{{ hint.label }}</div>
+  }
 
   @if (appVersion()) {
     <footer>

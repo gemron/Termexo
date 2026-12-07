@@ -112,11 +112,7 @@ try {
           .map(toRect),
         toolbarClipped: toolbar ? toolbar.scrollWidth - toolbar.clientWidth : 0,
         hasTabScrollbar: tabStrip ? /auto|scroll/.test(getComputedStyle(tabStrip).overflowX) : false,
-        hiddenTabs: tabStrip?.querySelectorAll('.tab-slot[hidden]').length ?? 0,
-        hiddenMultiPaneTerminals:
-          panels.length > 1
-            ? Math.max(0, (tabStrip?.querySelectorAll('.terminal-tab-slot').length ?? 0) - panels.length)
-            : null,
+        tabCount: tabStrip?.querySelectorAll('.tab-slot').length ?? 0,
         overflowTrigger: Boolean(document.querySelector('[data-testid="tab-overflow-toggle"]')),
         activeTabInRow: Boolean(
           tabStrip?.querySelector('.tab-slot:not([hidden]) .tab.active') ||
@@ -188,12 +184,8 @@ try {
         `${label}: terminal header controls are off screen or pane headers mismatch (${snapshot.paneHeaderCount} vs ${expectedPaneHeaders}): ${JSON.stringify(snapshot.headerControls)}`,
       );
     }
-    const expectedOverflow =
-      snapshot.hiddenMultiPaneTerminals !== null
-        ? snapshot.hiddenMultiPaneTerminals > 0
-        : snapshot.hiddenTabs > 0;
-    if (snapshot.hasTabScrollbar || snapshot.overflowTrigger !== expectedOverflow) {
-      throw new Error(label + ': overflowing tabs should be in a menu');
+    if (snapshot.hasTabScrollbar || snapshot.overflowTrigger !== (snapshot.tabCount > 1)) {
+      throw new Error(label + ': the tab switcher should be available whenever there are multiple tabs');
     }
     if (!snapshot.activeTabInRow) {
       throw new Error(label + ': the active terminal tab was pushed into the menu');
@@ -447,7 +439,7 @@ try {
     const toolbar = document.querySelector('.terminal-tabs');
     const overflow = toolbar.querySelector('.tab-overflow-trigger');
     return caption?.getBoundingClientRect().width >= 12 && toolbar.scrollWidth <= toolbar.clientWidth &&
-      (!overflow || overflow.getBoundingClientRect().right <= caption.closest('.tab').getBoundingClientRect().left + 1);
+      (!overflow || overflow.getBoundingClientRect().left >= caption.closest('.tab').getBoundingClientRect().right - 1);
   });
 
   await waitForVisibleActiveTab();
@@ -555,6 +547,16 @@ try {
     app.selectTerminal(app.state.activeTerminal().id);
   });
   await workStatus.waitFor();
+  const statusCollapse = workStatus.getByRole('button', { name: '折叠工作状态' });
+  const inspectorTitle = await workStatus.locator('.inspector-heading > strong').boundingBox();
+  const collapseBounds = await statusCollapse.boundingBox();
+  if (!inspectorTitle || !collapseBounds || collapseBounds.x + collapseBounds.width > inspectorTitle.x) {
+    throw new Error('the collapse control should sit immediately to the left of the Work status title');
+  }
+  await statusCollapse.click();
+  await workStatus.waitFor({ state: 'hidden' });
+  await page.getByTestId('inspector-reveal').click();
+  await workStatus.waitFor();
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await setLayout('single');
@@ -576,142 +578,157 @@ try {
   if (!(await activeCaption.evaluate((label) => label.scrollWidth <= label.clientWidth + 1))) {
     throw new Error('active session title should fit cleanly in the full-row active tab');
   }
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.getByTestId('tab-overflow-toggle').click();
-  const recentsDeck = page.locator('.recents-deck');
-  await recentsDeck.evaluate((deck) => Promise.all(deck.getAnimations().map((animation) => animation.finished)));
-  const deckBounds = await recentsDeck.boundingBox();
-  const visibleCards = await recentsDeck.evaluate((deck) => {
-    const { left, right } = deck.getBoundingClientRect();
-    return [...deck.querySelectorAll('.recents-card')]
-      .map((card) => ({
-        bounds: card.getBoundingClientRect(),
-        name: card.querySelector('.recents-card-id strong')?.textContent,
-      }))
-      .filter(({ bounds }) => bounds.left >= left && bounds.right <= right)
-      .map(({ bounds: { right, top, height }, name }) => ({ right, top, height, name }));
+  const switcher = page.getByTestId('tab-overflow-toggle');
+  const stage = page.locator('.recents-stage');
+  const tabSearch = page.getByRole('searchbox', { name: '查找标签页' });
+  const deck = page.locator('.recents-deck');
+  const rows = deck.locator('.recents-row');
+  const rowByName = (name) => rows.filter({ has: page.locator('.recents-row-label', { hasText: name }) });
+  const activeTab = terminalTabs.and(page.locator('[aria-selected="true"]'));
+  const previousActiveId = await activeTab.getAttribute('id');
+  const readTerminalOrder = () => deck.locator('[data-recents-terminal] .recents-row-label').allTextContents();
+
+  const agentIcon = page.locator('#workspace-sidebar').getByRole('button', { name: lastTerminal });
+  await agentIcon.hover();
+  const agentTitle = page.locator('.workspace-agent-title');
+  await agentTitle.getByText(lastTerminal, { exact: true }).waitFor({ timeout: 600 });
+
+  await activeTab.focus();
+  await switcher.hover();
+  await stage.waitFor({ timeout: 800 });
+  const anchor = await switcher.boundingBox();
+  const menu = await stage.boundingBox();
+  if (Math.abs(anchor.x + anchor.width - menu.x - menu.width) > 2 ||
+      menu.y < anchor.y + anchor.height || menu.y - anchor.y - anchor.height > 14) {
+    throw new Error('the switcher should open right-aligned just below its trigger');
+  }
+  if (!(await activeTab.evaluate((tab) => tab === document.activeElement))) {
+    throw new Error('opening the switcher by hovering should leave keyboard focus where it was');
+  }
+  await rowByName(lastTerminal).hover();
+  await page.mouse.move(5, 5);
+  await stage.waitFor({ state: 'hidden' });
+
+  await activePane.locator('.xterm-helper-textarea').focus();
+  await page.keyboard.press('Control+Shift+Space');
+  await rowByName(lastTerminal).waitFor();
+  await page.waitForFunction(() => document.activeElement?.matches('.recents-search input'));
+  const originalOrder = await readTerminalOrder();
+  const layout = await deck.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const cards = [...element.querySelectorAll('.recents-row')].map((row) => row.getBoundingClientRect());
+    return {
+      stacked: cards.every(({ left, top }, index) => index === 0 ||
+        (Math.abs(left - cards[0].left) < 1 && top >= cards[index - 1].bottom - 1)),
+      fullyVisible: cards.filter(({ top, bottom }) => top >= bounds.top - 1 && bottom <= bounds.bottom + 1).length,
+    };
   });
-  if (!deckBounds || visibleCards.length < 4) {
-    throw new Error('the desktop switcher should show at least four complete previews');
+  if (originalOrder.length < 9 || !layout.stacked || layout.fullyVisible < originalOrder.length) {
+    throw new Error('desktop switcher should show all terminal rows vertically when they fit: ' +
+      JSON.stringify({ ...layout, terminalCount: originalOrder.length }));
   }
 
-  const activeBeforePan = await terminalTabs.and(page.locator('[aria-selected="true"]')).getAttribute('id');
-  const lastVisibleCard = visibleCards.at(-1);
-  const longPath = 'src-tauri/target/windows-local/release/bundle/nsis/Termexo_0.21.3_x64-setup.exe';
-  await page.evaluate(async ({ name, path }) => {
+  const longPath = 'src-tauri/target/windows-local/release/bundle/nsis/Termexo_0.21.5_x64-setup.exe';
+  const output = 'Installer path: ' + longPath;
+  await page.evaluate(async ({ name, output }) => {
     const panel = [...document.querySelectorAll('app-terminal-panel')]
       .map((element) => globalThis.ng.getComponent(element))
       .find((item) => item?.session()?.name === name);
     panel.terminal.resize(110, 28);
-    const lines = Array.from({ length: 28 }, (_, index) => `安装包 ${index + 1} ${path}`);
-    await new Promise((resolve) => panel.terminal.write(`\x1b[2J\x1b[H${lines.join('\r\n')}`, resolve));
-  }, { name: lastVisibleCard.name, path: longPath });
-  const deckRight = deckBounds.x + deckBounds.width;
-  const cursorY = lastVisibleCard.top + lastVisibleCard.height / 2;
-  const scrollOffset = () => recentsDeck.evaluate((deck) => deck.scrollLeft);
-  const stoppedAt = async (offset, message) => {
-    await page.waitForTimeout(210);
-    if (Math.abs((await scrollOffset()) - offset) > 1) throw new Error(message);
-  };
-  await page.mouse.move(Math.min(lastVisibleCard.right - 6, deckRight - 30), cursorY);
-  await stoppedAt(0, 'hovering the last visible preview moved the strip');
-  const zoom = page.locator('.recents-card-zoom');
-  const hoveredScale = await zoom.evaluate(async (card) => {
-    await Promise.all(card.getAnimations().map((motion) => motion.finished));
-    return new DOMMatrixReadOnly(getComputedStyle(card).transform).a;
-  });
-  if (hoveredScale !== 2) throw new Error('hovering a preview should double its size when it fits');
-  const compactRow = recentsDeck.locator('.recents-card.is-focused .recents-screen-line')
-    .filter({ hasText: longPath }).first();
-  const compactLineIsComplete = await compactRow.evaluate((line) =>
-    Math.abs(line.offsetHeight - Number.parseFloat(getComputedStyle(line).lineHeight)) < 1,
+    await new Promise((resolve) => panel.terminal.write(`\x1b[2J\x1b[H${output}`, resolve));
+  }, { name: lastTerminal, output });
+  await rowByName(lastTerminal).hover();
+  const previewLine = page.locator('.recents-screen-line').filter({ hasText: longPath }).first();
+  await previewLine.waitFor();
+  if (!(await previewLine.evaluate((line) => line.scrollWidth <= line.clientWidth + 1))) {
+    throw new Error('the live preview should wrap long terminal paths within the preview pane');
+  }
+  if ((await activeTab.getAttribute('id')) !== previousActiveId) {
+    throw new Error('hovering a terminal row should only change the preview');
+  }
+
+  const firstRow = rows.filter({ has: page.locator('.recents-grip') }).first();
+  const draggedRow = rowByName(lastTerminal);
+  const start = await draggedRow.boundingBox();
+  const grip = await draggedRow.locator('.recents-grip').boundingBox();
+  const first = await firstRow.boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(first.x + first.width / 2, first.y + 4, { steps: 8 });
+  await deck.locator('.recents-drop-line[style*="--recents-gap: 0"]').waitFor();
+  const lifted = await draggedRow.boundingBox();
+  if (lifted.y >= start.y - 20) {
+    throw new Error('the dragged row should follow the pointer');
+  }
+  await page.mouse.up();
+  await firstRow.getByText(lastTerminal, { exact: true }).waitFor();
+
+  const movedRow = rowByName(lastTerminal);
+  const movedRowControl = movedRow.locator('.recents-row-select');
+  await movedRowControl.focus();
+  await movedRowControl.press('Control+ArrowDown');
+  await deck.locator('[data-recents-terminal]').nth(1).getByText(lastTerminal, { exact: true }).waitFor();
+  await movedRowControl.press('Control+ArrowUp');
+  await firstRow.getByText(lastTerminal, { exact: true }).waitFor();
+  await movedRowControl.press('Alt+p');
+  await movedRow.locator('.recents-pin[aria-pressed="true"]').waitFor();
+  await terminalTabs.filter({ hasText: lastTerminal }).waitFor();
+  if ((await activeTab.getAttribute('id')) !== previousActiveId) {
+    throw new Error('dragging or pinning a row unexpectedly selected the terminal');
+  }
+
+  await page.setViewportSize({ width: 390, height: 460 });
+  await page.locator('.recents-preview').waitFor({ state: 'hidden' });
+  const mobileScrollable = await deck.evaluate((element) =>
+    element.scrollHeight > element.clientHeight && element.scrollWidth <= element.clientWidth + 1,
   );
-  if (!compactLineIsComplete) throw new Error('compact terminal previews should preserve full text lines');
-  const zoomLine = zoom.locator('.recents-screen-line').filter({ hasText: longPath }).first();
-  const { fitsWidth, wraps, clipsAtWholeLine } = await zoomLine.evaluate((line) => {
-    const lineHeight = Number.parseFloat(getComputedStyle(line).lineHeight);
-    const viewportHeight = line.parentElement.clientHeight;
-    const wholeLines = Math.round(viewportHeight / lineHeight);
-    return {
-      fitsWidth: line.scrollWidth <= line.clientWidth + 1,
-      wraps: line.offsetHeight >= 2 * lineHeight - 1,
-      clipsAtWholeLine: Math.abs(viewportHeight - wholeLines * lineHeight) < 1,
-    };
-  });
-  if (!fitsWidth || !wraps || !clipsAtWholeLine) {
-    throw new Error('enlarged terminal previews should wrap long paths and preserve full text lines');
-  }
-  await page.evaluate((name) => {
-    const app = globalThis.ng.getComponent(document.querySelector('app-root'));
-    const terminal = app.state.activeWorkspace().terminals.find((item) => item.name === name);
-    app.state.updateTerminalStatus(terminal.id, 'THINKING');
-  }, lastVisibleCard.name);
-  const focusedName = await recentsDeck.locator('.recents-card.is-focused .recents-card-id strong').textContent();
-  if (focusedName !== lastVisibleCard.name) {
-    throw new Error('a live status update changed the preview under the pointer');
-  }
+  if (!mobileScrollable) throw new Error('phone switcher should keep extra tabs reachable by vertical scrolling');
 
-  await page.mouse.move(deckRight - 32, deckBounds.y + 6);
-  await zoom.and(page.locator('.recents-card-zoom-exit')).waitFor({ state: 'attached' });
-  await zoom.waitFor({ state: 'detached' });
-
-  await page.mouse.move(deckRight - 5, cursorY);
-  await page.mouse.move(deckRight - 32, cursorY);
-  await stoppedAt(0, 'briefly brushing the edge moved the strip');
-
-  await page.mouse.move(deckRight - 5, cursorY);
-  await page.waitForFunction(() => document.querySelector('.recents-deck').scrollLeft >= 24);
-  await page.mouse.move(deckRight - 32, cursorY);
-  const offsetAfterPan = await scrollOffset();
-  await stoppedAt(offsetAfterPan, 'scrolling continued after leaving the right edge');
-  await page.mouse.move(deckBounds.x + 32, cursorY);
-  await stoppedAt(offsetAfterPan, 'hovering the first visible preview moved the strip');
-
-  await page.mouse.move(deckBounds.x + 5, cursorY);
-  await page.waitForFunction(
-    (offset) => document.querySelector('.recents-deck').scrollLeft < offset - 5,
-    offsetAfterPan,
-  );
-  await page.mouse.move(deckBounds.x + 32, cursorY);
-
-  for (const direction of [1, -1]) {
-    const clippedIndex = await recentsDeck.evaluate((deck, direction) => {
-      const cards = [...deck.querySelectorAll('.recents-card')];
-      const index = direction > 0
-        ? cards.findIndex((card) => card.offsetLeft + card.offsetWidth > deck.clientWidth)
-        : 2;
-      deck.scrollLeft = direction > 0 ? 0 : cards[index].offsetLeft + cards[index].offsetWidth / 2;
-      return index;
-    }, direction);
-    const edgeX = direction > 0 ? deckRight : deckBounds.x;
-    await page.mouse.move(edgeX - direction * 4, cursorY);
-    await page.waitForFunction(({ direction, clippedIndex }) => {
-      const deck = document.querySelector('.recents-deck');
-      const cards = deck.querySelectorAll('.recents-card');
-      const card = cards[clippedIndex];
-      const next = cards[clippedIndex + direction];
-      const left = deck.scrollLeft;
-      const right = left + deck.clientWidth;
-      const peek = direction > 0 ? right - next.offsetLeft : next.offsetLeft + next.offsetWidth - left;
-      return card.offsetLeft >= left && card.offsetLeft + card.offsetWidth <= right &&
-        Math.abs(peek - 36) < 0.5;
-    }, { direction, clippedIndex });
-    const alignedOffset = await scrollOffset();
-    await page.mouse.move(edgeX - direction * 6, cursorY);
-    await stoppedAt(alignedOffset, 'staying at the edge should only reveal one card');
-    await page.mouse.move(edgeX - direction * 32, cursorY);
-  }
-
-  if ((await terminalTabs.and(page.locator('[aria-selected="true"]')).getAttribute('id')) !== activeBeforePan) {
-    throw new Error('preview scrolling should leave the active terminal selected');
-  }
-
-  const tabSearch = page.getByRole('searchbox', { name: '查找标签页' });
   await tabSearch.fill('no matching terminal');
-  await page.getByText('没有匹配的标签页', { exact: true }).waitFor();
+  await deck.locator('.recents-empty').waitFor();
+  await page.getByRole('button', { name: '清除搜索' }).click();
+  await rowByName(lastTerminal).waitFor();
+  if (!(await tabSearch.evaluate((input) => document.activeElement === input))) {
+    throw new Error('clearing the tab search should return focus to the input');
+  }
   await tabSearch.fill(lastTerminal);
   await tabSearch.press('Enter');
-  await terminalTabs.filter({ hasText: lastTerminal }).and(page.locator('[aria-selected="true"]')).waitFor();
+  await activeTab.filter({ hasText: lastTerminal }).waitFor();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.reload({ waitUntil: 'networkidle' });
+  await switcher.click();
+  await rowByName(lastTerminal).waitFor();
+  if ((await readTerminalOrder())[0] !== lastTerminal) {
+    throw new Error('the workspace did not retain its dragged order after reload');
+  }
+  await rowByName(lastTerminal).locator('.recents-pin[aria-pressed="true"]').waitFor();
+  await rows.filter({ has: page.locator('.recents-row-select[aria-current="true"]') }).waitFor();
+  await tabSearch.fill(originalOrder[0]);
+  await tabSearch.press('Enter');
+  await activeTab.filter({ hasText: originalOrder[0] }).waitFor();
+  await terminalTabs.filter({ hasText: lastTerminal }).waitFor();
+  await switcher.click();
+  await rowByName(lastTerminal).locator('.recents-pin').click();
+  await rowByName(lastTerminal).locator('.recents-pin[aria-pressed="false"]').waitFor();
+  await terminalTabs.filter({ hasText: lastTerminal }).waitFor({ state: 'hidden' });
+  await tabSearch.press('Escape');
+  await setLayout('grid');
+  await switcher.focus();
+  await switcher.press('ArrowDown');
+  await rowByName(lastTerminal).waitFor();
+  if ((await readTerminalOrder()).length !== originalOrder.length) {
+    throw new Error('the split-pane switcher should include both visible and hidden terminals');
+  }
+  await tabSearch.press('Escape');
+  await page.waitForFunction(() => document.activeElement?.matches('.tab-overflow-trigger'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await switcher.click();
+  const recentsDialog = page.getByRole('dialog', { name: '终端标签' });
+  await recentsDialog.waitFor();
+  if (await recentsDialog.evaluate((dialog) => getComputedStyle(dialog).animationName !== 'none')) {
+    throw new Error('the switcher must respect reduced-motion preferences');
+  }
 
   if (errors.length > 0) {
     throw new Error(`browser errors:\n${errors.join('\n')}`);

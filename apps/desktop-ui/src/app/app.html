@@ -171,41 +171,7 @@
       </div>
     }
       <div #tabBar class="tab-bar">
-        @let overflow = tabVisibility().overflow;
         @let visibleTabs = tabVisibility().visible;
-        @if (overflow.length && !multiPaneTerminalView()) {
-          @let summary = foldedTabsSummary();
-          <div class="tab-overflow">
-            <button
-              #tabMenuTrigger
-              type="button"
-              class="tab-overflow-trigger"
-              data-testid="tab-overflow-toggle"
-              [attr.data-pulse]="summary.pulseTone"
-              aria-haspopup="dialog"
-              [attr.aria-expanded]="tabMenuOpen()"
-              [attr.aria-controls]="tabMenuOpen() ? 'workbench-overflow-tabs' : null"
-              [attr.aria-label]="'terminal.moreTabs' | t: { count: overflow.length }"
-              [title]="'terminal.moreTabs' | t: { count: overflow.length }"
-              (click)="toggleTabRecents()"
-              (wheel)="cycleWorkbenchTabOnWheel($event)"
-              (keydown.arrowdown)="$event.preventDefault(); tabMenuOpen.set(true)"
-            >
-              <span class="tab-deck-stack" aria-hidden="true">
-                @for (chip of foldedTabPreviewIcons(); track chip.id; let i = $index) {
-                  <span class="tab-deck-chip" [style.--chip-index]="i" [attr.data-tone]="chip.tone">
-                    <app-icon [name]="chip.icon" [size]="11" />
-                  </span>
-                }
-              </span>
-              @if (summary.pulseTone) {
-                <i class="tab-deck-live-dot" [attr.data-tone]="summary.pulseTone" aria-hidden="true"></i>
-              }
-              <span class="tab-overflow-count">{{ overflow.length }}</span>
-              <app-icon class="tab-deck-chevron" name="chevron-down" [size]="11" />
-            </button>
-          </div>
-        }
         @if (hasWorkspace || workspaceTools().length) {
           <div
             class="tab-strip tabs tabs-border"
@@ -249,17 +215,16 @@
                 </button>
               </div>
             }
-            @for (
-              terminal of state.activeWorkspace()?.terminals ?? [];
-              track terminal.id;
-              let index = $index
-            ) {
+            @for (item of terminalStripItems(); track item.terminal.id) {
+              @let terminal = item.terminal;
+              @let index = item.index;
               @let selected = workspaceView() === 'terminal' && terminal.id === activeTerminalId();
               @let paneNumber = terminalPaneNumber(terminal.id);
               @let tone = statusTone(terminal.status);
               <div
                 class="tab-slot terminal-tab-slot"
                 [class.is-active]="selected"
+                [class.is-pinned]="terminal.tabPinned"
                 [class.is-grid-visible]="paneNumber !== null"
                 [attr.data-tone]="tone"
                 [hidden]="!visibleTabs.has(workbenchTabId('terminal', terminal.id))"
@@ -283,6 +248,7 @@
                   [class.visible]="workspaceView() === 'terminal' && isTerminalVisible(terminal.id)"
                   [class.in-grid]="paneNumber !== null"
                   [attr.data-tone]="tone"
+                  [attr.aria-label]="terminal.name"
                   [attr.aria-selected]="selected"
                   [attr.aria-controls]="'terminal-pane-' + terminal.id"
                   [title]="terminalTabTitle(terminal)"
@@ -304,6 +270,9 @@
                   <span class="tab-caption">
                     <span>{{ terminal.name }}</span>
                   </span>
+                  @if (terminal.tabPinned) {
+                    <app-icon class="tab-pin-mark" name="pin" [size]="10" aria-hidden="true" />
+                  }
                 </button>
                 @if (selected && !multiPaneTerminalView()) {
                   <div class="tab-active-stage-right">
@@ -355,7 +324,7 @@
                       </button>
                     </div>
                   </div>
-                } @else {
+                } @else if (!terminal.tabPinned) {
                   <button
                     type="button"
                     class="tab-close"
@@ -426,6 +395,12 @@
               (click)="renameTerminalFromTab(menu.terminalId)">
               <app-icon name="edit" [size]="14" />
               <span>{{ 'terminal.renameAction' | t }}</span>
+            </button>
+            @let pinned = terminalTabPinned(menu.terminalId);
+            <button type="button" role="menuitem" class="tab-overflow-item tab-rename-action"
+              (click)="toggleTerminalTabPin(menu.terminalId)">
+              <app-icon [name]="pinned ? 'pin-off' : 'pin'" [size]="14" />
+              <span>{{ (pinned ? 'terminal.unpinTab' : 'terminal.pinTab') | t }}</span>
             </button>
           </div>
         }
@@ -602,6 +577,42 @@
         </button>
       }
       }
+    @if (workbenchTabs().length > 1) {
+      @let summary = foldedTabsSummary();
+      <div class="tab-overflow">
+        <button
+          #tabMenuTrigger
+          type="button"
+          class="tab-overflow-trigger"
+          data-testid="tab-overflow-toggle"
+          [attr.data-pulse]="summary.pulseTone"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Control+Shift+Space"
+          [attr.aria-expanded]="tabMenuOpen()"
+          [attr.aria-controls]="tabMenuOpen() ? 'workbench-overflow-tabs' : null"
+          [attr.aria-label]="'terminal.openTabSwitcher' | t"
+          [title]="('terminal.openTabSwitcher' | t) + ' · Ctrl+Shift+Space'"
+          (click)="toggleTabRecents()"
+          (pointerenter)="hoverTabRecents($event)"
+          (pointerleave)="leaveTabRecents($event)"
+          (wheel)="cycleWorkbenchTabOnWheel($event)"
+          (keydown.arrowdown)="$event.preventDefault(); $event.stopPropagation(); !tabMenuOpen() && toggleTabRecents()"
+        >
+          <span class="tab-deck-stack" aria-hidden="true">
+            @for (chip of foldedTabPreviewIcons(); track chip.id; let i = $index) {
+              <span class="tab-deck-chip" [style.--chip-index]="i" [attr.data-tone]="chip.tone">
+                <app-icon [name]="chip.icon" [size]="11" />
+              </span>
+            }
+          </span>
+          @if (summary.pulseTone) {
+            <i class="tab-deck-live-dot" [attr.data-tone]="summary.pulseTone" aria-hidden="true"></i>
+          }
+          <span class="tab-overflow-count">{{ workbenchTabs().length }}</span>
+          <app-icon class="tab-deck-chevron" name="chevron-down" [size]="11" />
+        </button>
+      </div>
+    }
     @if ((!terminalFocusMode() && globalTerminalNotices().length) || remoteMode || (windowControls.available && !windowControlsInInspector)) {
     <div class="window-tools">
       @if (!terminalFocusMode() && globalTerminalNotices().length > 0) {
@@ -706,6 +717,242 @@
       }
     </div>
     }
+    @if (tabMenuOpen()) {
+      @let items = tabPickerItems();
+      @let dropGap = recentsDropGap();
+      <div
+        class="recents-stage"
+        data-tauri-drag-region="false"
+        animate.leave="recents-stage-exit"
+        [style.--recents-inset.px]="recentsInset()"
+        (pointerenter)="stopTabRecentsHover()"
+        (pointerleave)="leaveTabRecents($event)"
+      >
+        <div
+          #recentsDialog
+          id="workbench-overflow-tabs"
+          class="recents-dialog"
+          role="dialog"
+          [attr.aria-label]="'terminal.tabs' | t"
+          tabindex="-1"
+          [style.--recents-count]="workbenchTabs().length"
+          (click)="$event.stopPropagation()"
+          (pointerdown)="lockTabRecentsOpen()"
+          (focusin)="lockTabRecentsOpen()"
+          (keydown)="keepRecentsFocus($event)"
+        >
+          <header class="recents-toolbar">
+            <div class="recents-title-group">
+              <span class="recents-glyph" aria-hidden="true">
+                <app-icon name="layout" [size]="14" />
+              </span>
+              <strong>{{ 'terminal.tabs' | t }}</strong>
+              <span class="recents-count-pill">{{ items.length }}</span>
+            </div>
+            <div class="recents-search">
+              <app-icon name="search" [size]="14" />
+              <input
+                #tabSearchInput
+                type="search"
+                [attr.aria-label]="'terminal.searchTabs' | t"
+                [placeholder]="'terminal.searchTabs' | t"
+                [value]="tabQuery()"
+                (input)="searchRecents(tabSearchInput.value)"
+                (keydown)="handleTabSearchKey($event)"
+              />
+              @if (tabQuery()) {
+                <button
+                  type="button"
+                  class="recents-action recents-clear"
+                  [title]="'common.clearSearch' | t"
+                  [attr.aria-label]="'common.clearSearch' | t"
+                  (click)="clearRecentsSearch()"
+                >
+                  <app-icon name="x" [size]="12" />
+                </button>
+              }
+            </div>
+            <span class="recents-kbd-hint" aria-hidden="true" [title]="'terminal.switcherKeyboardHelp' | t">
+              <kbd>↑</kbd><kbd>↓</kbd><kbd>↵</kbd>
+            </span>
+            <button
+              type="button"
+              class="recents-action"
+              [title]="'common.close' | t"
+              [attr.aria-label]="'common.close' | t"
+              (click)="closeTabRecents()"
+            >
+              <app-icon name="x" [size]="16" />
+            </button>
+          </header>
+
+          <div class="recents-body" [class.has-preview]="items.length > 0">
+            <div #recentsDeck class="recents-deck">
+              <div
+                class="recents-list"
+                role="list"
+                [class.has-rows]="items.length > 0"
+                [class.is-sorting]="dropGap !== null || !!draggedTerminalId()"
+                [style.--recents-focus-index]="recentsFocusIndex()"
+                [attr.aria-label]="'terminal.tabs' | t"
+              >
+                @if (dropGap !== null) {
+                  <span class="recents-drop-line" [style.--recents-gap]="dropGap" aria-hidden="true"></span>
+                }
+                @for (tab of items; track workbenchTabId(tab.view, tab.id); let rowIndex = $index) {
+                  @let terminal = tab.view === 'terminal' ? tab.terminal : null;
+                  @let label = tab.view === 'terminal' ? tab.terminal.name
+                    : tab.view === 'preview' ? tab.preview.title()
+                    : (workspaceToolTabs[tab.view].label | t);
+                  @let tone = terminal ? statusTone(terminal.status) : 'neutral';
+                  <div
+                    class="recents-row"
+                    role="listitem"
+                    [class.is-focused]="recentsFocusIndex() === rowIndex"
+                    [class.is-current]="activeWorkbenchTab() === tab"
+                    [class.is-dragging]="terminal && draggedTerminalId() === tab.id"
+                    [attr.data-recents-terminal]="terminal?.id ?? null"
+                    (pointerenter)="$event.pointerType === 'mouse' && !draggedTerminalId() && recentsFocusIndex.set(rowIndex)"
+                    (focusin)="recentsFocusIndex.set(rowIndex)"
+                  >
+                    @if (terminal) {
+                      <button
+                        type="button"
+                        class="recents-action recents-grip"
+                        [title]="'terminal.reorderTab' | t"
+                        [attr.aria-label]="('terminal.reorderTab' | t) + ' · ' + label"
+                        (pointerdown)="startRecentsDrag($event, terminal.id)"
+                        (pointermove)="moveRecentsDrag($event)"
+                        (pointerup)="finishRecentsDrag($event, true)"
+                        (pointercancel)="finishRecentsDrag($event, false)"
+                        (lostpointercapture)="finishRecentsDrag($event, false)"
+                        (keydown.arrowup)="moveRecentsTerminal($event, terminal.id, -1)"
+                        (keydown.arrowdown)="moveRecentsTerminal($event, terminal.id, 1)"
+                      >
+                        <app-icon name="grip-vertical" [size]="15" />
+                      </button>
+                    } @else {
+                      <span class="recents-grip-spacer" aria-hidden="true"></span>
+                    }
+                    <button
+                      type="button"
+                      class="recents-row-select"
+                      [title]="label"
+                      [attr.aria-current]="activeWorkbenchTab() === tab ? 'true' : null"
+                      (click)="selectOverflowTab(tab)"
+                    >
+                      @if (tab.view === 'terminal') {
+                        <span class="recents-row-icon" [attr.data-agent]="tab.terminal.agentType">
+                          <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="15" />
+                        </span>
+                      } @else {
+                        <span class="recents-row-icon">
+                          <app-icon [name]="tab.view === 'preview' ? 'folder' : workspaceToolTabs[tab.view].icon" [size]="15" />
+                        </span>
+                      }
+                      <span class="recents-row-label">{{ label }}</span>
+                      @if (terminal) {
+                        <span class="recents-row-status" [attr.data-tone]="tone">
+                          <i aria-hidden="true"></i>
+                          <span>{{ statusLabel(terminal.status) }}</span>
+                        </span>
+                      }
+                    </button>
+                    @if (terminal) {
+                      @let pinLabel = (terminal.tabPinned ? 'terminal.unpinTab' : 'terminal.pinTab') | t;
+                      <button
+                        type="button"
+                        class="recents-action recents-pin"
+                        [attr.aria-pressed]="!!terminal.tabPinned"
+                        [attr.aria-label]="pinLabel + ' · ' + label"
+                        [title]="pinLabel"
+                        (click)="toggleTerminalTabPin(terminal.id)"
+                      >
+                        <app-icon name="pin" [size]="14" />
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="recents-action recents-close"
+                      [title]="'common.close' | t"
+                      [attr.aria-label]="('common.close' | t) + ' · ' + label"
+                      (click)="tab.view === 'terminal' ? requestCloseTerminal(tab.id, $event)
+                        : tab.view === 'preview' ? preview.close(tab.id) : closeWorkspaceTool(tab.view)"
+                    >
+                      <app-icon name="x" [size]="14" />
+                    </button>
+                  </div>
+                } @empty {
+                  <div class="recents-empty">
+                    <app-icon name="search" [size]="22" />
+                    <p>{{ 'terminal.noMatchingTabs' | t }}</p>
+                  </div>
+                }
+              </div>
+            </div>
+
+            @if (recentsPreviewTab(); as previewTab) {
+              <aside class="recents-preview">
+                @for (tab of [previewTab]; track workbenchTabId(tab.view, tab.id)) {
+                  <div class="recents-preview-content">
+                    @if (tab.view === 'terminal') {
+                      <header class="recents-preview-heading">
+                        <span class="recents-row-icon" [attr.data-agent]="tab.terminal.agentType">
+                          <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="17" />
+                        </span>
+                        <div class="recents-preview-title">
+                          <strong [title]="tab.terminal.name">{{ tab.terminal.name }}</strong>
+                          <span [title]="tab.terminal.workingDirectory">
+                            {{ shortPath(tab.terminal.workingDirectory) || tab.terminal.shell }}
+                            @if (tab.terminal.model) { &middot; {{ tab.terminal.model }} }
+                          </span>
+                        </div>
+                        <span class="recents-row-status" [attr.data-tone]="statusTone(tab.terminal.status)">
+                          <i aria-hidden="true"></i>{{ statusLabel(tab.terminal.status) }}
+                        </span>
+                      </header>
+                      @if (recentsPreviewScreen(); as screen) {
+                        <div
+                          class="recents-screen"
+                          [style.background]="screen.background"
+                          [style.color]="screen.foreground"
+                          role="region"
+                          [attr.aria-label]="tab.terminal.name"
+                        >
+                          <div class="recents-screen-lines">
+                            @for (line of screen.lines; track $index) {
+                              <div class="recents-screen-line">@for (span of line.spans; track $index) {<span
+                                [style.color]="span.fg ?? null"
+                                [style.background]="span.bg ?? null"
+                                [class.bold]="span.bold"
+                                [class.dim]="span.dim"
+                              >{{ span.text }}</span>}@if (!line.spans.length) {&nbsp;}</div>
+                            }
+                          </div>
+                        </div>
+                      } @else {
+                        <div class="recents-empty">
+                          <app-icon name="terminal" [size]="23" />
+                          <p>{{ 'terminal.noTabOutput' | t }}</p>
+                        </div>
+                      }
+                    } @else {
+                      <div class="recents-empty">
+                        <app-icon [name]="tab.view === 'preview' ? 'folder' : workspaceToolTabs[tab.view].icon" [size]="26" />
+                        <strong>{{ tab.view === 'preview' ? tab.preview.title() : (workspaceToolTabs[tab.view].label | t) }}</strong>
+                        @if (tab.view === 'preview') {
+                          <span>{{ tab.preview.file()?.path || tab.preview.url() || tab.preview.label }}</span>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+              </aside>
+            }
+          </div>
+        </div>
+      </div>
+    }
   </header>
 
   <section class="workspace-main">
@@ -751,7 +998,6 @@
     <section
       class="workbench-area"
       [class.board-active]="workspaceView() !== 'terminal'"
-      [class.recents-open]="tabMenuOpen()"
     >
       @for (tab of workspaceTools(); track tab) {
         <section
@@ -884,7 +1130,6 @@
             [themeColor]="workspace.themeColor"
             [gridColumns]="gridColumns()"
             [gridRows]="gridRows()"
-            [switcherOpen]="tabMenuOpen()"
             [sessionMenuOpen]="terminalMenuOpen()"
             (terminalSelected)="selectTerminal($event)"
             (terminalClosed)="requestCloseTerminal($event.terminalId, $event.event)"
@@ -893,8 +1138,6 @@
             (terminalCompletionConfirmed)="confirmTerminalCompletion($event)"
             (terminalRenamed)="state.renameTerminal($event.terminalId, $event.name)"
             (terminalModelSwitchRequested)="openSingleModelSwitch($event)"
-            (terminalSwitcherRequested)="toggleTabRecents()"
-            (terminalSwitcherWheelRequested)="cycleWorkbenchTabOnWheel($event)"
             (terminalSessionMenuRequested)="togglePaneSessionMenu($event)"
             (terminalSwapRequested)="swapVisibleTerminals($event.sourceId, $event.targetId)"
             (launchRequested)="launchAgent($event)"
@@ -919,288 +1162,6 @@
             (installRequested)="installAgent($event)"
           />
         }
-      }
-      @if (tabMenuOpen()) {
-        @let recentsOverflow = tabVisibility().overflow;
-        @let recentsSummary = foldedTabsSummary();
-        @let recentsItems = tabPickerItems();
-        <div
-          id="workbench-overflow-tabs"
-          class="recents-stage"
-          role="dialog"
-          aria-modal="false"
-          data-tauri-drag-region="false"
-          animate.leave="recents-stage-exit"
-          [attr.aria-label]="'terminal.moreTabs' | t: { count: recentsOverflow.length }"
-          (click)="closeTabRecents(false)"
-        >
-          <div class="recents-toolbar" (click)="$event.stopPropagation()">
-            <div class="recents-title-group">
-              <span class="recents-glyph" aria-hidden="true">
-                <app-icon name="layout" [size]="14" />
-              </span>
-              <strong>{{ 'terminal.tabs' | t }}</strong>
-              <span class="recents-count-pill">{{ recentsItems.length }}</span>
-              @if (recentsSummary.attention > 0) {
-                <span class="tab-deck-stat" data-tone="attention">
-                  <i></i>{{ recentsSummary.attention }}
-                </span>
-              }
-              @if (recentsSummary.progress > 0) {
-                <span class="tab-deck-stat" data-tone="progress">
-                  <i></i>{{ recentsSummary.progress }}
-                </span>
-              }
-            </div>
-            <label class="recents-search">
-              <app-icon name="search" [size]="13" />
-              <input
-                #tabSearchInput
-                type="search"
-                [attr.autofocus]="phoneLayout() ? null : ''"
-                [attr.aria-label]="'terminal.searchTabs' | t"
-                [placeholder]="'terminal.searchTabs' | t"
-                [value]="tabQuery()"
-                (input)="stopRecentsEdgePan(); dismissRecentsZoom(); tabQuery.set(tabSearchInput.value)"
-                (keydown)="handleTabSearchKey($event)"
-              />
-            </label>
-            <div class="recents-toolbar-right">
-              <span class="recents-kbd-hint" aria-hidden="true">← → · ↵ · Esc</span>
-              <button
-                type="button"
-                class="recents-dismiss-btn"
-                [title]="'common.close' | t"
-                [attr.aria-label]="'common.close' | t"
-                (click)="closeTabRecents()"
-              >
-                <app-icon name="x" [size]="14" />
-              </button>
-            </div>
-          </div>
-
-          <div
-            class="recents-deck-shell"
-            (click)="$event.stopPropagation()"
-          >
-            <div
-              #recentsDeck
-              class="recents-deck"
-              (wheel)="scrollRecentsDeck($event)"
-              (pointermove)="onRecentsDeckPointerMove($event)"
-              (pointerdown)="stopRecentsEdgePan(); dismissRecentsZoom()"
-              (pointerleave)="stopRecentsEdgePan()"
-              (pointercancel)="stopRecentsEdgePan(); dismissRecentsZoom()"
-            >
-            @for (tab of recentsItems; track workbenchTabId(tab.view, tab.id); let cardIndex = $index) {
-              @let isFocused = recentsFocusIndex() === cardIndex;
-              @let cardTone = tab.view === 'terminal' ? statusTone(tab.terminal.status) : 'neutral';
-              <article
-                class="recents-card"
-                [class.is-focused]="isFocused"
-                [attr.data-tone]="cardTone"
-                [style.--card-index]="cardIndex"
-                (pointerenter)="onRecentsCardEnter(cardIndex, $event)"
-                (pointermove)="zoomRecentsCard($event, cardIndex, cardContent, cardTone)"
-                (pointerleave)="dismissRecentsZoom()"
-              >
-                <ng-container [ngTemplateOutlet]="cardContent" />
-                <ng-template #cardContent>
-                <header class="recents-card-head">
-                  <button
-                    type="button"
-                    class="recents-card-hit tab-overflow-item"
-                    (click)="selectOverflowTab(tab)"
-                  >
-                    @if (tab.view === 'terminal') {
-                      <span class="recents-card-icon" [attr.data-tone]="cardTone" aria-hidden="true">
-                        <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="15" />
-                        @if (cardTone !== 'neutral') {
-                          <i class="deck-item-dot" [attr.data-tone]="cardTone"></i>
-                        }
-                      </span>
-                      <span class="recents-card-id">
-                        <strong [title]="tab.terminal.name">{{ tab.terminal.name }}</strong>
-                        <span class="recents-card-sub">{{ tab.terminal.model || ('common.defaultModel' | t) }}</span>
-                      </span>
-                      <small class="recents-card-status" [attr.data-tone]="cardTone">
-                        {{ statusLabel(tab.terminal.status) }}
-                      </small>
-                    } @else if (tab.view === 'preview') {
-                      <span class="recents-card-icon" aria-hidden="true">
-                        <app-icon name="folder" [size]="15" />
-                      </span>
-                      <span class="recents-card-id">
-                        <strong [title]="tab.preview.title()">{{ tab.preview.title() }}</strong>
-                        <span class="recents-card-sub">{{ tab.preview.file()?.path || tab.preview.url() || tab.preview.label }}</span>
-                      </span>
-                    } @else {
-                      <span class="recents-card-icon" aria-hidden="true">
-                        <app-icon [name]="workspaceToolTabs[tab.view].icon" [size]="15" />
-                      </span>
-                      <span class="recents-card-id">
-                        <strong>{{ workspaceToolTabs[tab.view].label | t }}</strong>
-                        <span class="recents-card-sub">{{ 'workspace.section' | t }}</span>
-                      </span>
-                    }
-                  </button>
-                  @if (tab.view === 'terminal') {
-                    <button
-                      type="button"
-                      class="recents-card-close tab-overflow-close"
-                      [title]="'terminal.close' | t"
-                      [attr.aria-label]="'terminal.close' | t"
-                      (click)="requestCloseTerminal(tab.terminal.id, $event)"
-                    >
-                      <app-icon name="x" [size]="12" />
-                    </button>
-                  } @else if (tab.view === 'preview') {
-                    <button
-                      type="button"
-                      class="recents-card-close tab-overflow-close"
-                      [attr.aria-label]="'关闭预览：' + tab.preview.title()"
-                      (click)="preview.close(tab.preview.id)"
-                    >
-                      <app-icon name="x" [size]="12" />
-                    </button>
-                  } @else {
-                    <button
-                      type="button"
-                      class="recents-card-close tab-overflow-close"
-                      [attr.aria-label]="'common.close' | t"
-                      [title]="'common.close' | t"
-                      (click)="closeWorkspaceTool(tab.view)"
-                    >
-                      <app-icon name="x" [size]="12" />
-                    </button>
-                  }
-                </header>
-
-                @let cardSnapshot = tab.view === 'terminal' ? terminalScreenSnapshot(tab.terminal.id) : null;
-                <button
-                  type="button"
-                  class="recents-screen"
-                  [class.has-live-screen]="!!cardSnapshot"
-                  [style.background]="cardSnapshot?.background ?? null"
-                  [style.color]="cardSnapshot?.foreground ?? null"
-                  tabindex="-1"
-                  (click)="selectOverflowTab(tab)"
-                >
-                  @if (tab.view === 'terminal') {
-                    @if (cardSnapshot; as snap) {
-                      <div class="recents-live-screen" aria-hidden="true">
-                        @for (line of snap.lines; track $index) {
-                          <div class="recents-screen-line">@for (span of line.spans; track $index) {<span
-                              class="recents-screen-span"
-                              [style.color]="span.fg ?? null"
-                              [style.background]="span.bg ?? null"
-                              [class.bold]="span.bold"
-                              [class.dim]="span.dim"
-                            >{{ span.text }}</span>}@if (!line.spans.length) {&nbsp;}</div>
-                        }
-                      </div>
-                    } @else {
-                      <div class="recents-terminal-placeholder">
-                        <span class="placeholder-prompt">$ {{ tab.terminal.name }}</span>
-                        <span class="placeholder-bar w-78"></span>
-                        <span class="placeholder-bar w-56"></span>
-                        <span class="placeholder-bar w-66"></span>
-                      </div>
-                    }
-                  } @else if (tab.view === 'preview') {
-                    <div class="recents-tool-preview">
-                      <app-icon name="folder" [size]="26" />
-                      <span>{{ tab.preview.title() }}</span>
-                    </div>
-                  } @else {
-                    <div class="recents-tool-preview">
-                      <app-icon [name]="workspaceToolTabs[tab.view].icon" [size]="26" />
-                      <span>{{ workspaceToolTabs[tab.view].label | t }}</span>
-                    </div>
-                  }
-                </button>
-
-                <footer class="recents-card-foot">
-                  @if (tab.view === 'terminal') {
-                    @let cardPane = terminalPaneNumber(tab.terminal.id);
-                    @if (cardPane !== null) {
-                      <span class="recents-pane-chip">#{{ cardPane }}</span>
-                    }
-                    <span class="recents-foot-path" [title]="tab.terminal.workingDirectory">
-                      {{ shortPath(tab.terminal.workingDirectory) || tab.terminal.shell }}
-                    </span>
-                  } @else {
-                    <span class="recents-foot-path">{{ 'workspace.section' | t }}</span>
-                  }
-                  <span class="recents-foot-enter" aria-hidden="true">↵</span>
-                </footer>
-                </ng-template>
-              </article>
-            } @empty {
-              <div class="recents-empty">
-                <app-icon name="search" [size]="22" />
-                <p class="tab-search-empty">{{ 'terminal.noMatchingTabs' | t }}</p>
-              </div>
-            }
-            </div>
-            @if (recentsZoom(); as previewZoom) {
-              @for (zoom of [previewZoom]; track zoom.card) {
-                <article
-                  class="recents-card recents-card-zoom is-focused"
-                  [class.recents-card-zoom-exit]="!zoom.open"
-                  [attr.data-tone]="zoom.tone"
-                  [style.left.px]="zoom.left"
-                  [style.top.px]="zoom.top"
-                  [style.--recents-zoom-x]="zoom.translateX + 'px'"
-                  [style.--recents-zoom-y]="zoom.translateY + 'px'"
-                  [style.--recents-zoom-scale]="zoom.scale"
-                  animate.leave="recents-card-zoom-exit"
-                  (transitionend)="onRecentsZoomTransitionEnd($event, zoom.card)"
-                  aria-hidden="true"
-                  inert
-                >
-                  <ng-container [ngTemplateOutlet]="zoom.content" />
-                </article>
-              }
-            }
-          </div>
-
-          @if (recentsItems.length > 0) {
-            <div class="recents-footer" (click)="$event.stopPropagation()">
-              @if (recentsItems.length > 1) {
-                <button
-                  type="button"
-                  class="recents-nav-btn prev"
-                  [attr.aria-label]="'common.previous' | t"
-                  (click)="stepRecentsFocus(-1)"
-                >
-                  <app-icon name="chevron-down" [size]="14" />
-                </button>
-              }
-              <div class="recents-dots" role="presentation">
-                @for (tab of recentsItems; track workbenchTabId(tab.view, tab.id); let dotIndex = $index) {
-                  <button
-                    type="button"
-                    class="recents-dot"
-                    [class.active]="recentsFocusIndex() === dotIndex"
-                    [attr.aria-label]="tab.view === 'terminal' ? tab.terminal.name : (tab.view === 'preview' ? tab.preview.title() : (workspaceToolTabs[tab.view].label | t))"
-                    (click)="recentsFocusIndex.set(dotIndex); stepRecentsFocus(0)"
-                  ></button>
-                }
-              </div>
-              @if (recentsItems.length > 1) {
-                <button
-                  type="button"
-                  class="recents-nav-btn next"
-                  [attr.aria-label]="'common.next' | t"
-                  (click)="stepRecentsFocus(1)"
-                >
-                  <app-icon name="chevron-down" [size]="14" />
-                </button>
-              }
-            </div>
-          }
-        </div>
       }
     </section>
 

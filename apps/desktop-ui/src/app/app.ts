@@ -21,7 +21,6 @@ import {
   Injector,
   linkedSignal,
   signal,
-  type TemplateRef,
   untracked,
   viewChild,
   viewChildren,
@@ -255,10 +254,7 @@ const WORKSPACE_SIDEBAR_AUTO_COLLAPSE_WIDTH = 760;
  * that only steer splitting leave the toolbar to the tab strip.
  */
 const PHONE_LAYOUT_MAX_WIDTH = 640;
-const RECENTS_EDGE_ZONE_PX = 18;
-const RECENTS_EDGE_DWELL_MS = 140;
-const RECENTS_EDGE_PEEK_PX = 36;
-const RECENTS_ZOOM_DWELL_MS = 65;
+const TAB_DRAG_EDGE_PX = 32;
 /** How often the repository is re-read while a view that shows it is open and unwatched. */
 const GIT_POLL_INTERVAL_MS = 3_000;
 /**
@@ -437,9 +433,19 @@ export class App {
   private resizeStartX = 0;
   private resizeStartWidth = 0;
   private previousViewportWidth = Number.POSITIVE_INFINITY;
-  private recentsEdgePanRaf: number | null = null;
-  private recentsEdgePanDirection: -1 | 0 | 1 = 0;
-  private recentsZoomTimer: number | undefined;
+  private recentsDrag?: {
+    pointerId: number;
+    terminalId: string;
+    row: HTMLElement;
+    startY: number;
+    startScroll: number;
+    x: number;
+    y: number;
+  };
+  private recentsDragFrame?: number;
+  private recentsReturnFocus?: HTMLElement;
+  private recentsHoverOnly = false;
+  private recentsHoverTimer?: number;
   /** Pending or settled load of the task-flow wording; see {@link loadTodoTranslations}. */
   private todoTranslations?: Promise<void>;
 
@@ -462,6 +468,7 @@ export class App {
   protected readonly workspaceToolTabs = WORKSPACE_TOOL_TABS;
   protected readonly activeTabActions = viewChild<ElementRef<HTMLButtonElement>>('activeTabActions');
   private readonly tabMenuTrigger = viewChild<ElementRef<HTMLButtonElement>>('tabMenuTrigger');
+  private readonly recentsDialog = viewChild<ElementRef<HTMLElement>>('recentsDialog');
   private readonly recentsDeck = viewChild<ElementRef<HTMLElement>>('recentsDeck');
   private readonly tabSearchInput = viewChild<ElementRef<HTMLInputElement>>('tabSearchInput');
   protected readonly paneSessionMenuAnchor = signal<HTMLButtonElement | undefined>(undefined);
@@ -473,7 +480,7 @@ export class App {
   );
   private readonly tabRenameInput = viewChild<ElementRef<HTMLInputElement>>('tabRenameInput');
   private readonly workbenches = viewChildren(TerminalWorkbenchComponent);
-  private readonly workbenchTabs = computed<WorkbenchTab[]>(() => {
+  protected readonly workbenchTabs = computed<WorkbenchTab[]>(() => {
     const terminals = (this.state.activeWorkspace()?.terminals ?? []).map((terminal) => ({
       view: 'terminal' as const, id: terminal.id, terminal,
     }));
@@ -486,16 +493,29 @@ export class App {
       ...this.workspaceTools().map(({ tool }) => ({ view: tool, id: tool })),
     ];
   });
+  protected readonly terminalStripItems = computed(() => {
+    const terminals = (this.state.activeWorkspace()?.terminals ?? []).map((terminal, index) => ({
+      terminal,
+      index,
+    }));
+    return [
+      ...terminals.filter(({ terminal }) => terminal.tabPinned),
+      ...terminals.filter(({ terminal }) => !terminal.tabPinned),
+    ];
+  });
   private readonly activeWorkbenchTabIndex = computed(() => {
     const view = this.workspaceView();
     const id = view === 'terminal' ? this.activeTerminalId()
       : view === 'preview' ? this.preview.activeTab()?.id : view;
     return this.workbenchTabs().findIndex((tab) => tab.view === view && tab.id === id);
   });
+  protected readonly activeWorkbenchTab = computed(() =>
+    this.workbenchTabs()[this.activeWorkbenchTabIndex()],
+  );
   protected readonly tabVisibility = computed(() => {
     const tabs = this.workbenchTabs();
     if (!tabs.length) {
-      return { start: 0, visible: new Set<string>(), overflow: [] as WorkbenchTab[] };
+      return { visible: new Set<string>(), overflow: [] as WorkbenchTab[] };
     }
     const active = this.activeWorkbenchTabIndex();
     const resolved = active >= 0 ? active : 0;
@@ -503,8 +523,7 @@ export class App {
     const multiPane = this.multiPaneTerminalView();
     const visible = new Set<string>();
 
-    // In multi-pane terminal layout, each pane renders its own header & in-pane switcher,
-    // so the top strip omits the redundant terminal tab and shows only pinned workspace tools.
+    // Split panes already have headers. Only explicitly pinned terminals appear above them.
     if (!multiPane) {
       visible.add(this.workbenchTabId(activeTab.view, activeTab.id));
 
@@ -522,7 +541,7 @@ export class App {
 
     // Any enabled workspace tool (常用操作 / 任务 / Git / 会话中心) stays pinned on the tab bar.
     for (const tab of tabs) {
-      if (tab.view !== 'terminal' && tab.view !== 'preview') {
+      if (tab.view === 'terminal' ? tab.terminal.tabPinned : tab.view !== 'preview') {
         visible.add(this.workbenchTabId(tab.view, tab.id));
       }
     }
@@ -530,7 +549,6 @@ export class App {
     const visiblePaneIds = multiPane ? new Set(this.visibleTerminalIds()) : null;
 
     return {
-      start: resolved,
       visible,
       overflow: tabs.filter((tab) => {
         const key = this.workbenchTabId(tab.view, tab.id);
@@ -581,23 +599,16 @@ export class App {
     computation: () => false,
   });
   protected readonly tabMenuOpen = linkedSignal({
-    source: computed(() => this.tabVisibility().overflow.length
-      ? this.workspaceTabScope()
-      : null),
+    source: this.workspaceTabScope,
     computation: () => false,
   });
-  protected readonly tabSearchEnabled = computed(() => this.workbenchTabs().length >= 4);
   protected readonly tabQuery = linkedSignal({
     source: this.tabMenuOpen,
     computation: () => '',
   });
   protected readonly tabPickerItems = computed(() => {
     const query = this.tabQuery().trim().toLocaleLowerCase();
-    const candidates = this.multiPaneTerminalView()
-      ? this.tabVisibility().overflow
-      : query
-        ? this.workbenchTabs()
-        : this.tabVisibility().overflow;
+    const candidates = this.workbenchTabs();
     if (!query) return candidates;
 
     return candidates.filter((tab) => {
@@ -610,28 +621,32 @@ export class App {
   protected readonly recentsFocusIndex = linkedSignal({
     source: () => ({ open: this.tabMenuOpen(), query: this.tabQuery(), items: this.tabPickerItems() }),
     computation: ({ open, query, items }, previous): number => {
-      if (!open || !previous?.source.open || previous.source.query !== query) return 0;
+      if (!open || !previous?.source.open) return Math.max(0, untracked(this.activeWorkbenchTabIndex));
+      if (previous.source.query !== query) return 0;
       const focused = previous.source.items[previous.value];
       if (!focused) return 0;
       const index = items.findIndex((tab) => tab.id === focused.id && tab.view === focused.view);
       return index >= 0 ? index : Math.max(0, Math.min(previous.value, items.length - 1));
     },
   });
-  protected readonly recentsSnapshots = signal<Record<string, TerminalScreenSnapshot>>({});
-  protected readonly recentsZoom = linkedSignal({
-    source: () => ({ open: this.tabMenuOpen(), query: this.tabQuery() }),
-    computation: (): {
-      card: HTMLElement;
-      content: TemplateRef<unknown>;
-      tone: string;
-      left: number;
-      top: number;
-      translateX: number;
-      translateY: number;
-      scale: number;
-      open: boolean;
-    } | null => null,
+  protected readonly recentsPreviewTab = computed(() => this.tabPickerItems()[this.recentsFocusIndex()]);
+  private readonly recentsPreviewId = computed(() => {
+    const tab = this.recentsPreviewTab();
+    return this.tabMenuOpen() && tab?.view === 'terminal' ? tab.id : null;
   });
+  private readonly recentsSnapshot = signal<{ id: string; screen: TerminalScreenSnapshot } | null>(null);
+  protected readonly recentsPreviewScreen = computed(() => {
+    const snapshot = this.recentsSnapshot();
+    return snapshot && snapshot.id === this.recentsPreviewId() ? snapshot.screen : null;
+  });
+  private readonly recentsDropTarget = signal<{ id: string; after: boolean } | null>(null);
+  protected readonly recentsDropGap = computed(() => {
+    const target = this.recentsDropTarget();
+    if (!target) return null;
+    const index = this.tabPickerItems().findIndex((tab) => tab.view === 'terminal' && tab.id === target.id);
+    return index < 0 ? null : index + Number(target.after);
+  });
+  protected readonly recentsInset = signal(8);
   protected readonly tabRenameMenu = linkedSignal({
     source: this.workspaceTabScope,
     computation: (): { terminalId: string; anchor: HTMLElement } | null => null,
@@ -931,88 +946,55 @@ export class App {
       untracked(() => this.appearance.setWorkspaceColor(color));
     });
     effect((onCleanup) => {
-      const open = this.tabMenuOpen();
+      const trigger = this.tabMenuTrigger()?.nativeElement;
+      if (!this.tabMenuOpen() || !trigger || typeof ResizeObserver === 'undefined') return;
+      const header = trigger.closest('.terminal-tabs');
+      if (!header) return;
+      const observer = new ResizeObserver(() => this.positionTabRecents(trigger));
+      observer.observe(header);
+      const windowTools = header.querySelector('.window-tools');
+      if (windowTools) observer.observe(windowTools);
+      onCleanup(() => observer.disconnect());
+    });
+    effect((onCleanup) => {
+      const terminalId = this.recentsPreviewId();
       const workspaceId = this.workspaceTabScope();
-      if (!open || !workspaceId) {
-        return;
-      }
+      if (!terminalId || !workspaceId || this.phoneLayout()) return;
+
       let cancelled = false;
-      const remoteSnapshots: Record<string, TerminalScreenSnapshot> = {};
-      const remoteInFlight = new Set<string>();
-      const remoteFetchedAt = new Map<string, number>();
-      let localSnapshots: Record<string, TerminalScreenSnapshot> = {};
-
-      const applySnapshots = (local: Record<string, TerminalScreenSnapshot>) => {
-        const merged: Record<string, TerminalScreenSnapshot> = { ...remoteSnapshots, ...local };
-        this.recentsSnapshots.update((prev) => {
-          let changed = false;
-          const next: Record<string, TerminalScreenSnapshot> = {};
-          for (const [id, snap] of Object.entries(merged)) {
-            if (prev[id]?.fingerprint === snap.fingerprint) {
-              next[id] = prev[id];
-            } else {
-              next[id] = snap;
-              changed = true;
-            }
-          }
-          if (!changed && Object.keys(prev).length === Object.keys(next).length) {
-            return prev;
-          }
-          return next;
-        });
-      };
-
-      const refresh = () => {
-        if (cancelled) return;
-        const board = this.workbenches().find((wb) => wb.workspaceId() === workspaceId);
-        localSnapshots = board?.captureScreenSnapshots(28, 110) ?? {};
-        applySnapshots(localSnapshots);
-
-        if (!hasBackend()) return;
-        const now = performance.now();
-        const themeColor = untracked(() =>
-          this.appearance.useWorkspaceAccent() ? this.state.activeWorkspace()?.themeColor : undefined,
+      let reading = false;
+      const update = (screen: TerminalScreenSnapshot | null) => {
+        if (!screen || cancelled) return;
+        this.recentsSnapshot.update((previous) =>
+          previous?.id === terminalId && previous.screen.fingerprint === screen.fingerprint
+            ? previous
+            : { id: terminalId, screen },
         );
-        const terminalTheme = createTerminalTheme(themeColor, untracked(() => this.appearance.theme()));
-        const missingIds = untracked(() => this.tabVisibility().overflow)
-          .filter((tab): tab is Extract<WorkbenchTab, { view: 'terminal' }> => tab.view === 'terminal')
-          .map((tab) => tab.terminal.id)
-          .filter(
-            (id) =>
-              !localSnapshots[id] &&
-              !remoteInFlight.has(id) &&
-              now - (remoteFetchedAt.get(id) ?? -Infinity) >= 1500,
-          );
-
-        for (const terminalId of missingIds) {
-          remoteInFlight.add(terminalId);
-          remoteFetchedAt.set(terminalId, now);
-          void this.terminalGateway
-            .readScreenPreview(terminalId)
-            .then((ansi) => {
-              if (cancelled || !ansi) return;
-              const snap = parseAnsiScreenSnapshot(ansi, 28, 110, terminalTheme);
-              if (!snap) return;
-              if (remoteSnapshots[terminalId]?.fingerprint === snap.fingerprint) return;
-              remoteSnapshots[terminalId] = snap;
-              applySnapshots(localSnapshots);
-            })
-            .finally(() => {
-              remoteInFlight.delete(terminalId);
-            });
+      };
+      const refresh = () => {
+        const board = this.workbenches().find((item) => item.workspaceId() === workspaceId);
+        const screen = board?.captureScreenSnapshot(terminalId, 28, 110);
+        if (screen) {
+          update(screen);
+        } else if (hasBackend() && !reading) {
+          reading = true;
+          const themeColor = this.appearance.useWorkspaceAccent()
+            ? this.state.activeWorkspace()?.themeColor
+            : undefined;
+          const theme = createTerminalTheme(themeColor, this.appearance.theme());
+          void this.terminalGateway.readScreenPreview(terminalId).then((ansi) => {
+            if (ansi && !cancelled) update(parseAnsiScreenSnapshot(ansi, 28, 110, theme));
+          }).finally(() => { reading = false; });
         }
       };
-      // Let the switcher paint before reading terminal buffers.
-      let raf = window.requestAnimationFrame(() => {
-        raf = window.requestAnimationFrame(refresh);
-      });
+
+      // Give the list a frame to paint before reading a newly highlighted terminal.
+      const frame = window.requestAnimationFrame(refresh);
       const timer = window.setInterval(refresh, 750);
       onCleanup(() => {
         cancelled = true;
-        window.cancelAnimationFrame(raf);
+        window.cancelAnimationFrame(frame);
         window.clearInterval(timer);
-        this.stopRecentsEdgePan();
-        this.dismissRecentsZoom();
       });
     });
     effect(() => {
@@ -2915,6 +2897,10 @@ export class App {
       return;
     }
     event.preventDefault();
+    this.reorderTerminalAtGap(terminalId, gapIndex);
+  }
+
+  private reorderTerminalAtGap(terminalId: string, gapIndex: number): void {
     const terminals = this.state.activeWorkspace()?.terminals ?? [];
     const currentIndex = terminals.findIndex((terminal) => terminal.id === terminalId);
     // Gaps are counted with the dragged tab still in place, so every gap past it sits one
@@ -2964,8 +2950,19 @@ export class App {
 
   protected openTabRenameMenu(event: MouseEvent, terminalId: string, anchor: HTMLElement): void {
     event.preventDefault();
-    this.tabMenuOpen.set(false);
+    this.closeTabRecents(false);
     this.tabRenameMenu.set({ terminalId, anchor });
+  }
+
+  protected terminalTabPinned(terminalId: string): boolean {
+    return this.state.activeWorkspace()?.terminals.some((tab) => tab.id === terminalId && tab.tabPinned) ?? false;
+  }
+
+  protected toggleTerminalTabPin(terminalId: string): void {
+    const anchor = this.tabRenameMenu()?.anchor;
+    this.tabRenameMenu.set(null);
+    this.state.toggleTerminalTabPin(terminalId);
+    anchor?.focus({ preventScroll: true });
   }
 
   protected renameTerminalFromTab(terminalId: string): void {
@@ -3034,6 +3031,7 @@ export class App {
   }
 
   protected handleTabSearchKey(event: KeyboardEvent): void {
+    if (event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
     const items = this.tabPickerItems();
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -3041,21 +3039,21 @@ export class App {
       this.closeTabRecents();
       return;
     }
-    if (event.key === 'ArrowDown' || (event.key === 'ArrowRight' && !this.tabQuery().trim())) {
+    if (event.key === 'ArrowDown') {
       if (items.length) {
         event.preventDefault();
         this.stepRecentsFocus(1);
       }
       return;
     }
-    if (event.key === 'ArrowUp' || (event.key === 'ArrowLeft' && !this.tabQuery().trim())) {
+    if (event.key === 'ArrowUp') {
       if (items.length) {
         event.preventDefault();
         this.stepRecentsFocus(-1);
       }
       return;
     }
-    if (event.key !== 'Enter' || event.isComposing) return;
+    if (event.key !== 'Enter') return;
     const chosen = items[this.recentsFocusIndex()] ?? items[0];
     if (!chosen) return;
     event.preventDefault();
@@ -3082,233 +3080,283 @@ export class App {
   }
 
   protected closeTabRecents(restoreFocus = true): void {
-    this.stopRecentsEdgePan();
-    this.dismissRecentsZoom();
+    this.stopTabRecentsHover();
     if (!this.tabMenuOpen()) return;
+    this.endRecentsDrag();
     this.tabMenuOpen.set(false);
+    this.recentsHoverOnly = false;
+    const previousFocus = this.recentsReturnFocus;
+    this.recentsReturnFocus = undefined;
     if (restoreFocus) {
       window.requestAnimationFrame(() => {
-        this.tabMenuTrigger()?.nativeElement.focus({ preventScroll: true });
+        if (this.tabMenuOpen()) return;
+        const trigger = (previousFocus?.isConnected ? previousFocus : null) ??
+          this.tabMenuTrigger()?.nativeElement;
+        trigger?.focus({ preventScroll: true });
       });
     }
   }
 
   protected toggleTabRecents(): void {
-    const next = !this.tabMenuOpen();
-    if (!next) {
-      this.stopRecentsEdgePan();
-      this.dismissRecentsZoom();
-    }
-    this.tabMenuOpen.set(next);
-    if (next && !this.phoneLayout()) {
-      window.requestAnimationFrame(() => {
-        this.tabSearchInput()?.nativeElement.focus({ preventScroll: true });
-      });
-    }
-  }
-
-  protected onRecentsCardEnter(cardIndex: number, event: PointerEvent): void {
-    if (event.pointerType === 'mouse' && this.recentsEdgePanDirection === 0) {
-      this.recentsFocusIndex.set(cardIndex);
-    }
-  }
-
-  protected zoomRecentsCard(
-    event: PointerEvent,
-    cardIndex: number,
-    content: TemplateRef<unknown>,
-    tone: string,
-  ): void {
-    const card = event.currentTarget as HTMLElement;
-    const target = event.target as Element;
-    if (target.closest('.recents-card-close')) {
-      this.dismissRecentsZoom();
+    if (this.tabMenuOpen()) {
+      if (this.recentsHoverOnly) {
+        this.lockTabRecentsOpen();
+        this.focusTabRecents();
+      } else {
+        this.closeTabRecents();
+      }
       return;
     }
-    const zoom = this.recentsZoom();
-    if (
-      event.pointerType !== 'mouse' || event.buttons || this.recentsZoomTimer !== undefined ||
-      (zoom?.card === card && zoom.open)
-    ) return;
-    const deck = this.recentsDeck()?.nativeElement;
-    if (!deck || !window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
-
-    const { left, right } = deck.getBoundingClientRect();
-    const edgeZone = Math.min(RECENTS_EDGE_ZONE_PX, (right - left) * 0.06);
-    if (Math.min(right - event.clientX, event.clientX - left) < edgeZone) return;
-
-    this.recentsFocusIndex.set(cardIndex);
-    this.recentsZoomTimer = window.setTimeout(() => {
-      this.recentsZoomTimer = undefined;
-      if (card.isConnected && this.tabMenuOpen()) this.showRecentsZoom(deck, card, content, tone);
-    }, RECENTS_ZOOM_DWELL_MS);
+    this.openTabRecents(false);
   }
 
-  protected dismissRecentsZoom(): void {
-    if (this.recentsZoomTimer !== undefined) {
-      window.clearTimeout(this.recentsZoomTimer);
-      this.recentsZoomTimer = undefined;
-    }
-    const zoom = this.recentsZoom();
-    if (zoom?.open) this.recentsZoom.set({ ...zoom, open: false });
+  private openTabRecents(hoverOnly: boolean): void {
+    const trigger = this.tabMenuTrigger()?.nativeElement;
+    if (!trigger || this.tabMenuOpen()) return;
+    this.stopTabRecentsHover();
+    this.positionTabRecents(trigger);
+    const focused = document.activeElement;
+    this.recentsReturnFocus = focused instanceof HTMLElement && focused !== document.body ? focused : trigger;
+    this.recentsHoverOnly = hoverOnly;
+    this.recentsSnapshot.set(null);
+    this.tabMenuOpen.set(true);
+    afterNextRender(() => {
+      if (!this.tabMenuOpen()) return;
+      this.scrollRecentsRow(this.recentsFocusIndex(), false);
+      if (!this.recentsHoverOnly) this.focusTabRecents();
+    }, { injector: this.injector });
   }
 
-  protected onRecentsZoomTransitionEnd(event: TransitionEvent, card: HTMLElement): void {
-    if (event.target !== event.currentTarget || event.propertyName !== 'transform') return;
-    const zoom = this.recentsZoom();
-    if (zoom?.card === card && !zoom.open) this.recentsZoom.set(null);
+  private positionTabRecents(trigger: HTMLElement): void {
+    const header = trigger.closest('.terminal-tabs')?.getBoundingClientRect();
+    if (!header) return;
+    const anchor = trigger.getBoundingClientRect();
+    this.recentsInset.set(Math.max(4, Math.min(header.right - anchor.right, header.width - 305)));
   }
 
-  private showRecentsZoom(
-    deck: HTMLElement,
-    card: HTMLElement,
-    content: TemplateRef<unknown>,
-    tone: string,
-  ): void {
-    const inset = 10;
-    const width = card.offsetWidth;
-    const height = card.offsetHeight;
-    const scale = Math.min(
-      2,
-      (deck.clientWidth - inset * 2) / width,
-      (deck.clientHeight - inset * 2) / height,
-    );
-    if (scale <= 1) return;
-    const left = card.offsetLeft - deck.scrollLeft;
-    const top = card.offsetTop;
-    const targetLeft = Math.max(
-      inset,
-      Math.min(left - width * (scale - 1) / 2, deck.clientWidth - inset - width * scale),
-    );
-    const targetTop = Math.max(
-      inset,
-      Math.min(top - height * (scale - 1) / 2, deck.clientHeight - inset - height * scale),
-    );
-    this.recentsZoom.set({
-      card, content, tone, scale, left, top,
-      open: true,
-      translateX: targetLeft - left,
-      translateY: targetTop - top,
-    });
+  private focusTabRecents(): void {
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const target = this.phoneLayout() || touch ? this.recentsDialog() : this.tabSearchInput();
+    target?.nativeElement.focus({ preventScroll: true });
   }
 
-  protected onRecentsDeckPointerMove(event: PointerEvent): void {
-    if (event.pointerType !== 'mouse' || event.buttons !== 0) {
-      this.stopRecentsEdgePan();
-      return;
-    }
-    const deck = this.recentsDeck()?.nativeElement;
-    if (!deck) return;
-    const rect = deck.getBoundingClientRect();
-    const edgeZone = Math.min(RECENTS_EDGE_ZONE_PX, rect.width * 0.06);
-    const distRight = rect.right - event.clientX;
-    const distLeft = event.clientX - rect.left;
-
-    const direction = distRight < distLeft ? 1 : -1;
-    const distance = Math.min(distRight, distLeft);
-    if (distance < 0 || distance >= edgeZone) {
-      this.stopRecentsEdgePan();
-      return;
-    }
-
-    if (this.recentsEdgePanDirection === direction) return;
-    this.dismissRecentsZoom();
-    this.startRecentsEdgePan(deck, direction, 1 - distance / edgeZone);
+  protected hoverTabRecents(event: PointerEvent): void {
+    if (event.pointerType !== 'mouse' || this.remoteConnection.readOnly()) return;
+    this.stopTabRecentsHover();
+    if (this.tabMenuOpen()) return;
+    this.recentsHoverTimer = window.setTimeout(() => this.openTabRecents(true), 90);
   }
 
-  protected stopRecentsEdgePan(): void {
-    this.recentsEdgePanDirection = 0;
-    if (this.recentsEdgePanRaf !== null) {
-      window.cancelAnimationFrame(this.recentsEdgePanRaf);
-      this.recentsEdgePanRaf = null;
+  protected leaveTabRecents(event: PointerEvent): void {
+    if (event.pointerType !== 'mouse') return;
+    this.stopTabRecentsHover();
+    if (this.tabMenuOpen() && this.recentsHoverOnly) {
+      this.recentsHoverTimer = window.setTimeout(() => this.closeTabRecents(false), 220);
     }
   }
 
-  private startRecentsEdgePan(deck: HTMLElement, direction: -1 | 1, depth: number): void {
-    this.stopRecentsEdgePan();
-    this.recentsEdgePanDirection = direction;
-    const startOffset = deck.scrollLeft;
-    const targetOffset = this.recentsEdgePanOffset(deck, direction);
-    const distance = targetOffset - startOffset;
-    if (distance * direction <= 0) return;
-
-    // A short dwell protects the click target when the pointer merely brushes the edge.
-    const startTime = performance.now() + RECENTS_EDGE_DWELL_MS;
-    const duration = 250 + Math.min(180, Math.abs(distance) * 0.5) + (1 - depth) * 80;
-    const tick = (now: number) => {
-      if (!deck.isConnected || !this.tabMenuOpen()) {
-        this.stopRecentsEdgePan();
-        return;
-      }
-      const progress = Math.min(1, (now - startTime) / duration);
-      if (progress > 0) {
-        const eased = progress * progress * (3 - 2 * progress);
-        deck.scrollLeft = startOffset + distance * eased;
-      }
-      if (progress === 1) {
-        // Keep this edge engaged until the mouse leaves it, so the peeking card stays in place.
-        this.recentsEdgePanRaf = null;
-        return;
-      }
-      this.recentsEdgePanRaf = window.requestAnimationFrame(tick);
-    };
-    this.recentsEdgePanRaf = window.requestAnimationFrame(tick);
+  protected stopTabRecentsHover(): void {
+    window.clearTimeout(this.recentsHoverTimer);
+    this.recentsHoverTimer = undefined;
   }
 
-  private recentsEdgePanOffset(deck: HTMLElement, direction: -1 | 1): number {
-    const cards = Array.from(deck.querySelectorAll<HTMLElement>('.recents-card'));
-    if (direction < 0) cards.reverse();
-    const left = deck.scrollLeft;
-    const width = deck.clientWidth;
-    const maxScroll = deck.scrollWidth - width;
-    // Layout offsets keep the reveal target steady while hover scales the previews.
-    const index = cards.findIndex((card) => direction > 0
-      ? card.offsetLeft + card.offsetWidth > left + width + 1
-      : card.offsetLeft < left - 1);
-    const card = cards[index];
-    const neighbor = cards[index + 1];
-    if (!card || !neighbor) return direction > 0 ? maxScroll : 0;
-
-    const offset = direction > 0
-      ? Math.min(neighbor.offsetLeft + RECENTS_EDGE_PEEK_PX - width, card.offsetLeft)
-      : Math.max(
-          neighbor.offsetLeft + neighbor.offsetWidth - RECENTS_EDGE_PEEK_PX,
-          card.offsetLeft + card.offsetWidth - width,
-        );
-    return Math.max(0, Math.min(maxScroll, offset));
+  protected lockTabRecentsOpen(): void {
+    this.stopTabRecentsHover();
+    this.recentsHoverOnly = false;
   }
 
-  protected stepRecentsFocus(delta: number): void {
-    this.stopRecentsEdgePan();
-    this.dismissRecentsZoom();
+  @HostListener('window:click', ['$event'])
+  protected dismissRecentsOnOutsideClick(event: MouseEvent): void {
+    if (!this.tabMenuOpen() || this.pendingTerminalClose()) return;
+    const target = event.target;
+    if (target instanceof Element &&
+        !target.closest('.recents-stage, .tab-overflow-trigger, app-terminal-close-confirm')) {
+      this.closeTabRecents(false);
+    }
+  }
+
+  protected clearRecentsSearch(): void {
+    this.searchRecents('');
+    this.tabSearchInput()?.nativeElement.focus({ preventScroll: true });
+  }
+
+  protected keepRecentsFocus(event: KeyboardEvent): void {
+    if (event.key !== 'Tab') return;
+    const dialog = this.recentsDialog()?.nativeElement;
+    if (!dialog) return;
+    const controls = Array.from(dialog.querySelectorAll<HTMLElement>('input, button:not(:disabled)'));
+    const first = controls[0];
+    const last = controls.at(-1);
+    const active = document.activeElement;
+    if (active !== dialog && active !== (event.shiftKey ? first : last)) return;
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+
+  protected stepRecentsFocus(delta: number, focusRow = false): void {
     const count = this.tabPickerItems().length;
     if (!count) return;
     const next = (this.recentsFocusIndex() + delta + count) % count;
     this.recentsFocusIndex.set(next);
+    this.scrollRecentsRow(next, focusRow, true);
+  }
+
+  protected searchRecents(value: string): void {
+    this.endRecentsDrag();
+    this.tabQuery.set(value);
+    const deck = this.recentsDeck()?.nativeElement;
+    if (deck) deck.scrollTop = 0;
+  }
+
+  private scrollRecentsRow(index: number, focusRow: boolean, smooth = false): void {
     window.requestAnimationFrame(() => {
-      const deck = this.recentsDeck()?.nativeElement;
-      const card = deck?.querySelectorAll<HTMLElement>('.recents-card')[next];
-      card?.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+      const row = this.recentsDeck()?.nativeElement.querySelectorAll<HTMLElement>('.recents-row')[index];
+      if (focusRow) row?.querySelector<HTMLButtonElement>('.recents-row-select')?.focus({ preventScroll: true });
+      row?.scrollIntoView({
+        behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
+        inline: 'nearest',
+        block: 'nearest',
+      });
     });
   }
 
-  protected scrollRecentsDeck(event: WheelEvent): void {
-    this.stopRecentsEdgePan();
-    this.dismissRecentsZoom();
+  protected startRecentsDrag(event: PointerEvent, terminalId: string): void {
+    if (event.button !== 0 || !event.isPrimary || this.recentsDrag) return;
+    const handle = event.currentTarget as HTMLElement;
+    const row = handle.closest<HTMLElement>('.recents-row');
     const deck = this.recentsDeck()?.nativeElement;
-    if (!deck) return;
-    if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
-      event.preventDefault();
-      deck.scrollLeft += event.deltaY * 1.15;
+    if (!row || !deck) return;
+    handle.setPointerCapture(event.pointerId);
+    this.recentsDrag = {
+      pointerId: event.pointerId,
+      terminalId,
+      row,
+      startY: event.clientY,
+      startScroll: deck.scrollTop,
+      x: event.clientX,
+      y: event.clientY,
+    };
+  }
+
+  protected moveRecentsDrag(event: PointerEvent): void {
+    const drag = this.recentsDrag;
+    if (drag?.pointerId !== event.pointerId) return;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    if (!this.draggedTerminalId() && Math.abs(drag.y - drag.startY) < 4) return;
+    this.draggedTerminalId.set(drag.terminalId);
+    if (this.recentsDragFrame === undefined) {
+      this.recentsDragFrame = window.requestAnimationFrame(() => this.paintRecentsDrag());
     }
   }
 
-  protected terminalScreenSnapshot(terminalId: string): TerminalScreenSnapshot | null {
-    return this.recentsSnapshots()[terminalId] ?? null;
+  private updateRecentsDropTarget(): void {
+    const drag = this.recentsDrag;
+    const deck = this.recentsDeck()?.nativeElement;
+    const row = drag && document.elementFromPoint(drag.x, drag.y)
+      ?.closest<HTMLElement>('[data-recents-terminal]');
+    const id = row?.dataset['recentsTerminal'];
+    if (!drag || !row || !id || id === drag.terminalId || !deck?.contains(row)) {
+      this.recentsDropTarget.set(null);
+      return;
+    }
+    const bounds = row.getBoundingClientRect();
+    const after = drag.y >= bounds.top + bounds.height / 2;
+    const current = this.recentsDropTarget();
+    if (current?.id !== id || current.after !== after) this.recentsDropTarget.set({ id, after });
   }
 
-  protected terminalPreviewLines(terminalId: string): string[] {
-    return this.handoffs.previewLines(terminalId, 7);
+  private paintRecentsDrag(): void {
+    this.recentsDragFrame = undefined;
+    const drag = this.recentsDrag;
+    const deck = this.recentsDeck()?.nativeElement;
+    if (!drag || !deck?.isConnected) return;
+    const { left, right, top, bottom } = deck.getBoundingClientRect();
+    const before = deck.scrollTop;
+    if (drag.x >= left && drag.x <= right && drag.y >= top && drag.y <= bottom) {
+      const delta = Math.max(0, drag.y - (bottom - TAB_DRAG_EDGE_PX)) -
+        Math.max(0, top + TAB_DRAG_EDGE_PX - drag.y);
+      deck.scrollTop += delta / 3;
+    }
+    this.updateRecentsDropTarget();
+    const offset = Math.min(bottom, Math.max(top, drag.y)) - drag.startY + deck.scrollTop - drag.startScroll;
+    drag.row.style.translate = `0 ${offset}px`;
+    if (deck.scrollTop !== before) {
+      this.recentsDragFrame = window.requestAnimationFrame(() => this.paintRecentsDrag());
+    }
+  }
+
+  protected finishRecentsDrag(event: PointerEvent, commit: boolean): void {
+    const drag = this.recentsDrag;
+    if (drag?.pointerId !== event.pointerId) return;
+    if (commit && this.draggedTerminalId()) {
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      this.updateRecentsDropTarget();
+      const target = this.recentsDropTarget();
+      const terminals = this.state.activeWorkspace()?.terminals ?? [];
+      const targetIndex = terminals.findIndex(({ id }) => id === target?.id);
+      if (target && targetIndex >= 0) {
+        this.animateRecentsReorder(() => this.reorderTerminalAtGap(drag.terminalId, targetIndex + Number(target.after)));
+      } else {
+        this.animateRecentsReorder(() => {});
+      }
+    } else if (this.draggedTerminalId()) {
+      this.animateRecentsReorder(() => {});
+    }
+    this.endRecentsDrag();
+  }
+
+  private endRecentsDrag(): void {
+    if (!this.recentsDrag) return;
+    this.recentsDrag.row.style.translate = '';
+    this.recentsDrag = undefined;
+    if (this.recentsDragFrame !== undefined) {
+      window.cancelAnimationFrame(this.recentsDragFrame);
+      this.recentsDragFrame = undefined;
+    }
+    this.recentsDropTarget.set(null);
+    this.endTabDrag();
+  }
+
+  protected moveRecentsTerminal(event: Event, terminalId: string, direction: -1 | 1): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.animateRecentsReorder(() => this.state.moveTerminal(terminalId, direction))) return;
+    this.syncPaneOrderWithTabs();
+    const index = this.tabPickerItems().findIndex((tab) => tab.view === 'terminal' && tab.id === terminalId);
+    if (index < 0) return;
+    this.recentsFocusIndex.set(index);
+    this.scrollRecentsRow(index, false);
+    const control = event.target;
+    if (control instanceof HTMLElement) {
+      window.requestAnimationFrame(() => control.focus({ preventScroll: true }));
+    }
+  }
+
+  private animateRecentsReorder<T>(change: () => T): T {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return change();
+    }
+
+    const rows = this.recentsDeck()?.nativeElement.querySelectorAll<HTMLElement>('[data-recents-terminal]');
+    const positions = Array.from(rows ?? [], (row) => ({ row, top: row.getBoundingClientRect().top }));
+    const result = change();
+    afterNextRender(() => {
+      const offsets = positions.flatMap(({ row, top }) => {
+        if (!row.isConnected) return [];
+        row.getAnimations().forEach((animation) => animation.cancel());
+        const offset = top - row.getBoundingClientRect().top;
+        return Math.abs(offset) > 0.5 ? [{ row, offset }] : [];
+      });
+      for (const { row, offset } of offsets) {
+        row.animate([{ transform: `translateY(${offset}px)` }, { transform: 'none' }], {
+          duration: 260,
+          easing: 'cubic-bezier(.2, .8, .24, 1)',
+        });
+      }
+    }, { injector: this.injector });
+    return result;
   }
 
   protected shortPath(path: string | undefined): string {
@@ -3580,25 +3628,44 @@ export class App {
   @HostListener('window:keydown', ['$event'])
   protected handleWindowKeydown(event: KeyboardEvent): void {
     if (this.remoteConnection.readOnly()) return;
-    if (this.tabMenuOpen()) {
+    if (this.tabMenuOpen() && !this.recentsHoverOnly) {
+      if (event.isComposing || this.pendingTerminalClose()) return;
       if (event.key === 'Escape') {
         event.preventDefault();
-        this.closeTabRecents();
+        if (this.draggedTerminalId()) {
+          this.animateRecentsReorder(() => this.endRecentsDrag());
+        } else {
+          this.closeTabRecents();
+        }
         return;
       }
-      const inSearch = event.target instanceof HTMLInputElement;
-      if (!inSearch) {
-        if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      const highlighted = this.recentsPreviewTab();
+      if (highlighted?.view === 'terminal' && !event.metaKey && !event.shiftKey) {
+        if (event.altKey && !event.ctrlKey && event.key.toLowerCase() === 'p') {
           event.preventDefault();
-          this.stepRecentsFocus(1);
+          if (!event.repeat) this.toggleTerminalTabPin(highlighted.id);
           return;
         }
-        if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-          event.preventDefault();
-          this.stepRecentsFocus(-1);
+        if (event.ctrlKey && !event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+          this.moveRecentsTerminal(event, highlighted.id, event.key === 'ArrowUp' ? -1 : 1);
           return;
         }
-        if (event.key === 'Enter') {
+      }
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!(target instanceof HTMLInputElement)) {
+        const rowFocused = target?.classList.contains('recents-row-select') ?? false;
+        const navigate = rowFocused || !target?.closest('button');
+        if (navigate && (event.key === 'ArrowRight' || event.key === 'ArrowDown')) {
+          event.preventDefault();
+          this.stepRecentsFocus(1, rowFocused);
+          return;
+        }
+        if (navigate && (event.key === 'ArrowLeft' || event.key === 'ArrowUp')) {
+          event.preventDefault();
+          this.stepRecentsFocus(-1, rowFocused);
+          return;
+        }
+        if (event.key === 'Enter' && !target?.closest('button')) {
           const chosen = this.tabPickerItems()[this.recentsFocusIndex()] ?? this.tabPickerItems()[0];
           if (chosen) {
             event.preventDefault();
@@ -3617,9 +3684,18 @@ export class App {
 
   private runTabShortcut(event: KeyboardEvent): void {
     const shortcut = workbenchShortcut(event);
-    if (!shortcut) return;
+    if (!shortcut || event.isComposing) return;
     const target = event.target;
-    if (target instanceof Element && target.closest('[role="dialog"], [role="menu"], .tab-rename-input')) return;
+    if (target instanceof Element &&
+        target.closest('[role="dialog"]:not(.recents-dialog), [role="alertdialog"], [role="menu"], .tab-rename-input')) return;
+
+    if (shortcut.action === 'openTabSwitcher') {
+      if (!this.tabMenuTrigger()) return;
+      event.preventDefault();
+      if (!event.repeat) this.toggleTabRecents();
+      return;
+    }
+    if (this.tabMenuOpen() && !this.recentsHoverOnly) return;
 
     const view = this.workspaceView();
     if (shortcut.action === 'moveTab') {

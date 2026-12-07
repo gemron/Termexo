@@ -45,7 +45,6 @@ export class TerminalWorkbenchComponent {
   readonly themeColor = input<string>();
   readonly gridColumns = input(DEFAULT_TERMINAL_GRID_DIMENSION);
   readonly gridRows = input(DEFAULT_TERMINAL_GRID_DIMENSION);
-  readonly switcherOpen = input(false);
   readonly sessionMenuOpen = input(false);
 
   readonly terminalSelected = output<string>();
@@ -55,8 +54,6 @@ export class TerminalWorkbenchComponent {
   readonly terminalCompletionConfirmed = output<string>();
   readonly terminalRenamed = output<{ terminalId: string; name: string }>();
   readonly terminalModelSwitchRequested = output<string>();
-  readonly terminalSwitcherRequested = output<void>();
-  readonly terminalSwitcherWheelRequested = output<WheelEvent>();
   readonly terminalSessionMenuRequested = output<HTMLButtonElement>();
   readonly terminalSwapRequested = output<{ sourceId: string; targetId: string }>();
   /** Which of the empty state's launch options was picked; the host opens it. */
@@ -71,10 +68,6 @@ export class TerminalWorkbenchComponent {
 
   protected readonly draggedPaneId = signal<string | null>(null);
   protected readonly dropTargetPaneId = signal<string | null>(null);
-  protected readonly switchableTerminalCount = computed(() => {
-    const visible = new Set(this.visibleTerminalIds());
-    return this.terminals().filter((terminal) => !visible.has(terminal.id)).length;
-  });
   protected readonly renderedGridColumns = computed(() =>
     Math.min(
       normalizeTerminalGridDimension(this.gridColumns()),
@@ -99,15 +92,9 @@ export class TerminalWorkbenchComponent {
     return true;
   }
 
-  captureScreenSnapshots(maxRows = 28, maxCols = 110): Record<string, TerminalScreenSnapshot> {
-    const snapshots: Record<string, TerminalScreenSnapshot> = {};
-    for (const panel of this.panels()) {
-      const snapshot = panel.captureScreenSnapshot(maxRows, maxCols);
-      if (snapshot) {
-        snapshots[panel.session().id] = snapshot;
-      }
-    }
-    return snapshots;
+  captureScreenSnapshot(terminalId: string, maxRows: number, maxCols: number): TerminalScreenSnapshot | null {
+    const panel = this.panels().find((item) => item.session().id === terminalId);
+    return panel?.captureScreenSnapshot(maxRows, maxCols) ?? null;
   }
 
   protected startPaneDrag(terminalId: string): void {

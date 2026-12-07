@@ -88,6 +88,7 @@ export class WorkspaceSidebarComponent {
 
   protected readonly openActions = signal<string | null>(null);
   protected readonly openFolderActions = signal<string | null>(null);
+  protected readonly agentTitle = signal<{ id: string; label: string; x: number; y: number } | null>(null);
   protected readonly draggedEntry = signal<DragEntry | null>(null);
   protected readonly dropTarget = signal<{
     kind: 'folder' | 'workspace';
@@ -106,6 +107,26 @@ export class WorkspaceSidebarComponent {
       input?.focus();
       input?.select();
     });
+  }
+
+  protected showAgentTitle(event: FocusEvent | PointerEvent, terminal: TerminalSession): void {
+    const target = event.currentTarget;
+    if (!(target instanceof HTMLElement)) return;
+    if (event.type === 'focus' ? !target.matches(':focus-visible') : (event as PointerEvent).pointerType !== 'mouse') {
+      return;
+    }
+    const bounds = target.getBoundingClientRect();
+    this.agentTitle.set({
+      id: terminal.id,
+      label: terminal.name,
+      x: Math.max(8, Math.min(bounds.left - 4, window.innerWidth - 248)),
+      y: bounds.top - 6,
+    });
+  }
+
+  @HostListener('window:resize')
+  protected hideAgentTitle(): void {
+    this.agentTitle.set(null);
   }
 
   protected readonly folderOptions = computed(() => {

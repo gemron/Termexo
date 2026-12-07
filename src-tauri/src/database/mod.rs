@@ -112,6 +112,8 @@ pub struct TerminalSession {
     pub environment: std::collections::HashMap<String, String>,
     #[serde(default)]
     pub common_action_id: Option<String>,
+    #[serde(default)]
+    pub tab_pinned: bool,
     pub id: String,
     pub name: String,
     pub working_directory: String,
@@ -1952,6 +1954,7 @@ mod tests {
                 branch: "main".into(),
                 command: Some("claude".into()),
                 account_login: true,
+                tab_pinned: true,
                 native_session_id: Some("session-1".into()),
                 profile_id: Some("glm-4-6".into()),
                 mcp_profile_id: Some("mcp-1".into()),
@@ -1963,6 +1966,7 @@ mod tests {
         let stored = database.list().unwrap();
 
         assert!(stored[0].terminals[0].account_login);
+        assert!(stored[0].terminals[0].tab_pinned);
         assert_eq!(stored[0].terminals[0].environment.get("CUSTOM_VALUE").map(String::as_str), Some("literal value = '$HOME'"));
         assert_eq!(
             stored[0].terminals[0].profile_id.as_deref(),

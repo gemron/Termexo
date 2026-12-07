@@ -33,25 +33,6 @@
         @if (paneSlotNumber(); as slotNumber) {
           <span class="pane-slot-badge" [class.active]="active()" aria-hidden="true">{{ slotNumber }}</span>
         }
-        @if (active() && switchableCount() > 0) {
-          <button
-            type="button"
-            class="pane-switcher-btn"
-            data-testid="tab-overflow-toggle"
-            aria-haspopup="dialog"
-            [attr.aria-expanded]="switcherOpen()"
-            [attr.aria-controls]="switcherOpen() ? 'workbench-overflow-tabs' : null"
-            [title]="'terminal.moreTabs' | t: { count: switchableCount() }"
-            [attr.aria-label]="'terminal.moreTabs' | t: { count: switchableCount() }"
-            (mousedown)="$event.stopPropagation()"
-            (click)="$event.stopPropagation(); switcherRequested.emit()"
-            (wheel)="switcherWheelRequested.emit($event)"
-          >
-            <app-icon name="layout" [size]="11" />
-            <span>{{ switchableCount() }}</span>
-            <app-icon class="pane-switcher-chevron" name="chevron-down" [size]="10" />
-          </button>
-        }
         <span class="pane-agent-mark" [attr.data-agent]="session().agentType" aria-hidden="true">
           <app-icon [name]="agentIcon()" [size]="12" />
         </span>

@@ -126,6 +126,14 @@ fn labels() -> Labels {
     }
 }
 
+/// The Linux plugin needs a session bus even on desktops without a tray host.
+pub(crate) fn relaunch_supported() -> bool {
+    #[cfg(target_os = "linux")]
+    return gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).is_ok();
+    #[cfg(not(target_os = "linux"))]
+    true
+}
+
 pub(crate) fn request_close(window: &Window) {
     let app = window.app_handle();
     let state = app.state::<CloseState>();
@@ -398,7 +406,7 @@ fn create_tray(app: &AppHandle, labels: &Labels) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-fn restore_window(app: &AppHandle) {
+pub(crate) fn restore_window(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };

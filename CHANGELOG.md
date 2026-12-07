@@ -2,6 +2,14 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.21.6
+
+- **Terminal switcher**. Browse all workspace tabs in a vertical list under the right-side switcher. Hover to open it, drag terminals to reorder them, and pin frequently used terminals to the tab bar. Order and pins persist.
+- **Keyboard navigation**. Open the switcher with Ctrl+Shift+Space. Use the arrow keys to browse, Enter to switch, Ctrl+Up or Ctrl+Down to reorder, Alt+P to pin, and Esc to close.
+- **Workspace controls**. Hover over an agent icon to see its terminal name. The Work Status collapse button now sits beside the title on the left.
+- **Background operation**. On Windows, launching Termexo again restores the running window and keeps its sessions in place.
+- **Terminal links**. Ctrl-click opens the complete wrapped link without trailing brackets or nearby Chinese prose. Paired brackets within a URL or file name are preserved.
+
 ## V0.21.5
 
 - **Terminal tabs and switcher**. Single-pane tabs keep terminal controls within reach. Browse live terminal previews, search by name, and reveal clipped cards by hovering near the switcher edge.

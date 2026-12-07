@@ -23,6 +23,27 @@ describe('detectTerminalLinks', () => {
     );
   });
 
+  it('stops before Chinese prose attached to an address or path', () => {
+    const path = '/D:/develop/inv3d/target/jar-20261207-12eb8a5/target/inv3d-0.0.1-SNAPSHOT.jar';
+    const output = `已打包（${path}），包含前端资源和管理界面`;
+    const [link] = detectTerminalLinks(output);
+    expect(link.text).toBe(path.slice(1));
+    expect(output.slice(link.start, link.end)).toBe(path);
+
+    expect(detectTerminalLinks(`已打包(${path})，包含资源`)[0].text).toBe(path.slice(1));
+    expect(detectTerminalLinks('文档 https://termexo.com/使用说明，可在浏览器打开')[0].text)
+      .toBe('https://termexo.com/使用说明');
+    expect(detectTerminalLinks('文档 [https://[::1]/使用说明]详见这里')[0].text)
+      .toBe('https://[::1]/使用说明');
+  });
+
+  it('keeps balanced brackets within targets and punctuation within quoted paths', () => {
+    expect(detectTerminalLinks('查看 (D:/工程(内部)/发版（最终版）.jar)已就绪')[0].text)
+      .toBe('D:/工程(内部)/发版（最终版）.jar');
+    expect(detectTerminalLinks('打开 `D:/输出目录/开发版，含资源.jar`')[0].text)
+      .toBe('D:/输出目录/开发版，含资源.jar');
+  });
+
   it('ignores a scheme a browser should not be handed', () => {
     expect(detectTerminalLinks('javascript:alert(1)')).toEqual([]);
     expect(detectTerminalLinks('mailto:someone@example.com')).toEqual([]);
@@ -143,6 +164,13 @@ describe('locateTerminalLinks', () => {
     const [match] = locateTerminalLinks(lines(prefix, '  reports/', '  setup.txt:9:4'), 80);
     expect(match.link).toMatchObject({ text: prefix + 'reports/setup.txt', line: 9, column: 4 });
     expect(match.range.end).toEqual({ y: 3, x: 15 });
+  });
+
+  it('ends a wrapped path before the closing bracket and attached prose', () => {
+    const file = '发版（最终版）.jar';
+    const [match] = locateTerminalLinks(lines('已打包（/D:/output/', `${file}），包含前端资源`), 80);
+    expect(match.link.text).toBe('D:/output/' + file);
+    expect(match.range.end).toEqual({ y: 2, x: cells(file).length });
   });
 
   it('keeps the first path as the fallback for a wrap at the edge', () => {

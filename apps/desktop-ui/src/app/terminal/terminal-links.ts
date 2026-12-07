@@ -25,13 +25,13 @@ export interface TerminalLink {
 }
 
 /** Only the two schemes a browser should be handed; anything else is left as plain text. */
-const URL_PATTERN = /https?:\/\/[^\s<>"'`]+/gi;
+const URL_PATTERN = /https?:\/\/[^\s<>"'`，。！？；：、]+/gi;
 
 /** Terminal output may quote or use inline code around a path with spaces. */
 const QUOTED_PATH_PATTERN = /(["'`])((?:\/?[A-Za-z]:[\\/]|\.{1,2}[\\/])[^\r\n]+?)\1/g;
 
-/** Characters Windows forbids in a path, plus `:`, which only the drive and the suffix may use. */
-const PATH_BODY = String.raw`[^\s<>"'\u0060|?*:]`;
+/** Unquoted paths stop at whitespace, reserved Windows characters and CJK sentence punctuation. */
+const PATH_BODY = String.raw`[^\s<>"'\u0060|?*:，。！？；：、]`;
 
 /**
  * A drive-letter path, guarded against the scheme of an address it is no part of.
@@ -75,7 +75,7 @@ export function detectTerminalLinks(line: string): TerminalLink[] {
 
   for (const match of line.matchAll(URL_PATTERN)) {
     const start = match.index;
-    const text = trimTrailingPunctuation(match[0]);
+    const text = unquotedLinkText(match[0]);
     if (text && claim(start, start + text.length)) {
       links.push({ kind: 'url', text, start, end: start + text.length });
     }
@@ -89,7 +89,7 @@ export function detectTerminalLinks(line: string): TerminalLink[] {
 
   for (const pattern of [ABSOLUTE_PATH_PATTERN, RELATIVE_PATH_PATTERN]) {
     for (const match of line.matchAll(pattern)) {
-      const matched = trimTrailingPunctuation(match[0]);
+      const matched = unquotedLinkText(match[0]);
       if (matched) {
         addPath(links, claim, match.index, matched.length, matched);
       }
@@ -124,23 +124,27 @@ function addPath(
 }
 
 /**
- * Drops the punctuation that ended the sentence rather than the address.
+ * The first unmatched closing bracket ends a link, even when the sentence continues
+ * immediately after the bracket. Brackets paired inside the link belong to it.
  *
- * A closing bracket is kept when the match opened one, so a path inside parentheses loses the
- * bracket while `run(a/b)` keeps what belongs to it.
+ * An unfinished opening bracket stays in the candidate so a wrapped path can complete it.
  */
-function trimTrailingPunctuation(value: string): string {
-  let trimmed = value.replace(TRAILING_PUNCTUATION, '');
-  for (const [open, close] of [
-    ['(', ')'],
-    ['[', ']'],
-    ['{', '}'],
-  ]) {
-    while (trimmed.endsWith(close) && !trimmed.includes(open)) {
-      trimmed = trimmed.slice(0, -1).replace(TRAILING_PUNCTUATION, '');
+function unquotedLinkText(value: string): string {
+  const openings = '([{（【《';
+  const closings = ')]}）】》';
+  const expected: string[] = [];
+  let end = value.length;
+  for (let i = 0; i < value.length; i += 1) {
+    const character = value[i];
+    const opening = openings.indexOf(character);
+    if (opening >= 0) {
+      expected.push(closings[opening]);
+    } else if (closings.includes(character) && expected.pop() !== character) {
+      end = i;
+      break;
     }
   }
-  return trimmed;
+  return value.slice(0, end).replace(TRAILING_PUNCTUATION, '');
 }
 
 /** One cell as the buffer holds it: the characters in it, and the columns it spans. */
@@ -225,7 +229,7 @@ function extendTerminalLink(
 
     // A directory ending in a separator is itself a valid path. Prefer its full child path
     // when the wrap is visible, retaining the original as a fallback for an ambiguous join.
-    preferJoined ||= atEdge || /[\\/]$/.test(link.text) || /^[)\]}]/.test(joined.slice(candidate.end));
+    preferJoined ||= atEdge || /[\\/]$/.test(link.text) || /^[)\]}）】》]/.test(joined.slice(candidate.end));
     link = candidate;
     text = joined;
     positions = [
