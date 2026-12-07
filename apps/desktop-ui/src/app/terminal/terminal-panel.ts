@@ -41,6 +41,11 @@ import { TerminalCompositionAnchor } from './terminal-composition-anchor';
 import type { TerminalCloseRequest } from './terminal-close-request';
 import { DEFAULT_TERMINAL_FONT_NAME, terminalFontFamily } from './terminal-font';
 import {
+  TerminalCardPreviewComponent,
+  type TerminalPreviewPage,
+  type TerminalStackTab,
+} from './terminal-card-preview';
+import {
   type QuickKey,
   terminalKeySequence,
   terminalPasteShortcut,
@@ -58,6 +63,8 @@ import {
 import { TerminalReplayGate } from './terminal-replay-gate';
 import {
   captureTerminalScreenSnapshot,
+  TERMINAL_PREVIEW_COLUMNS,
+  TERMINAL_PREVIEW_ROWS,
   type TerminalScreenSnapshot,
 } from './terminal-screen-snapshot';
 import { terminalStatusAfterStart } from './terminal-startup-status';
@@ -175,7 +182,7 @@ const RUNTIME_ISSUE_NOTICE_KEYS: Readonly<
 
 @Component({
   selector: 'app-terminal-panel',
-  imports: [IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent],
+  imports: [IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent, TerminalCardPreviewComponent],
   templateUrl: './terminal-panel.html',
   styleUrl: './terminal-panel.scss',
 })
@@ -305,6 +312,35 @@ export class TerminalPanelComponent implements AfterViewInit {
   readonly layoutRevision = input(0);
   readonly fontSize = input(12);
   readonly fontName = input(DEFAULT_TERMINAL_FONT_NAME);
+  readonly previewPage = input<TerminalPreviewPage | null>(null);
+  readonly switcherStack = input<TerminalStackTab[]>([]);
+  protected readonly agentIcons = AGENT_ICONS;
+  protected readonly stackLayers = computed(() => {
+    const all = this.switcherStack();
+    if (all.length <= 1) return [];
+    const frontId = this.previewPage()?.id ?? this.session().id;
+    const frontIndex = all.findIndex((tab) => tab.id === frontId);
+    if (frontIndex < 0) {
+      return all.filter((tab) => tab.id !== frontId).slice(0, 5);
+    }
+    // Keep tabs after the hovered card immediately behind it, and cycle tabs that used to sit
+    // in front of it smoothly to the back of the stack (translucent) so nothing blocks the front card.
+    const after = all.slice(frontIndex + 1).map((tab) => ({ ...tab, cycled: false }));
+    const before = all.slice(0, frontIndex).map((tab) => ({ ...tab, cycled: true }));
+    return [...after, ...before].slice(0, 5);
+  });
+  protected readonly stackExtraCount = computed(() =>
+    Math.max(0, this.switcherStack().length - 1 - 5),
+  );
+  protected readonly stackSinkPx = computed(() => {
+    const layers = this.stackLayers().length;
+    if (!this.switcherStack().length) return 0;
+    return layers > 0 ? Math.min(18 + layers * 20, 118) : 18;
+  });
+  protected readonly previewFontFamily = computed(() => terminalFontFamily(this.fontName()));
+  protected readonly previewFontSize = computed(() => normalizeTerminalFontSize(this.fontSize()));
+  protected readonly capturePreviewOrigin = () =>
+    this.captureScreenSnapshot(TERMINAL_PREVIEW_ROWS, TERMINAL_PREVIEW_COLUMNS);
   readonly themeColor = input<string>();
   readonly sessionMenuOpen = input(false);
   readonly paneDragging = input(false);

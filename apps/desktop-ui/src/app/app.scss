@@ -1933,15 +1933,15 @@ app-inspector-panel {
 }
 
 .recents-stage {
-  --recents-out: cubic-bezier(.2, .78, .24, 1);
-  --recents-spring: cubic-bezier(.24, .84, .28, 1.12);
+  --recents-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --recents-spring: cubic-bezier(0.24, 0.84, 0.28, 1.12);
   --recents-row-height: 39px;
   position: absolute;
   top: calc(100% + 4px);
   right: var(--recents-inset);
   z-index: var(--z-popover);
   display: flex;
-  width: min(920px, calc(100% - var(--recents-inset) - 7px));
+  width: min(390px, calc(100% - var(--recents-inset) - 7px));
   max-height: calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px);
   container: tab-switcher / inline-size;
   opacity: 1;
@@ -1965,16 +1965,18 @@ app-inspector-panel {
   flex-direction: column;
   width: 100%;
   height: min(calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px),
-    max(318px, calc(var(--recents-count) * var(--recents-row-height) + 68px)));
+    max(148px, calc(var(--recents-count) * var(--recents-row-height) + 68px)));
   min-height: 0;
   overflow: hidden;
   outline: none;
-  border: 1px solid color-mix(in oklab, var(--accent) 18%, var(--border-strong));
+  border: 1px solid color-mix(in oklab, var(--accent) 22%, var(--border-strong));
   border-radius: 16px;
-  background: var(--surface-1);
-  box-shadow: 0 26px 68px rgb(0 0 0 / 38%), 0 2px 8px rgb(0 0 0 / 20%);
+  background: color-mix(in oklab, var(--surface-1) 88%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 26px 68px rgb(0 0 0 / 42%), 0 2px 8px rgb(0 0 0 / 22%);
   transform-origin: right top;
-  animation: recents-dialog-enter 340ms var(--recents-out) both;
+  animation: recents-dialog-enter 300ms var(--recents-out) both;
 
   &::before {
     position: absolute;
@@ -1988,12 +1990,12 @@ app-inspector-panel {
 }
 
 @keyframes recents-dialog-enter {
-  from { opacity: 0; transform: translateY(-12px) scale(.975); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translate3d(0, -10px, 0) scale(.97); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes recents-dialog-exit {
-  to { opacity: 0; transform: translateY(-7px) scale(.986); }
+  to { opacity: 0; transform: translate3d(0, -6px, 0) scale(.985); }
 }
 
 .recents-toolbar {
@@ -2093,17 +2095,14 @@ app-inspector-panel {
 }
 
 .recents-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   flex: 1;
-
-  &.has-preview {
-    grid-template-columns: minmax(282px, 0.86fr) minmax(0, 1.14fr);
-  }
 }
 
 .recents-deck {
+  flex: 1;
   min-width: 0;
   min-height: 0;
   padding: 6px 7px;
@@ -2124,8 +2123,8 @@ app-inspector-panel {
     border-radius: 9px;
     background: linear-gradient(99deg, color-mix(in oklab, var(--accent) 16%, var(--surface-1)),
       color-mix(in oklab, var(--accent) 6%, var(--surface-1)));
-    transform: translateY(calc(var(--recents-focus-index) * var(--recents-row-height)));
-    transition: transform 235ms var(--recents-out), opacity 140ms ease-out;
+    transform: translate3d(0, calc(var(--recents-focus-index) * var(--recents-row-height)), 0);
+    transition: transform 210ms var(--recents-out), opacity 140ms ease-out;
     pointer-events: none;
     content: '';
   }
@@ -2213,7 +2212,6 @@ app-inspector-panel {
 }
 
 .recents-row-label,
-.recents-preview-title > *,
 .recents-empty > span {
   min-width: 0;
   overflow: hidden;
@@ -2310,93 +2308,6 @@ app-inspector-panel {
 
 .recents-close:hover { color: var(--color-error); }
 
-.recents-preview {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border-inline-start: 1px solid var(--border);
-  background: radial-gradient(ellipse at 24% 0%, color-mix(in oklab, var(--accent) 8%, transparent), transparent 76%),
-    color-mix(in oklab, var(--surface-0) 60%, var(--surface-1));
-}
-
-.recents-preview-content {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  padding: 11px;
-  animation: recents-preview-enter 190ms var(--recents-out) both;
-}
-
-@keyframes recents-preview-enter {
-  from { opacity: .28; transform: translateX(6px); }
-  to { opacity: 1; transform: none; }
-}
-
-.recents-preview-heading {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 9px;
-  padding: 0 3px 10px;
-
-  .recents-row-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-  }
-}
-
-.recents-preview-title {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  gap: 3px;
-  color: var(--text);
-  font-size: var(--ui-text-13);
-
-  span { color: var(--text-muted); font-size: var(--ui-text-11); }
-}
-
-.recents-screen {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column-reverse;
-  overflow: auto;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: inset 0 1px 9px rgb(0 0 0 / 16%);
-  font: 500 var(--ui-text-12)/1.48 var(--mono);
-  scrollbar-width: thin;
-  overscroll-behavior: contain;
-}
-
-.recents-preview-content > .recents-empty {
-  min-height: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-inset);
-}
-
-.recents-screen-lines {
-  min-width: 0;
-  flex: none;
-}
-
-.recents-screen-line {
-  min-height: 1lh;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-
-  .bold { font-weight: 700; }
-  .dim { opacity: 0.72; }
-}
-
 .recents-empty {
   display: grid;
   min-height: 96px;
@@ -2416,20 +2327,11 @@ app-inspector-panel {
   p { margin: 0; }
 }
 
-@container tab-switcher (max-width: 655px) {
-  .recents-dialog {
-    height: min(calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px),
-      max(178px, calc(var(--recents-count) * var(--recents-row-height) + 68px)));
-  }
-  .recents-body.has-preview { grid-template-columns: minmax(0, 1fr); }
-  .recents-preview,
-  .recents-kbd-hint { display: none; }
-  .recents-toolbar { gap: 8px; padding-inline: 9px; }
-}
-
 @container tab-switcher (max-width: 345px) {
   .recents-glyph,
+  .recents-kbd-hint,
   .recents-row-status > span { display: none; }
+  .recents-toolbar { gap: 8px; padding-inline: 9px; }
   .recents-row-select { gap: 5px; }
   .recents-row { gap: 1px; }
 }

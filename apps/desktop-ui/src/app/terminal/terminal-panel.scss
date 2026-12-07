@@ -411,6 +411,10 @@
 }
 
 .terminal-frame {
+  --stack-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --stack-front-top: 0px;
+  --stack-front-x: 0px;
+  --stack-front-bottom: 0px;
   flex: 1 1 0;
   /* Anchors the touch keypad, which floats over the output rather than taking rows from it. */
   position: relative;
@@ -418,13 +422,192 @@
   grid-template-rows: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   padding: 8px 5px 2px 9px;
+  transition: background-color 280ms ease-out;
+
+  &.is-switcher-sunk {
+    --stack-front-top: min(var(--stack-sink, 56px), 24%);
+    --stack-front-x: 2%;
+    --stack-front-bottom: 10px;
+    background:
+      radial-gradient(
+        ellipse 72% 48% at 50% 0%,
+        color-mix(in srgb, var(--accent) 11%, transparent) 0%,
+        transparent 74%
+      ),
+      color-mix(in oklab, var(--surface-0) 94%, black);
+
+    .terminal-host {
+      border-radius: 6px;
+      background: var(--surface-inset);
+      box-shadow:
+        0 0 0 8px var(--surface-inset),
+        0 0 0 9px color-mix(in oklab, var(--accent) 36%, var(--border-strong)),
+        0 26px 60px rgb(0 0 0 / 54%);
+      transform: translate3d(0, var(--stack-front-top), 0) scale(0.96);
+      transform-origin: center top;
+      will-change: transform, opacity;
+    }
+
+    &.is-peeking .terminal-host {
+      opacity: 0;
+      transform: translate3d(0, calc(var(--stack-front-top) - 10px), 0) scale(0.935);
+    }
+  }
 }
 
 .terminal-host {
+  position: relative;
+  z-index: 4;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  transform-origin: center top;
+  transition:
+    transform 300ms var(--stack-ease),
+    opacity 200ms ease-out,
+    border-radius 260ms ease-out,
+    box-shadow 260ms ease-out;
+}
+
+.terminal-stack-deck {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 220ms ease-out;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  &.terminal-stack-exit {
+    opacity: 0;
+
+    .terminal-stack-card {
+      opacity: 0;
+      transform: translate3d(0, var(--stack-front-top, 56px), 0) scale(0.96);
+      transition-delay: 0ms;
+      transition-duration: 200ms;
+    }
+  }
+}
+
+.terminal-stack-card {
+  --layer-lift: 0px;
+  position: absolute;
+  z-index: calc(var(--layer-count, 5) - var(--layer, 1) + 1);
+  inset: 0 var(--stack-front-x, 2%) var(--stack-front-bottom, 10px) var(--stack-front-x, 2%);
+  overflow: hidden;
+  border: 1px solid color-mix(in oklab, var(--border-strong) 84%, transparent);
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--surface-raised) 96%, var(--surface-1)) 0%,
+    color-mix(in oklab, var(--surface-1) 96%, var(--surface-0)) 26%,
+    color-mix(in oklab, var(--surface-inset) 96%, black) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, white 9%, transparent),
+    0 12px 30px rgb(0 0 0 / 34%);
+  opacity: max(0.36, calc(1 - var(--layer, 1) * 0.11));
+  transform-origin: center top;
+  transform: translate3d(
+      0,
+      calc(var(--stack-front-top, 56px) - var(--layer, 1) * 20px - var(--layer-lift)),
+      0
+    )
+    scale(calc(1 - var(--layer, 1) * 0.032));
+  will-change: transform, opacity;
+  transition:
+    transform 290ms var(--stack-ease),
+    opacity 220ms ease-out,
+    border-color 180ms ease-out;
+
+  @starting-style {
+    opacity: 0;
+    transform: translate3d(0, var(--stack-front-top, 56px), 0) scale(0.96);
+  }
+
+  &.is-cycled {
+    border-color: color-mix(in oklab, var(--border) 72%, transparent);
+    background: linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--surface-raised) 62%, transparent) 0%,
+      color-mix(in oklab, var(--surface-1) 52%, transparent) 30%,
+      color-mix(in oklab, var(--surface-inset) 48%, transparent) 100%
+    );
+    opacity: max(0.26, calc(0.76 - var(--layer, 1) * 0.1));
+  }
+
+  &.is-focused {
+    --layer-lift: 4px;
+    opacity: 1;
+    border-color: color-mix(in oklab, var(--accent) 56%, var(--border-strong));
+    box-shadow:
+      inset 0 1px 0 color-mix(in oklab, var(--accent) 42%, white 18%),
+      0 14px 36px rgb(0 0 0 / 42%);
+  }
+}
+
+.stack-card-head {
+  display: flex;
+  height: 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  color: var(--text-secondary);
+  font-size: var(--ui-text-10);
+  font-weight: 540;
+  line-height: 1;
+  white-space: nowrap;
+
+  app-icon {
+    flex: none;
+    color: var(--accent);
+    opacity: 0.88;
+  }
+}
+
+.stack-card-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stack-card-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
+
+  &[data-tone='progress'] { background: var(--accent); }
+  &[data-tone='attention'],
+  &[data-tone='warning'] { background: var(--color-warning); }
+  &[data-tone='success'] { background: var(--color-success); }
+  &[data-tone='danger'] { background: var(--color-error); }
+}
+
+.stack-card-more {
+  margin-inline-start: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: color-mix(in oklab, var(--surface-2) 86%, transparent);
+  font: 600 var(--ui-text-9)/1 var(--mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terminal-frame,
+  .terminal-host,
+  .terminal-stack-deck,
+  .terminal-stack-card {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .terminal-image-upload {

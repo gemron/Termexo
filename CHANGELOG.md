@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.21.7
+
+- **Layered terminal switcher transition**. Opening the switcher sinks the active terminal and fans the other workspace tabs into a 3D layered stack behind it, rising smoothly back when closed.
+- **Continuous cyclic hover preview**. Gliding across tabs keeps the layered stack visible, displays the highlighted terminal's full live output in place, and cycles earlier tabs translucently behind it with interruptible transitions.
+- **Updater retry and proxy fallback**. Supports full npm packument metadata on configured registries and retries transient disconnects or closed proxy tunnels with scheme-aware proxy fallback.
+
 ## V0.21.6
 
 - **Terminal switcher**. Browse all workspace tabs in a vertical list under the right-side switcher. Hover to open it, drag terminals to reorder them, and pin frequently used terminals to the tab bar. Order and pins persist.

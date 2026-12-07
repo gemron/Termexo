@@ -638,13 +638,40 @@ try {
     await new Promise((resolve) => panel.terminal.write(`\x1b[2J\x1b[H${output}`, resolve));
   }, { name: lastTerminal, output });
   await rowByName(lastTerminal).hover();
-  const previewLine = page.locator('.recents-screen-line').filter({ hasText: longPath }).first();
+  const panePreview = activePane.locator('app-terminal-card-preview');
+  const previewLine = panePreview.locator('.preview-page .preview-line').filter({ hasText: longPath }).first();
+  const outgoingCard = panePreview.locator('.preview-card');
+  await outgoingCard.waitFor({ timeout: 1200 });
+  const drawAnimations = await panePreview.evaluate((preview) =>
+    preview.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSAnimation)
+      .map((animation) => animation.animationName),
+  );
+  if (!['preview-card-draw', 'preview-card-deal'].every((name) =>
+    drawAnimations.some((animationName) => animationName.endsWith(name)))) {
+    throw new Error('the preview should draw the previous card away while dealing the next one');
+  }
   await previewLine.waitFor();
+  if (await stage.locator('app-terminal-card-preview').count()) {
+    throw new Error('the terminal preview should live in the active pane');
+  }
   if (!(await previewLine.evaluate((line) => line.scrollWidth <= line.clientWidth + 1))) {
     throw new Error('the live preview should wrap long terminal paths within the preview pane');
   }
   if ((await activeTab.getAttribute('id')) !== previousActiveId) {
     throw new Error('hovering a terminal row should only change the preview');
+  }
+  const otherRow = deck.locator('[data-recents-terminal]')
+    .filter({ has: page.locator('.recents-row-select:not([aria-current="true"])') })
+    .and(rows.filter({ hasNot: page.getByText(lastTerminal, { exact: true }) }))
+    .first();
+  const otherId = await otherRow.getAttribute('data-recents-terminal');
+  await otherRow.hover();
+  await panePreview.locator(`[data-preview-terminal="${otherId}"]`).waitFor();
+  await outgoingCard.waitFor({ state: 'hidden' });
+  await page.mouse.move(5, 5);
+  await panePreview.waitFor({ state: 'hidden' });
+  if ((await activeTab.getAttribute('id')) !== previousActiveId) {
+    throw new Error('leaving the list should restore the original terminal without switching');
   }
 
   const firstRow = rows.filter({ has: page.locator('.recents-grip') }).first();
@@ -678,7 +705,6 @@ try {
   }
 
   await page.setViewportSize({ width: 390, height: 460 });
-  await page.locator('.recents-preview').waitFor({ state: 'hidden' });
   const mobileScrollable = await deck.evaluate((element) =>
     element.scrollHeight > element.clientHeight && element.scrollWidth <= element.clientWidth + 1,
   );
@@ -692,6 +718,7 @@ try {
     throw new Error('clearing the tab search should return focus to the input');
   }
   await tabSearch.fill(lastTerminal);
+  await panePreview.getByText(lastTerminal, { exact: true }).waitFor();
   await tabSearch.press('Enter');
   await activeTab.filter({ hasText: lastTerminal }).waitFor();
 
@@ -729,6 +756,16 @@ try {
   if (await recentsDialog.evaluate((dialog) => getComputedStyle(dialog).animationName !== 'none')) {
     throw new Error('the switcher must respect reduced-motion preferences');
   }
+  await rowByName(lastTerminal).hover();
+  await panePreview.getByText(lastTerminal, { exact: true }).waitFor();
+  if (await outgoingCard.count() || await page.locator('app-terminal-card-preview:visible').count() !== 1) {
+    throw new Error('split-pane preview should affect only the active pane and skip the draw in reduced-motion mode');
+  }
+  const confirmedId = await rowByName(lastTerminal).getAttribute('data-recents-terminal');
+  await rowByName(lastTerminal).locator('.recents-row-select').click();
+  await recentsDialog.waitFor({ state: 'hidden' });
+  await page.locator(`[id="terminal-pane-${confirmedId}"] .terminal-panel.active`).waitFor();
+  await panePreview.waitFor({ state: 'hidden' });
 
   if (errors.length > 0) {
     throw new Error(`browser errors:\n${errors.join('\n')}`);

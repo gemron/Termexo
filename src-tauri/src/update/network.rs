@@ -7,7 +7,7 @@ use url::Url;
 use crate::config::NetworkProfile;
 
 /// Update requests reuse the enabled global profile without changing the process environment.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct UpdateNetwork {
     pub npm_registry: Option<String>,
     environment: HashMap<String, String>,
@@ -53,6 +53,33 @@ impl UpdateNetwork {
             proxy_username,
             proxy_password,
         })
+    }
+
+    /// Only fall back to a proxy that the user explicitly set for the same scheme.
+    pub fn npm_proxy_fallback(&self) -> Option<Self> {
+        let npm_http = self.environment.get("NPM_CONFIG_PROXY");
+        let npm_https = self.environment.get("NPM_CONFIG_HTTPS_PROXY").or(npm_http);
+        let mut fallback = self.clone();
+        let mut changed = false;
+        for (key, npm_proxy, general_key) in [
+            ("NPM_CONFIG_PROXY", npm_http, "HTTP_PROXY"),
+            ("NPM_CONFIG_HTTPS_PROXY", npm_https, "HTTPS_PROXY"),
+        ] {
+            if let Some(npm_proxy) = npm_proxy {
+                let general_proxy = self
+                    .environment
+                    .get(general_key)
+                    .or_else(|| self.environment.get("ALL_PROXY"))
+                    .unwrap_or(npm_proxy);
+                changed |= general_proxy != npm_proxy;
+                // Keep the original HTTPS route if it inherited npm's HTTP proxy and no
+                // general HTTPS proxy is configured.
+                fallback
+                    .environment
+                    .insert(key.into(), general_proxy.clone());
+            }
+        }
+        changed.then_some(fallback)
     }
 
     pub fn configure(
@@ -205,6 +232,26 @@ mod tests {
         let network = UpdateNetwork::from_profile(Some(&profile), None, true).unwrap();
         assert!(network.npm_registry.is_none());
         assert!(network.environment.is_empty());
+    }
+
+    #[test]
+    fn npm_fallback_retains_the_proxy_for_schemes_without_a_general_proxy() {
+        let mut profile = profile("https://packages.example/");
+        profile.npm_proxy = Some("http://npm-proxy.example:8080".into());
+        let network = UpdateNetwork::from_profile(Some(&profile), None, true).unwrap();
+        assert!(network.npm_proxy_fallback().is_none());
+
+        profile.http_proxy = Some("http://general-proxy.example:8080".into());
+        let network = UpdateNetwork::from_profile(Some(&profile), None, true).unwrap();
+        let fallback = network.npm_proxy_fallback().unwrap();
+        assert_eq!(
+            fallback.environment["NPM_CONFIG_PROXY"],
+            network.environment["HTTP_PROXY"]
+        );
+        assert_eq!(
+            fallback.environment["NPM_CONFIG_HTTPS_PROXY"],
+            network.environment["NPM_CONFIG_PROXY"]
+        );
     }
 
     #[tokio::test]

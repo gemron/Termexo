@@ -786,8 +786,8 @@
             </button>
           </header>
 
-          <div class="recents-body" [class.has-preview]="items.length > 0">
-            <div #recentsDeck class="recents-deck">
+          <div class="recents-body">
+            <div #recentsDeck class="recents-deck" (pointerleave)="leaveRecentsRows($event)">
               <div
                 class="recents-list"
                 role="list"
@@ -812,8 +812,8 @@
                     [class.is-current]="activeWorkbenchTab() === tab"
                     [class.is-dragging]="terminal && draggedTerminalId() === tab.id"
                     [attr.data-recents-terminal]="terminal?.id ?? null"
-                    (pointerenter)="$event.pointerType === 'mouse' && !draggedTerminalId() && recentsFocusIndex.set(rowIndex)"
-                    (focusin)="recentsFocusIndex.set(rowIndex)"
+                    (pointermove)="previewRecentsRow($event, rowIndex)"
+                    (focusin)="focusRecentsRow($event, rowIndex)"
                   >
                     @if (terminal) {
                       <button
@@ -891,64 +891,6 @@
               </div>
             </div>
 
-            @if (recentsPreviewTab(); as previewTab) {
-              <aside class="recents-preview">
-                @for (tab of [previewTab]; track workbenchTabId(tab.view, tab.id)) {
-                  <div class="recents-preview-content">
-                    @if (tab.view === 'terminal') {
-                      <header class="recents-preview-heading">
-                        <span class="recents-row-icon" [attr.data-agent]="tab.terminal.agentType">
-                          <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="17" />
-                        </span>
-                        <div class="recents-preview-title">
-                          <strong [title]="tab.terminal.name">{{ tab.terminal.name }}</strong>
-                          <span [title]="tab.terminal.workingDirectory">
-                            {{ shortPath(tab.terminal.workingDirectory) || tab.terminal.shell }}
-                            @if (tab.terminal.model) { &middot; {{ tab.terminal.model }} }
-                          </span>
-                        </div>
-                        <span class="recents-row-status" [attr.data-tone]="statusTone(tab.terminal.status)">
-                          <i aria-hidden="true"></i>{{ statusLabel(tab.terminal.status) }}
-                        </span>
-                      </header>
-                      @if (recentsPreviewScreen(); as screen) {
-                        <div
-                          class="recents-screen"
-                          [style.background]="screen.background"
-                          [style.color]="screen.foreground"
-                          role="region"
-                          [attr.aria-label]="tab.terminal.name"
-                        >
-                          <div class="recents-screen-lines">
-                            @for (line of screen.lines; track $index) {
-                              <div class="recents-screen-line">@for (span of line.spans; track $index) {<span
-                                [style.color]="span.fg ?? null"
-                                [style.background]="span.bg ?? null"
-                                [class.bold]="span.bold"
-                                [class.dim]="span.dim"
-                              >{{ span.text }}</span>}@if (!line.spans.length) {&nbsp;}</div>
-                            }
-                          </div>
-                        </div>
-                      } @else {
-                        <div class="recents-empty">
-                          <app-icon name="terminal" [size]="23" />
-                          <p>{{ 'terminal.noTabOutput' | t }}</p>
-                        </div>
-                      }
-                    } @else {
-                      <div class="recents-empty">
-                        <app-icon [name]="tab.view === 'preview' ? 'folder' : workspaceToolTabs[tab.view].icon" [size]="26" />
-                        <strong>{{ tab.view === 'preview' ? tab.preview.title() : (workspaceToolTabs[tab.view].label | t) }}</strong>
-                        @if (tab.view === 'preview') {
-                          <span>{{ tab.preview.file()?.path || tab.preview.url() || tab.preview.label }}</span>
-                        }
-                      </div>
-                    }
-                  </div>
-                }
-              </aside>
-            }
           </div>
         </div>
       </div>
@@ -1116,6 +1058,8 @@
             [workspace]="workspace"
             [layout]="renderedLayout(workspace.layout)"
             [activeTerminalId]="workspace.id === activeWorkspace.id ? activeTerminalId() : null"
+            [previewPage]="workspace.id === activeWorkspace.id ? terminalPreviewPage() : null"
+            [switcherStack]="workspace.id === activeWorkspace.id ? terminalSwitcherStack() : []"
             [activeGitBranch]="
               workspace.id === activeWorkspace.id && git.overview()?.available
                 ? (git.overview()?.branch ?? '')

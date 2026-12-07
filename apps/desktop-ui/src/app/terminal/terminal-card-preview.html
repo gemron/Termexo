@@ -1,0 +1,58 @@
+@let incoming = page();
+@let outgoing = outgoingCard();
+<div class="preview-deck" [class.is-drawing]="!!outgoing" [class.is-reverse]="outgoing?.reverse">
+  @for (current of [incoming]; track current.id) {
+    <section
+      class="preview-page"
+      [attr.data-preview-terminal]="current.id"
+      [style.background]="current.screen?.background"
+      [style.color]="current.screen?.foreground"
+    >
+      <header class="preview-identity">
+        <app-icon [name]="agentIcons[current.agent]" [size]="12" />
+        <strong>{{ current.title }}</strong>
+        <span>{{ 'terminal.tabPreviewLabel' | t }}</span>
+      </header>
+      <div class="preview-body">
+        @if (current.screen; as screen) {
+          <ng-container [ngTemplateOutlet]="buffer" [ngTemplateOutletContext]="{ $implicit: screen }" />
+        } @else {
+          <div class="preview-empty">
+            <app-icon name="terminal" [size]="20" />
+            {{ (current.loading ? 'terminal.loadingTabPreview' : 'terminal.noTabOutput') | t }}
+          </div>
+        }
+      </div>
+    </section>
+  }
+  @for (card of outgoing ? [outgoing] : []; track card.seq) {
+    <div
+      class="preview-card"
+      [style.background]="card.screen?.background"
+      [style.color]="card.screen?.foreground"
+      (animationend)="finishDraw($event, card.seq)"
+      (animationcancel)="finishDraw($event, card.seq)"
+    >
+      <div class="preview-body">
+        @if (card.screen; as screen) {
+          <ng-container [ngTemplateOutlet]="buffer" [ngTemplateOutletContext]="{ $implicit: screen }" />
+        }
+      </div>
+    </div>
+  }
+</div>
+
+<ng-template #buffer let-screen>
+  <div class="preview-viewport">
+    <div class="preview-lines">
+      @for (line of screen.lines; track $index) {
+        <div class="preview-line">@for (span of line.spans; track $index) {<span
+          [style.color]="span.fg ?? null"
+          [style.background]="span.bg ?? null"
+          [class.bold]="span.bold"
+          [class.dim]="span.dim"
+        >{{ span.text }}</span>}@if (!line.spans.length) {&nbsp;}</div>
+      }
+    </div>
+  </div>
+</ng-template>

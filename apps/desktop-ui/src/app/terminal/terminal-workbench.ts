@@ -13,6 +13,7 @@ import {
   Workspace,
 } from '../core/models/workspace.models';
 import { WorkspaceOnboardingComponent } from '../workspace/workspace-onboarding';
+import type { TerminalPreviewPage, TerminalStackTab } from './terminal-card-preview';
 import { DEFAULT_TERMINAL_FONT_NAME } from './terminal-font';
 import { TerminalPanelComponent } from './terminal-panel';
 import type { TerminalScreenSnapshot } from './terminal-screen-snapshot';
@@ -46,6 +47,8 @@ export class TerminalWorkbenchComponent {
   readonly gridColumns = input(DEFAULT_TERMINAL_GRID_DIMENSION);
   readonly gridRows = input(DEFAULT_TERMINAL_GRID_DIMENSION);
   readonly sessionMenuOpen = input(false);
+  readonly previewPage = input<TerminalPreviewPage | null>(null);
+  readonly switcherStack = input<TerminalStackTab[]>([]);
 
   readonly terminalSelected = output<string>();
   readonly terminalClosed = output<TerminalCloseRequest>();

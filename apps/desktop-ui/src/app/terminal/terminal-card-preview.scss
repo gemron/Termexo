@@ -1,0 +1,213 @@
+:host {
+  --card-draw-duration: 270ms;
+  --card-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --card-edge: color-mix(in oklab, var(--accent) 44%, var(--border-strong));
+  position: absolute;
+  z-index: 6;
+  inset: var(--stack-front-top, 0px) var(--stack-front-x, 0px) var(--stack-front-bottom, 0px)
+    var(--stack-front-x, 0px);
+  display: block;
+  isolation: isolate;
+  overflow: visible;
+  background: transparent;
+  pointer-events: none;
+}
+
+.preview-deck,
+.preview-page,
+.preview-card {
+  position: absolute;
+  inset: 0;
+}
+
+.preview-page,
+.preview-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface-inset);
+  color: var(--text);
+  will-change: transform, opacity;
+}
+
+.preview-page {
+  z-index: 2;
+  border: 1px solid var(--card-edge);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--accent) 34%, white 12%),
+    0 24px 60px rgb(0 0 0 / 54%);
+
+  &::before {
+    position: absolute;
+    z-index: 3;
+    inset: 0 14% auto;
+    height: 1.5px;
+    border-radius: 0 0 2px 2px;
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in srgb, var(--accent) 82%, white 12%) 50%,
+      transparent 100%
+    );
+    pointer-events: none;
+    content: '';
+  }
+}
+
+.preview-identity {
+  display: flex;
+  flex: none;
+  height: 28px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 78%, transparent);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--surface-raised) 94%, var(--surface-1)) 0%,
+    color-mix(in oklab, var(--surface-1) 92%, var(--surface-inset)) 100%
+  );
+  color: var(--text);
+  font-size: var(--ui-text-11);
+  line-height: 1;
+
+  app-icon {
+    flex: none;
+    color: var(--accent);
+  }
+
+  strong {
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 620;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > span {
+    flex: none;
+    padding: 2px 6px;
+    border-radius: 999px;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    font-size: var(--ui-text-9-5);
+    font-weight: 600;
+  }
+}
+
+.preview-body {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.preview-viewport {
+  position: absolute;
+  inset: 8px 10px 8px 12px;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: safe flex-end;
+  overflow: hidden;
+  font: var(--peek-font-size, 13px)/var(--peek-line-height, 1.2) var(--peek-font, var(--mono));
+  tab-size: 8;
+}
+
+.preview-lines {
+  flex: none;
+  min-width: 0;
+}
+
+.preview-line {
+  min-height: 1lh;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+
+  .bold { font-weight: 700; }
+  .dim { opacity: .72; }
+}
+
+.preview-empty {
+  display: grid;
+  height: 100%;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: var(--ui-text-12);
+}
+
+.preview-deck {
+  --draw-x: -3.5%;
+  --draw-y: -26px;
+  --draw-tilt: -0.9deg;
+  --deal-x: 2.2%;
+  --deal-y: -18px;
+
+  &.is-reverse {
+    --draw-x: 3.5%;
+    --draw-y: 18px;
+    --draw-tilt: 0.9deg;
+    --deal-x: -2.2%;
+    --deal-y: -22px;
+  }
+}
+
+.preview-deck.is-drawing .preview-page {
+  transform-origin: center top;
+  animation: preview-card-deal var(--card-draw-duration) var(--card-ease) both;
+}
+
+.preview-card {
+  z-index: 1;
+  border: 1px solid color-mix(in oklab, var(--border-strong) 84%, transparent);
+  box-shadow: 0 18px 44px rgb(0 0 0 / 34%);
+  transform-origin: center top;
+  animation: preview-card-draw var(--card-draw-duration) var(--card-ease) both;
+}
+
+@keyframes preview-card-draw {
+  from {
+    opacity: 0.88;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(var(--draw-x), var(--draw-y), 0) rotate(var(--draw-tilt)) scale(0.925);
+  }
+}
+
+@keyframes preview-card-deal {
+  from {
+    opacity: 0.42;
+    transform: translate3d(var(--deal-x), var(--deal-y), 0) scale(0.958);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+:host(.terminal-card-preview-dismiss) {
+  animation: preview-dismiss 165ms var(--card-ease) both;
+}
+
+@keyframes preview-dismiss {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.965);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-card { display: none; }
+  :host(.terminal-card-preview-dismiss) { animation: none; }
+  .preview-deck.is-drawing .preview-page {
+    animation: none;
+  }
+}

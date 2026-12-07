@@ -12,7 +12,7 @@ use std::{
 };
 
 use base64::{engine::general_purpose::STANDARD, Engine};
-use reqwest::Client;
+use reqwest::{Client, ClientBuilder, Response};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256, Sha512};
 use tokio::io::AsyncWriteExt;
@@ -185,6 +185,20 @@ struct NpmDistribution {
     tarball: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct NpmPackument {
+    #[serde(default, rename = "dist-tags")]
+    tags: HashMap<String, String>,
+    versions: HashMap<String, serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ConfiguredNpmMetadata {
+    Version(NpmRelease),
+    Package(NpmPackument),
+}
+
 pub(crate) fn version_tag(value: &str) -> Option<&str> {
     let version = value.strip_prefix('v').unwrap_or(value);
     let parts: Vec<_> = version.split('.').collect();
@@ -245,8 +259,7 @@ fn is_update_available(current: &str, latest: &str) -> bool {
 fn format_request_error(error: reqwest::Error) -> String {
     let is_timeout = error.is_timeout();
     let mut details = Vec::new();
-    let mut current: Option<&(dyn std::error::Error + 'static)> =
-        std::error::Error::source(&error);
+    let mut current: Option<&(dyn std::error::Error + 'static)> = std::error::Error::source(&error);
     while let Some(source) = current {
         let text = source.to_string();
         if !text.trim().is_empty() && !details.contains(&text) {
@@ -260,6 +273,9 @@ fn format_request_error(error: reqwest::Error) -> String {
     }
     if is_timeout || combined.contains("timed out") {
         return "更新请求超时，请检查代理连接或稍后重试。".into();
+    }
+    if combined.contains("tunnel error") && combined.contains("unexpected end of file") {
+        return "代理提前关闭了更新下载的连接。请检查网络与 npm 中的代理配置，或打开下载页面获取安装包。".into();
     }
     let summary = error.without_url().to_string();
     if combined.contains("certificate") || combined.contains("unknownissuer") {
@@ -275,31 +291,118 @@ fn format_request_error(error: reqwest::Error) -> String {
     }
 }
 
-fn metadata_client(network: &UpdateNetwork, npm: bool) -> Result<Client, String> {
-    // Keep User-Agent per-request instead of on ClientBuilder so reqwest/hyper-util preserves
-    // standard Title-Case `Proxy-Authorization` headers on HTTPS CONNECT tunnels.
-    network
-        .configure(
-            Client::builder()
-                .https_only(true)
-                .connect_timeout(Duration::from_secs(8))
-                .timeout(Duration::from_secs(15)),
-            npm,
-        )?
-        .build()
-        .map_err(|error| error.to_string())
+fn is_temporary_connection_error(error: &reqwest::Error) -> bool {
+    use std::{error::Error, io::ErrorKind};
+
+    if error.is_timeout() {
+        return true;
+    }
+    let mut cause = error.source();
+    while let Some(source) = cause {
+        if source
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|error| {
+                matches!(
+                    error.kind(),
+                    ErrorKind::BrokenPipe
+                        | ErrorKind::ConnectionAborted
+                        | ErrorKind::ConnectionRefused
+                        | ErrorKind::ConnectionReset
+                        | ErrorKind::UnexpectedEof
+                )
+            })
+        {
+            return true;
+        }
+        // hyper-util's CONNECT error reports EOF as a tunnel error without an io::Error.
+        if matches!(
+            source.to_string().as_str(),
+            "tunnel error: unexpected end of file" | "connection closed before message completed"
+        ) {
+            return true;
+        }
+        cause = source.source();
+    }
+    false
 }
 
-async fn github_release(client: &Client, endpoint: &str) -> Result<GitHubRelease, String> {
+struct UpdateHttp {
+    primary: Client,
+    fallback: Option<Client>,
+}
+
+impl UpdateHttp {
+    async fn send(&self, url: &str, accept: Option<&str>) -> Result<Response, reqwest::Error> {
+        let request = |client: &Client| {
+            let request = client
+                .get(url)
+                .header(reqwest::header::USER_AGENT, UPDATER_USER_AGENT);
+            match accept {
+                Some(accept) => request.header(reqwest::header::ACCEPT, accept),
+                None => request,
+            }
+        };
+        match request(&self.primary).send().await {
+            Err(error) if is_temporary_connection_error(&error) => {
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                request(self.fallback.as_ref().unwrap_or(&self.primary))
+                    .send()
+                    .await
+            }
+            result => result,
+        }
+    }
+
+    async fn get(&self, url: &str, accept: Option<&str>) -> Result<Response, String> {
+        self.send(url, accept)
+            .await
+            .and_then(Response::error_for_status)
+            .map_err(format_request_error)
+    }
+}
+
+fn update_http(
+    network: &UpdateNetwork,
+    npm: bool,
+    builder: impl Fn() -> ClientBuilder,
+) -> Result<UpdateHttp, String> {
+    let build = |network: &UpdateNetwork| {
+        network
+            .configure(builder(), npm)?
+            .build()
+            .map_err(|error| error.to_string())
+    };
+    let primary = build(network)?;
+    let fallback = if npm {
+        network
+            .npm_proxy_fallback()
+            .as_ref()
+            .map(build)
+            .transpose()?
+    } else {
+        None
+    };
+    Ok(UpdateHttp { primary, fallback })
+}
+
+fn metadata_client(network: &UpdateNetwork, npm: bool) -> Result<UpdateHttp, String> {
+    // Keep User-Agent per-request instead of on ClientBuilder so reqwest/hyper-util preserves
+    // standard Title-Case `Proxy-Authorization` headers on HTTPS CONNECT tunnels.
+    update_http(network, npm, || {
+        Client::builder()
+            .https_only(true)
+            .connect_timeout(Duration::from_secs(8))
+            .timeout(Duration::from_secs(15))
+    })
+}
+
+async fn github_release(client: &UpdateHttp, endpoint: &str) -> Result<GitHubRelease, String> {
     let release = client
-        .get(format!("{GITHUB_API}/{endpoint}"))
-        .header(reqwest::header::USER_AGENT, UPDATER_USER_AGENT)
-        .header("Accept", "application/vnd.github+json")
-        .send()
-        .await
-        .map_err(format_request_error)?
-        .error_for_status()
-        .map_err(format_request_error)?
+        .get(
+            &format!("{GITHUB_API}/{endpoint}"),
+            Some("application/vnd.github+json"),
+        )
+        .await?
         .json::<GitHubRelease>()
         .await
         .map_err(format_request_error)?;
@@ -309,20 +412,66 @@ async fn github_release(client: &Client, endpoint: &str) -> Result<GitHubRelease
     Ok(release)
 }
 
-async fn npm_release(client: &Client, registry: &str, version: &str) -> Result<NpmRelease, String> {
+async fn npm_release(
+    client: &UpdateHttp,
+    registry: &str,
+    version: &str,
+) -> Result<NpmRelease, String> {
     let release = client
-        .get(format!("{registry}/{version}"))
-        .header(reqwest::header::USER_AGENT, UPDATER_USER_AGENT)
-        .send()
-        .await
-        .map_err(format_request_error)?
-        .error_for_status()
-        .map_err(format_request_error)?
+        .get(&format!("{registry}/{version}"), None)
+        .await?
         .json::<NpmRelease>()
         .await
         .map_err(format_request_error)?;
+    verify_npm_release(release, version)
+}
+
+async fn configured_npm_release(
+    client: &UpdateHttp,
+    registry: &str,
+    version: &str,
+) -> Result<NpmRelease, String> {
+    let accept = Some("application/json");
+    let response = client
+        .send(&format!("{registry}/{version}"), accept)
+        .await
+        .map_err(format_request_error)?;
+    // Some Nexus repositories only serve the full package document, as requested by npm.
+    let response = match response.status().as_u16() {
+        400 | 404 | 405 => client.get(registry, accept).await?,
+        _ => response.error_for_status().map_err(format_request_error)?,
+    };
+    match response
+        .json::<ConfiguredNpmMetadata>()
+        .await
+        .map_err(format_request_error)?
+    {
+        ConfiguredNpmMetadata::Version(release) => verify_npm_release(release, version),
+        ConfiguredNpmMetadata::Package(mut package) => {
+            let resolved = match version {
+                "latest" => package
+                    .tags
+                    .remove("latest")
+                    .ok_or("镜像源缺少最新版本标签。")?,
+                version => version.to_owned(),
+            };
+            if version_tag(&resolved) != Some(resolved.as_str()) {
+                return Err("镜像源返回的版本号无效。".into());
+            }
+            let manifest = package
+                .versions
+                .remove(&resolved)
+                .ok_or_else(|| format!("镜像源还没有 Termexo {resolved} 的版本信息。"))?;
+            let release = serde_json::from_value(manifest)
+                .map_err(|_| "镜像源没有返回完整的版本信息。".to_owned())?;
+            verify_npm_release(release, &resolved)
+        }
+    }
+}
+
+fn verify_npm_release(release: NpmRelease, requested: &str) -> Result<NpmRelease, String> {
     if version_tag(&release.version) != Some(release.version.as_str())
-        || (version != "latest" && release.version != version)
+        || (requested != "latest" && release.version != requested)
     {
         return Err("Invalid npm release version".into());
     }
@@ -338,7 +487,9 @@ pub(crate) async fn check_for_update(
     let client = metadata_client(network, false)?;
     let npm_client = metadata_client(network, true)?;
     let configured = match network.npm_registry.as_deref() {
-        Some(registry) => npm_release(&npm_client, registry, "latest").await.ok(),
+        Some(registry) => configured_npm_release(&npm_client, registry, "latest")
+            .await
+            .ok(),
         None => None,
     };
     let prefers_npm = prefer_china || installation.via_npm;
@@ -388,7 +539,7 @@ pub(crate) async fn check_for_update(
     })
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DownloadSource {
     Github,
@@ -418,6 +569,7 @@ fn valid_sha256(digest: &str) -> bool {
 struct Download {
     source: DownloadSource,
     url: String,
+    alternate_url: Option<String>,
     checksum: Checksum,
     size: Option<u64>,
     embedded_installer: Option<String>,
@@ -438,6 +590,7 @@ fn github_download(release: GitHubRelease, version: &str, name: &str) -> Option<
     Some(Download {
         source: DownloadSource::Github,
         url: format!("{GITHUB_DOWNLOAD}/v{version}/{name}"),
+        alternate_url: None,
         checksum: Checksum::Sha256(digest),
         size: Some(asset.size),
         embedded_installer: None,
@@ -467,27 +620,35 @@ fn npm_download(
         }
         Some(hash.to_ascii_lowercase())
     };
-    let url = if matches!(source, DownloadSource::ConfiguredRegistry) {
-        // Private registries can serve archives from a separate path or host.
-        release
-            .dist
-            .tarball
-            .clone()
-            .unwrap_or_else(|| format!("{registry}/-/termexo-{version}.tgz"))
-    } else {
-        format!("{registry}/-/termexo-{version}.tgz")
-    };
-    let parsed = url::Url::parse(&url).ok()?;
-    if !matches!(parsed.scheme(), "http" | "https")
-        || parsed.host_str().is_none()
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
+    let registry_archive = url::Url::parse(&format!("{registry}/-/termexo-{version}.tgz")).ok()?;
+    let mut url = registry_archive.to_string();
+    let mut alternate_url = None;
+    if let (DownloadSource::ConfiguredRegistry, Some(advertised)) =
+        (source, release.dist.tarball.as_deref())
     {
-        return None;
+        let parsed = url::Url::parse(advertised).ok()?;
+        if !matches!(parsed.scheme(), "http" | "https")
+            || parsed.host_str().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+        {
+            return None;
+        }
+        if parsed.origin() == registry_archive.origin() {
+            if parsed != registry_archive {
+                alternate_url = Some(url);
+            }
+            url = parsed.into();
+        } else if registry_archive.scheme() == "http" || parsed.scheme() == "https" {
+            // A Nexus reverse proxy can advertise an internal host or the upstream registry.
+            // Try the configured repository first and retain legitimate alternate hosts.
+            alternate_url = Some(parsed.into());
+        }
     }
     Some(Download {
         source,
         url,
+        alternate_url,
         checksum: Checksum::Sha512(digest),
         size: None,
         embedded_installer,
@@ -538,37 +699,48 @@ pub(crate) async fn stage_update(
         .await
         .map_err(|error| error.to_string())?;
     let mut failure = None;
+    let mut metadata_failure = None;
     let mut npm = None;
     for source in sources {
         let candidate = match source {
             DownloadSource::ConfiguredRegistry => {
                 let registry = network.npm_registry.as_deref().unwrap_or(NPM_API);
-                npm_release(&npm_metadata, registry, version)
+                configured_npm_release(&npm_metadata, registry, version)
                     .await
-                    .ok()
-                    .and_then(|release| {
+                    .map(|release| {
                         npm_download(&release, version, package, &name, source, registry)
                     })
             }
             DownloadSource::Github => github_release(&metadata, &tag)
                 .await
-                .ok()
-                .and_then(|release| github_download(release, version, &name)),
+                .map(|release| github_download(release, version, &name)),
             DownloadSource::ChinaMirror | DownloadSource::NpmRegistry => {
-                if npm.is_none() {
-                    npm = Some(npm_release(&npm_metadata, NPM_API, version).await.ok());
-                }
                 let registry = if matches!(source, DownloadSource::ChinaMirror) {
                     NPM_MIRROR
                 } else {
                     NPM_API
                 };
-                npm.as_ref().and_then(Option::as_ref).and_then(|release| {
-                    npm_download(release, version, package, &name, source, registry)
-                })
+                let release = match npm.as_ref() {
+                    Some(release) => Ok(release),
+                    // Cache successful metadata only. A temporary failure must not skip npm
+                    // when it is tried again after GitHub.
+                    None => npm_release(&npm_metadata, NPM_API, version)
+                        .await
+                        .map(|release| &*npm.insert(release)),
+                };
+                release
+                    .map(|release| npm_download(release, version, package, &name, source, registry))
             }
         };
-        let Some(candidate) = candidate else { continue };
+        let candidate = match candidate {
+            Ok(Some(candidate)) => candidate,
+            Ok(None) => continue,
+            Err(error) => {
+                tracing::warn!(?source, %error, "could not read update metadata");
+                metadata_failure.get_or_insert(error);
+                continue;
+            }
+        };
         let directory = tempfile::Builder::new()
             .prefix("termexo-update-")
             .tempdir_in(cache)
@@ -589,30 +761,28 @@ pub(crate) async fn stage_update(
                 })
             }
             Err(error) => {
-                tracing::warn!("更新包下载失败：{error}");
+                tracing::warn!(?source, %error, "could not download update package");
                 failure = Some(error);
             }
         }
     }
-    Err(failure.unwrap_or_else(|| "暂时没有可校验的安装包，请稍后重试或打开发布页面。".into()))
+    Err(failure
+        .or(metadata_failure)
+        .unwrap_or_else(|| "暂时没有可校验的安装包，请稍后重试或打开发布页面。".into()))
 }
 
-fn download_client(network: &UpdateNetwork, npm: bool) -> Result<Client, String> {
-    network
-        .configure(
-            Client::builder()
-                .https_only(true)
-                .connect_timeout(Duration::from_secs(10))
-                .read_timeout(Duration::from_secs(30))
-                .timeout(Duration::from_secs(600)),
-            npm,
-        )?
-        .build()
-        .map_err(|error| error.to_string())
+fn download_client(network: &UpdateNetwork, npm: bool) -> Result<UpdateHttp, String> {
+    update_http(network, npm, || {
+        Client::builder()
+            .https_only(true)
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(30))
+            .timeout(Duration::from_secs(600))
+    })
 }
 
 async fn download_candidate(
-    client: &Client,
+    client: &UpdateHttp,
     candidate: &Download,
     file: &Path,
     name: &str,
@@ -624,7 +794,13 @@ async fn download_candidate(
     } else {
         file
     };
-    transfer(client, candidate, destination, progress).await?;
+    if let Err(error) = transfer(client, candidate, &candidate.url, destination, progress).await {
+        let Some(alternate) = candidate.alternate_url.as_deref() else {
+            return Err(error);
+        };
+        tracing::warn!(%error, "trying the alternate URL for the configured npm package");
+        transfer(client, candidate, alternate, destination, progress).await?;
+    }
 
     if let Some(hash) = candidate.embedded_installer.as_ref() {
         let hash = hash.clone();
@@ -638,8 +814,9 @@ async fn download_candidate(
 }
 
 async fn transfer(
-    client: &Client,
+    client: &UpdateHttp,
     candidate: &Download,
+    url: &str,
     destination: &Path,
     progress: &impl Fn(DownloadProgress),
 ) -> Result<(), String> {
@@ -650,13 +827,7 @@ async fn transfer(
         total: candidate.size,
         verifying: false,
     });
-    let mut response = client
-        .get(&candidate.url)
-        .header(reqwest::header::USER_AGENT, UPDATER_USER_AGENT)
-        .send()
-        .await
-        .and_then(|response| response.error_for_status())
-        .map_err(format_request_error)?;
+    let mut response = client.get(url, None).await?;
     let total = candidate.size.or_else(|| response.content_length());
     if total.is_some_and(|size| !(1..=MAX_DOWNLOAD_BYTES).contains(&size)) {
         return Err("更新包大小无效。".into());
@@ -668,11 +839,7 @@ async fn transfer(
     let mut sha512 = Sha512::new();
     let mut received = 0_u64;
     let mut last_notice = std::time::Instant::now();
-    while let Some(bytes) = response
-        .chunk()
-        .await
-        .map_err(format_request_error)?
-    {
+    while let Some(bytes) = response.chunk().await.map_err(format_request_error)? {
         received += bytes.len() as u64;
         if received > total.unwrap_or(MAX_DOWNLOAD_BYTES) {
             return Err("更新包大小超出预期。".into());
@@ -883,8 +1050,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn configured_registry_checks_and_stages_without_contacting_official_sources() {
-        use axum::{routing::get, Json, Router};
+    async fn nexus_package_metadata_and_archive_stay_on_the_configured_proxy() {
+        use axum::{
+            http::{HeaderMap, Uri},
+            routing::get,
+            Json, Router,
+        };
         use flate2::{write::GzEncoder, Compression};
         use std::sync::Mutex;
 
@@ -909,27 +1080,37 @@ mod tests {
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let registry = format!("http://{address}/repository/npm/");
+        let registry = "http://nexus.invalid/repository/npm-public/";
         let metadata = serde_json::json!({
-            "version": version,
-            "dist": {
-                "integrity": format!("sha512-{}", STANDARD.encode(Sha512::digest(&archive))),
-                "tarball": format!("http://{address}/storage/custom-termexo.tgz")
-            },
-            "termexoInstallers": { name.clone(): format!("{:x}", Sha256::digest(body)) },
-            "termexoReleaseNotes": "Registry release notes"
+            "dist-tags": { "latest": version },
+            "versions": {
+                "98.0.0": { "version": "98.0.0", "dist": { "shasum": "old metadata" } },
+                (version): {
+                    "version": version,
+                    "dist": {
+                        "integrity": format!("sha512-{}", STANDARD.encode(Sha512::digest(&archive))),
+                        "tarball": format!("https://registry.npmjs.org/termexo/-/termexo-{version}.tgz")
+                    },
+                    "termexoInstallers": { name.clone(): format!("{:x}", Sha256::digest(body)) },
+                    "termexoReleaseNotes": "Registry release notes"
+                }
+            }
         });
         let app = Router::new()
             .route(
-                "/repository/npm/termexo/{version}",
-                get(move || {
+                "/repository/npm-public/termexo",
+                get(move |uri: Uri, headers: HeaderMap| {
+                    assert_eq!(uri.host(), Some("nexus.invalid"));
+                    assert_eq!(headers["proxy-authorization"], "Basic dXBkYXRlcjp0ZXN0");
                     let metadata = metadata.clone();
                     async move { Json(metadata) }
                 }),
             )
             .route(
-                "/storage/custom-termexo.tgz",
-                get(move || {
+                "/repository/npm-public/termexo/-/termexo-99.0.0.tgz",
+                get(move |uri: Uri, headers: HeaderMap| {
+                    assert_eq!(uri.host(), Some("nexus.invalid"));
+                    assert_eq!(headers["proxy-authorization"], "Basic dXBkYXRlcjp0ZXN0");
                     let archive = archive.clone();
                     async move { archive }
                 }),
@@ -938,11 +1119,12 @@ mod tests {
         let profile = serde_json::from_value(serde_json::json!({
             "id": "updates", "name": "Updates", "scope": "global",
             "enabled": true, "isDefault": true, "npmRegistry": registry,
-            "httpProxy": "http://127.0.0.1:1", "noProxy": "127.0.0.1",
+            "httpProxy": format!("http://{address}"), "httpsProxy": format!("http://{address}"),
+            "proxyUsername": "updater", "noProxy": "localhost",
             "npmStrictSsl": true, "hasCredential": false
         }))
         .unwrap();
-        let network = UpdateNetwork::from_profile(Some(&profile), None, true).unwrap();
+        let network = UpdateNetwork::from_profile(Some(&profile), Some("test"), true).unwrap();
         let checked = check_for_update("0.0.0", false, &network).await.unwrap();
         assert_eq!(checked.latest_version, version);
         assert!(checked.update_available);
@@ -963,7 +1145,7 @@ mod tests {
             .unwrap()
             .iter()
             .all(|event| matches!(event.source, DownloadSource::ConfiguredRegistry)));
-        assert!(npm_release(
+        assert!(configured_npm_release(
             &metadata_client(&network, true).unwrap(),
             network.npm_registry.as_deref().unwrap(),
             "98.0.0"
@@ -1000,6 +1182,14 @@ mod tests {
             candidate(&release).unwrap().url,
             "https://packages.example/storage/custom.tgz"
         );
+        release.dist.tarball =
+            Some("http://nexus-internal:8081/termexo/-/termexo-1.2.3.tgz".into());
+        let behind_reverse_proxy = candidate(&release).unwrap();
+        assert_eq!(
+            behind_reverse_proxy.url,
+            "https://packages.example/termexo/-/termexo-1.2.3.tgz"
+        );
+        assert!(behind_reverse_proxy.alternate_url.is_none());
         release.dist.integrity = "invalid".into();
         assert!(candidate(&release).is_none());
     }
@@ -1032,6 +1222,111 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn download_retries_a_closed_npm_tunnel_through_the_configured_https_proxy() {
+        use axum_server::{
+            accept::Accept,
+            tls_rustls::{RustlsAcceptor, RustlsConfig},
+        };
+        use std::sync::Arc;
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        use tokio::net::TcpListener;
+
+        const HOST: &str = "registry.invalid";
+        const BODY: &[u8] = b"verified";
+        let broken_proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let working_proxy = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let profile = serde_json::from_value(serde_json::json!({
+            "id": "updates", "name": "Updates", "scope": "global",
+            "enabled": true, "isDefault": true, "hasCredential": false, "npmStrictSsl": true,
+            "noProxy": "localhost",
+            "npmHttpsProxy": format!("http://{}", broken_proxy.local_addr().unwrap()),
+            "httpsProxy": format!("http://{}", working_proxy.local_addr().unwrap()),
+        }))
+        .unwrap();
+        let network = UpdateNetwork::from_profile(Some(&profile), None, true).unwrap();
+        let certified = rcgen::generate_simple_self_signed(vec![HOST.into()]).unwrap();
+        let trusted = reqwest::Certificate::from_pem(certified.cert.pem().as_bytes()).unwrap();
+        let tls = rustls::ServerConfig::builder_with_provider(Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![certified.cert.der().clone()],
+            rustls::pki_types::PrivatePkcs8KeyDer::from(certified.signing_key.serialize_der())
+                .into(),
+        )
+        .unwrap();
+        let broken = tokio::spawn(async move {
+            let (stream, _) = broken_proxy.accept().await.unwrap();
+            read_test_connect(stream).await;
+            // Drop the socket before replying to CONNECT, as in the reported tunnel EOF.
+        });
+        let working = tokio::spawn(async move {
+            let (stream, _) = working_proxy.accept().await.unwrap();
+            let mut stream = read_test_connect(stream).await;
+            stream
+                .write_all(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                .await
+                .unwrap();
+            let (stream, ()) = RustlsAcceptor::new(RustlsConfig::from_config(Arc::new(tls)))
+                .accept(stream, ())
+                .await
+                .unwrap();
+            let mut stream = BufReader::new(stream);
+            let mut request = String::new();
+            stream.read_line(&mut request).await.unwrap();
+            assert!(request.starts_with("GET /termexo.tgz "));
+            stream
+                .get_mut()
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            stream.get_mut().write_all(BODY).await.unwrap();
+            stream.get_mut().shutdown().await.unwrap();
+        });
+        let client = update_http(&network, true, || {
+            Client::builder()
+                .tls_certs_merge([trusted.clone()])
+                .timeout(Duration::from_secs(4))
+        })
+        .unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("termexo.tgz");
+        let candidate = Download {
+            source: DownloadSource::ChinaMirror,
+            url: format!("https://{HOST}/termexo.tgz"),
+            alternate_url: None,
+            checksum: Checksum::Sha512(Sha512::digest(BODY).to_vec()),
+            size: Some(BODY.len() as u64),
+            embedded_installer: None,
+        };
+        transfer(&client, &candidate, &candidate.url, &file, &|_| {})
+            .await
+            .unwrap();
+        assert_eq!(std::fs::read(file).unwrap(), BODY);
+        broken.await.unwrap();
+        working.await.unwrap();
+    }
+
+    async fn read_test_connect(stream: tokio::net::TcpStream) -> tokio::net::TcpStream {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+
+        let mut stream = BufReader::new(stream);
+        let mut line = String::new();
+        stream.read_line(&mut line).await.unwrap();
+        assert!(line.starts_with("CONNECT registry.invalid:443 "));
+        loop {
+            line.clear();
+            if stream.read_line(&mut line).await.unwrap() == 0 || line == "\r\n" {
+                break;
+            }
+        }
+        stream.into_inner()
+    }
+
+    #[tokio::test]
     async fn transfer_rejects_corrupt_bytes_before_a_verified_fallback() {
         use axum::{routing::get, Router};
         use std::sync::Mutex;
@@ -1044,23 +1339,29 @@ mod tests {
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         let directory = tempfile::tempdir().unwrap();
         let file = directory.path().join("download.tgz");
-        let client = Client::new();
+        let client = UpdateHttp {
+            primary: Client::builder().no_proxy().build().unwrap(),
+            fallback: None,
+        };
         let hash = Sha512::digest(b"verified").to_vec();
         let notices = Mutex::new(Vec::new());
         let progress = |event: DownloadProgress| notices.lock().unwrap().push(event);
         let mut candidate = Download {
             source: DownloadSource::ChinaMirror,
             url: format!("http://{address}/mirror"),
+            alternate_url: None,
             checksum: Checksum::Sha512(hash),
             size: Some(8),
             embedded_installer: None,
         };
-        assert!(transfer(&client, &candidate, &file, &progress)
-            .await
-            .is_err());
+        assert!(
+            transfer(&client, &candidate, &candidate.url, &file, &progress)
+                .await
+                .is_err()
+        );
         candidate.source = DownloadSource::NpmRegistry;
         candidate.url = format!("http://{address}/origin");
-        transfer(&client, &candidate, &file, &progress)
+        transfer(&client, &candidate, &candidate.url, &file, &progress)
             .await
             .unwrap();
         assert_eq!(std::fs::read(file).unwrap(), b"verified");

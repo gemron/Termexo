@@ -21,6 +21,8 @@
         [gitBranch]="terminal.id === activeTerminalId() ? activeGitBranch() : ''"
         [workspaceId]="workspaceId()"
         [active]="terminal.id === activeTerminalId()"
+        [previewPage]="terminal.id === activeTerminalId() && paneIndex !== -1 ? previewPage() : null"
+        [switcherStack]="terminal.id === activeTerminalId() && paneIndex !== -1 ? switcherStack() : []"
         [visible]="paneIndex !== -1"
         [paneIndex]="paneIndex"
         [multiPane]="visibleTerminalIds().length > 1"

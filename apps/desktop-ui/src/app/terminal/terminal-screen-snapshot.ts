@@ -1,5 +1,8 @@
 import type { IBufferCell, ITheme, Terminal } from '@xterm/xterm';
 
+export const TERMINAL_PREVIEW_ROWS = 64;
+export const TERMINAL_PREVIEW_COLUMNS = 200;
+
 export interface TerminalScreenSpan {
   readonly text: string;
   readonly fg?: string;

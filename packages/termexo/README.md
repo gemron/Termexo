@@ -41,7 +41,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For a specific published release, run `npx termexo@0.21.6`.
+For a specific published release, run `npx termexo@0.21.7`.
 
 ### GitHub Packages
 
@@ -95,6 +95,12 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.21.7
+
+- Opening the tab switcher sinks the active terminal and fans remaining workspace tabs into a 3D layered stack behind it.
+- Hovering across tabs keeps the layered stack visible while revealing the highlighted terminal's full live output and cycling earlier tabs behind it.
+- Improved updater npm packument parsing and added automatic retry with proxy fallback for transient network or proxy tunnel errors.
 
 ## Version 0.21.6
 
@@ -195,7 +201,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.21.6)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.21.7)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

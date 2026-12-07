@@ -191,8 +191,51 @@
     addon measures that element's computed height, which still carries its own padding, and
     would count the inset as usable rows.
   -->
-  <div class="terminal-frame">
+  <div
+    class="terminal-frame"
+    [class.is-switcher-sunk]="switcherStack().length > 0"
+    [class.is-peeking]="!!previewPage()"
+    [style.--stack-sink.px]="stackSinkPx()"
+  >
+    @if (switcherStack().length > 0) {
+      @let layers = stackLayers();
+      <div
+        class="terminal-stack-deck"
+        aria-hidden="true"
+        animate.leave="terminal-stack-exit"
+      >
+        @for (layer of layers; track layer.id; let idx = $index) {
+          <div
+            class="terminal-stack-card"
+            [class.is-focused]="layer.focused"
+            [class.is-cycled]="layer.cycled"
+            [style.--layer]="idx + 1"
+            [style.--layer-count]="layers.length"
+          >
+            <span class="stack-card-head">
+              <app-icon [name]="agentIcons[layer.agent]" [size]="11" />
+              <span class="stack-card-title">{{ layer.title }}</span>
+              @if (layer.tone !== 'neutral') {
+                <i class="stack-card-dot" [attr.data-tone]="layer.tone"></i>
+              }
+              @if (idx === layers.length - 1 && stackExtraCount() > 0) {
+                <span class="stack-card-more">+{{ stackExtraCount() }}</span>
+              }
+            </span>
+          </div>
+        }
+      </div>
+    }
     <div #terminal class="terminal-host" [class.touch-terminal-input]="touchInput" [attr.aria-label]="'terminal.aria' | t"></div>
+    @if (previewPage(); as page) {
+      <app-terminal-card-preview
+        [page]="page"
+        [captureOrigin]="capturePreviewOrigin"
+        [style.--peek-font]="previewFontFamily()"
+        [style.--peek-font-size.px]="previewFontSize()"
+        animate.leave="terminal-card-preview-dismiss"
+      />
+    }
     @if (imageUpload(); as upload) {
       <div class="terminal-image-upload">
         <div>
