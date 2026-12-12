@@ -19,7 +19,7 @@
     <link rel="alternate" hreflang="x-default" href="https://www.termexo.com/guide.en.html" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css?v=1e0dd8dad523" />
-    <link rel="stylesheet" href="guide.css?v=79fe4d5a9f4f" />
+    <link rel="stylesheet" href="guide.css?v=201b530e78f5" />
     <script src="guide.js" defer></script>
     <script src="analytics.js" defer></script>
   </head>
@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="Guide navigation">
           <a href="./">Home</a>
-          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.19.0-en.pdf">Download PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.21.8-en.pdf">Download PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="Guide language">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English" aria-current="page" class="active">EN</a>
@@ -48,7 +48,7 @@
         <nav aria-label="Chapters">
           <a href="#quick-start">01　Install &amp; get started</a>
           <a href="#workbench">02　Workspaces &amp; terminals</a>
-          <a href="#sessions">03　Resume sessions</a>
+          <a href="#sessions">03　Resume &amp; hand off sessions</a>
           <a href="#profiles">04　Accounts, models &amp; network</a>
           <a href="#tasks">05　Tasks, Git &amp; project tools</a>
           <a href="#ai-control">06　AI control (MCP)</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　Data &amp; security</a>
           <a href="#versions">Feature version reference</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux desktop edition<br />V0.19.0 · English</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux desktop edition<br />V0.21.8 · English</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="en">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>User guide</h1>
           <p class="guide-lead">Start with your first workspace. Keep your terminals, Agents and project progress together.</p>
-          <p class="guide-meta">For V0.19.0 · Updated 2026-12-02 · Windows x64 / macOS Apple Silicon and Intel / Linux x64</p>
+          <p class="guide-meta">For V0.21.8 · Updated 2026-12-11 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.19.0-en.pdf">Download English guide · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.21.8-en.pdf">Download English guide · PDF</a>
             <a class="button secondary" href="#quick-start">Start reading ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>The English PDF matches this page and works offline. Labels and button locations may vary by app language or version. The workbench screenshot shows the Chinese interface.</p>
@@ -77,14 +77,14 @@
           <p>Termexo is a Windows, macOS and Linux workbench for real terminals and coding Agents. No Termexo account is required. To use an Agent, you still need its CLI and a signed-in account or a model provider's API key.</p>
           <h3>Choose an installation method</h3>
           <ul>
-            <li><strong>Download the installer:</strong> open the <a href="https://github.com/gemron/Termexo/releases/latest">latest GitHub release</a> and choose Windows EXE/MSI, a Mac DMG for Apple Silicon (aarch64) or Intel (x64), or the Linux x64 .deb from Assets. Windows needs WebView2; Mac builds need macOS 12+. Linux needs glibc, GTK 3, WebKitGTK 4.1 and a graphical desktop. Installer users do not need Rust or the source development toolchain.</li>
+            <li><strong>Download the installer:</strong> open the <a href="https://github.com/gemron/Termexo/releases/latest">latest GitHub release</a> and choose Windows EXE/MSI, a Mac DMG for Apple Silicon (aarch64) or Intel (x64), or the Linux x64 (amd64) or ARM64 (arm64) .deb from Assets. Windows needs WebView2; Mac builds need macOS 12+. Linux needs glibc, GTK 3, WebKitGTK 4.1 and a graphical desktop. Installer users do not need Rust or the source development toolchain.</li>
             <li><strong>Run through npm:</strong> with Node.js 18.18 or later installed, run the following command in a Windows, macOS or Linux terminal. The same npm package includes four complete application builds across these three operating systems, selecting the matching application at startup.</li>
           </ul>
           <pre><code>npx termexo@latest</code></pre>
           <p>For a global command, run <code>npm install --global termexo</code>, then launch <code>termexo</code>. Run the installation command again to update a global installation.</p>
           <p>On Mac, npm caches the matching complete app in <code>~/Library/Caches/Termexo/npm/</code>, preserving executable permissions and app resources. Windows code signing is awaiting approval. Mac builds use ad-hoc signing and are not notarized; macOS may require allowing the app in Privacy &amp; Security.</p>
           <h3>Before launching through npm on Linux</h3>
-          <p>npm does not install system libraries or run sudo. On Ubuntu 24.04 and later, install the dependencies below first; other distributions need equivalent packages. API key storage requires an unlocked Secret Service keyring. Linux ARM and Alpine/musl builds are not included, and a graphical desktop session is required to launch the app.</p>
+          <p>npm does not install system libraries or run sudo. On Ubuntu 24.04 and later, install the dependencies below first; other distributions need equivalent packages. API key storage requires an unlocked Secret Service keyring. Both x64 and ARM64 Linux builds require a graphical desktop. Alpine/musl requires a source build.</p>
           <pre><code>sudo apt-get install libwebkit2gtk-4.1-0 libgtk-3-0t64 \
   libayatana-appindicator3-1 libsecret-1-0 \
   gnome-keyring fontconfig xdg-utils</code></pre>
@@ -115,17 +115,20 @@
           <h2>02 / Workspaces and terminals</h2>
           <p>A workspace groups a project folder, terminal tabs and a layout. Create separate workspaces for different projects, then rename or color-code them. Drag workspace rows to reorder projects; the row menu appears on hover or keyboard focus. Switching projects does not require rearranging every terminal.</p>
           <figure>
-            <img src="assets/termexo-workbench.png" alt="Termexo workbench in Chinese: workspaces on the left, terminal grid in the center, status and session information on the right" width="1800" height="1125" loading="lazy" />
-            <figcaption>Workspaces organize projects; tabs organize terminals; the grid controls which terminals you see. Screenshot: an earlier Windows interface in Chinese; layout may vary by version.</figcaption>
+            <img src="assets/workspace-tour.webp" alt="Claude Code and Codex terminals side by side in a sample project with the current session status in the right panel" width="1280" height="800" loading="lazy" />
+            <figcaption>Claude Code and Codex run in separate terminals in this sample workspace. Work Status follows the selected session.</figcaption>
           </figure>
           <h3>Arrange your workbench</h3>
           <ul>
-            <li>Use New on the tab bar to start a regular shell, Claude Code, Codex, OpenCode, Pi Agent, Antigravity or Grok Build. The working folder is a local directory, not a GitHub web address.</li>
+            <li>Use New on the tab bar to start a regular shell, Claude Code, Codex, OpenCode, Pi Agent, Antigravity, Grok Build or Kimi Code CLI. The working folder is a local directory, not a GitHub web address.</li>
             <li>Open several tabs, select the terminals to display, and adjust the grid. Choose 1 to 6 rows/columns or maximize a terminal. Drag tabs to reorder them.</li>
             <li>Each terminal runs a separate real process. Agents editing the same folder can affect each other's work. Use separate directories or Git worktrees when changes need isolation.</li>
           </ul>
           <p><strong>Compact tab bar (v0.13.0+).</strong> Use New to open Common Actions, Tasks, Git and Session Center. Settings and remote tools are under More. Maximize terminal hides the sidebars and tabs. Fill layout keeps the workbench controls visible. Press <code>Shift+Esc</code> to restore the layout.</p>
-          <p><strong>Tabs and tools (v0.14.0+).</strong> Find tabs that no longer fit in the menu beside New. The Terminal tools panel makes terminal count, prompts, handoffs, fonts and split controls available together. Hold <code>Ctrl</code> and click a wrapped file path to find and preview it in the project folder.</p>
+          <h3>Preview and switch terminals</h3>
+          <p>Open the terminal switcher beside New, or press <code>Ctrl+Shift+Space</code>. Type a name to filter terminals. Hover or use the arrow keys to preview output. Click or press Enter to switch, or Esc to cancel. Stacked view previews the terminal in place. Split view shows its output beside the list. Termexo remembers your choice (v0.21.8).</p>
+          <p>Drag rows to reorder them or use <code>Ctrl+Up</code> and <code>Ctrl+Down</code>. Press <code>Alt+P</code> to pin or unpin a tab. Click an Agent icon in the workspace sidebar to open its terminal directly.</p>
+          <p>Open Terminal tools for prompts, handoff packages, font size and split controls. Hold <code>Ctrl</code> and click a file path in the output to open its preview, even if the path wraps across lines.</p>
           <h3>Appearance and readability (v0.19.0+)</h3>
           <ul>
             <li>In Settings → Appearance, choose <strong>Tide, Amber, Iris or Pine</strong>. Tide is the default, with deep blue surfaces and a mint accent. Workbench, terminals and the floating widget share the palette. You can keep a custom workspace accent.</li>
@@ -143,14 +146,15 @@
           <ul>
             <li>Open the always-on-top widget from the Work Status header or the top-bar menu. See Agent state, token consumption, rate and available quota. Click a notification to return to its terminal. The interactive 3D plane spins faster as active Agents consume more tokens.</li>
             <li>Use Activity, All and Notifications. The default Activity view shows active terminals next to their provider quotas. Hover to highlight the associated terminal or quota card (v0.18.2+).</li>
-            <li>Compare token rates and totals with per-terminal charts. Drag the widget to either screen edge or collapse it into an edge tab. It remembers the side you chose (v0.18.2+).</li>
+            <li>Compare token rates and totals with per-terminal charts. Drag the widget to a screen edge to collapse it into an edge tab. Its size adjusts to the display when you drag it between monitors.</li>
+            <li>Choose Keep running in background when closing the main window to keep the enabled widget visible. Change the default in Settings → Window behavior (v0.21.3).</li>
           </ul>
         </section>
 
         <section id="sessions" class="guide-section">
-          <h2>03 / Resume sessions</h2>
+          <h2>03 / Resume and hand off sessions</h2>
           <ol>
-            <li>Open the Session Center and search for local Claude Code, Codex, OpenCode, Pi Agent, Antigravity or Grok Build sessions. Narrow the list by project, account or other available filters.</li>
+            <li>Open the Session Center and search for local Claude Code, Codex, OpenCode, Pi Agent, Antigravity, Grok Build or Kimi Code CLI sessions. Narrow the list by project, account or other available filters.</li>
             <li>Check the folder, Agent, account and recent activity to identify the session you want.</li>
             <li>Select Resume and confirm the launch options. Termexo uses the CLI's native resume capability, then lets you continue in a terminal.</li>
           </ol>
@@ -159,10 +163,11 @@
           <h3>Resume settings and cross-Agent handoff (v0.18.0+)</h3>
           <ul>
             <li>Choose the target Agent, model and account in the resume dialog. The previous configuration is selected by default.</li>
-            <li>For sessions from any of the six supported Agents, Termexo can extract local conversation history and pass it to the new session when changing Agent or account.</li>
+            <li>When you choose another Agent, Termexo exports the available local conversation so the receiving CLI can start a new session with that context. This includes Kimi Code CLI from v0.20.0.</li>
             <li>When switching account or model from a terminal, Termexo tries native resume first and exports context when necessary.</li>
-            <li>When resuming from Antigravity, the dialog accepts Codex on the first selection and keeps the selection during background availability checks (v0.18.5+).</li>
+            <li>Codex subagent entries link to their main session. Select Resume main session and check the target. Search all history if the parent is outside the current workspace (v0.21.8).</li>
           </ul>
+          <p class="guide-callout"><strong>Development preview.</strong> The website tour also shows Hand off to another Agent in the active terminal menu. It opens the same resume settings. In v0.21.8, start a cross-Agent handoff from Session Center.</p>
           <h3>Automatic Antigravity resume (v0.17.1+)</h3>
           <p>After restarting Termexo, an Antigravity terminal uses the recorded session ID (<code>--conversation</code>) or the most recent conversation (<code>--continue</code>). Session Center and the task flow also pass the branch when starting Antigravity.</p>
         </section>
@@ -223,12 +228,12 @@
 
         <section id="ai-control" class="guide-section">
           <h2>06 / AI control (MCP)</h2>
-          <p><strong>Let one AI operate another and spend less time carrying messages.</strong> MCP connects AI to Termexo. A connected Agent can find another terminal, send a prompt, submit Enter and read the reply. This works with Claude Code, Codex, OpenCode, Pi Agent, Grok Build and Antigravity CLI. Use everyday language; no code or tool names to memorize.</p>
+          <p><strong>Let one AI operate another and spend less time carrying messages.</strong> MCP connects AI to Termexo. A connected Agent can find another terminal, send a prompt, submit Enter and read the reply. This works with Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity and Kimi Code CLI. Use everyday language; no code or tool names to memorize.</p>
           <h3>First time? Follow these 3 steps</h3>
           <p>Add a project workspace, install and sign in to the Agent CLIs you want to use, and confirm they start normally. MCP does not replace their accounts, models or allowances. Keep Termexo running.</p>
           <ol>
             <li><strong>Enable:</strong> In desktop Settings → AI control (MCP), enable the local server, keep automatic connection checked and allow terminal access. Check task access if you need the task board. Click Apply and look for Running. Usually, leave the port unchanged.</li>
-            <li><strong>Restart the Agent:</strong> Open or restart an AI terminal in Termexo so it loads the connection settings. All 6 Agents support automatic connection; a Claude attach session needs its original process restarted.</li>
+            <li><strong>Restart the Agent:</strong> Open or restart an AI terminal in Termexo so it loads the connection settings. All seven Agents support automatic connection; a Claude attach session needs its original process restarted.</li>
             <li><strong>Ask:</strong> Paste the example below into that AI terminal and press Enter. AI chooses the tools for you. Do not paste it into a plain PowerShell or CMD shell.</li>
           </ol>
           <p class="guide-callout">Use Termexo MCP to list my workspaces and terminals, and tell me which are running. Do not change anything yet.</p>
@@ -243,7 +248,7 @@
             <li><strong>Tasks:</strong> “Create a Claude Code task called ‘Review project structure’. Save it without starting it.” Requires task access; you can also ask AI to start, stop or resume tasks.</li>
             <li><strong>Settings:</strong> “Set the Termexo terminal font size to 18.” Enable settings access separately to change language, font size and existing model/network profiles.</li>
           </ul>
-          <p>Terminal and task access allow execution by default. The task board runs Claude Code, Codex, OpenCode, Pi Agent and Grok Build. Antigravity accepts messages through an existing terminal but is not a task executor. Creating a plain terminal opens a Shell, not a configured Agent. Name the target if several match, and configure the account and model before requesting a particular model.</p>
+          <p>Terminal and task access allow execution by default. The task board runs Claude Code, Codex, OpenCode, Pi Agent, Grok Build and Kimi Code CLI. Antigravity accepts messages through an existing terminal but is not a task executor. Creating a plain terminal opens a Shell, not a configured Agent. Name the target if several match, and configure the account and model before requesting a particular model.</p>
           <h3>Task profiles and LAN access (v0.17.2+)</h3>
           <ul>
             <li>When creating or updating a task through MCP, choose the Agent account and MCP tool profile for that task.</li>
@@ -264,7 +269,7 @@
             <li>Reconnect or restart that AI app, then send the example above. Copied configuration includes your access token; keep it private. After changing the port or regenerating the token, copy again and update manual configuration.</li>
           </ol>
           <p>AI control (MCP) lets AI operate Termexo; MCP profiles connect AI to other external tools. They are separate. Automatic connection for Grok and Antigravity adds a user-level entry; disabling automatic connection or the server and applying removes Termexo-owned entries.</p>
-          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.19.0/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
+          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.21.8/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -291,7 +296,7 @@
           <h3>Saved remote hosts and phone controls</h3>
           <ul>
             <li>Save a remote host, check its connection and open it in a separate window (v0.13.0+). Narrow layouts show connection status as an icon (v0.15.0+).</li>
-            <li>On a phone, tap the terminal's slash button to search slash commands for all six Agents in English or Chinese. Send immediately or insert into the terminal first (v0.18.3+).</li>
+            <li>Tap the slash button to find commands. Paste or select an image to see its upload progress. Backspace edits the draft or sends a keystroke to the terminal when the draft is empty (v0.21.5).</li>
             <li>Open Work Status from the right side of the top bar on a narrow phone layout. The terminal retains its screen as the soft keyboard opens or closes (v0.18.3+).</li>
           </ul>
           <h3>If you cannot connect, check in this order</h3>
@@ -440,11 +445,47 @@
             <li>Interface fonts and sizes from 12 to 16 px</li>
             <li>Per-session Antigravity status-line settings</li>
           </ul>
+          <h3>v0.20.0</h3>
+          <ul>
+            <li>Kimi Code CLI support and terminal switching from workspace Agent icons</li>
+          </ul>
+          <h3>v0.20.1</h3>
+          <ul>
+            <li>Floating widget edge artifacts fixed at fractional display scales</li>
+          </ul>
+          <h3>v0.21.2</h3>
+          <ul>
+            <li>Linux ARM64 builds and native launch prompts for Agent handoffs</li>
+          </ul>
+          <h3>v0.21.3</h3>
+          <ul>
+            <li>Keep the floating widget visible in the background and remember close behavior</li>
+          </ul>
+          <h3>v0.21.4</h3>
+          <ul>
+            <li>Terminal search, live previews and preserved reading position on mobile</li>
+          </ul>
+          <h3>v0.21.5</h3>
+          <ul>
+            <li>Remote image upload progress, mobile Backspace and cross-display widget scaling</li>
+          </ul>
+          <h3>v0.21.6</h3>
+          <ul>
+            <li>Vertical terminal switcher with keyboard navigation, pinning and reordering</li>
+          </ul>
+          <h3>v0.21.7</h3>
+          <ul>
+            <li>Stacked terminal previews with reduced-motion support</li>
+          </ul>
+          <h3>v0.21.8</h3>
+          <ul>
+            <li>Codex main session recovery and stacked or split terminal switcher views</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.19.0</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.19.0-en.pdf">Download PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.21.8</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.21.8-en.pdf">Download PDF</a></div>
       <div class="shell site-counter">
         <p>Website visits (PV): <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>Third-party website statistics only; “-” means unavailable.</p>
