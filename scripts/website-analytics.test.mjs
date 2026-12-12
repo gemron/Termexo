@@ -45,7 +45,7 @@ test('search and social metadata refer to real local assets', () => {
   const data = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
   assert.equal(data.name, 'Termexo');
   assert.equal(data.offers.price, '0');
-  assert.equal(data.operatingSystem, 'Windows 10/11 x64, macOS 12+ (Apple Silicon and Intel), Linux x64 (glibc)');
+  assert.equal(data.operatingSystem, 'Windows 10/11 x64, macOS 12+ (Apple Silicon and Intel), Linux x64 and ARM64 (glibc)');
   assert.equal(data.downloadUrl, 'https://github.com/gemron/Termexo/releases/latest');
   for (const match of html.matchAll(/(?:src|href)="([^"#?]+)"/g)) {
     if (/^(https?:|mailto:)/.test(match[1])) continue;

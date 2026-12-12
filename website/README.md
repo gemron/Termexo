@@ -72,36 +72,23 @@ python scripts/verify-user-guide.py --language en --render-dir .tooling/guide-qa
 node --test scripts/website-guide.test.mjs
 ```
 
+## 官网展示与素材维护
+
+首页和中英文指南使用深绿色页头、暖白阅读区与系统字体。首页样式在 `home.css`，指南样式在 `guide.css`。英文正文直接写入静态 HTML，中英文切换由 `app.js` 提供。更改入口或按钮时，同时检查对应语言的文案、替代文本和指南章节链接。
+
+首页首屏使用原创玻璃终端叠层插画。鼠标轻移时，封面会轻微倾斜。访客可以暂停装饰动效，页面也会读取系统的减少动态效果设置。首屏构图、素材和文案均为 Termexo 制作，设计参考了 Amp 首页从产品介绍过渡到操作演示的节奏。[参考网站](https://ampcode.com/)
+
+| 官网入口 | 展示内容 |
+| --- | --- |
+| `#workbench-demo` | 工作台演示，包括分屏、标签切换和打开会话配置。终端内的输出从本地只读命令回放。 |
+| `#session-handoff` | 从当前终端发起交接的开发版配置窗口，可查看原尺寸截图。 |
+| `#floating-hud-promo` | 从紧凑悬浮窗展开活动、查看通知并返回的操作录像。 |
+| `#fleet-promo` | Fleet 配套应用的 Mission Deck 示例，展示任务预设、路由预测和终端抽屉。 |
+| `#ai-control` | 交互式 MCP 示例，可逐步查看指令与示例输出，或打开本地连接说明。 |
+
+三个短片按需播放。工作台截图同时作为中英文 README 主图与分享卡片的图片。重新录制与素材来源见[官网演示录制说明](demo-recording.md)。
+
 ## 校验与发布命令
-
-首页 `#ai-control` 用可点击的三步示例展示找到终端、发送指令和读回输出。访客可逐步查看或播放一轮示例。
-示例在浏览器中展示固定文案和输出，实际连接步骤可在下方展开，也可从指南打开。
-中英文文案维护在 `app.js`，新增 MCP 完整指南入口也随语言切换到对应的 `#ai-control` 章节。
-六种 Agent 支持已有终端交互；任务看板执行仅支持 Claude Code、Codex、OpenCode、Pi Agent 和 Grok Build。
-发送或启动成功不等于任务完成。新增内容不得把旧工作台实录标成 MCP 操控实录。
-
-首页 `#solutions` 展示项目方向、个人与企业研发场景，以及现有能力和长期规划的边界。
-中英文文案维护在 `app.js`；语言切换同时更新配图和替代文本。
-`assets/termexo-workflow-{zh,en}.svg` 为横版流程图，`-mobile.svg` 为手机竖版；
-README 与官网共用这些素材，图中的连线表示工作组织和访问关系，不表示 Agent 自动编排。
-修改图中文字或布局后运行 `python scripts/build-workflow-illustrations.py`，并复核两种语言、两种布局。
-
-首页以深墨色、荧光绿和暖白组织首屏、MCP 示例及产品展示。首页样式位于 `home.css`，动效由 CSS 与 `app.js` 驱动。
-工作台段落嵌入一段可手动播放的 30 秒 MP4，视频封面和首屏桌面截图共用 WebP 素材。社交预览和项目 README 使用同一录屏的 PNG 封面。
-素材录制于 v0.10.6：两个真实 Antigravity 会话、完成提醒、返回会话、回复后继续执行和分屏结果。视频附中英字幕，明确标注等待片段已经剪去。
-视频使用 `preload="none"`，首屏只加载静态封面。
-原片信息、实际镜头、可复现的剪辑命令与首次体验验收步骤见 [demo-recording.md](demo-recording.md)。
-首屏使用 [原创光纤背景](assets/termexo-fiber.webp)，由内置 ImageGen 生成并压缩为 WebP。页面节奏参考 [Google Antigravity 官网](https://antigravity.google/)。
-
-生成提示词
-
-> Use case: stylized-concept. Asset type: 16:9 background photograph for a premium dark software landing page. An abstract macro studio photograph of one continuous ribbon bundle of extremely fine pale chartreuse and jade-green fiber-optic filaments sweeping in a smooth elliptical orbit around a dark void, with a few long-exposure falling trails. The most luminous arc sits in the bottom right quadrant, sweeps toward the upper right corner, then fades into the distance. Left half and top left remain entirely dark nearly black (#111713), smooth negative space for white web typography. Right middle is also dark enough for a software screenshot composited later. Side-lit obsidian atmosphere, forest-black background, subtle analog grain, graceful sharp high contrast fiber detail, sage reflections, acid lime highlights, sophisticated and sparse contemporary design studio photography, no purple or blue. No lettering, no logo, no UI, no device, no stars or planets, no watermark. Wide horizontal image.
-
-- 光轨和工作台随原生滚动产生层次变化，悬浮视差和屏幕反光仅在精确指针设备启用。
-- 首屏可暂停动效，系统的减少动态效果偏好也会被尊重。
-- 浏览窗口及手机外壳由 CSS 绘制，内部为真实桌面与手机截图。
-- 工作台边框动画在离开视口或切到后台时暂停，MCP 播放也会停止。首页内容和指南链接可静态显示。
-- `styles.css` 同时供中英文指南使用，调整主题时需检查指南的页头和正文对比度。
 
 ```powershell
 node --check website/app.js

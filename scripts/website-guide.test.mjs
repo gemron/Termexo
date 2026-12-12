@@ -110,7 +110,10 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 43);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 52);
+  assert.equal(chinese.at(-1)[0], 'v' + version);
+  assert.match(guides.en, /Development preview\.<\/strong>[^<]*active terminal menu/);
+  assert.match(guides.zh, /开发版预览。<\/strong>[^<]*当前终端菜单/);
   assert.ok(reference(guides.en).includes('https://github.com/gemron/Termexo/pull/55'));
 });
 
@@ -143,12 +146,12 @@ test('disabled storage does not break native language navigation', () => {
 
 test('homepage language changes guide and MCP links to the matching full translation', () => {
   const home = readFileSync(new URL('index.html', site), 'utf8');
-  const links = [...home.matchAll(/<a\b[^>]*data-i18n="(?:navGuide|mcpGuide)"[^>]*>/g)].map((match) => ({
+  const links = [...home.matchAll(/<a\b[^>]*data-i18n="(?:navGuide|mcpFullGuide)"[^>]*>/g)].map((match) => ({
     attrs: attributes(match[0]), dataset: { i18n: attributes(match[0])['data-i18n'] }, setAttribute(key, value) { this.attrs[key] = value; },
   }));
-  assert.equal(links.filter((link) => link.dataset.i18n === 'navGuide').length, 2);
-  assert.equal(links.filter((link) => link.dataset.i18n === 'mcpGuide').length, 1);
-  links.forEach((link) => assert.equal(link.attrs.href, pages.en + (link.dataset.i18n === 'mcpGuide' ? '#ai-control' : '')));
+  assert.ok(links.some((link) => link.dataset.i18n === 'navGuide'));
+  assert.ok(links.some((link) => link.dataset.i18n === 'mcpFullGuide'));
+  links.forEach((link) => assert.equal(link.attrs.href, pages.en + (link.dataset.i18n === 'mcpFullGuide' ? '#ai-control' : '')));
   const app = readFileSync(new URL('app.js', site), 'utf8').replace(/\r\n/g, '\n');
   const start = app.indexOf('\nlanguageButtons.forEach((button) => {\n  button.addEventListener');
   assert.ok(start > 0);
@@ -160,9 +163,11 @@ test('homepage language changes guide and MCP links to the matching full transla
   for (const lang of ['en', 'zh', 'en']) {
     vm.runInContext('setLanguage("' + lang + '")', context);
     links.forEach((link) => {
-      const mcp = link.dataset.i18n === 'mcpGuide';
+      const mcp = link.dataset.i18n === 'mcpFullGuide';
       assert.equal(link.attrs.href, pages[lang] + (mcp ? '#ai-control' : ''));
-      assert.equal(link.textContent, mcp ? (lang === 'zh' ? '开始使用 MCP →' : 'Set up MCP →') : (lang === 'zh' ? '使用说明' : 'User guide'));
+      assert.match(link.textContent, mcp
+        ? (lang === 'zh' ? /MCP.*说明/ : /MCP guide/i)
+        : (lang === 'zh' ? /使用说明/ : /User guide/i));
     });
   }
 });

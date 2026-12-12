@@ -4,7 +4,7 @@
 
 <h1 align="center">Termexo</h1>
 
-<p align="center"><strong>让一个 AI 操控其他编程 Agent</strong></p>
+<p align="center"><strong>在本地终端并排运行你的编程 Agent</strong></p>
 
 <p align="center">
   <a href="./README.md">English</a> · <strong>简体中文</strong>
@@ -22,59 +22,31 @@
 </p>
 
 <p align="center">
-  <a href="https://www.termexo.com">官方网站</a> ·
-  <a href="https://www.termexo.com/demo/">免安装在线体验</a> ·
-  <a href="https://www.termexo.com/#demo-highlights">亮点功能演示</a> ·
-  <a href="./CONTRIBUTING.cn.md">参与贡献</a> ·
-  <a href="https://github.com/gemron/Termexo/releases/latest">下载安装</a> ·
-  <a href="https://www.npmjs.com/package/termexo">npm</a>
+  <a href="https://www.termexo.com/demo/"><strong>打开在线工作台</strong></a> ·
+  <a href="https://www.termexo.com/">官网</a> ·
+  <a href="https://www.termexo.com/#workbench-demo">观看操作演示</a> ·
+  <a href="https://github.com/gemron/Termexo/releases/latest">下载桌面版</a> ·
+  <a href="https://www.termexo.com/guide.html">使用指南</a> ·
+  <a href="./CONTRIBUTING.cn.md">参与贡献</a>
 </p>
 
-<p>
-  <img src="website/assets/agent-claude.svg" alt="Claude Code" title="Claude Code" width="26" height="26">&nbsp;&nbsp;
-  <img src="website/assets/agent-codex.svg" alt="Codex CLI" title="Codex CLI" width="26" height="26">&nbsp;&nbsp;
-  <img src="website/assets/agent-opencode.svg" alt="OpenCode" title="OpenCode" width="26" height="26">&nbsp;&nbsp;
-  <img src="website/assets/agent-antigravity.svg" alt="Antigravity" title="Antigravity" width="26" height="26">&nbsp;&nbsp;
-  <img src="website/assets/agent-grok.svg" alt="Grok Build" title="Grok Build" width="26" height="26">
-  <img src="website/assets/agent-pi.svg" alt="Pi Agent" title="Pi Agent" width="26" height="26">
-</p>
+让 Claude Code 改功能，让 Codex 在旁边审查改动。Termexo 把每个 Agent 放在项目自己的终端里。你可以查看输出、回复问题，也可以通过本地 MCP 让一个 Agent 给另一个派活。支持 Claude Code、Codex CLI、OpenCode、Pi Agent、Grok Build、Antigravity 和 Kimi Code CLI。
 
-打开[在线工作台](https://www.termexo.com/demo/)，点进示例终端，输入 `help` 并回车，再试试 `git status`。这两个命令都会返回模拟输出。
+[![在 Termexo 工作区中切换编程 Agent 终端，点击观看演示](website/assets/workspace-tour.webp)](https://www.termexo.com/#workbench-demo)
 
-**让 AI 通过 MCP 操控 Claude Code、Codex、OpenCode、Pi Agent、Grok Build 和 Antigravity 的终端。**
+*16 秒开发版实录。在示例工作区切换 Claude Code 和 Codex 终端，再从当前 Claude 会话打开交接配置，选择 Codex 接手。*
 
-对一个已连接的 AI 说一句话，它就能通过 Termexo 找到另一个 Agent 的终端，发送提示词、提交回车，再读回实际回复。你可以随时在同一个 Windows、macOS 或 Linux 工作台查看过程、接手操作，集中查看执行、等待确认和完成状态。
+想自己试试，可以点进示例终端，输入 `git status` 查看模拟输出，再切换到另一个标签。[打开在线工作台](https://www.termexo.com/demo/)
 
-六种 Agent 都在本机真实终端运行。Termexo 还按项目组织工作区、恢复原生会话；需要离开电脑时，可通过自建中继、可信局域网或 VPN 从手机接回同一个工作台。
+### 多个 Agent 同时工作时
 
-[![Termexo v0.10.6 中的两个真实 Antigravity 会话](website/assets/termexo-workbench-demo.png)](https://www.termexo.com/#workbench-demo)
+- **换个 Agent 接着做。** 在会话中心选择已有对话，恢复原 Agent，或选择另一家 CLI，用可读取的对话上下文开启新会话。
+- **有事再切回终端。** 从「工作状态」打开桌面悬浮窗。切回编辑器后仍能看到哪个 Agent 在等输入或审批，点通知即可返回对应终端。[悬浮窗演示](https://www.termexo.com/#floating-hud-promo)
+- **离开电脑也能回复。** 电脑上保持 Termexo 运行，手机通过自建中继、可信局域网或 VPN 连回同一终端，查看输出并发送回复。[手机连接指南](https://www.termexo.com/guide.html#remote)
+- **在多台机器之间分配任务。** 独立应用 Termexo Fleet 按任务难度为已连接的节点选择账号和模型，你可以打开对应的 Termexo 终端查看执行过程。[了解 Fleet](https://www.termexo.com/#fleet)
 
-*点击观看 30 秒 v0.10.6 真实桌面录屏：查看完成提醒、返回对应会话、回复后继续执行，再并排查看两个 Antigravity 会话的结果。附中英字幕，已剪去等待片段。*
-
-**[下载 Windows / macOS / Linux 安装包](https://github.com/gemron/Termexo/releases/latest)** · [观看演示](https://www.termexo.com/#workbench-demo) · [观看 3D 悬浮窗宣传片](https://www.termexo.com/#floating-hud-promo) · [首次试用反馈](https://github.com/gemron/Termexo/issues/new?template=first-use.yml)
-
-### 看见哪个编程 Agent 在等你
-
-让 Claude Code 和 Codex 各跑一个任务，再从「工作状态」打开悬浮窗。即使在其他窗口写代码，也能查看正在运行的 Agent、Token 用量和通知。点击通知可回到对应终端。
-
-[![Termexo v0.18.2 3D 透明桌面悬浮窗宣传片](website/assets/termexo-floating-hud-promo-cover.png)](https://www.termexo.com/#floating-hud-promo)
-
-*29 秒[悬浮窗演示](https://www.termexo.com/#floating-hud-promo)展示 v0.18.2 预览中的额度视图、每终端用量曲线和贴边缩小。基础悬浮窗已可在[稳定版](https://github.com/gemron/Termexo/releases/latest)试用。*
-
-| 让 AI 操作其他 Agent | 知道谁在等你 | 手机上接着操作 |
-| --- | --- | --- |
-| 通过 MCP 找到终端、发指令、提交并读回回复。 | 按项目并排查看真实终端，区分运行中、等待输入和等待审批。 | 通过自建中继跨网络连接，也支持可信局域网或 VPN。 |
-
-## 解决什么问题
-
-同时使用多个 AI 编程工具时，你常常要在窗口之间发需求、查进度、复制回复。Termexo 的本地 MCP 让已连接的 AI 接手这些终端操作；工作区、任务看板和状态提醒帮助你跟踪过程，原生会话恢复与交接包接续任务，手机远程访问让你离开电脑后也能继续。
-
-<picture>
-  <source media="(max-width: 600px)" srcset="website/assets/termexo-workflow-zh-mobile.svg">
-  <img src="website/assets/termexo-workflow-zh.svg" alt="Termexo 工作流程：项目与任务进入本地工作台，统一管理 Agent、模型和会话，通过可选远程连接跨设备继续操作">
-</picture>
-
-## 个人与企业的使用场景
+<details>
+<summary>查看个人开发者与企业研发团队的使用场景</summary>
 
 | 场景 | 个人开发者 | 企业研发团队成员 | Termexo 的解决方式 |
 | --- | --- | --- | --- |
@@ -87,6 +59,8 @@
 
 **当前能力与规划：** 上述场景以个人和团队成员使用各自的工作台为基础，由人分配任务和处理确认；多人共享、细粒度权限、统一审计及更完整的自动编排属于[长期产品规划](Termexo.md)，尚不是现成的企业管理平台能力。
 
+</details>
+
 ## 在 Windows、macOS 或 Linux 上开始使用
 
 1. **[下载最新稳定版](https://github.com/gemron/Termexo/releases/latest)**。Windows 选择 EXE/MSI，Mac 按芯片选择 Apple Silicon（`aarch64`）或 Intel（`x64`）的 DMG，Linux 按架构选择 x64（`amd64`）或 ARM64（`arm64`）的 Debian 安装包。无需 Rust 或编译工具。
@@ -94,7 +68,7 @@
 3. 在工作区中新建终端，选择已安装的 Agent；若尚未安装，可在设置中查看检测结果并安装 CLI。
 4. 运行一个任务，查看终端标签和右侧面板的状态；手机访问可在本地流程跑通后按需启用。
 
-已安装 Node.js 18.18+？也可以直接运行：
+如果你已经安装 Node.js 18.18+，也可以直接运行 [npm 包](https://www.npmjs.com/package/termexo)。
 
 ```sh
 npx termexo@latest
@@ -115,7 +89,7 @@ Windows 正式签名仍在等待 SignPath 审核；Mac 使用 ad-hoc 临时签�
 MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不用记工具名，也不用写代码。** 先安装并登录要用的 Agent CLI，然后：
 
 1. 打开「设置 → AI 操控（MCP）」，启用本地服务，保留自动连接，开启终端权限；要创建和执行任务时再开启任务权限。点击「应用」，确认显示「运行中」。
-2. 在 Termexo 新开或重新启动一个 Agent 终端。Claude Code、Codex、OpenCode、Pi Agent、Grok Build 和 Antigravity CLI 都支持自动接入，无需复制地址、令牌或配置文件。
+2. 在 Termexo 新开或重新启动一个 Agent 终端。Claude Code、Codex、OpenCode、Pi Agent、Grok Build、Antigravity 和 Kimi Code CLI 都支持自动接入，无需复制地址、令牌或配置文件。
 3. 把下面这句话发给 **AI 终端**，确认它返回你电脑上的实际工作区和终端：
 
 > 请通过 Termexo MCP 列出我的工作区和终端，告诉我哪些正在运行。先不要修改任何内容。
@@ -132,7 +106,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 > 请通过 Termexo MCP，在当前项目创建一个 Claude Code 任务，标题是“梳理项目结构”。使用已配置的默认模型，先只阅读项目，说明主要目录、运行方法和测试入口，不修改文件。启动后查看终端，确认提示词已提交，再把实际输出整理给我。
 
-**已有终端的交互适用于六种 Agent；任务看板执行支持 Claude Code、Codex、OpenCode、Pi Agent 和 Grok Build。** Antigravity 请先在工作台中启动，再通过 MCP 操作它的终端。普通终端创建工具创建的是 Shell。
+已有终端的交互支持上述七种 Agent。新建任务时可选 Claude Code、Codex、OpenCode、Pi Agent、Grok Build 和 Kimi Code CLI。 Antigravity 请先在工作台中启动，再通过 MCP 操作它的终端。普通终端创建工具创建的是 Shell。
 
 “已发送”和“已启动”都不代表任务完成，要继续读取输出、查看任务状态，并按任务需要检查代码和测试结果。MCP 默认关闭，仅供本机使用；它与手机远程访问独立，Agent 自身的工具审批仍生效。
 
@@ -140,11 +114,11 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 用 Termexo Fleet 跨机器编排任务
 
-如果你希望统一编排**一台或多台 Termexo**，实现按 `L1–L4` 任务难度自动选择账号与模型、让父 Agent 在独立 Git Worktree 中自主派生子 Agent、限流自动容灾升档，并用本地账本量化节省比例与推送飞书/微信告警——欢迎体验独立配套应用 **[Termexo Fleet](https://github.com/gemron/Termexo-Fleet)**。所有执行依然全程透明运行在 Termexo 真实终端中，零黑盒。
+把 Termexo 节点接入 Fleet，在任务指挥甲板输入目标。派发前就能看到预测的难度、机器、账号与模型。运行后可从各阶段打开对应终端。Fleet 还支持子 Agent 在独立 Git worktree 中执行、限流时切换账号，以及查看本地费用账本。
 
-[![Termexo Fleet 任务指挥甲板](website/assets/fleet-mission-deck.png)](https://www.termexo.com/#fleet)
+[![Fleet 示例任务的路由预测与三阶段任务流水线](website/assets/fleet-deck-tour.webp)](https://www.termexo.com/#fleet)
 
-**[下载 Fleet（Windows、macOS 或 Linux）](https://github.com/gemron/Termexo-Fleet/releases/latest)** · [观看 45 秒演示](https://www.termexo.com/#fleet-promo) · [Termexo Fleet 仓库](https://github.com/gemron/Termexo-Fleet)
+**[下载 Fleet（Windows、macOS 或 Linux）](https://github.com/gemron/Termexo-Fleet/releases/latest)** · [观看 9 秒路由演示](https://www.termexo.com/#fleet-promo) · [Termexo Fleet 仓库](https://github.com/gemron/Termexo-Fleet)
 
 ## 通过自建中继，从电脑接到手机
 
@@ -181,12 +155,12 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>六个 Agent，一块屏幕。</strong><br><br>
-      Claude Code、Codex、OpenCode、Pi Agent、Antigravity 和 Grok Build 可以并排跑在真实 PTY 终端里，想开多少开多少，再选择当前
+      <strong>在同一屏幕并排查看终端。</strong><br><br>
+      Claude Code、Codex、OpenCode、Pi Agent、Antigravity、Grok Build 和 Kimi Code CLI 可以并排跑在真实 PTY 终端里，想开多少开多少，再选择当前
       要显示的终端，排成 1–6 行/列的自定义网格。标签支持拖拽排序和中键关闭，工作台支持键盘
       快捷键。每个工作空间都会记住目录、标签、布局、模型和主题。
       <br><br>
-      <a href="https://www.termexo.com/#workbench-demo"><img src="website/assets/termexo-workbench-demo.png" alt="Termexo v0.10.6 中的两个真实 Antigravity 会话"></a>
+      <a href="https://www.termexo.com/assets/termexo-workbench-demo.mp4"><img src="website/assets/termexo-workbench-demo.png" alt="Termexo v0.10.6 中的两个真实 Antigravity 会话"></a>
     </td>
     <td width="50%" valign="top">
       <strong>Agent 需要你时，马上知道。</strong><br><br>
@@ -199,7 +173,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
   <tr>
     <td width="50%" valign="top">
       <strong>接着昨天的会话继续。</strong><br><br>
-      跨项目、账号、分支和模型搜索本机 Claude Code/Codex/OpenCode/Pi/Antigravity/Grok Build 会话。Termexo 调用 CLI
+      跨项目、账号、分支和模型搜索本机 Claude Code/Codex/OpenCode/Pi/Antigravity/Grok Build/Kimi 会话。Termexo 调用 CLI
       原生的 <code>claude --resume</code>、<code>codex resume</code>、<code>opencode --session</code>
       、<code>agy --conversation</code> 与 <code>grok --resume</code>
       恢复完整上下文，也能接管 CLI 仍然持有的 Claude 后台会话，并始终只读原生会话文件。
@@ -295,17 +269,17 @@ Termexo 将扩展写入自己的运行时目录，以 `--extension` 注入每个
 | 内容预览 | 多个文件、图片或网站标签，宽度可调；代码高亮保留原始行与空格，支持 MCP 打开 |
 | 常用操作 | 同一窗口识别、全选、逐项编辑、自动去重，并从固定底部入口确认 |
 | 第三方通知 | 顶部总开关与带时间、会话信息的消息；桌面微信通知仅限 Windows |
-| Agent 检测         | 在 Windows / macOS 上检测 Claude Code、Codex、OpenCode、Pi Agent、Antigravity 与 Grok Build 的可执行文件、版本与健康状态 |
-| 新建 Agent 会话    | 按目录启动 Claude/Codex/OpenCode/Pi/Antigravity/Grok Build，并选择对应 CLI 可用的账号、模型和确认选项 |
-| Agent 会话中心     | 只读发现 Claude/Codex/OpenCode/Pi/Antigravity/Grok Build 会话，支持搜索、Workspace 过滤、原生恢复，以及接管 CLI 仍持有的 Claude 后台会话 |
+| Agent 检测         | 在 Windows / macOS 上检测 Claude Code、Codex、OpenCode、Pi Agent、Antigravity、Grok Build 与 Kimi Code CLI 的可执行文件、版本与健康状态 |
+| 新建 Agent 会话    | 按目录启动 Claude/Codex/OpenCode/Pi/Antigravity/Grok Build/Kimi，并选择对应 CLI 可用的账号、模型和确认选项 |
+| Agent 会话中心     | 只读发现 Claude/Codex/OpenCode/Pi/Antigravity/Grok Build/Kimi 会话，支持搜索、Workspace 过滤、原生恢复，以及接管 CLI 仍持有的 Claude 后台会话 |
 | Agent 状态识别     | 为每个终端生成隔离 Hooks 设置，识别思考、工具调用、权限确认、用户输入和完成状态   |
-| MCP 操控 Agent     | 六种 Agent 自动接入本地 MCP；让已连接的 AI 查询真实终端、发送提示词或控制按键并读取输出，任务工具支持 Claude Code、Codex、OpenCode、Pi Agent 和 Grok Build |
+| MCP 操控 Agent     | 七种 Agent 支持自动接入本地 MCP。已连接的 AI 可以查询真实终端、发送提示词或控制按键并读取输出 |
 | 模型与 MCP Profile | 管理模型、Endpoint、API Key 与 MCP 配置；Claude CLI 可切换 Anthropic 兼容后端     |
 | 网络与 npm Profile | 按全局/Workspace 管理 HTTP/HTTPS/SOCKS 与 npm 配置，测试连通性并在启动时注入      |
 | 多账号管理         | 管理多个隔离 Claude 与 ChatGPT/Codex 登录、默认账号、认证状态和启动时选择         |
 | CLI 生命周期管理   | 选择 Agent 后一键安装或检查更新，自动选择安装方式、验证结果；缺少运行环境和下载失败时提供下一步指引，指定版本与日志收进高级选项 |
 | 余量查询           | 显示支持的供应商报告的额度，包括 Grok Build 免费额度已用尽状态；未知百分比保持不可用 |
-| 任务看板           | 按项目管理任务，带优先级与验收标准；可将一条任务跑成 Claude/Codex/OpenCode/Pi/Grok Build 终端，并从待办跟踪到执行中、已完成、已验收 |
+| 任务看板           | 按项目管理任务，带优先级与验收标准；可将一条任务跑成 Claude/Codex/OpenCode/Pi/Grok Build/Kimi 终端，并从待办跟踪到执行中、已完成、已验收 |
 | 提示词资产         | 按终端恢复实时草稿；搜索、收藏、置顶、删除和复用已提交提示词                     |
 | 会话交接           | 生成带脱敏和 Token 预算的 Git/任务包；导入导出文档并交给另一个 Agent 继续         |
 | Git Graph 与 Diff  | 展示当前终端的分支、提交拓扑和启动后的代码变更，支持单栏或双栏 Diff              |
@@ -334,7 +308,7 @@ Termexo 将扩展写入自己的运行时目录，以 `--extension` 注入每个
 
 - macOS 通过新版 DMG 或 `npm install --global termexo@latest` 手动更新；Mac 当前不提供应用内自动更新及 Windows 系统代理导入。
 - Linux x64 和 ARM64 可通过 `.deb` 或 npm 安装，需要图形桌面与 GTK / WebKitGTK 系统库，保存 API Key 需要已解锁的 Secret Service 钥匙环。通过新版安装包或 npm 手动更新。
-- Windows 和 macOS 构建均支持六类 Agent 的检测与启动，并从会话中心寻找和恢复原生会话。macOS 各 Agent 的运行验证范围不同，已知限制见发布说明。各 CLI 提供的状态事件与启动选项不同；兼容供应商模型切换目前适用于 Claude 终端。
+- Windows 和 macOS 构建均支持七种 Agent 的检测与启动，并从会话中心寻找和恢复原生会话。macOS 各 Agent 的运行验证范围不同，已知限制见发布说明。各 CLI 提供的状态事件与启动选项不同；兼容供应商模型切换目前适用于 Claude 终端。
 - 应用退出后，已退出的操作系统进程不会被“伪恢复”。Termexo 恢复终端配置；历史 Agent 会话需从会话中心显式恢复。
 - 原生会话文件只读，Termexo 不修改、重命名或删除。跨 Agent 交接使用脱敏上下文包，不改写供应商私有记录。
 - Git 会话变更表示终端启动后观察到的仓库差异；同期运行的编辑器或其他终端也可能参与这些改动。

@@ -1,10 +1,23 @@
-.guide-page { background: var(--bg); }
-.guide-header { position: sticky; top: 0; z-index: 100; background: rgba(248, 250, 251, .96); border-bottom: 1px solid var(--line); }
+.guide-page {
+  --bg: #f6f5ee;
+  --bg-raised: #e7ecdf;
+  --panel: #e8ecdf;
+  --line: #cbd3c3;
+  --line-strong: #809179;
+  --green: #526e38;
+  --green-bright: #375b27;
+  --text: #19291e;
+  --text-soft: #485849;
+  background: var(--bg);
+}
+.guide-header { position: sticky; top: 0; z-index: 100; background: #0a1913; color: #eef5e9; border-bottom: 1px solid #354637; }
+.guide-header .brand, .guide-header nav a { color: #eef5e9; }
+.guide-header .language-switch { background: #17291e; border: 1px solid #455447; }
 .guide-header > .shell { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; }
 .guide-header nav { display: flex; align-items: center; gap: 24px; margin-left: auto; font-size: .9375rem; }
 .guide-header .language-switch { font-size: .9375rem; }
-.guide-header .language-switch a { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; color: var(--text-soft); }
-.guide-header .language-switch a.active, .guide-header .language-switch a:hover { color: var(--green-bright); }
+.guide-header .language-switch a { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; color: #c6d3c5; }
+.guide-header .language-switch a.active, .guide-header .language-switch a:hover, .guide-header nav a:hover, .guide-header .brand:hover { color: #dbf787; }
 .guide-download { border: 1px solid var(--line-strong); border-radius: 6px; padding: 10px 16px; color: var(--green-bright); }
 .guide-layout { display: grid; grid-template-columns: 228px minmax(0, 1fr); gap: 64px; align-items: start; padding-block: 56px 80px; }
 .guide-sidebar { position: sticky; top: 108px; }
@@ -15,6 +28,8 @@
 .guide-sidebar-note { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--text-soft); font-size: .875rem; line-height: 1.9; white-space: pre-line; }
 .guide-content { min-width: 0; max-width: 820px; font-size: 1.0625rem; line-height: 1.85; color: var(--text-soft); }
 .guide-content h1, .guide-content h2, .guide-content h3 { color: var(--text); line-height: 1.4; letter-spacing: -.02em; }
+.guide-content h1, .guide-content h2 { font-family: "Iowan Old Style", "Palatino Linotype", Georgia, "Songti SC", SimSun, serif; font-weight: 500; }
+.guide-page .guide-actions .button.primary { background: #304e2c; border-color: #304e2c; color: #fff; }
 .guide-content h1 { font-size: clamp(2.25rem, 5vw, 3.25rem); margin: 0 0 16px; }
 .guide-content h2 { font-size: 1.75rem; margin: 0 0 24px; }
 .guide-content h3 { font-size: 1.25rem; margin: 28px 0 12px; }

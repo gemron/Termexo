@@ -4,7 +4,7 @@
 
 <h1 align="center">Termexo</h1>
 
-<p align="center"><strong>Let one AI operate your other coding agents.</strong></p>
+<p align="center"><strong>A local terminal workbench for your coding agents.</strong></p>
 
 <p align="center">
   <strong>English</strong> · <a href="./README.cn.md">简体中文</a>
@@ -22,59 +22,31 @@
 </p>
 
 <p align="center">
-  <a href="https://www.termexo.com">Website</a> ·
-  <a href="https://www.termexo.com/demo/">Try the live demo</a> ·
-  <a href="https://www.termexo.com/#demo-highlights">Feature demos</a> ·
-  <a href="./CONTRIBUTING.md">Contribute</a> ·
+  <a href="https://www.termexo.com/demo/"><strong>Try the workbench</strong></a> ·
+  <a href="https://www.termexo.com/">Website</a> ·
+  <a href="https://www.termexo.com/#workbench-demo">Watch the tour</a> ·
   <a href="https://github.com/gemron/Termexo/releases/latest">Download</a> ·
-  <a href="https://www.npmjs.com/package/termexo">npm</a>
+  <a href="https://www.termexo.com/guide.en.html">User guide</a> ·
+  <a href="./CONTRIBUTING.md">Contribute</a>
 </p>
 
-<p>
-  <img src="website/assets/agent-claude.svg" alt="Claude Code" title="Claude Code" width="26" height="26">&nbsp;&nbsp;
-  <img src="website/assets/agent-codex.svg" alt="Codex CLI" title="Codex CLI" width="26" height="26">&nbsp;&nbsp;
-  <img src="website/assets/agent-opencode.svg" alt="OpenCode" title="OpenCode" width="26" height="26">&nbsp;&nbsp;
-  <img src="website/assets/agent-antigravity.svg" alt="Antigravity" title="Antigravity" width="26" height="26">&nbsp;&nbsp;
-  <img src="website/assets/agent-grok.svg" alt="Grok Build" title="Grok Build" width="26" height="26">
-  <img src="website/assets/agent-pi.svg" alt="Pi Agent" title="Pi Agent" width="26" height="26">
-</p>
+Let Claude Code implement a change while Codex reviews the diff beside it. Termexo gives each agent a terminal in your project. Read its output, answer a question, or use local MCP to ask one agent to give another a task. The workbench supports Claude Code, Codex CLI, OpenCode, Pi Agent, Grok Build, Antigravity, and Kimi Code CLI.
 
-In the [browser demo](https://www.termexo.com/demo/), click a sample terminal, type `help`, then try `git status`. Both commands use simulated output.
+[![Switch between coding agent terminals in a Termexo workspace. Select to watch the tour.](website/assets/workspace-tour.webp)](https://www.termexo.com/#workbench-demo)
 
-**Use MCP to let AI operate Claude Code, Codex, OpenCode, Pi Agent, Grok Build, and Antigravity terminals.**
+*A 16-second recording of the development build. Switch between Claude Code and Codex in a sample workspace, then open the active Claude terminal’s handoff settings and select Codex.*
 
-Give a connected AI an instruction. Through Termexo, it can find another agent's terminal, send a prompt, submit it, and read the actual reply. Watch the process or take over in the same Windows, macOS or Linux workbench, with working, approval, and completion states in view.
+To try the workbench yourself, click a sample terminal, run `git status` to see simulated output, then switch tabs. [Open the browser demo](https://www.termexo.com/demo/)
 
-All six agents run in real terminals on your PC. Termexo also organizes projects into workspaces, resumes native sessions, and lets you reconnect from your phone through your own relay, a trusted LAN, or a VPN.
+### When several agents are at work
 
-[![Two real Antigravity sessions in Termexo v0.10.6](website/assets/termexo-workbench-demo.png)](https://www.termexo.com/#workbench-demo)
+- **Hand a conversation to another agent.** In Session Center, choose a conversation to resume with its original agent, or start another CLI with the available conversation context.
+- **See which terminal needs you.** Open the floating HUD from **Work status**. While you edit, it shows which agent needs input or approval. Select a notice to return to that terminal. [Watch the HUD tour](https://www.termexo.com/#floating-hud-promo)
+- **Reply from your phone.** Leave Termexo running and reconnect to the same terminal through your own relay, a trusted LAN, or a VPN. Read the latest output and send a reply. [Phone setup guide](https://www.termexo.com/guide.en.html#remote)
+- **Route tasks across machines.** Termexo Fleet, a separate companion app, matches task difficulty to accounts and models on connected nodes. Open the corresponding Termexo terminal to follow execution. [Explore Fleet](https://www.termexo.com/#fleet)
 
-*Watch 30 seconds of real v0.10.6 desktop use: completion notifications, return to a session, reply, and review two Antigravity sessions side by side. Includes Chinese and English captions; waiting intervals are cut.*
-
-**[Download for Windows, macOS and Linux](https://github.com/gemron/Termexo/releases/latest)** · [Watch the demo](https://www.termexo.com/#workbench-demo) · [Watch 3D Floating HUD tour](https://www.termexo.com/#floating-hud-promo) · [Share first-use feedback](https://github.com/gemron/Termexo/issues/new?template=first-use.yml)
-
-### See which coding agent needs you
-
-Run a task in Claude Code and another in Codex, then open the floating HUD from **Work status**. The HUD shows running agents, token usage and notices while you work in another window. Open a notice to return to the relevant terminal.
-
-[![Termexo v0.18.2 3D Desktop Floating HUD](website/assets/termexo-floating-hud-promo-cover.png)](https://www.termexo.com/#floating-hud-promo)
-
-*The 29-second [HUD tour](https://www.termexo.com/#floating-hud-promo) previews the v0.18.2 account quota view, per-terminal sparklines and edge docking. The basic HUD is available in the [stable release](https://github.com/gemron/Termexo/releases/latest).*
-
-| Let AI operate other agents | Know who needs you | Continue from your phone |
-| --- | --- | --- |
-| Find terminals, send prompts, submit them, and read replies through MCP. | View real terminals side by side, grouped by project, and spot an agent waiting for input or approval. | Connect across networks through a self-hosted relay, or directly over a trusted LAN or VPN. |
-
-## The problem it solves
-
-With several AI coding tools running, you spend time sending requests, checking progress, and copying replies between windows. Termexo's local MCP lets a connected AI handle those terminal operations. Workspaces, the task board, and status alerts help you follow the process; native sessions and handoff packages help you resume work, and remote access lets you continue away from your desk.
-
-<picture>
-  <source media="(max-width: 600px)" srcset="website/assets/termexo-workflow-en-mobile.svg">
-  <img src="website/assets/termexo-workflow-en.svg" alt="Termexo workflow: projects and tasks enter a local workbench for agents, model profiles and sessions, with optional remote access to continue from another device">
-</picture>
-
-## Scenarios for individuals and enterprise developers
+<details>
+<summary>See more use cases for individuals and teams</summary>
 
 | Scenario | Individual developers | Enterprise team members | How Termexo helps |
 | --- | --- | --- | --- |
@@ -87,6 +59,8 @@ With several AI coding tools running, you spend time sending requests, checking 
 
 **Available today and planned:** These scenarios center on individuals and team members operating their own workbenches, with people assigning tasks and handling approvals. Shared workspaces, granular permissions, centralized audit, and broader automatic orchestration are part of the [long-term product direction](Termexo.md), not a ready-made enterprise administration platform.
 
+</details>
+
 ## Get started on Windows, macOS or Linux
 
 1. **[Download the latest stable release](https://github.com/gemron/Termexo/releases/latest)**. Choose Windows EXE/MSI, the Mac DMG for Apple Silicon (`aarch64`) or Intel (`x64`), or the Linux Debian package for x64 (`amd64`) or ARM64 (`arm64`). No Rust or build tools needed.
@@ -94,7 +68,7 @@ With several AI coding tools running, you spend time sending requests, checking 
 3. Start a terminal with an installed agent. If none is installed, check detection and install a CLI from Settings.
 4. Run a task and watch its status in the terminal tab and right panel. Enable phone access later if you need it.
 
-Already have Node.js 18.18+? Run:
+With Node.js 18.18+ installed, you can launch the [npm package](https://www.npmjs.com/package/termexo) directly.
 
 ```sh
 npx termexo@latest
@@ -115,7 +89,7 @@ Install and configure your chosen agent CLI and model access; Termexo does not i
 MCP connects AI to Termexo. **Ask in everyday language; no tool names or code required.** Install and sign in to the agent CLIs you want to use, then:
 
 1. Open **Settings → AI control (MCP)**. Enable the local server, keep automatic connection checked, and allow terminal access; also allow task access if you want to create and execute tasks. Click Apply and check for Running.
-2. Start a new agent terminal in Termexo, or restart an existing one. Claude Code, Codex, OpenCode, Pi Agent, Grok Build, and Antigravity CLI support automatic connection, with no address, token, or configuration file to copy.
+2. Start a new agent terminal in Termexo, or restart an existing one. Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity, and Kimi Code CLI support automatic connection, with no address, token, or configuration file to copy.
 3. Send this to the **AI terminal** and check that it returns the actual workspaces and terminals on your PC:
 
 > Use Termexo MCP to list my workspaces and terminals, and tell me which are running. Do not change anything yet.
@@ -132,7 +106,7 @@ After that, try a project task:
 
 > Use Termexo MCP to create a Claude Code task in the current project titled “Map the project.” Use its configured default model. Read the project and explain its main folders, how to run it, and its test entry points without changing files. Start the task, inspect the terminal to confirm the prompt was submitted, and summarize the actual output.
 
-**Existing-terminal interaction works with all six agent types. Task-board execution supports Claude Code, Codex, OpenCode, Pi Agent, and Grok Build.** Start Antigravity in the workbench first, then operate its terminal through MCP. The terminal creation tool creates a Shell.
+Existing-terminal interaction works with all seven agents. New Task Board runs can use Claude Code, Codex, OpenCode, Pi Agent, Grok Build, or Kimi Code CLI. Start Antigravity in the workbench first, then operate its terminal through MCP. The terminal creation tool creates a Shell.
 
 “Sent” and “started” do not mean “finished.” Continue reading output and task status, and check code changes and test results as the task requires. MCP is off by default and available only on the host PC; phone remote access is a separate feature, and the agent's own tool approvals still apply.
 
@@ -140,13 +114,11 @@ After that, try a project task:
 
 ## Multi-machine task routing with Termexo Fleet
 
-Want to orchestrate **multiple Termexo instances** with automatic `L1–L4` difficulty routing, autonomous sub-agent spawning in Git Worktrees, automatic rate-limit failover, and cost/efficiency analytics?
+Connect Termexo instances to Fleet, then describe a task in the Mission Deck. Before you dispatch it, the route forecast shows the difficulty tier, target machine, account, and model. Each stage links to its Termexo terminal. Fleet also supports sub-agents in isolated Git worktrees, rate-limit failover, and a local cost ledger.
 
-Check out **[Termexo Fleet](https://github.com/gemron/Termexo-Fleet)** — the standalone local-first AI fleet commander built on top of Termexo MCP. Every task and sub-agent still executes transparently inside real Termexo terminals.
+[![Fleet Mission Deck with a routing forecast and a three-stage task pipeline populated from sample data](website/assets/fleet-deck-tour.webp)](https://www.termexo.com/#fleet)
 
-[![Termexo Fleet Mission Control](website/assets/fleet-mission-deck.png)](https://www.termexo.com/#fleet)
-
-**[Download Fleet for Windows, macOS or Linux](https://github.com/gemron/Termexo-Fleet/releases/latest)** · [Watch the 45-second tour](https://www.termexo.com/#fleet-promo) · [Termexo Fleet repository](https://github.com/gemron/Termexo-Fleet)
+**[Download Fleet for Windows, macOS or Linux](https://github.com/gemron/Termexo-Fleet/releases/latest)** · [Watch the 9-second routing demo](https://www.termexo.com/#fleet-promo) · [Termexo Fleet repository](https://github.com/gemron/Termexo-Fleet)
 
 ## From your desk to your phone, through your own relay
 
@@ -184,13 +156,13 @@ Trying it for the first time? [Tell us what worked or where you got stuck](https
 <table>
   <tr>
     <td width="50%" valign="top">
-      <strong>Six agents. One screen.</strong><br><br>
-      Run Claude Code, Codex, OpenCode, Pi Agent, Antigravity, and Grok Build side by side in as many real PTY
+      <strong>View terminals side by side.</strong><br><br>
+      Run Claude Code, Codex, OpenCode, Pi Agent, Antigravity, Grok Build, and Kimi Code CLI side by side in as many real PTY
       terminals as you need, choose which stay visible, and arrange them in a custom 1–6
       row/column grid. Reorder tabs by dragging, close one with the middle mouse button, and drive the workbench from the
       keyboard. Each workspace remembers its folder, tabs, layout, model, and theme.
       <br><br>
-      <a href="https://www.termexo.com/#workbench-demo"><img src="website/assets/termexo-workbench-demo.png" alt="Two real Antigravity sessions in Termexo v0.10.6"></a>
+      <a href="https://www.termexo.com/assets/termexo-workbench-demo.mp4"><img src="website/assets/termexo-workbench-demo.png" alt="Two real Antigravity sessions in Termexo v0.10.6"></a>
     </td>
     <td width="50%" valign="top">
       <strong>Know when an agent needs you.</strong><br><br>
@@ -204,7 +176,7 @@ Trying it for the first time? [Tell us what worked or where you got stuck](https
   <tr>
     <td width="50%" valign="top">
       <strong>Pick up yesterday's conversation.</strong><br><br>
-      Search local Claude Code, Codex, OpenCode, Pi Agent, Antigravity, and Grok Build sessions across projects,
+      Search local Claude Code, Codex, OpenCode, Pi Agent, Antigravity, Grok Build, and Kimi Code CLI sessions across projects,
       accounts, branches, and models. Termexo restores them through the CLIs' own
       <code>claude --resume</code>, <code>codex resume</code>, <code>opencode --session</code>,
       <code>agy --conversation</code>, and <code>grok --resume</code> commands. It can reclaim a Claude session the CLI still holds
@@ -308,17 +280,17 @@ Set `TERMEXO_PI_PATH` to override the executable. Session discovery respects `PI
 | Content previews | Multiple file, image or website tabs, adjustable width, whitespace-preserving code highlighting and MCP opening |
 | Saved project actions | Discover, select all, edit and deduplicate in one window, with a fixed confirmation footer |
 | Third-party notifications | Toolbar master switch and messages with time/session context; desktop WeChat delivery on Windows |
-| Agent detection          | Detect the Claude Code, Codex, OpenCode, Pi Agent, Antigravity, and Grok Build executables, their versions, and health on Windows and macOS |
-| Start agent sessions     | Launch Claude, Codex, OpenCode, Pi Agent, Antigravity, or Grok Build with a working directory and the available account, model, and confirmation options for that CLI |
-| Session center           | Read-only discovery of Claude/Codex/OpenCode/Pi/Antigravity/Grok Build sessions, search, workspace filtering, native resume, and reclaim of a Claude session the CLI still holds open |
+| Agent detection          | Detect the Claude Code, Codex, OpenCode, Pi Agent, Antigravity, Grok Build, and Kimi Code CLI executables, their versions, and health on Windows and macOS |
+| Start agent sessions     | Launch Claude, Codex, OpenCode, Pi Agent, Antigravity, Grok Build, or Kimi Code CLI with a working directory and the available account, model, and confirmation options for that CLI |
+| Session center           | Read-only discovery of Claude/Codex/OpenCode/Pi/Antigravity/Grok Build/Kimi sessions, search, workspace filtering, native resume, and reclaim of a Claude session the CLI still holds open |
 | Agent status tracking    | Isolated hooks per terminal for thinking, tool use, approval, user input, completion, and failure states           |
-| MCP agent control        | Automatic local MCP connection for all six agents; a connected AI can find real terminals, send prompts or control keys, and read output. Task tools support Claude Code, Codex, OpenCode, Pi Agent, and Grok Build |
+| MCP agent control        | All seven agents support automatic local MCP connection. A connected AI can find terminals, send prompts or control keys, and read output |
 | Model and MCP profiles   | Manage endpoints, keys, and MCP configuration; switch Claude CLI across Anthropic-compatible backends              |
 | Network and npm profiles | Scope HTTP/HTTPS/SOCKS and npm settings globally or per workspace, test reachability, and inject them at launch    |
 | Account management       | Manage multiple isolated Claude and ChatGPT/Codex logins, defaults, authentication status, and launch-time choice  |
 | Managed CLI lifecycle    | Pick an agent to install or check for updates. Termexo chooses the installer, verifies the result, and offers recovery steps; version selection and logs stay in advanced options |
 | Allowance visibility     | Show reported quota where supported, including Grok Build's exhausted free allowance; unknown percentages remain unavailable |
-| Task board               | Organise projects and tasks with priorities and acceptance criteria, run one as a Claude/Codex/OpenCode/Pi/Grok Build terminal, and track it from todo through executing, completed, and verified |
+| Task board               | Organise projects and tasks with priorities and acceptance criteria, run one as a Claude/Codex/OpenCode/Pi/Grok Build/Kimi terminal, and track it from todo through executing, completed, and verified |
 | Prompt assets            | Recover live per-terminal drafts; search, favorite, pin, delete, and reuse submitted prompts                       |
 | Session handoff          | Build redacted, token-budgeted Git/task packages; import/export documents and continue in another Agent            |
 | Git graph and diff       | Show the active terminal's branch, commit topology, and changes since terminal start with unified or split diff    |
@@ -353,7 +325,7 @@ Set `TERMEXO_PI_PATH` to override the executable. Session discovery respects `PI
 
 - macOS updates use a new DMG or `npm install --global termexo@latest`; in-app automatic updates and Windows system-proxy discovery are not provided on Mac.
 - Linux x64 and ARM64 are available through `.deb` or npm. They require a graphical desktop, GTK / WebKitGTK libraries and an unlocked Secret Service keyring for API keys. Update through a new package or npm.
-- Windows and macOS builds support detection and launch for all six Agent types, with native sessions discoverable and resumable from the session center. macOS runtime coverage varies by Agent; see the release notes for known limits. Status events and launch options vary by CLI; compatible-provider model switching currently applies to Claude terminals.
+- Windows and macOS builds support detection and launch for all seven agent types, with native sessions discoverable and resumable from the session center. macOS runtime coverage varies by Agent; see the release notes for known limits. Status events and launch options vary by CLI; compatible-provider model switching currently applies to Claude terminals.
 - Termexo restores terminal configuration after an app restart. An exited operating-system process is not treated as still running; resume a historical agent session explicitly from the session center.
 - Native session files remain read-only. Cross-agent handoff uses a redacted context package rather than rewriting a provider's private transcript.
 - Git session changes are repository deltas observed since terminal start; concurrent editors or other terminals may contribute.

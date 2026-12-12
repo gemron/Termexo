@@ -10,16 +10,17 @@ const app = readFileSync(new URL("app.js", site), "utf8").replace(
   /\r\n/g,
   "\n",
 );
-const hero = html.slice(
-  html.indexOf('<section class="launch-hero'),
-  html.indexOf('<section class="launch-agents'),
-);
+const hero = html.match(/<section\b[^>]*\bid="top"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
+const workbench = html.match(/<section\b[^>]*\bid="workbench"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
 const dictionaryContext = vm.createContext({});
 test("homepage keeps one complete, accessible main heading when copy changes", () => {
   const headings = [...hero.matchAll(/<h1(?:\s[^>]*)?>([\s\S]*?)<\/h1>/g)];
   assert.equal(headings.length, 1);
-  assert.match(headings[0][1], /data-i18n="heroLine1"/);
-  assert.match(headings[0][1], /data-i18n="heroLine2"/);
+  const headingKeys = [...headings[0][0].matchAll(/data-i18n="([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(headingKeys.length, "The page heading should follow the selected language");
+  for (const key of headingKeys) {
+    for (const lang of ["en", "zh"]) assert.ok(dictionaries[lang][key]?.trim(), `${lang}: ${key}`);
+  }
 });
 vm.runInContext(
   app.slice(0, app.indexOf("const languageButtons")),
@@ -27,23 +28,33 @@ vm.runInContext(
 );
 const dictionaries = vm.runInContext("translations", dictionaryContext);
 
-test("feature demos link to playable tours, the interactive example and open starter tasks", () => {
-  const gallery = html.match(/<section[^>]*id="demo-highlights"[\s\S]*?<\/section>/)?.[0] ?? "";
-  assert.match(hero, /href="#demo-highlights"/);
-  for (const id of ["fleet-promo", "floating-hud-promo"]) {
-    assert.ok(gallery.includes(`href="#${id}"`));
-    const figure = html.match(new RegExp(`<figure[^>]*id="${id}"[\\s\\S]*?</figure>`))?.[0];
-    assert.match(figure ?? "", /<video\s+controls/);
+test("workbench tours have navigable destinations without JavaScript", () => {
+  for (const id of ["workbench-demo", "session-handoff", "floating-hud"]) {
+    assert.ok(workbench.includes(`href="#${id}"`), id);
+    assert.match(workbench, new RegExp(`<figure[^>]*id="${id}"[^>]*aria-labelledby="([^"]+)"`));
   }
-  assert.match(gallery, /href="#ai-control"/);
-  assert.match(gallery, /href="https:\/\/www\.termexo\.com\/demo\/"/);
-  assert.match(gallery, /is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22/);
-  for (const [, key] of gallery.matchAll(/data-i18n="([^"]+)"/g)) {
-    for (const lang of ["en", "zh"]) assert.ok(dictionaries[lang][key]?.trim(), key);
+  const recordings = {
+    "fleet-promo": "assets/fleet-deck-tour.mp4",
+    "floating-hud-promo": "assets/floating-hud-tour.mp4",
+  };
+  for (const [id, recording] of Object.entries(recordings)) {
+    const start = html.lastIndexOf("<", html.indexOf(`id="${id}"`));
+    const player = html.slice(start, html.indexOf("</video>", start));
+    assert.match(player, /<video\b[^>]*\bcontrols\b/);
+    assert.match(player, /preload="none"/);
+    assert.doesNotMatch(player, /\bautoplay\b/);
+    const src = player.match(/<source\s+src="([^"]+)"/)?.[1];
+    assert.equal(src?.split("?")[0], recording, id);
+    assert.match(src ?? "", /\?v=[a-f0-9]{12}$/);
+  }
+  assert.match(html, /id="ai-control"/);
+  assert.match(html, /is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22/);
+  for (const [, key] of html.matchAll(/data-i18n(?:-alt|-aria)?="([^"]+)"/g)) {
+    for (const lang of ["en", "zh"]) assert.ok(dictionaries[lang][key]?.trim(), `${lang}: ${key}`);
   }
 });
 
-test("desktop and phone workflow have complete bilingual copy and honest boundaries", () => {
+test("the introduction offers localized actions and leads into the recorded workbench", () => {
   assert.ok(hero.length > 0);
   const keys = [...hero.matchAll(/data-i18n="([^"]+)"/g)].map(
     (match) => match[1],
@@ -51,33 +62,17 @@ test("desktop and phone workflow have complete bilingual copy and honest boundar
   for (const lang of ["en", "zh"]) {
     for (const key of keys)
       assert.ok(dictionaries[lang][key]?.trim(), `${lang}: ${key}`);
-    assert.match(
-      dictionaries[lang].sceneCaption,
-      /illustration|示意/,
-    );
-    assert.match(dictionaries[lang].demoCaption, /v0\.10\.6/);
-    assert.match(dictionaries[lang].demoCaption, /Antigravity/);
-    assert.match(dictionaries[lang].demoCaption, /Waiting intervals are cut|已剪去等待片段/);
   }
-  assert.match(dictionaries.zh.heroLine1, /AI.*Agent/);
-  assert.match(dictionaries.en.heroLine1, /AI.*agents/);
-  assert.match(dictionaries.zh.heroLead, /MCP.*读回实际输出/);
-  assert.match(dictionaries.en.heroLead, /MCP.*read their real output/i);
-  assert.match(hero, /data-i18n="heroDownload"/);
+  assert.match(hero, /href="https:\/\/github\.com\/gemron\/Termexo\/releases\/latest"/);
   assert.match(hero, /href="https:\/\/www\.termexo\.com\/demo\/"/);
   assert.doesNotMatch(
     hero,
     /termexo agent status|7 agents active|Nothing leaves your PC/,
   );
-  const scene = hero.slice(
-    hero.indexOf("<figure"),
-    hero.indexOf("</figure>") + "</figure>".length,
-  );
-  assert.match(scene, /class="launch-window"/);
-  assert.match(scene, /class="launch-phone"/);
-  assert.match(scene, /href="#remote-relay"/);
-  assert.match(scene, /aria-labelledby="scene-caption"/);
-  assert.match(scene, /id="scene-caption"/);
+  assert.match(hero, /assets\/terminal-stack\.webp/);
+  assert.match(workbench, /id="workbench-demo"/);
+  assert.match(workbench, /assets\/workspace-tour\.webp/);
+  assert.match(workbench, /assets\/workspace-tour\.mp4/);
 });
 
 test("remote guide follows language changes and preserves the remote chapter", () => {
@@ -132,14 +127,22 @@ test("static homepage links resolve and real demo artwork is used in social prev
     else assert.ok(existsSync(new URL(link.split(/[?#]/)[0], site)), link);
   }
   assert.match(html, /href="guide.en.html#remote"\s+data-i18n="relaySetup"/);
-  assert.match(html, /property="og:image"\s+content="https:\/\/www.termexo.com\/assets\/termexo-workbench-demo.png\?v=[a-f0-9]{12}"/);
-  assert.match(html, /<video controls playsinline preload="none" poster="assets\/termexo-hero-desktop.webp\?v=[a-f0-9]{12}"/);
-  assert.match(html, /<source src="assets\/termexo-workbench-demo.mp4\?v=[a-f0-9]{12}" type="video\/mp4"/);
-  assert.match(hero, /href="https:\/\/github\.com\/gemron\/Termexo\/releases\/latest"/);
+  const ogImage = html.match(/property="og:image"\s+content="([^"]+)"/)?.[1];
+  assert.match(ogImage ?? "", /^https:\/\/www\.termexo\.com\/assets\/workspace-tour\.webp\?v=[a-f0-9]{12}$/);
+  assert.ok(existsSync(new URL(new URL(ogImage).pathname.slice(1), site)));
+  const twitterImage = html.match(/name="twitter:image"\s+content="([^"]+)"/)?.[1];
+  assert.equal(twitterImage, ogImage);
+  const video = workbench.match(/<video\b[^>]*>[\s\S]*?<\/video>/)?.[0] ?? "";
+  assert.match(video, /\bplaysinline\b/);
+  assert.match(video, /\bcontrols\b/);
+  assert.match(video, /preload="none"/);
+  assert.doesNotMatch(video, /\bautoplay\b/);
+  assert.match(video, /poster="assets\/workspace-tour\.webp\?v=[a-f0-9]{12}"/);
+  assert.match(video, /assets\/workspace-tour\.mp4\?v=[a-f0-9]{12}/);
 });
 
 test("homepage asset versions match their content so returning visitors fetch new translations", () => {
-  for (const asset of ["app.js", "styles.css", "home.css", "assets/termexo-fiber.webp", "assets/termexo-hero-desktop.webp", "assets/termexo-hero-phone.webp", "assets/termexo-workbench-demo.mp4", "assets/termexo-workbench-demo.png"]) {
+  for (const asset of ["app.js", "home.css", "assets/terminal-stack.webp", "assets/workspace-tour.webp", "assets/workspace-tour.mp4", "assets/session-handoff.webp", "assets/floating-hud.webp", "assets/floating-hud-tour.mp4", "assets/fleet-deck-tour.webp", "assets/fleet-deck-tour.mp4"]) {
     // Match Git's normalized text content across LF and CRLF checkouts.
     const bytes = readFileSync(new URL(asset, site));
     const contents = /\.(js|css)$/.test(asset) ? bytes.toString('utf8').replace(/\r\n/g, "\n") : bytes;
@@ -152,13 +155,13 @@ test("homepage asset versions match their content so returning visitors fetch ne
   }
 });
 
-test("every use-case label switches to Chinese and back, including the direction heading", () => {
+test("project workflow labels switch to Chinese and back, including the heading", () => {
   const start = html.indexOf('id="solutions"');
-  const section = html.slice(start, html.indexOf("</section>", start));
+  const section = html.slice(start, html.indexOf("</article>", start));
   const elements = [...section.matchAll(/data-i18n="([^"]+)"/g)].map((match) => ({
     dataset: { i18n: match[1] }, textContent: "",
   }));
-  assert.ok(elements.some((element) => element.dataset.i18n === "solutionsIndex"));
+  assert.ok(elements.some((element) => element.dataset.i18n === "solutionsTitle"));
   const context = vm.createContext({
     document: {
       documentElement: {}, querySelector: () => null,
@@ -176,5 +179,5 @@ test("every use-case label switches to Chinese and back, including the direction
       assert.equal(element.textContent, dictionaries[lang][key]);
     }
   }
-  assert.equal(elements.find((element) => element.dataset.i18n === "solutionsIndex").textContent, "项目方向 / 解决方案场景");
+  assert.match(elements.find((element) => element.dataset.i18n === "solutionsTitle").textContent, /[\u3400-\u9fff]/);
 });
