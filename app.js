@@ -2,7 +2,7 @@ const translations = {
   "en": {
     "skip": "Skip to content",
     "navWorkbench": "Workbench",
-    "navTools": "Features",
+    "navTools": "Try it",
     "navGuide": "User guide",
     "menuLabel": "Menu",
     "eyebrow": "Local-first · Open source",
@@ -20,16 +20,66 @@ const translations = {
     "handoffAlt": "Agent, model and account selectors in Termexo’s session handoff window",
     "handoffCaption": "Development preview · From Claude Code to Codex in the same project.",
     "hudCaption": "Floating HUD · Sample notifications and activity.",
-    "toolsLabel": "Around the terminal",
-    "toolsTitle": "Projects and remote access.",
-    "remoteTitle": "Reconnect from your phone.",
-    "remoteIntro": "Leave Termexo running on your desktop. Connect through your LAN, VPN or self-hosted relay to read the same terminal and send your next reply.",
+    "focusArea": "Explore handoff settings",
+    "focusAgent": "Agent",
+    "focusModel": "Model & account",
+    "focusContext": "Context",
+    "explainAgent": "Switch from Claude to Codex. Codex starts a new session with the available conversation.",
+    "explainModel": "Choose a model and a signed-in account for the receiving CLI, or keep its defaults.",
+    "explainContext": "In the development build, handing off a live terminal also includes its recent output.",
+    "stageReplay": "Reset example",
+    "toolsHint": "Open the Codex alert, check the patch, then run the tests from the phone.",
+    "gitGuide": "How Git compares changes",
+    "stageTabs": "Example terminals",
+    "stageProblem": "Uploads fail on a brief disconnect.",
+    "stageAnswer": "Updated the retry limit. An upload can now make three attempts.",
+    "stageEditing": "Edited",
+    "stageNotice": "Go to the Codex terminal",
+    "stageWaiting": "Needs a reply",
+    "stageBusy": "Running tests",
+    "stageDone": "3 tests passed",
+    "stageReview": "Review diff",
+    "stageHide": "Hide diff",
+    "stageQuestion": "Run the upload tests now?",
+    "stageControl": "Control",
+    "stageRead": "Read only",
+    "stageControlLabel": "Allow input in this phone example",
+    "stageRun": "Run tests",
+    "stageAgain": "Run again",
+    "stageSent": "Run the upload tests.",
+    "stageMobileLabel": "Remote terminal example",
+    "stageConnection": "Connected",
+    "stageSee": "Turn on control to reply",
+    "stageFinal": "All three tests passed.",
+    "stagePatch": "Change the number of upload attempts from 1 to 3.",
+    "stageSide": "Session diff",
+    "stageInfo": "Local example only. No commands are run.",
+    "stagePrivacy": "Your CLI runs on your machine. You choose whether to enable remote access and MCP.",
+    "stageMark": "Windows, macOS and Linux installers on GitHub",
+    "installPlatform": "Choose your desktop platform",
+    "installWindows": "In Assets, choose the EXE installer or the MSI for deployment. Run it and follow the prompts.",
+    "installWindowsSpecs": "Windows 10 build 17763 or later · WebView2 Chromium 111+",
+    "installMac": "In Assets, choose aarch64 for Apple silicon or x64 for Intel. Open the DMG and drag Termexo into Applications.",
+    "installMacSpecs": "macOS 12 or later · Apple silicon or Intel",
+    "installLinux": "In Assets, choose amd64 for x64 or arm64 for ARM64. Open the .deb with your package installer.",
+    "installLinuxSpecs": "Linux desktop · glibc, GTK 3 and WebKitGTK 4.1",
+    "installRelease": "Find installers on GitHub",
+    "installNpx": "Or launch with npm",
+    "installAccountQ": "Do I need a Termexo account?",
+    "installAccountA": "No. Open a local terminal straight away. To use an agent, sign in to its CLI or connect your model provider with an API key.",
+    "installStartQ": "How do I start my first session?",
+    "installStartA": "Choose a project folder for your workspace. In Settings → Install & update, check your CLI. Then select New and choose the agent you want to run.",
+    "installGuide": "First session guide",
+    "toolsLabel": "Interactive example · Upload retry",
+    "toolsTitle": "One fix, three views.",
+    "remoteTitle": "Reply from your phone.",
+    "remoteIntro": "Keep Termexo open on your computer. Use a control link to reply in the same terminal, or a read-only link to follow along.",
     "relaySetup": "Read the connection guide ↗",
-    "solutionsTitle": "Give each project a home.",
-    "projectIntro": "Group terminals by project, assign a task from the board and inspect the changes in Git before moving on.",
+    "solutionsTitle": "Jump to the right terminal.",
+    "projectIntro": "Run several CLIs in one project. Click a floating alert to jump straight to the agent waiting for you.",
     "workGuide": "Explore workspaces",
-    "localTitle": "Run it on your machine.",
-    "localIntro": "Your CLI runs in a local terminal with the account and model you choose. You decide when to enable remote access or connect another tool through MCP.",
+    "localTitle": "Review the patch.",
+    "localIntro": "Compare files against Git HEAD when the terminal started. Changes made by other tools in the same worktree show up too.",
     "privacyGuide": "Read about local data",
     "mcpIndex": "Termexo MCP",
     "mcpTitle": "From prompt to output.",
@@ -110,7 +160,7 @@ const translations = {
   "zh": {
     "skip": "跳到主要内容",
     "navWorkbench": "工作台",
-    "navTools": "功能",
+    "navTools": "互动体验",
     "navGuide": "使用说明",
     "menuLabel": "菜单",
     "eyebrow": "本地优先 · 开源",
@@ -128,16 +178,66 @@ const translations = {
     "handoffAlt": "Termexo 会话交接窗口中的 Agent、模型和账号选择器",
     "handoffCaption": "开发预览 · 在同一项目中从 Claude Code 交接给 Codex。",
     "hudCaption": "悬浮状态窗 · 使用示例通知和活动数据。",
-    "toolsLabel": "终端之外",
-    "toolsTitle": "工作区与远程访问。",
-    "remoteTitle": "手机也能接着用。",
-    "remoteIntro": "让桌面端保持运行。通过局域网、VPN 或自托管中继连接，在手机上查看同一个终端并回复。",
+    "focusArea": "探索交接设置",
+    "focusAgent": "接手 Agent",
+    "focusModel": "模型与账号",
+    "focusContext": "上下文",
+    "explainAgent": "从 Claude 切到 Codex，后者会读入可用的对话记录并新开会话。",
+    "explainModel": "给接手的 CLI 指定模型和已登录的账号，也可以保留默认配置。",
+    "explainContext": "开发版从当前终端交接时，还会带上最近的终端输出。",
+    "stageReplay": "重置示例",
+    "toolsHint": "点开 Codex 提醒，核对改动，再从手机发起测试。",
+    "gitGuide": "了解 Git 对比方式",
+    "stageTabs": "示例终端",
+    "stageProblem": "网络闪断时，图片就传不上去了。",
+    "stageAnswer": "已调整上传次数。网络闪断后会重试，最多尝试三次。",
+    "stageEditing": "已修改",
+    "stageNotice": "回到 Codex 终端",
+    "stageWaiting": "等待回复",
+    "stageBusy": "测试中",
+    "stageDone": "3 项测试通过",
+    "stageReview": "查看差异",
+    "stageHide": "收起差异",
+    "stageQuestion": "现在运行上传测试吗？",
+    "stageControl": "可控制",
+    "stageRead": "只读",
+    "stageControlLabel": "允许在示例手机上输入",
+    "stageRun": "运行测试",
+    "stageAgain": "再跑一次",
+    "stageSent": "运行上传测试。",
+    "stageMobileLabel": "手机远程终端示例",
+    "stageConnection": "已连接",
+    "stageSee": "切换为可控制后即可回复",
+    "stageFinal": "三项测试全部通过。",
+    "stagePatch": "将上传尝试次数从 1 改为 3。",
+    "stageSide": "会话差异",
+    "stageInfo": "仅为页面示例，不会执行命令。",
+    "stagePrivacy": "CLI 在本机运行，远程访问和 MCP 由你选择是否开启。",
+    "stageMark": "在 GitHub 上查看 Windows、macOS 和 Linux 安装包",
+    "installPlatform": "选择桌面系统",
+    "installWindows": "在 Assets 中下载 EXE 安装程序，批量部署可选 MSI。双击安装包，按提示完成安装。",
+    "installWindowsSpecs": "Windows 10 内部版本 17763 及以上 · WebView2 Chromium 111+",
+    "installMac": "在 Assets 中，Apple 芯片选 aarch64，Intel 芯片选 x64。打开 DMG，将 Termexo 拖入「应用程序」。",
+    "installMacSpecs": "macOS 12 及以上 · Apple 芯片或 Intel 处理器",
+    "installLinux": "在 Assets 中，x64 选 amd64，ARM64 选 arm64。用系统的安装工具打开 .deb 文件。",
+    "installLinuxSpecs": "Linux 图形桌面 · glibc、GTK 3 和 WebKitGTK 4.1",
+    "installRelease": "前往 GitHub 下载最新版",
+    "installNpx": "或使用 npm 启动",
+    "installAccountQ": "需要注册 Termexo 账号吗？",
+    "installAccountA": "无需注册，打开即可使用本地终端。要使用 Agent，请登录对应的 CLI，或配置模型服务商的 API Key。",
+    "installStartQ": "怎么开始第一次会话？",
+    "installStartA": "选择项目文件夹创建工作区，在「设置 → 安装与更新」中检查 CLI。点击「新建」，选择要运行的 Agent。",
+    "installGuide": "首次使用指南",
+    "toolsLabel": "互动示例 · 上传重试",
+    "toolsTitle": "一次修复，三种视角。",
+    "remoteTitle": "离开电脑，照样能回复。",
+    "remoteIntro": "电脑保持运行并开启远程访问。手机用控制链接就能在同一终端回复，只读链接则用来看进度。",
     "relaySetup": "查看连接步骤 ↗",
-    "solutionsTitle": "每个项目，各就各位。",
-    "projectIntro": "按项目组织终端，从看板分配任务，在 Git 视图里检查改动，再继续下一步。",
+    "solutionsTitle": "一键回到对应终端。",
+    "projectIntro": "同一项目里可以并行运行多个 CLI。点悬浮窗里的提醒，直接回到等你回复的终端。",
     "workGuide": "了解工作区",
-    "localTitle": "在自己的电脑上运行。",
-    "localIntro": "CLI 使用你选择的账号和模型，在本地终端运行。由你决定何时启用远程访问，或通过 MCP 接入其他工具。",
+    "localTitle": "看清这一轮改了什么。",
+    "localIntro": "对照终端启动时的 Git HEAD 查看差异。同一工作树里其他工具的改动也会显示。",
     "privacyGuide": "了解本地数据",
     "mcpIndex": "Termexo MCP",
     "mcpTitle": "从指令到结果。",
@@ -402,6 +502,7 @@ if ("IntersectionObserver" in window) {
     for (const entry of entries) entry.target.classList.toggle("offscreen", !entry.isIntersecting);
   });
   sections.observe(hero);
+  sections.observe(document.querySelector(".workshop"));
   sections.observe(document.querySelector(".handoff-story"));
   const pauseHiddenFilms = new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -421,7 +522,7 @@ if ("IntersectionObserver" in window) {
       }
     }
   }, { threshold: 0.08 });
-  document.querySelectorAll(".agent-strip, .handoff-story, .feature-grid article, .mcp-demo, .fleet-layout").forEach((element) => enters.observe(element));
+  document.querySelectorAll(".agent-strip, .handoff-story, .stage-grid, .mcp-demo, .fleet-layout").forEach((element) => enters.observe(element));
 }
 document.addEventListener("visibilitychange", () => {
   document.documentElement.classList.toggle("page-hidden", document.hidden);
@@ -556,6 +657,25 @@ document.querySelector("[data-play-handoff]").addEventListener("click", (event) 
   tourTabs[index].focus({ preventScroll: true });
   startFilms[index]();
 });
+
+// The highlight follows the actual controls in the development screenshot.
+const handoffGuide = document.querySelector(".handoff-picture");
+const focusButtons = handoffGuide.querySelectorAll("[data-focus-part]");
+const focusNotes = handoffGuide.querySelectorAll("[data-focus-note]");
+function highlightHandoff(part) {
+  handoffGuide.dataset.part = part;
+  for (const control of focusButtons) {
+    control.setAttribute("aria-pressed", String(control.dataset.focusPart === part));
+  }
+  for (const note of focusNotes) {
+    note.setAttribute("aria-hidden", String(note.dataset.focusNote !== part));
+  }
+}
+for (const button of focusButtons) {
+  button.addEventListener("click", () => highlightHandoff(button.dataset.focusPart));
+}
+handoffGuide.querySelector(".handoff-inspector").hidden = false;
+highlightHandoff("agent");
 
 const viewer = document.querySelector(".image-viewer");
 if (typeof viewer.showModal === "function") {

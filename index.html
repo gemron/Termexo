@@ -49,7 +49,9 @@
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
-    <link rel="stylesheet" href="home.css?v=f522e8fce6cc" />
+    <link rel="stylesheet" href="home.css?v=b349dfc0275b" />
+    <link rel="stylesheet" href="workshop.css?v=0d76ffe5fbe6" />
+    <link rel="stylesheet" href="install.css?v=4b31648f6980" />
     <noscript
       ><style>
         .header-actions,
@@ -77,8 +79,10 @@
         }
       </style></noscript
     >
-    <script src="app.js?v=95829b10aa92" defer></script>
-    <script src="signals.js?v=a6dc1557d4e3" defer></script>
+    <script src="app.js?v=a294237b5ded" defer></script>
+    <script src="signals.js?v=c7f80aba90ca" defer></script>
+    <script src="workshop.js?v=da777f3b7999" defer></script>
+    <script src="install.js?v=5936e467ac42" defer></script>
     <script src="analytics.js" defer></script>
   </head>
   <body class="home-page">
@@ -90,8 +94,8 @@
         >
         <nav id="siteNav" class="nav-links" data-nav aria-label="Navigation">
           <a href="#workbench" data-i18n="navWorkbench">Workbench</a>
+          <a href="#capabilities" data-i18n="navTools">Try it</a>
           <a href="#handoff-guide" data-i18n="handoffLabel">Session handoff</a>
-          <a href="#capabilities" data-i18n="navTools">Features</a>
           <a href="#ai-control">MCP</a>
           <a href="#fleet">Fleet</a>
           <a href="guide.en.html" data-i18n="navGuide">User guide</a>
@@ -144,12 +148,18 @@
               <a class="button primary" href="https://www.termexo.com/demo/"
                 ><span data-i18n="heroDemo">Try the live demo</span> <span aria-hidden="true">↗</span></a
               >
-              <a class="button border" href="https://github.com/gemron/Termexo/releases/latest"
+              <a class="button border" href="#download"
                 ><span data-i18n="heroDownload">Download Termexo</span> <span aria-hidden="true">↓</span></a
               >
             </div>
             <div class="hero-meta">
-              <p class="platform-meta">Windows <span>·</span> macOS <span>·</span> Linux</p>
+              <a
+                class="platform-meta"
+                href="https://github.com/gemron/Termexo/releases/latest"
+                data-i18n-aria="stageMark"
+                aria-label="Windows, macOS and Linux installers on GitHub"
+                >Windows <span>·</span> macOS <span>·</span> Linux ↗</a
+              >
               <button type="button" data-motion-toggle aria-pressed="false">
                 <span class="motion-icon" aria-hidden="true">Ⅱ</span>
                 <span data-motion-label>Pause motion</span>
@@ -298,6 +308,301 @@
         </div>
       </section>
 
+      <section id="capabilities" class="workshop" aria-labelledby="features-title" data-phase="ready">
+        <div class="shell">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow" data-i18n="toolsLabel">Interactive example · Upload retry</p>
+              <h2 id="features-title" data-i18n="toolsTitle">One fix, three views.</h2>
+            </div>
+            <div class="stage-controls" hidden>
+              <p data-i18n="toolsHint">
+                Open the Codex alert, check the patch, then run the tests from the phone.
+              </p>
+              <button type="button" data-stage-replay>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 4v6h6M3 10a9 9 0 1 1 2 8" /></svg
+                ><span data-i18n="stageReplay">Reset example</span>
+              </button>
+            </div>
+          </div>
+          <div class="stage-grid">
+            <article id="solutions">
+              <div class="stage-art terminal-art">
+                <button type="button" class="stage-alert" data-show-codex disabled>
+                  <img src="assets/agent-codex.svg" width="22" height="22" alt="" /><b>Codex CLI</b>
+                  <span class="stage-state" data-stage-state>Needs a reply</span>
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="16"
+                    height="16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.7"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M6 18 18 6M6 6h12v12" />
+                  </svg>
+                </button>
+                <div class="stage-console">
+                  <div
+                    class="stage-switch"
+                    role="group"
+                    aria-label="Example terminals"
+                    data-i18n-aria="stageTabs"
+                  >
+                    <button type="button" aria-pressed="true" data-session="claude" disabled>
+                      <img src="assets/agent-claude.svg" width="17" height="17" alt="" />Claude Code
+                    </button>
+                    <button type="button" aria-pressed="false" data-session="codex" disabled>
+                      <img src="assets/agent-codex.svg" width="17" height="17" alt="" />Codex CLI
+                    </button>
+                  </div>
+                  <div class="stage-log" data-log="claude">
+                    <div class="stage-prompt">
+                      <span data-i18n="stageProblem">Uploads fail on a brief disconnect.</span>
+                    </div>
+                    <div>
+                      <span data-i18n="stageAnswer"
+                        >Updated the retry limit. An upload can now make three attempts.</span
+                      >
+                    </div>
+                    <div class="stage-edit">
+                      <span data-i18n="stageEditing">Edited</span> <b>upload.ts</b> <i>+1</i> <s>−1</s>
+                    </div>
+                  </div>
+                  <div class="stage-log" data-log="codex" hidden>
+                    <div data-i18n="stageQuestion">Run the upload tests now?</div>
+                    <div class="stage-prompt" data-after-send hidden>
+                      <span data-i18n="stageSent">Run the upload tests.</span>
+                    </div>
+                    <div data-after-send hidden><code>$ npm test upload</code></div>
+                    <div class="stage-tests" data-after-send hidden>
+                      <span>upload</span><span>retry</span><span>timeout</span>
+                    </div>
+                  </div>
+                  <div class="stage-status">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 3v13m0 0a3 3 0 1 0 .1 0H6Zm2 0c0-7 10-2 10-9m0 0a2.8 2.8 0 1 0-.1 0H18Z" />
+                    </svg>
+                    fix/upload <span data-i18n="stageConnection">Connected</span>
+                  </div>
+                </div>
+              </div>
+              <div class="stage-text">
+                <h3 data-i18n="solutionsTitle">Jump to the right terminal.</h3>
+                <p data-i18n="projectIntro">
+                  Run several CLIs in one project. Click a floating alert to jump straight to the agent
+                  waiting for you.
+                </p>
+                <a href="guide.en.html#workbench" data-guide-chapter="workbench"
+                  ><span data-i18n="workGuide">Explore workspaces</span> ↗</a
+                >
+              </div>
+            </article>
+            <article id="session-diff">
+              <div class="stage-art patch-art">
+                <div class="stage-revision">
+                  <div class="stage-change">
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M6 3v13m0 0a3 3 0 1 0 .1 0H6Zm2 0c0-7 10-2 10-9m0 0a2.8 2.8 0 1 0-.1 0H18Z" />
+                    </svg>
+                    <span data-i18n="stageSide">Session diff</span><small>HEAD</small>
+                  </div>
+                  <div class="stage-tree" aria-hidden="true">
+                    <svg viewBox="0 0 240 92" fill="none">
+                      <path d="M0 61H240" stroke="#b0bfb4" stroke-dasharray="4 4" />
+                      <path
+                        d="M20 61H68Q85 61 99 44T130 27H216"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        pathLength="1"
+                      />
+                      <g stroke="#64937b" fill="#fcfff4" stroke-width="2">
+                        <circle cx="21" cy="61" r="5" />
+                        <circle cx="66" cy="61" r="5" />
+                        <circle cx="149" cy="27" r="5" />
+                      </g>
+                      <circle cx="214" cy="27" r="16" fill="#92c355" opacity=".25" />
+                      <circle cx="214" cy="27" r="7" fill="#426b36" stroke="#fbffde" stroke-width="2" />
+                      <text x="10" y="34">main</text>
+                      <text x="138" y="83">fix/upload</text>
+                    </svg>
+                  </div>
+                  <div class="stage-file">upload.ts <i>+1</i> <s>−1</s></div>
+                  <div id="sample-diff" hidden>
+                    <code>− maxAttempts: <strong>1</strong></code>
+                    <code>+ maxAttempts: <strong>3</strong></code>
+                  </div>
+                  <button
+                    data-diff-toggle
+                    type="button"
+                    aria-expanded="false"
+                    aria-controls="sample-diff"
+                    disabled
+                  >
+                    <span>Review diff</span
+                    ><svg
+                      viewBox="0 0 24 24"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="stage-text">
+                <h3 data-i18n="localTitle">Review the patch.</h3>
+                <p data-i18n="localIntro">
+                  Compare files against Git HEAD when the terminal started. Changes made by other tools in the
+                  same worktree show up too.
+                </p>
+                <a href="guide.en.html#tasks" data-guide-chapter="tasks"
+                  ><span data-i18n="gitGuide">How Git compares changes</span> ↗</a
+                >
+              </div>
+            </article>
+            <article id="remote-relay">
+              <div class="stage-art phone-art">
+                <div
+                  class="stage-phone"
+                  role="group"
+                  data-i18n-aria="stageMobileLabel"
+                  aria-label="Remote terminal example"
+                >
+                  <div class="phone-top" aria-hidden="true">
+                    09:41
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="15"
+                      height="15"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 8q9-8 18 0M6 12q6-5 12 0m-9 4q3-3 6 0m-3 4h.1" />
+                    </svg>
+                  </div>
+                  <div class="phone-agent">
+                    <img src="assets/agent-codex.svg" width="17" height="17" alt="" />Codex CLI
+                    <button
+                      role="switch"
+                      data-allow-control
+                      type="button"
+                      aria-checked="true"
+                      aria-label="Allow input in this phone example"
+                      data-i18n-aria="stageControlLabel"
+                      disabled
+                    >
+                      <span>Control</span><i></i>
+                    </button>
+                  </div>
+                  <div class="phone-transcript">
+                    <code>~/studio · fix/upload</code>
+                    <span data-i18n="stageQuestion">Run the upload tests now?</span>
+                    <div class="stage-prompt" data-after-send hidden>
+                      <span data-i18n="stageSent">Run the upload tests.</span>
+                    </div>
+                    <div class="stage-tests" data-after-send hidden>
+                      <span>upload</span><span>retry</span><span>timeout</span>
+                    </div>
+                    <span class="stage-state" data-stage-state>Needs a reply</span>
+                  </div>
+                  <button type="button" data-run-tests disabled>
+                    <span>Run tests</span
+                    ><svg
+                      viewBox="0 0 24 24"
+                      width="17"
+                      height="17"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4 12h16m-6-6 6 6-6 6" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="stage-text">
+                <h3 data-i18n="remoteTitle">Reply from your phone.</h3>
+                <p data-i18n="remoteIntro">
+                  Keep Termexo open on your computer. Use a control link to reply in the same terminal, or a
+                  read-only link to follow along.
+                </p>
+                <a href="guide.en.html#remote" data-i18n="relaySetup">Read the connection guide ↗</a>
+              </div>
+            </article>
+            <div class="stage-wire" aria-hidden="true"><i></i></div>
+          </div>
+          <div id="principles" class="stage-note">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8.5 11.5l2.5 2.5 5-5" />
+            </svg>
+            <span data-i18n="stagePrivacy"
+              >Your CLI runs on your machine. You choose whether to enable remote access and MCP.</span
+            ><a href="guide.en.html#privacy" data-guide-chapter="privacy"
+              ><span data-i18n="privacyGuide">Read about local data</span> ↗</a
+            >
+            <small data-i18n="stageInfo">Local example only. No commands are run.</small>
+          </div>
+          <span class="stage-announcement" aria-live="polite" aria-atomic="true"></span>
+        </div>
+      </section>
       <section id="handoff-guide" class="handoff-story shell" aria-labelledby="handoff-title">
         <div class="story-copy">
           <p class="eyebrow" data-i18n="handoffLabel">Session handoff</p>
@@ -332,6 +637,31 @@
           </div>
         </div>
         <figure class="handoff-picture">
+          <div class="handoff-inspector" hidden>
+            <div
+              class="focus-choices"
+              role="group"
+              data-i18n-aria="focusArea"
+              aria-label="Explore handoff settings"
+            >
+              <button type="button" data-focus-part="agent" data-i18n="focusAgent">Agent</button>
+              <button type="button" data-focus-part="model" data-i18n="focusModel">
+                Model &amp; account
+              </button>
+              <button type="button" data-focus-part="context" data-i18n="focusContext">Context</button>
+            </div>
+            <div class="focus-notes" aria-live="polite" aria-atomic="true">
+              <p data-focus-note="agent" data-i18n="explainAgent">
+                Switch from Claude to Codex. Codex starts a new session with the available conversation.
+              </p>
+              <p aria-hidden="true" data-focus-note="model" data-i18n="explainModel">
+                Choose a model and a signed-in account for the receiving CLI, or keep its defaults.
+              </p>
+              <p aria-hidden="true" data-focus-note="context" data-i18n="explainContext">
+                In the development build, handing off a live terminal also includes its recent output.
+              </p>
+            </div>
+          </div>
           <a
             href="assets/session-handoff.webp?v=850b9b4c9af2"
             aria-label="Enlarge handoff settings"
@@ -369,49 +699,6 @@
             />
           </div>
         </dialog>
-      </section>
-      <section id="capabilities" class="feature-band" aria-labelledby="features-title">
-        <div class="shell">
-          <div class="section-heading">
-            <div>
-              <p class="eyebrow"><span data-i18n="toolsLabel">Around the terminal</span></p>
-              <h2 id="features-title" data-i18n="toolsTitle">Projects and remote access.</h2>
-            </div>
-          </div>
-          <div class="feature-grid">
-            <article id="remote-relay">
-              <div class="feature-mark" aria-hidden="true">⌁</div>
-              <h3 data-i18n="remoteTitle">Reconnect from your phone.</h3>
-              <p data-i18n="remoteIntro">
-                Leave Termexo running on your desktop. Connect through your LAN, VPN or self-hosted relay to
-                read the same terminal and send your next reply.
-              </p>
-              <a href="guide.en.html#remote" data-i18n="relaySetup">Read the connection guide ↗</a>
-            </article>
-            <article id="solutions">
-              <div class="feature-mark" aria-hidden="true">⌘</div>
-              <h3 data-i18n="solutionsTitle">Give each project a home.</h3>
-              <p data-i18n="projectIntro">
-                Group terminals by project, assign a task from the board and inspect the changes in Git before
-                moving on.
-              </p>
-              <a href="guide.en.html#workbench" data-guide-chapter="workbench"
-                ><span data-i18n="workGuide">Explore workspaces</span> ↗</a
-              >
-            </article>
-            <article id="principles">
-              <div class="feature-mark" aria-hidden="true">⌾</div>
-              <h3 data-i18n="localTitle">Run it on your machine.</h3>
-              <p data-i18n="localIntro">
-                Your CLI runs in a local terminal with the account and model you choose. You decide when to
-                enable remote access or connect another tool through MCP.
-              </p>
-              <a href="guide.en.html#privacy" data-guide-chapter="privacy"
-                ><span data-i18n="privacyGuide">Read about local data</span> ↗</a
-              >
-            </article>
-          </div>
-        </div>
       </section>
       <section class="section shell mcp-section" id="ai-control" aria-labelledby="mcp-title">
         <div class="section-heading reveal">
@@ -690,27 +977,122 @@
           </details>
         </div>
       </section>
-      <section class="install shell" id="download">
-        <div>
+      <section class="install shell" id="download" aria-labelledby="download-title">
+        <div class="install-intro">
           <p class="eyebrow"><span data-i18n="installLabel">Get Termexo</span></p>
-          <h2 data-i18n="installTitle">Open your workbench.</h2>
+          <h2 id="download-title" data-i18n="installTitle">Open your workbench.</h2>
           <p data-i18n="installIntro">
             Download the desktop app or launch it with npm. Termexo is open source under the MIT license.
           </p>
         </div>
+
         <div class="install-options">
+          <div
+            class="install-platforms"
+            data-install-tabs
+            aria-label="Choose your desktop platform"
+            data-i18n-aria="installPlatform"
+          >
+            <a href="#install-windows" id="platform-windows" data-platform="windows">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+                <path d="M2 2h9.1v9.1H2zm10.9 0H22v9.1h-9.1zM2 12.9h9.1V22H2zm10.9 0H22V22h-9.1z" />
+              </svg>
+              Windows
+            </a>
+            <a href="#install-macos" id="platform-macos" data-platform="macos">
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+                <path
+                  d="M16.9 1c.1 2.7-2.2 5.1-4.7 5 .1-2.6 2.1-4.7 4.7-5Zm3.8 7.7a5.4 5.4 0 0 0 .8 9.1c-1.2 3-3 5.2-4.9 5.2-1.4 0-2.3-.9-4-.9-1.6 0-2.8.9-4 .9C5.9 23 3 17 3 12.9c0-3.8 2.4-6.5 5.7-6.5 1.5 0 2.9 1 3.8 1 1 0 2.6-1.1 4.2-1.1 1.8 0 3.2.9 4 2.4Z"
+                />
+              </svg>
+              macOS
+            </a>
+            <a href="#install-linux" id="platform-linux" data-platform="linux">
+              <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="currentColor">
+                <path
+                  fill-rule="evenodd"
+                  d="M12 1c3.3 0 4.7 2.6 4.7 5.9 0 3.7 4.2 6.3 4.2 10.2 0 1.1-.4 1.9-1 2.6l1.2 1.6c.6 1-.1 1.7-1.1 1.7l-4.2-.4-1.2-1a10 10 0 0 1-5.2 0l-1.2 1L4 23c-1 0-1.7-.7-1.1-1.7l1.2-1.6c-.6-.7-1-1.5-1-2.6 0-3.9 4.2-6.5 4.2-10.2C7.3 3.6 8.7 1 12 1Zm-2.5 8.5C8.7 12 6 14.6 6 17.6c.8-.8 1.7-.8 2.7.3l1.2 1.7c1.4.5 2.8.5 4.2 0l1.2-1.7c1-1.1 1.9-1.1 2.7-.3 0-3-2.7-5.6-3.5-8.1L12 11Zm.7-4.9c-1.3 0-1.3 3 0 3s1.3-3 0-3Zm3.6 0c-1.3 0-1.3 3 0 3s1.3-3 0-3ZM12 7.5l-1.8 1L12 9.6l1.8-1.1Z"
+                />
+              </svg>
+              Linux
+            </a>
+          </div>
+          <div class="install-panels">
+            <div id="install-windows" aria-labelledby="platform-windows">
+              <h3>Windows x64 <span>EXE / MSI</span></h3>
+              <p data-i18n="installWindows">
+                In Assets, choose the EXE installer or the MSI for deployment. Run it and follow the prompts.
+              </p>
+              <small data-i18n="installWindowsSpecs"
+                >Windows 10 build 17763 or later · WebView2 Chromium 111+</small
+              >
+            </div>
+            <div id="install-macos" aria-labelledby="platform-macos">
+              <h3>macOS <span>DMG</span></h3>
+              <p data-i18n="installMac">
+                In Assets, choose aarch64 for Apple silicon or x64 for Intel. Open the DMG and drag Termexo
+                into Applications.
+              </p>
+              <small data-i18n="installMacSpecs">macOS 12 or later · Apple silicon or Intel</small>
+            </div>
+            <div id="install-linux" aria-labelledby="platform-linux">
+              <h3>Linux <span>DEB</span></h3>
+              <p data-i18n="installLinux">
+                In Assets, choose amd64 for x64 or arm64 for ARM64. Open the .deb with your package installer.
+              </p>
+              <small data-i18n="installLinuxSpecs">Linux desktop · glibc, GTK 3 and WebKitGTK 4.1</small>
+            </div>
+          </div>
+          <a
+            class="button primary install-release"
+            data-download="desktop"
+            href="https://github.com/gemron/Termexo/releases/latest"
+            rel="noopener"
+          >
+            <span data-i18n="installRelease">Find installers on GitHub</span>
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              stroke="currentColor"
+              stroke-width="1.8"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path d="m4 16 12-12M5 4h11v11" />
+            </svg>
+          </a>
+          <div class="install-alternative">
+            <span data-i18n="installNpx">Or launch with npm</span>
+            <a href="https://www.npmjs.com/package/termexo" rel="noopener">Node.js 18.18+ ↗</a>
+          </div>
           <div class="install-command">
-            <span aria-hidden="true">$</span><code>npx termexo@latest</code
-            ><button type="button" data-copy-command>
+            <span aria-hidden="true">$</span>
+            <code>npx termexo@latest</code>
+            <button type="button" data-copy-command>
               <span data-copy-label data-i18n="copyCommand" aria-live="polite">Copy</span>
             </button>
           </div>
-          <div class="install-links">
-            <a href="https://github.com/gemron/Termexo/releases/latest"
-              ><span data-i18n="installer">Desktop installers</span> ↓</a
-            ><a href="guide.en.html" data-i18n="navGuide">User guide</a
-            ><a href="https://www.npmjs.com/package/termexo">npm ↗</a>
-          </div>
+        </div>
+
+        <div class="install-help">
+          <details>
+            <summary data-i18n="installAccountQ">Do I need a Termexo account?</summary>
+            <p data-i18n="installAccountA">
+              No. Open a local terminal straight away. To use an agent, sign in to its CLI or connect your
+              model provider with an API key.
+            </p>
+          </details>
+          <details>
+            <summary data-i18n="installStartQ">How do I start my first session?</summary>
+            <p data-i18n="installStartA">
+              Choose a project folder for your workspace. In Settings → Install & update, check your CLI. Then
+              select New and choose the agent you want to run.
+            </p>
+          </details>
+          <a class="text-link" data-guide-chapter="quick-start" href="guide.en.html#quick-start">
+            <span data-i18n="installGuide">First session guide</span> ↗
+          </a>
         </div>
       </section>
     </main>
