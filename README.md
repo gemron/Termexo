@@ -78,6 +78,8 @@ node --test scripts/website-guide.test.mjs
 
 首页参考了 [Amp](https://ampcode.com/) 把产品操作放在介绍旁边的做法。Termexo 用三段实录展示开发者如何在不同终端和 Agent 之间切换。访客可点击或用方向键切换分屏、交接和悬浮窗，也可通过锚点直达某段演示。首屏背景使用原创玻璃终端叠层插画。装饰动效可以暂停，也遵循系统的减少动态效果设置。
 
+`signals.js` 按当前演示绘制两束光，分屏时分流，交接时交汇，切到悬浮窗时向上抬起。播放首屏视频、首屏滚出视口、切到后台或开启减少动态效果时停止连续绘制。演示转场和 Claude Code 到 Codex 的交接动效在 `home.css` 中。调整这些文件后运行 `node scripts/version-website-assets.mjs`，并检查快速切换标签、暂停后刷新和键盘播放。
+
 | 官网入口 | 展示内容 |
 | --- | --- |
 | `#workbench-demo` | 工作台演示，包括分屏、标签切换和打开会话配置。终端内的输出从本地只读命令回放。 |
@@ -93,6 +95,7 @@ node --test scripts/website-guide.test.mjs
 
 ```powershell
 node --check website/app.js
+node --check website/signals.js
 node --check website/analytics.js
 node --test scripts/website-hero.test.mjs scripts/website-guide.test.mjs scripts/website-analytics.test.mjs
 ```
