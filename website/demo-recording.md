@@ -2,27 +2,29 @@
 
 ## 当前首页
 
-工作台与悬浮窗使用 Termexo 的 Angular 浏览器预览，Fleet 使用配套应用的 Mission Deck。录制脚本创建独立浏览器并点击应用的实际控件。示例项目和示例通知可以重复生成。工作台中的 Git 变更统计来自公开发行标签，终端测试输出在本地生成后回放，画面中标有 “Recorded local output”。
+首页可以切换终端分屏、Claude Code 交接给 Codex 和桌面悬浮窗三个操作预览。它们都录自 Termexo 的 Angular 浏览器预览，使用示例项目和通知。录制脚本在独立浏览器中操作应用控件。工作台的 Git 变更统计来自公开发行标签，测试输出来自本地运行记录，回放区域标有 “Recorded local output”。Fleet 展区则录自配套应用自己的 Mission Deck。
 
-| 视频 | 实际镜头 | 成片 |
+| 首页入口 | 实际镜头 | 视频文件 |
 | --- | --- | --- |
-| [工作台与交接](assets/workspace-tour.mp4) | 查看分屏、预览并选择标签、从 Claude 打开交接配置、选择 Codex 并确认 | 约 16 秒，1280 × 800 |
-| [悬浮窗](assets/floating-hud-tour.mp4) | 从紧凑状态展开活动区，查看通知，再返回活动列表 | 约 8 秒，720 × 510 |
-| [Fleet](assets/fleet-deck-tour.mp4) | 在 Mission Deck 选择架构重构预设，查看 L3 路由预测，打开并关闭示例终端抽屉 | 约 9 秒，1440 × 900 |
+| [终端分屏](index.html#workbench-demo) | 并排查看 Claude Code 和 Codex，打开切换器预览并选择标签，再从 Claude 发起交接 | [工作台全景 · 约 16 秒](assets/workspace-tour.mp4) |
+| [Claude Code → Codex 交接](index.html#session-handoff) | 从 Claude 终端菜单打开交接配置，选定 Codex 并确认，查看接手的终端 | [交接操作近景 · 约 10 秒](assets/handoff-tour.mp4) |
+| [桌面悬浮窗](index.html#floating-hud-promo) | 从紧凑状态展开活动区，查看通知，再返回活动列表 | [悬浮窗 · 约 8 秒](assets/floating-hud-tour.mp4) |
+| [Fleet 路由](index.html#fleet-promo) | 在 Mission Deck 选择架构重构预设，查看 L3 路由预测，打开并关闭示例终端抽屉 | [Fleet · 约 9 秒](assets/fleet-deck-tour.mp4) |
 
-从当前活动终端发起交接的画面来自开发版。重录工作台短片需要使用终端操作菜单中已有「交接给其他 Agent」入口的开发构建。v0.21.8 用户可从会话中心恢复会话或跨 Agent 交接上下文，操作步骤见用户指南。
+从当前终端菜单发起交接是开发版入口。重录这两段含交接的短片时，请使用终端菜单中已有「交接给其他 Agent」的构建。v0.21.8 用户可从会话中心选择已有对话，再选目标 Agent、模型和账号。[恢复与交接会话](guide.html#sessions)
 
 安装项目依赖和 FFmpeg 后，在 Termexo 仓库运行 `npm run dev`。录制 Fleet 时，在相邻的 Termexo-Fleet 仓库运行 `npm run dev`。在 Termexo 仓库另开终端执行录制。
 
 ```sh
 node apps/desktop-ui/scripts/capture-website-tour.mjs
+node apps/desktop-ui/scripts/capture-handoff-tour.mjs
 node apps/desktop-ui/scripts/capture-fleet-tour.mjs
 node scripts/version-website-assets.mjs
 ```
 
-两个预览服务默认地址分别为 `http://127.0.0.1:4200` 和 `http://127.0.0.1:4201`。可以用 `TERMEXO_URL` 和 `FLEET_PREVIEW_URL` 指定本地端口。脚本将三段 MP4 和四张 WebP 写入 `website/assets/`。重新录制后，请播放全片，确认交接的是所选 Agent，HUD 通知和 Fleet 路由变化可见，再核对两份 README 的图片链接。
+两个预览服务默认地址分别为 `http://127.0.0.1:4200` 和 `http://127.0.0.1:4201`。可以用 `TERMEXO_URL` 和 `FLEET_PREVIEW_URL` 指定本地端口。短片和 WebP 封面写入 `website/assets/`，交接近景对应 [handoff-tour.webp](assets/handoff-tour.webp)。重录后分别打开表中的四个入口，确认选中的预览与播放内容相符。交接镜头应能看清选择 Codex、确认接手和切到新终端的连续操作。
 
-首屏的 `terminal-stack.webp` 是为 Termexo 生成的概念插画，以叠放的玻璃电路板和发光的终端提示符表现多个 CLI 共用一个工作台。产品截图和录像取自上述应用界面。
+`terminal-stack.webp` 是为 Termexo 生成的概念插画。产品截图和录像取自上述应用界面。
 
 ## 历史素材 · v0.10.6 原生桌面实录
 

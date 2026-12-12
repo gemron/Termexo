@@ -34,12 +34,15 @@ test("workbench tours have navigable destinations without JavaScript", () => {
     assert.match(workbench, new RegExp(`<figure[^>]*id="${id}"[^>]*aria-labelledby="([^"]+)"`));
   }
   const recordings = {
+    "workbench-demo": "assets/workspace-tour.mp4",
+    "session-handoff": "assets/handoff-tour.mp4",
     "fleet-promo": "assets/fleet-deck-tour.mp4",
     "floating-hud-promo": "assets/floating-hud-tour.mp4",
   };
   for (const [id, recording] of Object.entries(recordings)) {
     const start = html.lastIndexOf("<", html.indexOf(`id="${id}"`));
-    const player = html.slice(start, html.indexOf("</video>", start));
+    const container = html.slice(start, html.indexOf("</video>", start));
+    const player = container.slice(container.indexOf("<video"));
     assert.match(player, /<video\b[^>]*\bcontrols\b/);
     assert.match(player, /preload="none"/);
     assert.doesNotMatch(player, /\bautoplay\b/);
@@ -47,6 +50,7 @@ test("workbench tours have navigable destinations without JavaScript", () => {
     assert.equal(src?.split("?")[0], recording, id);
     assert.match(src ?? "", /\?v=[a-f0-9]{12}$/);
   }
+  assert.equal((html.match(/<button\b[^>]*class="film-start"[^>]*\bhidden\b/g) ?? []).length, 4);
   assert.match(html, /id="ai-control"/);
   assert.match(html, /is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22/);
   for (const [, key] of html.matchAll(/data-i18n(?:-alt|-aria)?="([^"]+)"/g)) {
@@ -54,7 +58,7 @@ test("workbench tours have navigable destinations without JavaScript", () => {
   }
 });
 
-test("the introduction offers localized actions and leads into the recorded workbench", () => {
+test("the introduction offers localized actions alongside three selectable tours", () => {
   assert.ok(hero.length > 0);
   const keys = [...hero.matchAll(/data-i18n="([^"]+)"/g)].map(
     (match) => match[1],
@@ -70,9 +74,20 @@ test("the introduction offers localized actions and leads into the recorded work
     /termexo agent status|7 agents active|Nothing leaves your PC/,
   );
   assert.match(hero, /assets\/terminal-stack\.webp/);
+  assert.ok(workbench && hero.includes(workbench));
+  assert.equal((workbench.match(/<video\b/g) ?? []).length, 3);
+  assert.match(workbench, /poster="assets\/handoff-tour\.webp\?v=[a-f0-9]{12}"/);
   assert.match(workbench, /id="workbench-demo"/);
   assert.match(workbench, /assets\/workspace-tour\.webp/);
   assert.match(workbench, /assets\/workspace-tour\.mp4/);
+});
+
+test("handoff instructions link to the recording, a full size image and the sessions guide", () => {
+  const story = html.match(/<section\b[^>]*\bid="handoff-guide"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
+  assert.match(story, /<a\b[^>]*href="#session-handoff"[^>]*data-play-handoff/);
+  assert.match(story, /<a\b[^>]*href="assets\/session-handoff\.webp\?v=[a-f0-9]{12}"[^>]*data-enlarge/);
+  assert.match(story, /<dialog\b[^>]*class="image-viewer"/);
+  assert.match(story, /href="guide.en.html#sessions"/);
 });
 
 test("remote guide follows language changes and preserves the remote chapter", () => {
@@ -142,7 +157,12 @@ test("static homepage links resolve and real demo artwork is used in social prev
 });
 
 test("homepage asset versions match their content so returning visitors fetch new translations", () => {
-  for (const asset of ["app.js", "home.css", "assets/terminal-stack.webp", "assets/workspace-tour.webp", "assets/workspace-tour.mp4", "assets/session-handoff.webp", "assets/floating-hud.webp", "assets/floating-hud-tour.mp4", "assets/fleet-deck-tour.webp", "assets/fleet-deck-tour.mp4"]) {
+  for (const asset of [
+    "app.js", "home.css", "assets/terminal-stack.webp", "assets/workspace-tour.webp",
+    "assets/workspace-tour.mp4", "assets/session-handoff.webp", "assets/handoff-tour.webp",
+    "assets/handoff-tour.mp4", "assets/floating-hud.webp", "assets/floating-hud-tour.mp4",
+    "assets/fleet-deck-tour.webp", "assets/fleet-deck-tour.mp4",
+  ]) {
     // Match Git's normalized text content across LF and CRLF checkouts.
     const bytes = readFileSync(new URL(asset, site));
     const contents = /\.(js|css)$/.test(asset) ? bytes.toString('utf8').replace(/\r\n/g, "\n") : bytes;

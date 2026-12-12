@@ -34,13 +34,13 @@
 
 [![在 Termexo 工作区中切换编程 Agent 终端，点击观看演示](website/assets/workspace-tour.webp)](https://www.termexo.com/#workbench-demo)
 
-*16 秒开发版实录。在示例工作区切换 Claude Code 和 Codex 终端，再从当前 Claude 会话打开交接配置，选择 Codex 接手。*
+*16 秒工作台实录展示了如何在分屏中切换 Claude Code 和 Codex。官网还可以单独播放会话交接的近景和桌面悬浮窗的操作。*
 
 想自己试试，可以点进示例终端，输入 `git status` 查看模拟输出，再切换到另一个标签。[打开在线工作台](https://www.termexo.com/demo/)
 
 ### 多个 Agent 同时工作时
 
-- **换个 Agent 接着做。** 在会话中心选择已有对话，恢复原 Agent，或选择另一家 CLI，用可读取的对话上下文开启新会话。
+- **换个 Agent 接着做。** v0.21.8 可以在会话中心选中已有对话，指定接手的 CLI，把可读取的上下文交给它。开发版还可以从正在使用的终端直接打开交接配置。[观看 Claude Code 交接给 Codex](https://www.termexo.com/#session-handoff)
 - **有事再切回终端。** 从「工作状态」打开桌面悬浮窗。切回编辑器后仍能看到哪个 Agent 在等输入或审批，点通知即可返回对应终端。[悬浮窗演示](https://www.termexo.com/#floating-hud-promo)
 - **离开电脑也能回复。** 电脑上保持 Termexo 运行，手机通过自建中继、可信局域网或 VPN 连回同一终端，查看输出并发送回复。[手机连接指南](https://www.termexo.com/guide.html#remote)
 - **在多台机器之间分配任务。** 独立应用 Termexo Fleet 按任务难度为已连接的节点选择账号和模型，你可以打开对应的 Termexo 终端查看执行过程。[了解 Fleet](https://www.termexo.com/#fleet)

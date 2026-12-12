@@ -76,17 +76,18 @@ node --test scripts/website-guide.test.mjs
 
 首页和中英文指南使用深绿色页头、暖白阅读区与系统字体。首页样式在 `home.css`，指南样式在 `guide.css`。英文正文直接写入静态 HTML，中英文切换由 `app.js` 提供。更改入口或按钮时，同时检查对应语言的文案、替代文本和指南章节链接。
 
-首页首屏使用原创玻璃终端叠层插画。鼠标轻移时，封面会轻微倾斜。访客可以暂停装饰动效，页面也会读取系统的减少动态效果设置。首屏构图、素材和文案均为 Termexo 制作，设计参考了 Amp 首页从产品介绍过渡到操作演示的节奏。[参考网站](https://ampcode.com/)
+首页参考了 [Amp](https://ampcode.com/) 把产品操作放在介绍旁边的做法。Termexo 用三段实录展示开发者如何在不同终端和 Agent 之间切换。访客可点击或用方向键切换分屏、交接和悬浮窗，也可通过锚点直达某段演示。首屏背景使用原创玻璃终端叠层插画。装饰动效可以暂停，也遵循系统的减少动态效果设置。
 
 | 官网入口 | 展示内容 |
 | --- | --- |
 | `#workbench-demo` | 工作台演示，包括分屏、标签切换和打开会话配置。终端内的输出从本地只读命令回放。 |
-| `#session-handoff` | 从当前终端发起交接的开发版配置窗口，可查看原尺寸截图。 |
+| `#session-handoff` | 开发版近景实录，从当前 Claude Code 终端交接给 Codex，原终端保留。 |
+| `#handoff-guide` | 正式版会话中心的交接方法，附开发版演示、可放大的配置窗口截图和指南。 |
 | `#floating-hud-promo` | 从紧凑悬浮窗展开活动、查看通知并返回的操作录像。 |
 | `#fleet-promo` | Fleet 配套应用的 Mission Deck 示例，展示任务预设、路由预测和终端抽屉。 |
 | `#ai-control` | 交互式 MCP 示例，可逐步查看指令与示例输出，或打开本地连接说明。 |
 
-三个短片按需播放。工作台截图同时作为中英文 README 主图与分享卡片的图片。重新录制与素材来源见[官网演示录制说明](demo-recording.md)。
+四个短片按需播放。切换演示或滚出可见区域时暂停，关闭 JavaScript 也可使用原生播放器。工作台截图同时作为中英文 README 主图与分享卡片的图片。重新录制与素材来源见[官网演示录制说明](demo-recording.md)。
 
 ## 校验与发布命令
 
@@ -95,6 +96,8 @@ node --check website/app.js
 node --check website/analytics.js
 node --test scripts/website-hero.test.mjs scripts/website-guide.test.mjs scripts/website-analytics.test.mjs
 ```
+
+安装桌面前端依赖后，用支持 HTTP Range 的静态服务在本机提供 `website/`。运行 `node apps/desktop-ui/scripts/website-tour-smoke.mjs` 检查中英文桌面、手机布局、外部直达链接、失败重试、键盘控制和大图缩放。默认访问 `http://127.0.0.1:4590/`，也可用 `TERMEXO_SITE_URL` 指定其他本地端口。
 
 在本地验证布局与未加载第三方脚本；使用模拟响应验证中英文切换不会改动数字。
 上线后正常打开官网一次，确认服务请求成功并显示数字，避免通过重复刷新制造测试流量。

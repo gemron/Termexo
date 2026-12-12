@@ -34,13 +34,13 @@ Let Claude Code implement a change while Codex reviews the diff beside it. Terme
 
 [![Switch between coding agent terminals in a Termexo workspace. Select to watch the tour.](website/assets/workspace-tour.webp)](https://www.termexo.com/#workbench-demo)
 
-*A 16-second recording of the development build. Switch between Claude Code and Codex in a sample workspace, then open the active Claude terminal’s handoff settings and select Codex.*
+*The 16-second workbench tour follows Claude Code and Codex in a split workspace. On the homepage you can also select a close-up of the handoff or watch the floating HUD in action.*
 
 To try the workbench yourself, click a sample terminal, run `git status` to see simulated output, then switch tabs. [Open the browser demo](https://www.termexo.com/demo/)
 
 ### When several agents are at work
 
-- **Hand a conversation to another agent.** In Session Center, choose a conversation to resume with its original agent, or start another CLI with the available conversation context.
+- **Hand a conversation to another agent.** In v0.21.8, choose a conversation in Session Center, select the receiving CLI and pass it the available context. The development build also opens these settings from a running terminal. [Watch Claude Code hand off to Codex](https://www.termexo.com/#session-handoff)
 - **See which terminal needs you.** Open the floating HUD from **Work status**. While you edit, it shows which agent needs input or approval. Select a notice to return to that terminal. [Watch the HUD tour](https://www.termexo.com/#floating-hud-promo)
 - **Reply from your phone.** Leave Termexo running and reconnect to the same terminal through your own relay, a trusted LAN, or a VPN. Read the latest output and send a reply. [Phone setup guide](https://www.termexo.com/guide.en.html#remote)
 - **Route tasks across machines.** Termexo Fleet, a separate companion app, matches task difficulty to accounts and models on connected nodes. Open the corresponding Termexo terminal to follow execution. [Explore Fleet](https://www.termexo.com/#fleet)

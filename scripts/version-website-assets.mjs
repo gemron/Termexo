@@ -10,6 +10,8 @@ const pages = {
     "assets/workspace-tour.webp",
     "assets/workspace-tour.mp4",
     "assets/session-handoff.webp",
+    "assets/handoff-tour.webp",
+    "assets/handoff-tour.mp4",
     "assets/floating-hud.webp",
     "assets/fleet-deck-tour.webp",
     "assets/floating-hud-tour.mp4",
