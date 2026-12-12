@@ -5,28 +5,21 @@ const translations = {
     "navTools": "Features",
     "navGuide": "User guide",
     "menuLabel": "Menu",
-    "eyebrow": "Local-first agent workbench",
+    "eyebrow": "Local-first · Open source",
     "heroLine1": "Many agents.",
     "heroLine2": "One workbench.",
-    "heroLead": "Run your coding agents side by side in real terminals. See who needs a reply, pass the context to another agent, and pick up where you left off.",
+    "heroLead": "Run Claude Code and Codex side by side in local terminals. See who needs a reply and pass the conversation to the next agent.",
     "heroDemo": "Try the live demo",
     "heroDownload": "Download Termexo",
     "agentStrip": "Bring your CLI",
     "benchLabel": "Product tour",
-    "benchTitle": "From split view to handoff.",
-    "tourTry": "Explore the demo",
-    "tourdesk": "Split terminals",
-    "tourdeskSub": "Follow two agents in the same project.",
-    "tourhandoff": "Session handoff",
-    "tourhandoffSub": "Choose the agent that takes over.",
+    "tourdesk": "Split view",
+    "tourhandoff": "Handoff",
     "tourhud": "Floating HUD",
-    "tourhudSub": "See who needs you while you work.",
-    "demoCaption": "Browser preview with sample sessions and recorded local command output.",
+    "demoCaption": "Development build · Sample project with recorded local output.",
     "handoffAlt": "Agent, model and account selectors in Termexo’s session handoff window",
-    "handoffCaption": "Development preview. Choose a target agent, model and account from the session configuration window.",
-    "hudAlt": "Floating HUD showing agent activity and notices",
-    "hudCaption": "The floating status window, captured with example activity.",
-    "hudFilm": "Watch the HUD film",
+    "handoffCaption": "Development preview · From Claude Code to Codex in the same project.",
+    "hudCaption": "Floating HUD · Sample notifications and activity.",
     "toolsLabel": "Around the terminal",
     "toolsTitle": "Projects and remote access.",
     "remoteTitle": "Reconnect from your phone.",
@@ -97,10 +90,22 @@ const translations = {
     "fleetCapRouting": "Test any natural-language prompt against the live L1–L4 ladder, view slot health and concurrency pips, and toggle tier assignments in one click.",
     "fleetCapTopology": "Hub-and-spoke view of connected Windows, macOS, and Linux Termexo nodes with live load meters, OS tags, and RTT connectivity probes.",
     "fleetCapAnalytics": "Local SQLite execution ledger quantifying L1–L4 routing savings, model/node rankings, and Feishu / WeCom / Slack / WeChat alert channels.",
-    "tourhudAlt": "Floating HUD recorded with example activity",
     "fleetCaption": "Mission Deck · sample project",
-    "fullImage": "Full size ↗",
-    "watchIntro": "Watch the 16-second tour ↓"
+    "fullImage": "Enlarge handoff settings",
+    "playFilm": "Play",
+    "loadingFilm": "Loading…",
+    "retryFilm": "Retry",
+    "openVideo": "Open video in full size",
+    "handoffLabel": "Session handoff",
+    "handoffTitle": "Pick up where Claude left off.",
+    "handoffIntro": "Claude found the bug. Now ask Codex to write the fix. In Session Center, select the conversation and choose Codex to start a new session with the available context.",
+    "previewNote": "The development build also lets you hand off directly from a running terminal. Its output goes with the conversation, and the original terminal stays open.",
+    "watchHandoff": "Watch the handoff",
+    "guideSessions": "Session guide",
+    "previewCaption": "Handoff settings · Development preview",
+    "zoomImage": "100%",
+    "fitImage": "Fit",
+    "closeImage": "Close"
   },
   "zh": {
     "skip": "跳到主要内容",
@@ -108,28 +113,21 @@ const translations = {
     "navTools": "功能",
     "navGuide": "使用说明",
     "menuLabel": "菜单",
-    "eyebrow": "本地优先的 Agent 工作台",
+    "eyebrow": "本地优先 · 开源",
     "heroLine1": "多个 Agent，",
     "heroLine2": "一个工作台。",
-    "heroLead": "让多个编程 Agent 在真实终端里并肩工作。一眼找到等待回复的会话，把上下文交给下一个 Agent，接着做下去。",
+    "heroLead": "在本地分屏运行 Claude Code 和 Codex。随时查看谁在等你回复，还能把对话交给另一个 Agent 接手。",
     "heroDemo": "在线体验",
     "heroDownload": "下载 Termexo",
     "agentStrip": "支持的 CLI",
     "benchLabel": "产品实录",
-    "benchTitle": "从分屏到交接。",
-    "tourTry": "进入在线工作台",
     "tourdesk": "终端分屏",
-    "tourdeskSub": "在同一个项目里查看两个 Agent 的工作。",
     "tourhandoff": "会话交接",
-    "tourhandoffSub": "为当前任务选择接手的 Agent。",
-    "tourhud": "悬浮状态窗",
-    "tourhudSub": "留在编辑器里，随时看谁需要回复。",
-    "demoCaption": "浏览器演示使用示例会话，并回放本地命令的真实输出。",
+    "tourhud": "悬浮窗",
+    "demoCaption": "开发版实录 · 示例项目回放本地命令输出。",
     "handoffAlt": "Termexo 会话交接窗口中的 Agent、模型和账号选择器",
-    "handoffCaption": "开发预览。在会话配置窗口选择接手的 Agent、模型和账号。",
-    "hudAlt": "悬浮状态窗中的 Agent 活动与通知",
-    "hudCaption": "悬浮状态窗实拍，图中为示例活动。",
-    "hudFilm": "观看悬浮窗短片",
+    "handoffCaption": "开发预览 · 在同一项目中从 Claude Code 交接给 Codex。",
+    "hudCaption": "悬浮状态窗 · 使用示例通知和活动数据。",
     "toolsLabel": "终端之外",
     "toolsTitle": "工作区与远程访问。",
     "remoteTitle": "手机也能接着用。",
@@ -200,10 +198,22 @@ const translations = {
     "fleetCapRouting": "输入任意需求实时测试 L1–L4 命中哪台机器与账号；点击槽位上的档位胶囊即可即时调整分工并查看健康状态。",
     "fleetCapTopology": "星型拓扑统一管理 Windows、macOS、Linux 多台 Termexo，支持局域网 / Tailscale VPN 连通性探测与标签亲和派发。",
     "fleetCapAnalytics": "本地 SQLite 账本量化难度路由节省比例、模型与节点效能排行，支持飞书 / 企微 / Slack Webhook 与 Termexo 微信联动告警。",
-    "tourhudAlt": "使用示例活动录制的悬浮状态窗",
     "fleetCaption": "Mission Deck · 示例项目",
-    "fullImage": "查看原图 ↗",
-    "watchIntro": "观看 16 秒操作实录 ↓"
+    "fullImage": "放大查看交接配置",
+    "playFilm": "播放",
+    "loadingFilm": "加载中…",
+    "retryFilm": "重试",
+    "openVideo": "打开原视频",
+    "handoffLabel": "会话交接",
+    "handoffTitle": "Claude 找到问题，Codex 接着改。",
+    "handoffIntro": "在会话中心选中 Claude 的对话，指定 Codex 接手。新会话会带上能读取的上下文，你可以直接讨论修复方案。",
+    "previewNote": "开发版还支持直接从当前终端交接。新会话能看到最近的终端输出，原终端也会继续保留。",
+    "watchHandoff": "播放交接演示",
+    "guideSessions": "会话使用指南",
+    "previewCaption": "会话交接配置 · 开发预览",
+    "zoomImage": "原图",
+    "fitImage": "适应",
+    "closeImage": "关闭"
   }
 };
 
@@ -338,6 +348,8 @@ function isMotionPaused() {
 function updateMotionControl() {
   const paused = isMotionPaused();
   document.documentElement.classList.toggle("motion-paused", paused);
+  // A zero CSS duration only affects new transitions, including on the tab rail.
+  if (paused) document.getAnimations?.().forEach((animation) => animation.cancel());
   motionToggle.setAttribute("aria-pressed", String(paused));
   motionToggle.disabled = motionPreference.matches;
   motionToggle.querySelector(".motion-icon").textContent = paused ? "▷" : "Ⅱ";
@@ -379,7 +391,21 @@ hero.addEventListener("pointerleave", restArt);
 motionPreference.addEventListener("change", restArt);
 motionToggle.addEventListener("click", restArt);
 if ("IntersectionObserver" in window) {
-  new IntersectionObserver(([entry]) => hero.classList.toggle("offscreen", !entry.isIntersecting)).observe(hero);
+  const sections = new IntersectionObserver((entries) => {
+    for (const entry of entries) entry.target.classList.toggle("offscreen", !entry.isIntersecting);
+  });
+  sections.observe(hero);
+  sections.observe(document.querySelector(".handoff-story"));
+  const pauseHiddenFilms = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const film = entry.target;
+      if (entry.isIntersecting || film.paused || film === document.pictureInPictureElement) continue;
+      // An earlier offscreen notification may arrive after a direct jump to the film.
+      const bounds = film.getBoundingClientRect();
+      if (!bounds.height || bounds.bottom <= 0 || bounds.top >= innerHeight) film.pause();
+    }
+  });
+  document.querySelectorAll("video").forEach((film) => pauseHiddenFilms.observe(film));
   const enters = new IntersectionObserver((entries, observer) => {
     for (const entry of entries) {
       if (entry.isIntersecting) {
@@ -388,11 +414,15 @@ if ("IntersectionObserver" in window) {
       }
     }
   }, { threshold: 0.08 });
-  document.querySelectorAll(".tour-layout, .feature-grid article, .mcp-demo, .fleet-layout").forEach((element) => enters.observe(element));
+  document.querySelectorAll(".handoff-story, .feature-grid article, .mcp-demo, .fleet-layout").forEach((element) => enters.observe(element));
 }
 document.addEventListener("visibilitychange", () => {
   document.documentElement.classList.toggle("page-hidden", document.hidden);
-  if (document.hidden) document.querySelectorAll("video").forEach((video) => video.pause());
+  if (document.hidden) {
+    document.querySelectorAll("video").forEach((video) => {
+      if (video !== document.pictureInPictureElement) video.pause();
+    });
+  }
 });
 
 // The links also work as a static gallery when JavaScript is unavailable.
@@ -401,6 +431,7 @@ const tourTabs = [...tourList.querySelectorAll("[data-tour-tab]")];
 const tourPanels = tourTabs.map((tab) => document.getElementById(tab.hash.slice(1)));
 tourList.setAttribute("role", "tablist");
 function showTour(index) {
+  tourList.style.setProperty("--selected", index);
   tourTabs.forEach((tab, i) => {
     const selected = i === index;
     const panel = tourPanels[i];
@@ -415,17 +446,122 @@ function selectLinkedTour() {
   const index = tourPanels.findIndex((panel) => panel.contains(target));
   if (index >= 0) {
     showTour(index);
-    target.scrollIntoView({ block: "nearest" });
+    revealTour();
   }
 }
-function chooseTour(index) {
+function chooseTour(index, playImmediately = false) {
   showTour(index);
-  history.replaceState(history.state, "", tourTabs[index].hash);
+  if (location.protocol !== "file:") history.replaceState(history.state, "", tourTabs[index].hash);
+  revealTour(playImmediately);
 }
+const tourStage = document.getElementById("workbench");
+function revealTour(playImmediately = false) {
+  const screen = tourStage.getBoundingClientRect();
+  const top = document.querySelector("[data-header]").getBoundingClientRect().bottom;
+  if (screen.top < top || screen.bottom > window.innerHeight) {
+    tourStage.scrollIntoView({
+      block: "center",
+      behavior: playImmediately || isMotionPaused() ? "instant" : "smooth",
+    });
+  }
+}
+
+// Leave the native player and MP4 link usable if enhancement is unavailable.
+function prepareFilm(panel) {
+  const video = panel.querySelector("video");
+  const button = panel.querySelector(".film-start");
+  const label = button.querySelector("[data-i18n]");
+  let attempt = 0;
+  let timeout;
+  let focusPlayer = false;
+  function setLabel(key) {
+    label.dataset.i18n = key;
+    label.textContent = translations[activeLanguage][key];
+  }
+  function setPoster(failed) {
+    attempt++;
+    clearTimeout(timeout);
+    button.hidden = false;
+    button.disabled = false;
+    video.controls = false;
+    setLabel(failed ? "retryFilm" : "playFilm");
+  }
+  function start() {
+    if (button.disabled) return;
+    const current = ++attempt;
+    focusPlayer = button.matches(":focus-visible");
+    if (!button.hidden) {
+      if (label.dataset.i18n === "retryFilm") video.load();
+      setLabel("loadingFilm");
+      button.disabled = true;
+      timeout = window.setTimeout(() => {
+        video.pause();
+        setPoster(true);
+      }, 20000);
+    }
+    video.play().catch((error) => {
+      if (attempt === current) setPoster(error.name !== "AbortError");
+    });
+  }
+  video.addEventListener("playing", () => {
+    clearTimeout(timeout);
+    video.controls = true;
+    button.disabled = false;
+    button.hidden = true;
+    if (focusPlayer && document.activeElement === document.body) video.focus({ preventScroll: true });
+    focusPlayer = false;
+  });
+  // Chromium can leave play() pending when the single <source> fails.
+  video.querySelector("source").addEventListener("error", () => setPoster(true));
+  video.addEventListener("error", () => setPoster(true));
+  video.addEventListener("ended", () => {
+    video.currentTime = 0;
+    setPoster(false);
+  });
+  button.addEventListener("click", start);
+  setPoster(false);
+  return start;
+}
+const startFilms = tourPanels.map(prepareFilm);
+prepareFilm(document.getElementById("fleet-promo"));
+document.querySelector("[data-play-handoff]").addEventListener("click", (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  const index = tourPanels.findIndex((panel) => panel.id === "session-handoff");
+  chooseTour(index, true);
+  tourTabs[index].focus({ preventScroll: true });
+  startFilms[index]();
+});
+
+const viewer = document.querySelector(".image-viewer");
+if (typeof viewer.showModal === "function") {
+  const imageScroll = viewer.querySelector(".image-scroll");
+  const zoom = viewer.querySelector(".image-zoom");
+  function changeZoom(enlarged) {
+    imageScroll.classList.toggle("zoomed", enlarged);
+    const key = enlarged ? "fitImage" : "zoomImage";
+    zoom.dataset.i18n = key;
+    zoom.textContent = translations[activeLanguage][key];
+    imageScroll.scrollTo(0, 0);
+  }
+  zoom.addEventListener("click", () => changeZoom(!imageScroll.classList.contains("zoomed")));
+  imageScroll.querySelector("img").addEventListener("click", () => {
+    if (zoom.offsetWidth) zoom.click();
+  });
+  document.querySelector("[data-enlarge]").addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    viewer.showModal();
+    changeZoom(false);
+  });
+  viewer.addEventListener("click", (event) => {
+    if (event.target === viewer) viewer.close();
+  });
+}
+
 tourTabs.forEach((tab, index) => {
   const panel = tourPanels[index];
   panel.setAttribute("role", "tabpanel");
-  panel.tabIndex = 0;
   tab.setAttribute("role", "tab");
   tab.setAttribute("aria-controls", panel.id);
   tab.addEventListener("click", (event) => {
@@ -443,7 +579,7 @@ tourTabs.forEach((tab, index) => {
     else return;
     event.preventDefault();
     chooseTour(target);
-    tourTabs[target].focus();
+    tourTabs[target].focus({ preventScroll: true });
   });
 });
 showTour(0);
