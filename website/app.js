@@ -341,6 +341,9 @@ setLanguage(preferredLanguage === "en" || preferredLanguage === "zh"
 
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
 const motionToggle = document.querySelector("[data-motion-toggle]");
+// Native fragment navigation measures the target during the first paint.
+// Keep the dock in its final position when arriving through a shared link.
+if (location.hash) document.documentElement.classList.add("skip-intro");
 let motionPausedByUser = storedPreference("termexo.website.motionPaused") === "true";
 function isMotionPaused() {
   return motionPausedByUser || motionPreference.matches;
@@ -348,8 +351,12 @@ function isMotionPaused() {
 function updateMotionControl() {
   const paused = isMotionPaused();
   document.documentElement.classList.toggle("motion-paused", paused);
-  // A zero CSS duration only affects new transitions, including on the tab rail.
-  if (paused) document.getAnimations?.().forEach((animation) => animation.cancel());
+  if (paused) {
+    // Resume the ambient light without replaying the opening or a previous wipe.
+    document.documentElement.classList.add("skip-intro");
+    document.querySelector(".launch-hero").classList.remove("tour-changed");
+    document.getAnimations?.().forEach((animation) => animation.cancel());
+  }
   motionToggle.setAttribute("aria-pressed", String(paused));
   motionToggle.disabled = motionPreference.matches;
   motionToggle.querySelector(".motion-icon").textContent = paused ? "▷" : "Ⅱ";
@@ -377,7 +384,7 @@ function restArt() {
   art.style.removeProperty("--lean-y");
 }
 hero.addEventListener("pointermove", (event) => {
-  if (!finePointer.matches || isMotionPaused() || artFrame) return;
+  if (!finePointer.matches || isMotionPaused() || hero.classList.contains("watching") || artFrame) return;
   artFrame = requestAnimationFrame(() => {
     artFrame = 0;
     const bounds = hero.getBoundingClientRect();
@@ -414,7 +421,7 @@ if ("IntersectionObserver" in window) {
       }
     }
   }, { threshold: 0.08 });
-  document.querySelectorAll(".handoff-story, .feature-grid article, .mcp-demo, .fleet-layout").forEach((element) => enters.observe(element));
+  document.querySelectorAll(".agent-strip, .handoff-story, .feature-grid article, .mcp-demo, .fleet-layout").forEach((element) => enters.observe(element));
 }
 document.addEventListener("visibilitychange", () => {
   document.documentElement.classList.toggle("page-hidden", document.hidden);
@@ -430,7 +437,23 @@ const tourList = document.querySelector("[data-tour-tabs]");
 const tourTabs = [...tourList.querySelectorAll("[data-tour-tab]")];
 const tourPanels = tourTabs.map((tab) => document.getElementById(tab.hash.slice(1)));
 tourList.setAttribute("role", "tablist");
+let currentTour;
 function showTour(index) {
+  const next = tourPanels[index];
+  if (next === currentTour) return;
+  // Keep a poster underneath the reveal. Only the selected player is ever
+  // visible or focusable, even if the visitor arrows through tabs rapidly.
+  const previousFilm = currentTour?.querySelector("video");
+  const screen = next.querySelector(".tour-screen");
+  const transition = previousFilm && !isMotionPaused() && !hero.classList.contains("offscreen");
+  hero.classList.toggle("tour-changed", Boolean(transition));
+  if (transition && !previousFilm.controls) {
+    screen.style.setProperty("--outgoing", 'url("' + previousFilm.poster + '")');
+  } else {
+    screen.style.removeProperty("--outgoing");
+  }
+  currentTour = next;
+  hero.dataset.scene = next.id;
   tourList.style.setProperty("--selected", index);
   tourTabs.forEach((tab, i) => {
     const selected = i === index;
@@ -504,6 +527,7 @@ function prepareFilm(panel) {
     });
   }
   video.addEventListener("playing", () => {
+    if (panel === currentTour) hero.classList.remove("tour-changed");
     clearTimeout(timeout);
     video.controls = true;
     button.disabled = false;
@@ -582,8 +606,8 @@ tourTabs.forEach((tab, index) => {
     tourTabs[target].focus({ preventScroll: true });
   });
 });
-showTour(0);
 selectLinkedTour();
+if (!currentTour) showTour(0);
 window.addEventListener("hashchange", selectLinkedTour);
 
 const mcpExamples = {
@@ -631,9 +655,20 @@ function selectMcpStep(index) {
   showMcpStep();
   demoTransition?.cancel();
   if (!isMotionPaused() && typeof demoTerminal.animate === "function") {
+    // Reveal the command in monospace cells, then let the result follow it.
+    // The live region receives complete strings only once, even on rapid clicks.
+    demoCommand.getAnimations().forEach((animation) => animation.cancel());
+    demoCommand.animate(
+      [{ clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0 0 0)" }],
+      { duration: 240, easing: "steps(" + demoCommand.textContent.length + ", end)" },
+    );
     demoTransition = demoTerminal.animate(
-      [{ opacity: 0.56, clipPath: "inset(1% 0 0 0)" }, { opacity: 1, clipPath: "inset(0 0 0 0)" }],
-      { duration: 380, easing: "cubic-bezier(.2,.8,.2,1)" },
+      [
+        { clipPath: "inset(0 0 48% 0)" },
+        { clipPath: "inset(0 0 44% 0)", offset: 0.36, easing: "ease-out" },
+        { clipPath: "inset(0 0 0 0)" },
+      ],
+      { duration: 520 },
     );
   }
 }

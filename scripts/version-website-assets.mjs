@@ -5,6 +5,7 @@ const site = new URL("../website/", import.meta.url);
 const pages = {
   "index.html": [
     "app.js",
+    "signals.js",
     "home.css",
     "assets/terminal-stack.webp",
     "assets/workspace-tour.webp",

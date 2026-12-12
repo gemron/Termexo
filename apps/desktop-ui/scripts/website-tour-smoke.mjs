@@ -33,6 +33,18 @@ try {
         return rect.top > 0 && rect.bottom <= innerHeight;
       }), 'First play button should fit in the initial viewport');
 
+      const hero = page.locator('#top');
+      const motion = page.locator('[data-motion-toggle]');
+      const signal = page.locator('.hero-signals');
+      assert.equal(await signal.getAttribute('aria-hidden'), 'true');
+      await page.waitForFunction(() => document.querySelector('.hero-signals').width > 300);
+      assert.equal(await motion.isDisabled(), width === 390);
+      if (width !== 390) await motion.click();
+      assert.equal(await motion.getAttribute('aria-pressed'), 'true');
+      await page.locator('#tour-handoff').click();
+      assert.equal(await hero.getAttribute('data-scene'), 'session-handoff');
+      assert.ok(await hero.evaluate(el => !el.getAnimations({ subtree: true }).some(a => a.playState === 'running')));
+      if (width !== 390) await motion.click();
       // Test the same links a first-time visitor follows from GitHub, on a cold load.
       for (const id of ['session-handoff', 'floating-hud-promo', 'workbench-demo']) {
         await page.goto(new URL('?from=' + id + '#' + id, site).href);
@@ -42,6 +54,7 @@ try {
           return tabs.top >= top && tabs.bottom <= innerHeight;
         });
         assert.equal(await page.locator('#top').evaluate(el => el.scrollTop), 0);
+        assert.equal(await hero.getAttribute('data-scene'), id === 'floating-hud-promo' ? 'floating-hud' : id);
         assert.ok(await page.locator('#' + id).isVisible());
       }
 
@@ -57,6 +70,7 @@ try {
         const film = document.querySelector('#workbench-demo video');
         return film.currentTime > 0 && film.controls && film === document.activeElement;
       });
+      assert.ok(await hero.evaluate(el => el.classList.contains('watching')));
       await page.locator('#tour-desk').press('ArrowRight');
       assert.ok(await page.locator('#workbench-demo video').evaluate(el => el.paused));
       assert.ok(await page.locator('#session-handoff').isVisible());

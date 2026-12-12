@@ -49,7 +49,7 @@
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
-    <link rel="stylesheet" href="home.css?v=a98b24dedb24" />
+    <link rel="stylesheet" href="home.css?v=f522e8fce6cc" />
     <noscript
       ><style>
         .header-actions,
@@ -77,7 +77,8 @@
         }
       </style></noscript
     >
-    <script src="app.js?v=721ea61b5a25" defer></script>
+    <script src="app.js?v=95829b10aa92" defer></script>
+    <script src="signals.js?v=a6dc1557d4e3" defer></script>
     <script src="analytics.js" defer></script>
   </head>
   <body class="home-page">
@@ -125,6 +126,7 @@
         <div class="hero-art" aria-hidden="true">
           <img src="assets/terminal-stack.webp?v=f3c6e1050806" alt="" width="1500" height="1000" />
         </div>
+        <canvas class="hero-signals" aria-hidden="true"></canvas>
         <div class="shell hero-inner">
           <div class="hero-copy">
             <p class="eyebrow">
@@ -306,7 +308,14 @@
           </p>
           <div class="handoff-route" aria-hidden="true">
             <span><img src="assets/agent-claude.svg" width="22" height="22" alt="" />Claude Code</span>
-            <div class="transfer-line"><i></i></div>
+            <div class="transfer-line">
+              <svg viewBox="0 0 180 44" preserveAspectRatio="none" fill="none">
+                <path d="M0 22 H20 C48 22 40 5 70 5 H111 C140 5 132 22 160 22 H180" />
+                <path d="M0 22 H20 C48 22 40 39 70 39 H111 C140 39 132 22 160 22 H180" />
+                <path d="M0 22 H180" />
+              </svg>
+              <i></i>
+            </div>
             <span><img src="assets/agent-codex.svg" width="22" height="22" alt="" />Codex CLI</span>
           </div>
           <p class="preview-note" data-i18n="previewNote">
