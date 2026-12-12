@@ -106,6 +106,17 @@
           <app-icon name="merge" [size]="14" />
           <span>{{ 'handoff.button' | t }}</span>
         </button>
+        <button
+          type="button"
+          class="tool-card batch-model-action"
+          data-testid="terminal-batch-model-switch"
+          aria-haspopup="dialog"
+          [disabled]="!canBatchSwitchModels()"
+          (click)="close(trigger); batchModelSwitchRequested.emit()"
+        >
+          <app-icon name="boxes" [size]="14" />
+          <span>{{ 'batchModel.open' | t }}</span>
+        </button>
       </div>
     </div>
 

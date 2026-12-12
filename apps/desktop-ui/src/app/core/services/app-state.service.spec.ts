@@ -665,6 +665,67 @@ describe('AppStateService', () => {
     ).toBe('Local');
   });
 
+  it('restarts a background terminal without changing either workspace selection or account', async () => {
+    const background = (await service.createWorkspace('Background', '/background'))!;
+    const target = service.createTerminal({
+      agentType: 'claude',
+      accountProfileId: 'work',
+      mcpProfileId: 'tools',
+      model: 'sonnet',
+      command: 'claude --model sonnet',
+    })!;
+    const neighbor = service.createTerminal({ agentType: 'claude', model: 'sonnet' })!;
+    const foreground = (await service.createWorkspace('Foreground', '/foreground'))!;
+    const selected = service.createTerminal({ agentType: 'claude', model: 'sonnet' })!;
+    repository.save.mockClear();
+
+    const switched = service.restartTerminalWithProfile(
+      target.id,
+      'claude --model opus',
+      { model: 'opus', profileId: 'anthropic' },
+      background.id,
+    );
+
+    expect(switched).toBe(true);
+    expect(service.activeWorkspace()?.id).toBe(foreground.id);
+    expect(service.activeTerminal()).toBe(selected);
+    const updated = service.workspaces().find((workspace) => workspace.id === background.id)!;
+    expect(updated.terminals).toEqual([
+      expect.objectContaining({
+        id: target.id,
+        command: 'claude --model opus',
+        model: 'opus',
+        profileId: 'anthropic',
+        accountProfileId: 'work',
+        mcpProfileId: 'tools',
+        runtimeRevision: 1,
+        status: 'STARTING',
+      }),
+      neighbor,
+    ]);
+    expect(repository.save).toHaveBeenCalledExactlyOnceWith(updated);
+    service.selectWorkspace(background.id);
+    expect(service.activeTerminal()?.id).toBe(neighbor.id);
+  });
+
+  it('never restarts a terminal outside the requested or default workspace', async () => {
+    const background = (await service.createWorkspace('Background', '/background'))!;
+    const other = service.createTerminal({ agentType: 'codex', model: 'old' })!;
+    await service.createWorkspace('Foreground', '/foreground');
+    const selected = service.createTerminal({ agentType: 'codex', model: 'old' })!;
+    const original = service.workspaces();
+    const change = { model: 'new' };
+    repository.save.mockClear();
+
+    expect(service.restartTerminalWithProfile(other.id, 'codex', change)).toBe(false);
+    for (const wrongId of [background.id, 'missing', '']) {
+      expect(service.restartTerminalWithProfile(selected.id, 'codex', change, wrongId)).toBe(false);
+    }
+    expect(service.workspaces()).toBe(original);
+    expect(service.activeTerminal()).toBe(selected);
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
   it('restarts a terminal on another account, keeping the model it was already running', async () => {
     await service.initialize();
     const claude = service.createTerminal({

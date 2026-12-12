@@ -1,0 +1,196 @@
+<div class="batch-backdrop" (mousedown)="!progress() && cancelled.emit()">
+  <section
+    appModal
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="batch-title"
+    (dismissModal)="!progress() && cancelled.emit()"
+    (mousedown)="$event.stopPropagation()"
+  >
+    <header>
+      <span class="mark"><app-icon name="boxes" [size]="20" /></span>
+      <div>
+        <h2 id="batch-title">{{ 'batchModel.open' | t }}</h2>
+        <small>{{ 'batchModel.scope' | t }}</small>
+      </div>
+      <button
+        class="btn btn-square btn-ghost btn-sm"
+        [disabled]="!!progress()"
+        [attr.aria-label]="'common.close' | t"
+        (click)="cancelled.emit()"
+      >
+        <app-icon name="x" [size]="15" />
+      </button>
+    </header>
+
+    <div class="body">
+      <div class="fields">
+        <label>
+          <span>{{ 'batchModel.agent' | t }}</span>
+          <div class="agent-field">
+            <app-icon [name]="icons[agent()]" [size]="16" />
+            <select
+              data-testid="batch-agent"
+              [disabled]="!!progress()"
+              [ngModel]="agent()"
+              (ngModelChange)="agent.set($event); destinationChanged.emit()"
+            >
+              @for (group of groups(); track group.agent) {
+                <option [value]="group.agent">{{ labels[group.agent] }} · {{ group.count }}</option>
+              }
+            </select>
+          </div>
+        </label>
+        <label>
+          <span>{{ 'batchModel.model' | t }}</span>
+          <select
+            data-testid="batch-model"
+            [disabled]="!!progress()"
+            [ngModel]="choice()"
+            (ngModelChange)="choice.set($event); destinationChanged.emit()"
+          >
+            <option disabled value="">{{ 'batchModel.choose' | t }}</option>
+            <option [value]="official">{{ 'batchModel.default' | t }}</option>
+            @if (models().length) {
+              <optgroup [label]="'launch.officialModels' | t">
+                @for (item of models(); track item.id) {
+                  <option [value]="official + item.id">{{ item.name }}</option>
+                }
+              </optgroup>
+            }
+            @if (availableProfiles().length) {
+              <optgroup [label]="'launch.savedProfiles' | t">
+                @for (item of availableProfiles(); track item.id) {
+                  <option [value]="item.id">
+                    {{ item.name }} · {{ item.model || ('common.defaultModel' | t)
+                    }}{{ item.missing ? ' · ' + ('settings.keyRequired' | t) : '' }}
+                  </option>
+                }
+              </optgroup>
+            }
+            @if (canType()) {
+              <option value="custom">{{ 'batchModel.custom' | t }}</option>
+            }
+          </select>
+        </label>
+      </div>
+      @if (choice() === 'custom' && canType()) {
+        <input
+          type="text"
+          data-testid="batch-custom"
+          [attr.aria-label]="'batchModel.custom' | t"
+          [placeholder]="'batchModel.custom' | t"
+          autocomplete="off"
+          spellcheck="false"
+          [disabled]="!!progress()"
+          [ngModel]="custom()"
+          (ngModelChange)="custom.set($event); destinationChanged.emit()"
+        />
+      }
+      @if (invalidModel() || profile()?.missing) {
+        <p class="warning" role="alert">
+          {{ (invalidModel() ? 'batchModel.invalid' : 'batchModel.missing') | t }}
+        </p>
+      } @else if (loading()) {
+        <p role="status">{{ 'launch.loadingModels' | t }}</p>
+      } @else if (agent() === 'codex' && (catalogFailed() || terminals().length > 1)) {
+        <p role="status">
+          {{ (catalogFailed() ? 'batchModel.catalogFailed' : 'batchModel.common') | t }}
+        </p>
+      }
+      <div class="list-head">
+        <strong>{{ 'batchModel.targets' | t }}</strong>
+        <small>{{ 'batchModel.workspaces' | t: { count: workspaceCount() } }}</small>
+        <button
+          type="button"
+          class="choose"
+          data-testid="batch-select-all"
+          [disabled]="!!progress() || !rows().length"
+          (click)="toggleAll()"
+        >
+          {{ (allChecked() ? 'batchModel.clear' : 'batchModel.all') | t }}
+        </button>
+      </div>
+      <div class="terminal-list">
+        @for (row of rows(); track row.terminal.id) {
+          <label class="row" [class.same]="row.same" [class.checked]="row.checked">
+            <input
+              type="checkbox"
+              #box
+              [checked]="row.checked"
+              [attr.data-terminal-id]="row.terminal.id"
+              [disabled]="!!progress() || row.same"
+              (change)="toggle(row.target, box.checked)"
+            />
+            <div class="identity">
+              <strong [title]="row.terminal.name">{{ row.terminal.name }}</strong>
+              <small [title]="row.terminal.workingDirectory"
+                >{{ row.target.workspaceName }} ·
+                {{ row.terminal.model || ('common.defaultModel' | t) }}</small
+              >
+              @if (failures().get(row.terminal.id); as error) {
+                <p class="warning">{{ error }}</p>
+              }
+            </div>
+            <span class="terminal-state" [class.risk]="!row.same && (row.busy || row.stopped)">
+              {{ (row.same ? 'batchModel.same' : statuses[row.terminal.status].labelKey) | t }}
+            </span>
+          </label>
+        } @empty {
+          <p class="empty">{{ 'batchModel.empty' | t }}</p>
+        }
+      </div>
+      <div class="impact" aria-live="polite">
+        @if (!interrupted() && hasBusy()) {
+          <p>{{ 'batchModel.busy' | t }}</p>
+        }
+        @if (hasStopped()) {
+          <p>{{ 'batchModel.stopped' | t }}</p>
+        }
+        <p>{{ 'batchModel.hint' | t }} {{ 'batchModel.fresh' | t }}</p>
+        @if (profileAgent()) {
+          <p>{{ 'batchModel.handoff' | t }}</p>
+        }
+      </div>
+    </div>
+    <footer>
+      @if (notice()) {
+        <p class="warning" role="alert">{{ notice() }}</p>
+      }
+      @if (interrupted() && !progress()) {
+        <p class="warning" role="alert">
+          {{ 'batchModel.interrupt' | t: { count: interrupted() } }}
+        </p>
+      }
+      <small role="status">
+        @if (progress(); as current) {
+          {{ 'batchModel.running' | t: { done: current.done, total: current.total } }}
+        } @else {
+          {{ 'batchModel.selected' | t: { selected: selected().length, total: rows().length } }}
+        }
+      </small>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        [disabled]="!!progress()"
+        (click)="cancelled.emit()"
+      >
+        {{ 'common.cancel' | t }}
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        data-testid="batch-confirm"
+        [disabled]="!canConfirm()"
+        (click)="confirm()"
+      >
+        @if (progress()) {
+          <span class="loading loading-spinner loading-xs"></span>
+        }
+        {{
+          (retrying() ? 'batchModel.retry' : 'batchModel.execute') | t: { count: selected().length }
+        }}
+      </button>
+    </footer>
+  </section>
+</div>

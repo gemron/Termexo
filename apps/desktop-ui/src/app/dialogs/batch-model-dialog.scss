@@ -1,0 +1,304 @@
+.batch-backdrop {
+  position: fixed;
+  inset: 0;
+  // Unrelated terminal notifications must not cover the confirmation on small screens.
+  z-index: calc(var(--z-toast) + 1);
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  background: color-mix(in oklab, var(--color-base-100) 68%, transparent);
+  backdrop-filter: blur(9px);
+}
+
+section {
+  width: min(552px, 100%);
+  min-width: 0;
+  max-height: min(740px, calc(100dvh - 28px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-box);
+  color: var(--text);
+  background: var(--surface-raised);
+  box-shadow: 0 24px 76px rgb(0 0 0 / 42%);
+  font: var(--ui-text-12)/1.5 var(--sans);
+  --detail: color-mix(in oklab, var(--color-primary) 10%, var(--surface-inset));
+}
+header,
+footer,
+.list-head,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header,
+footer {
+  padding: 14px 19px;
+}
+header,
+footer {
+  flex: none;
+}
+header {
+  border-bottom: 1px solid var(--border);
+}
+header button,
+.choose {
+  margin-left: auto;
+}
+h2 {
+  margin: 0;
+  font-size: var(--ui-text-15);
+  font-weight: 650;
+}
+small,
+p {
+  font-size: var(--ui-text-11);
+  color: var(--text-secondary);
+}
+p {
+  line-height: 1.55;
+  margin: 5px 0 0;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  background: var(--detail);
+  color: var(--color-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.body {
+  overflow: auto;
+  padding: 17px 19px 14px;
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.2fr);
+  gap: 12px;
+}
+.fields label > span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-secondary);
+}
+.agent-field {
+  position: relative;
+}
+.agent-field app-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.agent-field select {
+  padding-left: 35px;
+}
+input[type='text'],
+select {
+  width: 100%;
+  min-width: 0;
+  height: 37px;
+  padding-inline: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-field);
+  color: var(--text);
+  background: var(--surface-inset);
+  font: inherit;
+  text-overflow: ellipsis;
+}
+input[type='text'] {
+  margin-top: 8px;
+}
+select,
+input[type='checkbox'],
+.row {
+  cursor: pointer;
+}
+:is(input, select, button):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.list-head {
+  margin: 16px 0 7px;
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+strong {
+  font-weight: 590;
+}
+.choose {
+  border: 0;
+  color: var(--color-primary);
+  padding: 5px 0 5px 8px;
+  font: inherit;
+  background: transparent;
+}
+.choose:hover {
+  text-decoration: underline;
+}
+.terminal-list {
+  max-height: clamp(155px, 37dvh, 320px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-field);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+}
+.row {
+  padding: 10px 12px;
+  border-left: 2px solid transparent;
+}
+.row + .row {
+  border-top: 1px solid var(--border);
+}
+.row.checked {
+  background: var(--detail);
+  border-left-color: var(--color-primary);
+}
+.row:not(.same):hover {
+  background: color-mix(in oklab, var(--color-primary) 15%, var(--surface-inset));
+}
+.row.same,
+input:disabled,
+select:disabled {
+  cursor: default;
+  color: var(--text-muted);
+}
+input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  flex-shrink: 0;
+}
+.identity {
+  flex: 1;
+  min-width: 0;
+}
+.identity > :is(strong, small) {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.warning,
+.risk {
+  color: var(--color-warning);
+  overflow-wrap: anywhere;
+}
+.terminal-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ui-text-11);
+  max-width: 40%;
+  overflow-wrap: anywhere;
+}
+.terminal-state::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.78;
+  flex: none;
+}
+.terminal-state:not(.risk) {
+  color: var(--text-secondary);
+}
+.checked .terminal-state:not(.risk)::before {
+  background: var(--color-primary);
+}
+.impact {
+  margin-top: 11px;
+}
+.impact p {
+  margin-top: 2px;
+}
+.empty {
+  text-align: center;
+  padding: 24px 8px;
+}
+footer {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  justify-content: end;
+}
+footer small {
+  margin-right: auto;
+}
+footer p {
+  flex-basis: 100%;
+  margin: 0;
+}
+footer button {
+  white-space: normal;
+  height: auto;
+  min-height: 30px;
+  max-width: 100%;
+}
+footer .btn-primary:not(:disabled) {
+  color: var(--color-primary-content);
+}
+@media (prefers-reduced-motion: no-preference) {
+  section {
+    animation: batch-in 0.21s cubic-bezier(0.17, 0.76, 0.31, 1);
+  }
+  .row {
+    transition:
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+}
+@keyframes batch-in {
+  from {
+    opacity: 0.2;
+    transform: translateY(7px) scale(0.985);
+  }
+}
+@media (max-width: 510px) {
+  .batch-backdrop {
+    padding: 8px;
+  }
+  section {
+    max-height: calc(100dvh - 16px);
+  }
+  header,
+  footer,
+  .body {
+    padding: 12px;
+  }
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .row {
+    padding: 11px 8px;
+  }
+  .btn,
+  input[type='text'],
+  select {
+    min-height: 40px;
+  }
+  footer {
+    gap: 6px;
+  }
+}
+@media (max-height: 430px) {
+  header {
+    padding-block: 6px;
+  }
+  header small {
+    display: none;
+  }
+  footer {
+    padding-block: 8px;
+  }
+}

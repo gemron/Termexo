@@ -169,6 +169,13 @@ import type { WorkspaceAppearanceValue } from './dialogs/edit-workspace-dialog';
 import { MergeWorkspaceDialogComponent } from './dialogs/merge-workspace-dialog';
 import { AccountSwitchDialogComponent } from './dialogs/account-switch-dialog';
 import { ModelSwitchDialogComponent, ModelSwitchValue } from './dialogs/model-switch-dialog';
+import { BatchModelDialogComponent, type BatchProgress } from './dialogs/batch-model-dialog';
+import {
+  batchTargets, canSwitchAgentModel, defaultModelLabel, matchesBatchChoice, runningProfile, sameBatchTarget,
+  type BatchChoice, type BatchRequest, type BatchTarget,
+} from './core/models/batch-model-switch';
+import { prepareModelLaunch } from './core/services/batch-model-launch';
+import { terminalStatusAfterStart } from './terminal/terminal-startup-status';
 import {
   HandoffDialogComponent,
   type HandoffGenerateRequest,
@@ -378,6 +385,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     MergeWorkspaceDialogComponent,
     AccountSwitchDialogComponent,
     ModelSwitchDialogComponent,
+    BatchModelDialogComponent,
     PromptLibraryDialogComponent,
     RemoteAccessGateComponent,
     RemoteConnectionBadgeComponent,
@@ -749,7 +757,17 @@ export class App {
   /** The agent the settings window opens on when a launch dialog sent the user to install it. */
   protected readonly settingsInitialCliAgent = signal<ManagedAgentType | ''>('');
   protected readonly modelSwitchOpen = signal(false);
-  /** Terminal the switch applies to; null means every terminal of that agent type. */
+  protected readonly batchModelAgent = signal<NativeAgentType | null>(null);
+  protected readonly batchProgress = signal<BatchProgress | null>(null);
+  protected readonly batchSnapshot = signal<readonly BatchTarget[] | null>(null);
+  protected readonly batchFailures = signal<ReadonlyMap<string, string>>(new Map());
+  protected readonly batchNotice = signal('');
+  protected readonly batchModelTargets = computed(() => batchTargets(this.state.workspaces()));
+  protected readonly canBatchSwitchModels = computed(() =>
+    !this.remoteConnection.readOnly() && !this.batchProgress() &&
+    this.state.workspaces().some(workspace => workspace.terminals.some(canSwitchAgentModel)),
+  );
+  /** Only the single-terminal dialog may use this ID. Batch operations carry explicit targets. */
   protected readonly modelSwitchTerminalId = signal<string | null>(null);
   /** Agent type to preselect when the switch targets one terminal. */
   protected readonly modelSwitchAgentType = signal<AgentProtocol | null>(null);
@@ -4619,6 +4637,298 @@ export class App {
   }
 
   /** Closes the switcher and clears its scope, so the next open starts as a batch switch. */
+  protected openBatchModelSwitch(preferred?: NativeAgentType): void {
+    if (!this.canBatchSwitchModels()) return;
+    const targets = this.batchModelTargets();
+    const active = preferred ?? this.state.activeTerminal()?.agentType;
+    const agent =
+      targets.find((t) => t.terminal.agentType === active)?.terminal.agentType ??
+      targets[0]?.terminal.agentType;
+    if (!agent || agent === 'shell') return;
+    this.closeModelSwitch();
+    this.resetBatchResult();
+    this.batchModelAgent.set(agent);
+  }
+
+  protected closeBatchModelSwitch(): void {
+    if (this.batchProgress()) return;
+    this.batchModelAgent.set(null);
+    this.resetBatchResult();
+  }
+
+  protected resetBatchResult(): void {
+    this.batchNotice.set('');
+    this.batchFailures.set(new Map());
+  }
+
+  /** A failed provider or an expired selection must not tear down the other PTYs. */
+  protected async switchBatchModels(request: BatchRequest): Promise<void> {
+    if (!this.batchModelAgent() || this.batchProgress() || this.remoteConnection.readOnly()) return;
+    const { agent, model, profileId } = request;
+    const launching = {
+      claude: this.launchingClaude,
+      codex: this.launchingCodex,
+      opencode: this.launchingOpenCode,
+      pi: this.launchingPi,
+      grok: this.launchingGrok,
+      antigravity: this.launchingAntigravity,
+      kimi: this.launchingKimi,
+    }[agent];
+    if (!launching || launching()) return;
+    const profile =
+      profileId && profileId !== CLI_NATIVE_PROFILE_ID
+        ? this.agents.modelProfiles().find((p) => p.id === profileId)
+        : undefined;
+    if (agent === 'claude' || agent === 'codex') {
+      if (
+        profileId !== CLI_NATIVE_PROFILE_ID &&
+        (!profile ||
+          !profileServes(profile, agent) ||
+          needsCredential(profile, agent) ||
+          (profileModel(profile, agent) || undefined) !== model)
+      ) {
+        this.batchNotice.set(this.i18n.t('profile.notFound'));
+        return;
+      }
+    } else if (profileId) return;
+    const targets = [...new Map(request.targets.map((t) => [t.terminal.id, t])).values()];
+    if (!targets.length) return;
+    const failures = new Map<string, string>();
+    let done = 0;
+    let skipped = 0;
+    let processed = 0;
+    launching.set(true);
+    this.resetBatchResult();
+    this.batchSnapshot.set(this.batchModelTargets());
+    this.batchProgress.set({ done: 0, total: targets.length });
+    try {
+      // Prepare and start one terminal at a time. Launch environments are single-use,
+      // keyed by terminal ID, so never pre-stage an entire batch or share credentials.
+      for (const target of targets) {
+        try {
+          if (await this.restartBatchTarget(target, request, profile)) {
+            done++;
+          } else {
+            skipped++;
+            if (!matchesBatchChoice(target.terminal, request, this.agents.modelProfiles())) {
+              failures.set(target.terminal.id, this.i18n.t('batchModel.changed'));
+            }
+          }
+        } catch (error) {
+          failures.set(
+            target.terminal.id,
+            this.errorMessage(error) || this.i18n.t('batchModel.failed'),
+          );
+        }
+        this.batchProgress.set({ done: ++processed, total: targets.length });
+      }
+    } finally {
+      launching.set(false);
+      this.batchProgress.set(null);
+      this.batchSnapshot.set(null);
+    }
+    const summary = this.i18n.t('batchModel.finished', {
+      done,
+      skipped,
+      failed: targets.length - done - skipped,
+    });
+    if (failures.size) {
+      this.batchFailures.set(failures);
+      this.batchNotice.set(summary);
+    } else {
+      this.closeBatchModelSwitch();
+      this.showToast(summary, 'success');
+    }
+  }
+
+  private async restartBatchTarget(
+    target: BatchTarget,
+    choice: BatchChoice,
+    profile: ModelProfile | undefined,
+  ): Promise<boolean> {
+    const { workspaceId, terminal } = target;
+    const { agent } = choice;
+    const id = terminal.id;
+    const valid = () => {
+      const current = this.findTerminal(id);
+      return (
+        current &&
+        !this.remoteConnection.readOnly() &&
+        sameBatchTarget(target, {
+          ...target,
+          workspaceId: current.workspace.id,
+          terminal: current.terminal,
+        })
+      );
+    };
+    const profiles = this.agents.modelProfiles();
+    if (terminal.agentType !== agent || matchesBatchChoice(terminal, choice, profiles) || !valid())
+      return false;
+    const sourceSession = this.latestNativeSessionIdForTerminal(terminal);
+    const oldProfile = runningProfile(terminal, profiles);
+    const missingProfile =
+      terminal.profileId && terminal.profileId !== CLI_NATIVE_PROFILE_ID && !oldProfile;
+    const resume =
+      (agent === 'claude' || agent === 'codex') &&
+      (missingProfile || !this.sameModelBackend(agent, oldProfile, profile))
+        ? undefined
+        : sourceSession;
+    let prompt: string | undefined;
+    if (!resume) {
+      const context = await this.prepareModelHandoff(terminal, agent, sourceSession);
+      if (context.hasTranscript || context.hasScrollback) prompt = context.prompt;
+      if (!valid()) return false;
+    }
+
+    const launch = await prepareModelLaunch(this.agents, target, choice, resume, prompt);
+    const previous: BatchChoice = {
+      agent,
+      profileId: terminal.profileId,
+      model: explicitCliModel(terminal.model),
+    };
+    const restoreLaunch = () => prepareModelLaunch(this.agents, target, previous, sourceSession);
+    if (!valid()) {
+      // Replace the pending one-shot launch only if this is still the same runtime.
+      const current = this.findTerminal(id);
+      if (
+        current &&
+        current.workspace.id === workspaceId &&
+        current.terminal.runtimeRevision === terminal.runtimeRevision &&
+        !this.remoteConnection.readOnly()
+      ) {
+        await restoreLaunch();
+      }
+      return false;
+    }
+    try {
+      await this.terminalGateway.close(id, true);
+    } catch (error) {
+      await restoreLaunch().catch(() => undefined);
+      throw error;
+    }
+
+    const model = choice.model || defaultModelLabel(agent, (key) => this.i18n.t(key));
+    const current = this.findTerminal(id);
+    if (
+      !current ||
+      !sameBatchTarget(target, {
+        ...target,
+        workspaceId: current.workspace.id,
+        // A deliberate close can deliver an exit event before the IPC reply.
+        terminal: { ...current.terminal, status: terminal.status },
+      })
+    )
+      return false;
+    this.agentStartup.cancel(id);
+    if (
+      !this.state.restartTerminalWithProfile(
+        id,
+        launch.baseCommand ?? launch.command,
+        {
+          model,
+          profileId: choice.profileId,
+          mcpProfileId: terminal.mcpProfileId,
+          accountProfileId: terminal.accountProfileId,
+          preserveNativeSessionId: resume,
+        },
+        workspaceId,
+      )
+    )
+      return false;
+
+    const replacement = this.findTerminal(id)!.terminal;
+    let startedRevision: number;
+    try {
+      // Inactive projects may have no panel. Start only this PTY; the gateway
+      // coalesces a simultaneous panel attach and keeps the workspace focus unchanged.
+      const started = await this.terminalGateway.start(replacement, 120, 30, workspaceId);
+      startedRevision = started.runtimeRevision;
+    } catch (error) {
+      const latest = this.findTerminal(id);
+      if (
+        latest?.workspace.id === workspaceId &&
+        latest.terminal.runtimeRevision === replacement.runtimeRevision
+      ) {
+        try {
+          const original = await restoreLaunch();
+          const live = this.findTerminal(id);
+          if (
+            live?.workspace.id === workspaceId &&
+            live.terminal.runtimeRevision === replacement.runtimeRevision &&
+            this.state.restartTerminalWithProfile(
+              id,
+              original.baseCommand ?? original.command,
+              {
+                model: terminal.model,
+                profileId: terminal.profileId,
+                mcpProfileId: terminal.mcpProfileId,
+                accountProfileId: terminal.accountProfileId,
+                preserveNativeSessionId: sourceSession,
+              },
+              workspaceId,
+            )
+          ) {
+            const restored = this.findTerminal(id)!.terminal;
+            const result = await this.terminalGateway.start(restored, 120, 30, workspaceId);
+            if (result.runtimeRevision === restored.runtimeRevision) {
+              this.finishBatchStart(restored, workspaceId);
+            }
+          }
+        } catch (rollback) {
+          this.state.markTerminalExited(id, 'FAILED');
+          throw new Error(`${this.errorMessage(error)} · ${this.errorMessage(rollback)}`);
+        }
+      }
+      throw error;
+    }
+    // Another client can create a different PTY first. Do not inject the prompt
+    // into it, close it, or report its successful attachment as our switch.
+    if (startedRevision !== replacement.runtimeRevision) return false;
+    if (!this.finishBatchStart(replacement, workspaceId)) return false;
+    if (prompt) {
+      this.wireHandoffAfterLaunch(id, agent, prompt, launch, {
+        sourceLabel: AGENT_LABELS[agent],
+        targetLabel: AGENT_LABELS[agent],
+      });
+    } else if (agent !== 'grok' && agent !== 'pi') {
+      this.armStartupDialogs(id);
+    }
+    return true;
+  }
+
+  private finishBatchStart(session: TerminalSession, workspaceId: string): boolean {
+    const current = this.findTerminal(session.id);
+    if (
+      current?.workspace.id !== workspaceId ||
+      current.terminal.runtimeRevision !== session.runtimeRevision
+    )
+      return false;
+    if (this.state.hasTerminalExited(session.id)) throw new Error(this.i18n.t('batchModel.failed'));
+    const status = terminalStatusAfterStart(current.terminal);
+    if (status) this.state.updateTerminalStatus(session.id, status);
+    return true;
+  }
+
+  private prepareModelHandoff(
+    terminal: TerminalSession,
+    agent: NativeAgentType,
+    sessionId?: string,
+  ) {
+    return this.agents.prepareSessionContextHandoff({
+      sourceAgentType: agent,
+      targetAgentType: agent,
+      nativeSessionId: sessionId,
+      sourceAccountProfileId: terminal.accountProfileId,
+      sourceTerminalId: terminal.id,
+      title: terminal.name,
+      projectPath: terminal.workingDirectory,
+      branch: terminal.branch,
+      sourceModel: terminal.model,
+      reason: 'model_switch',
+      language: this.i18n.activeLanguage(),
+    });
+  }
+
   protected closeModelSwitch(): void {
     this.switchSettingsProfile.set('');
     this.modelSwitchOpen.set(false);
@@ -4640,13 +4950,13 @@ export class App {
     const workspace = this.state.activeWorkspace();
     const profile = this.agents.modelProfiles().find((item) => item.id === value.profileId);
     const native = value.profileId === CLI_NATIVE_PROFILE_ID;
-    // A single-terminal switch reuses this whole flow, narrowed to one target.
     const targetId = this.modelSwitchTerminalId();
+    if (!targetId || this.modelSwitchAgentType() !== value.agent) return;
     const terminals = (workspace?.terminals ?? []).filter(
       (terminal) =>
-        terminal.agentType === value.agent && (targetId === null || terminal.id === targetId),
+        terminal.agentType === value.agent && terminal.id === targetId,
     );
-    if ((!native && (!profile || !profileServes(profile, value.agent))) || terminals.length === 0) {
+    if (!workspace || (!native && (!profile || !profileServes(profile, value.agent))) || terminals.length === 0) {
       this.closeModelSwitch();
       this.showToast(
         this.i18n.t(
@@ -4665,7 +4975,7 @@ export class App {
     }
     const requestedModel = profile ? profileModel(profile, value.agent) : value.model;
     const model = requestedModel || this.i18n.t(isClaude ? 'terminal.defaultClaudeModel' : 'terminal.defaultCodexModel');
-    const targets = targetId === null ? terminals : terminals.filter(terminal =>
+    const targets = terminals.filter(terminal =>
       !matchesRunningModel(terminal.profileId, terminal.model, value.profileId, requestedModel),
     );
     if (!targets.length) {
@@ -4680,9 +4990,7 @@ export class App {
       const plans = await Promise.all(
         targets.map(async (terminal) => {
           const sourceSessionId = this.latestNativeSessionIdForTerminal(terminal);
-          const oldProfile = this.agents
-            .modelProfiles()
-            .find((item) => item.id === terminal.profileId);
+          const oldProfile = runningProfile(terminal, this.agents.modelProfiles());
           const nativeResumeSessionId =
             sourceSessionId &&
             this.sameModelBackend(value.agent, oldProfile, profile)
@@ -4692,19 +5000,7 @@ export class App {
           let handoff: SessionContextHandoff | null = null;
           if (!nativeResumeSessionId) {
             try {
-              handoff = await this.agents.prepareSessionContextHandoff({
-                sourceAgentType: value.agent,
-                targetAgentType: value.agent,
-                nativeSessionId: sourceSessionId,
-                sourceAccountProfileId: terminal.accountProfileId,
-                sourceTerminalId: terminal.id,
-                title: terminal.name,
-                projectPath: terminal.workingDirectory,
-                branch: terminal.branch,
-                sourceModel: terminal.model,
-                reason: 'model_switch',
-                language: this.i18n.activeLanguage(),
-              });
+              handoff = await this.prepareModelHandoff(terminal, value.agent, sourceSessionId);
             } catch {
               handoff = null;
             }
@@ -4712,28 +5008,13 @@ export class App {
 
           const usesHandoff = Boolean(handoff && (handoff.hasTranscript || handoff.hasScrollback));
           const initialPrompt = usesHandoff && handoff ? handoff.prompt : undefined;
-          const launch = isClaude
-            ? await this.agents.prepareLaunch({
-                terminalId: terminal.id,
-                workspaceId: workspace?.id,
-                sessionId: nativeResumeSessionId,
-                profileId: value.profileId,
-                model: native ? value.model : undefined,
-                mcpProfileId: terminal.mcpProfileId,
-                accountProfileId: terminal.accountProfileId,
-                autoConfirm: terminal.autoConfirm,
-                initialPrompt,
-              })
-            : await this.agents.prepareCodexLaunch({
-                terminalId: terminal.id,
-                workspaceId: workspace?.id,
-                sessionId: nativeResumeSessionId,
-                profileId: value.profileId,
-                model: native ? value.model : undefined,
-                accountProfileId: terminal.accountProfileId,
-                autoConfirm: terminal.autoConfirm,
-                initialPrompt,
-              });
+          const launch = await prepareModelLaunch(
+            this.agents,
+            { workspaceId: workspace.id, workspaceName: workspace.name, terminal },
+            value,
+            nativeResumeSessionId,
+            initialPrompt,
+          );
 
           return {
             original: { ...terminal },

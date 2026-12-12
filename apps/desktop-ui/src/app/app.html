@@ -582,6 +582,8 @@
 
       @if (hasWorkspace && workspaceView() === 'terminal' && !terminalFocusMode()) {
       <app-terminal-toolbar
+        [canBatchSwitchModels]="canBatchSwitchModels()"
+        (batchModelSwitchRequested)="openBatchModelSwitch()"
         [visibleCount]="visibleTerminalIds().length"
         [visibleLimit]="visibleTerminalLimit()"
         [terminalCount]="(state.activeWorkspace()?.terminals ?? []).length"
@@ -1772,6 +1774,21 @@
   }
 }
 
+@if (batchModelAgent(); as agent) {
+  <app-batch-model-dialog
+    [initialAgent]="agent"
+    [targets]="batchSnapshot() ?? batchModelTargets()"
+    [profiles]="agents.modelProfiles()"
+    [readOnly]="remoteConnection.readOnly()"
+    [progress]="batchProgress()"
+    [failures]="batchFailures()"
+    [notice]="batchNotice()"
+    (destinationChanged)="resetBatchResult()"
+    (confirmed)="switchBatchModels($event)"
+    (cancelled)="closeBatchModelSwitch()"
+  />
+}
+
 @if (modelSwitchOpen() && !settingsOpen()) {
   <app-model-switch-dialog
     [claudeCount]="state.claudeTerminalCount()"
@@ -1785,6 +1802,8 @@
     [accountId]="modelSwitchTerminal()?.accountProfileId ?? ''"
     [directory]="modelSwitchTerminal()?.workingDirectory ?? ''"
     [preferredProfileId]="switchSettingsProfile()"
+    [canBatch]="canBatchSwitchModels()"
+    (batchRequested)="openBatchModelSwitch($event)"
     (settingsRequested)="openSwitchSettings($event.profileId, $event.choice)"
     (confirmed)="switchModels($event)"
     (cancelled)="closeModelSwitch()"

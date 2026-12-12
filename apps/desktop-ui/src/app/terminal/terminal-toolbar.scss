@@ -193,12 +193,21 @@
   white-space: nowrap;
   transition: color 130ms ease, border-color 130ms ease, background-color 130ms ease;
 
-  &:hover,
+  &:hover:not(:disabled),
   &:focus-visible {
     border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
     color: var(--text);
     background: color-mix(in srgb, var(--accent) 11%, var(--surface-2));
   }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
+.batch-model-action {
+  grid-column: 1 / -1;
 }
 
 .terminal-appearance {

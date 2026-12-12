@@ -425,9 +425,11 @@ pub fn close_terminal(
     manager
         .close(&terminal_id)
         .map_err(|error| error.to_string())?;
-    hooks.forget_codex_rollout(&terminal_id);
     watcher.release(&terminal_id);
     if !preserve_repository_baseline {
+        // Model and account switches prepare the replacement before closing the old PTY.
+        // prepare_codex_launch has already replaced or cleared this terminal's rollout watch.
+        hooks.forget_codex_rollout(&terminal_id);
         repositories.remove_terminal(&terminal_id);
         manager.forget_palette(&terminal_id);
     }

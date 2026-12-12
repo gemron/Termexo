@@ -889,8 +889,14 @@ export class AppStateService {
     terminalId: string,
     command: string,
     changes: TerminalRestartChanges,
+    workspaceId?: string,
   ): boolean {
-    const workspace = this.activeWorkspace();
+    // A batch captures each terminal's owner before preparing its launch asynchronously.
+    // Never fall back to the selected workspace if that owner no longer exists.
+    const workspace =
+      workspaceId === undefined
+        ? this.activeWorkspace()
+        : this.workspaceItems().find((item) => item.id === workspaceId);
     const terminal = workspace?.terminals.find((item) => item.id === terminalId);
     if (!workspace || !terminal || terminal.agentType === 'shell') {
       return false;

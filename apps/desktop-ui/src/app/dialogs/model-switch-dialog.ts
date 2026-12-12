@@ -11,6 +11,7 @@ import {
 
 import { FormsModule } from '@angular/forms';
 import '../core/i18n/session-resume.i18n';
+import '../core/i18n/batch-model.i18n';
 import { CodexModelCatalogService } from '../core/services/codex-model-catalog.service';
 import { ModelCatalogService } from '../core/services/model-catalog.service';
 import {
@@ -102,10 +103,20 @@ export interface ModelSwitchValue {
         }
 
         @if (lockedAgentType()) {
-          <p class="switch-current">
-            {{ 'modelSwitch.current' | t }} ·
-            <strong>{{ currentModel() || ('common.defaultModel' | t) }}</strong>
-          </p>
+          <div class="switch-summary">
+            <p class="switch-current">
+              {{ 'modelSwitch.current' | t }} ·
+              <strong>{{ currentModel() || ('common.defaultModel' | t) }}</strong>
+            </p>
+            @if (canBatch()) {
+              <button type="button" class="btn btn-ghost btn-sm batch-shortcut"
+                [disabled]="busy()" (click)="batchRequested.emit(agentType())">
+                <app-icon name="boxes" [size]="14" />
+                {{ 'batchModel.open' | t }}
+                <app-icon name="arrow-right" [size]="13" />
+              </button>
+            }
+          </div>
         }
         <label>
           <span>{{ 'launch.modelChoice' | t }}</span>
@@ -180,6 +191,11 @@ export interface ModelSwitchValue {
     </div>
   `,
   styleUrl: './dialog.scss',
+  styles: [`
+    .switch-summary { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+    .switch-summary .switch-current { margin: 0; }
+    .batch-shortcut { margin-left: auto; font-size: var(--ui-text-11); color: var(--color-primary); }
+  `],
 })
 export class ModelSwitchDialogComponent {
   private readonly catalog = inject(ModelCatalogService);
@@ -188,6 +204,8 @@ export class ModelSwitchDialogComponent {
   readonly codexCount = input(0);
   readonly profiles = input<ModelProfile[]>([]);
   readonly busy = input(false);
+  readonly canBatch = input(false);
+  readonly batchRequested = output<AgentProtocol>();
   readonly singleTerminalName = input('');
   readonly lockedAgentType = input<AgentProtocol | null>(null);
   readonly currentProfileId = input('');
