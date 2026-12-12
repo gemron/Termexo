@@ -134,6 +134,12 @@
       <app-icon name="edit" [size]="15" />
       <span>{{ 'terminal.renameAction' | t }}</span>
     </button>
+    @if (current.agentType !== 'shell' && !current.accountLogin) {
+      <button type="button" role="menuitem" (click)="runMenuAction(menuTrigger, handoffRequested)">
+        <app-icon name="merge" [size]="15" />
+        <span>{{ 'handoff.toAnotherAgent' | t }}</span>
+      </button>
+    }
     @if (layoutAction(); as layout) {
       <button
         type="button"

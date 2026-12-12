@@ -441,6 +441,7 @@ fn build_bootstrap_prompt(
     if is_zh {
         let reason_label = match request.reason.as_str() {
             "cross_agent" => format!("从 {source_name} 跨 Agent 恢复会话"),
+            "terminal_handoff" => format!("接手 {source_name} 终端的当前任务"),
             "account_switch" => format!("{source_name} 切换账号后恢复上下文"),
             "model_switch" => format!("{source_name} 切换模型后恢复上下文"),
             _ => format!("接续 {source_name} 的历史会话"),
@@ -481,6 +482,9 @@ fn build_bootstrap_prompt(
     } else {
         let reason_label = match request.reason.as_str() {
             "cross_agent" => format!("cross-agent resume from {source_name}"),
+            "terminal_handoff" => {
+                format!("taking over the current task from the {source_name} terminal")
+            }
             "account_switch" => format!("account switch in {source_name}"),
             "model_switch" => format!("model switch in {source_name}"),
             _ => format!("continuing session from {source_name}"),

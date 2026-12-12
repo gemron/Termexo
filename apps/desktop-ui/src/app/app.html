@@ -291,6 +291,7 @@
                       (layoutRequested)="toggleTerminalLayoutFill($event)"
                       (focusRequested)="toggleTerminalFocus($event)"
                       (renameRequested)="renameTerminalFromTab($event)"
+                      (handoffRequested)="openTerminalHandoff($event)"
                       (closeRequested)="requestCloseTerminal($event.terminalId, $event.event)"
                     />
                     <span class="tab-stage-divider" aria-hidden="true"></span>
@@ -573,6 +574,7 @@
             (layoutRequested)="toggleTerminalLayoutFill($event)"
             (focusRequested)="toggleTerminalFocus($event)"
             (renameRequested)="renameTerminalFromTab($event)"
+            (handoffRequested)="openTerminalHandoff($event)"
             (closeRequested)="requestCloseTerminal($event.terminalId, $event.event)"
           />
         }
@@ -1682,6 +1684,22 @@
       (pinToggled)="togglePromptPinned($event)"
       (deleted)="deletePromptAsset($event)"
       (cancelled)="promptLibraryOpen.set(false)"
+    />
+  }
+}
+
+@defer (when terminalHandoff()) {
+  @if (terminalHandoff(); as handoff) {
+    <app-session-resume-dialog
+      [session]="handoff.session"
+      [installations]="agentInstallations()"
+      [profiles]="agents.modelProfiles()"
+      [mcpProfiles]="agents.mcpProfiles()"
+      [accountProfiles]="agents.accountProfiles()"
+      [previousProfiles]="handoff.previousProfiles"
+      [busy]="terminalHandoffStarting()"
+      (confirmed)="confirmTerminalHandoff($event)"
+      (cancelled)="terminalHandoff.set(null)"
     />
   }
 }

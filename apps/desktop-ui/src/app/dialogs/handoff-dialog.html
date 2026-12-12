@@ -67,6 +67,12 @@
               <option value="workspace">{{ 'handoff.entireWorkspace' | t }}</option>
             </select>
           </label>
+          @if (scope() === 'terminal' && sourceTerminal(); as source) {
+            <div class="handoff-source" [title]="source.name">
+              <app-icon name="terminal" [size]="13" aria-hidden="true" />
+              <span>{{ source.name }}</span>
+            </div>
+          }
           <label>
             <span>{{ 'handoff.tokenBudget' | t }}</span>
             <input
@@ -142,8 +148,16 @@
           <div class="preview-heading">
             <div>
               <h3>{{ handoff.title }}</h3>
+              @if (handoff.sources.length === 1) {
+                <span class="preview-source" [title]="handoff.sources[0].terminalName">
+                  {{ handoff.sources[0].terminalName }}
+                </span>
+              }
               <span>
-                {{ handoff.sources.length }} Agent · {{ handoff.estimatedTokens }}/{{
+                @if (handoff.sources.length !== 1) {
+                  {{ handoff.sources.length }} Agent ·
+                }
+                {{ handoff.estimatedTokens }}/{{
                   handoff.tokenBudget
                 }}
                 tokens
@@ -263,9 +277,9 @@
                     }
                   </optgroup>
                 }
-                @if (terminals().length) {
+                @if (targetTerminals().length) {
                   <optgroup [label]="'handoff.groupExistingTerminal' | t">
-                    @for (terminal of terminals(); track terminal.id) {
+                    @for (terminal of targetTerminals(); track terminal.id) {
                       <option [value]="'terminal:' + terminal.id">
                         {{ terminal.name }} · {{ terminal.agentType }} · {{ terminal.model }}
                       </option>

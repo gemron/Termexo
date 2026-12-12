@@ -803,14 +803,16 @@ app-inspector-panel {
 }
 
 .tab-strip {
+  container: terminal-tab-strip / inline-size;
   display: flex;
   min-width: 0;
   height: 100%;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   flex-wrap: nowrap;
   align-items: flex-end;
   gap: 5px;
-  overflow: visible;
+  overflow-x: clip;
+  overflow-y: visible;
   padding-top: 5px;
 
   .tab-slot {
@@ -825,6 +827,13 @@ app-inspector-panel {
 
     &[hidden] { display: none; }
     &.dragging { opacity: 0.45; }
+
+    &.terminal-tab-slot.is-active {
+      // Base responsive controls on the room this tab actually gets after the other tabs fit.
+      container: active-terminal-tab / inline-size;
+      flex: 1 1 360px;
+      min-width: min(100%, 68px);
+    }
 
     // Inactive terminal tab when a pinned tool or preview is active: calm compact 1-click return pill.
     &.terminal-tab-slot:not(.is-active) {
@@ -875,7 +884,7 @@ app-inspector-panel {
     // Pinned workspace tool tabs (常用操作 / 任务 / Git / 会话中心):
     // Identical compact horizontal metrics in both active & inactive states so clicking never shifts tabs.
     &.workspace-tool-tab {
-      flex: 0 0 auto;
+      flex: 0 1 auto;
       width: auto;
       height: 100%;
       border: 1px solid transparent;
@@ -1158,6 +1167,8 @@ app-inspector-panel {
 
   .tab-active-stage-right {
     display: inline-flex;
+    min-width: 0;
+    max-width: calc(100% - 38px);
     flex: none;
     align-items: center;
     gap: 4px;
@@ -1276,7 +1287,7 @@ app-inspector-panel {
   }
 }
 
-@container terminal-tabs (max-width: 780px) {
+@container terminal-tab-strip (max-width: 540px) {
   .tab-strip .tab-slot.workspace-tool-tab:not(.is-active) {
     .tab {
       padding: 0 6px;
@@ -1289,15 +1300,18 @@ app-inspector-panel {
   }
 }
 
-@container terminal-tabs (max-width: 640px) {
-  .tab-strip {
-    .tab-active-controls .active-tab-close {
-      display: none;
-    }
+@container terminal-tab-strip (max-width: 220px) {
+  // The switcher still lists every open tab. Preserve a useful active tab in a crowded row.
+  .tab-strip:has(> .terminal-tab-slot.is-active) .tab-slot:not(.is-active) {
+    display: none;
   }
 }
 
-@container terminal-tabs (max-width: 440px) {
+@container active-terminal-tab (max-width: 130px) {
+  .tab-strip .tab-active-controls .active-tab-close { display: none; }
+}
+
+@container active-terminal-tab (max-width: 180px) {
   .tab-strip .tab-stage-divider {
     display: none;
   }

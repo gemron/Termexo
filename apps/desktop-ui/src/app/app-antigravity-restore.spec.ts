@@ -17,6 +17,8 @@ describe('Antigravity session restore and resume', () => {
   };
   let state: AppStateService;
   let prepareAntigravityLaunch: ReturnType<typeof vi.fn>;
+  let prepareCodexLaunch: ReturnType<typeof vi.fn>;
+  let prepareSessionContextHandoff: ReturnType<typeof vi.fn>;
   let sessions: ReturnType<typeof signal<AgentSession[]>>;
   let events: ReturnType<typeof signal<AgentEvent[]>>;
 
@@ -35,6 +37,14 @@ describe('Antigravity session restore and resume', () => {
           : 'agy',
       executablePath: 'agy',
     }));
+    prepareCodexLaunch = vi.fn().mockResolvedValue({ command: 'codex', executablePath: 'codex' });
+    prepareSessionContextHandoff = vi.fn().mockResolvedValue({
+      documentPath: 'handoff.md',
+      messageCount: 3,
+      hasTranscript: true,
+      hasScrollback: true,
+      prompt: 'Continue from the exported context.',
+    });
 
     TestBed.configureTestingModule({
       providers: [
@@ -47,6 +57,8 @@ describe('Antigravity session restore and resume', () => {
             modelProfiles: signal([]).asReadonly(),
             accountProfiles: signal([]).asReadonly(),
             prepareAntigravityLaunch,
+            prepareCodexLaunch,
+            prepareSessionContextHandoff,
           },
         },
       ],
@@ -190,4 +202,42 @@ describe('Antigravity session restore and resume', () => {
     expect(created.model).toBe(ANTIGRAVITY_DEFAULT_MODEL);
     expect(created.command).toBe("agy --conversation 'conv-history'");
   });
+
+  it.each(['codex', 'antigravity'] as const)(
+    'hands a live Antigravity terminal to %s without reusing its native session',
+    async (targetAgentType) => {
+      const source = state.createTerminal({
+        agentType: 'antigravity',
+        name: 'AGY Live',
+        nativeSessionId: 'conv-live-handoff',
+        workingDirectory: 'D:\\devlop\\Termexo-worktree',
+      })!;
+
+      await app.resumeAgent({
+        session: { terminalId: source.id, agentType: 'antigravity', title: source.name },
+        targetAgentType,
+      });
+
+      expect(prepareSessionContextHandoff).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          sourceTerminalId: source.id,
+          nativeSessionId: 'conv-live-handoff',
+          targetAgentType,
+          reason: 'terminal_handoff',
+          projectPath: source.workingDirectory,
+        }),
+      );
+      const prepareLaunch = targetAgentType === 'codex' ? prepareCodexLaunch : prepareAntigravityLaunch;
+      expect(prepareLaunch).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ sessionId: undefined, initialPrompt: 'Continue from the exported context.' }),
+      );
+      const terminals = state.activeWorkspace()!.terminals;
+      expect(terminals).toContainEqual(expect.objectContaining({ id: source.id }));
+      expect(terminals.at(-1)).toEqual(expect.objectContaining({
+        agentType: targetAgentType,
+        workingDirectory: source.workingDirectory,
+        nativeSessionId: undefined,
+      }));
+    },
+  );
 });

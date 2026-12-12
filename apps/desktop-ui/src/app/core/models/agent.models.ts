@@ -345,7 +345,7 @@ export interface KimiLaunchRequest {
   autoConfirm?: boolean;
 }
 
-export type SessionContextHandoffReason = 'cross_agent' | 'account_switch' | 'model_switch';
+export type SessionContextHandoffReason = 'cross_agent' | 'account_switch' | 'model_switch' | 'terminal_handoff';
 
 export interface SessionContextHandoffRequest {
   sourceAgentType: NativeAgentType;

@@ -790,6 +790,72 @@ try {
   await page.keyboard.press('Escape');
   await recentsDialog.waitFor({ state: 'hidden' });
 
+  await setLayout('single');
+  const handoffSource = await page.evaluate(() => {
+    const app = globalThis.ng.getComponent(document.querySelector('app-root'));
+    app.appearance.setSize(16);
+    app.workspaceSidebarWidth.set(345);
+    app.inspectorWidth.set(360);
+    app.openWorkspaceTool('common-actions');
+    app.openWorkspaceTool('sessions');
+    app.agents.setInstallation({ agentType: 'codex', installed: true, healthy: true });
+    const terminal = app.state.createTerminal({
+      agentType: 'antigravity',
+      name: '排查持续更新中的应用代理和 npm 镜像行为',
+      model: 'Antigravity 默认模型 · Workspace profile with a long name',
+      workingDirectory: 'D:/dev/termexo-handoff-worktree',
+    });
+    app.selectTerminal(terminal.id);
+    return { id: terminal.id, name: terminal.name, path: terminal.workingDirectory };
+  });
+  for (const width of [1782, 1510, 1150, 680, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const geometry = await page.locator('.terminal-tabs').evaluate((header) => {
+      const tab = header.querySelector('.terminal-tab-slot.is-active');
+      const trigger = header.querySelector('.tab-overflow-trigger');
+      const actions = tab.querySelector('.tab-active-stage-right');
+      const menu = actions.querySelector('.tab-actions');
+      const isReachable = (button) => {
+        const rect = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      };
+      return {
+        tabRight: tab.getBoundingClientRect().right,
+        actionsRight: actions.getBoundingClientRect().right,
+        switcherLeft: trigger.getBoundingClientRect().left,
+        menuReachable: isReachable(menu),
+        switcherReachable: isReachable(trigger),
+      };
+    });
+    if (geometry.actionsRight > geometry.tabRight + 1 || geometry.tabRight > geometry.switcherLeft ||
+        !geometry.menuReachable || !geometry.switcherReachable) {
+      throw new Error(`terminal actions overlap or block the switcher at ${width}px: ${JSON.stringify(geometry)}`);
+    }
+  }
+  await terminalMenu.click();
+  const actionsMenu = page.locator('#terminal-session-actions');
+  await actionsMenu.getByRole('menuitem', { name: '关闭终端' }).waitFor();
+  await actionsMenu.getByRole('menuitem', { name: '交接给其他 Agent' }).click();
+  const handoff = page.getByRole('dialog', { name: '恢复会话配置' });
+  await handoff.getByText(handoffSource.name, { exact: true }).waitFor();
+  await handoff.getByText('当前终端交接', { exact: true }).waitFor();
+  await handoff.getByRole('radio', { name: 'Codex CLI' }).click();
+  await handoff.getByRole('button', { name: '使用 Codex CLI 接手会话' }).click();
+  await handoff.waitFor({ state: 'hidden' });
+  const activeHandoff = await page.evaluate((sourceId) => {
+    const app = globalThis.ng.getComponent(document.querySelector('app-root'));
+    const active = app.state.activeTerminal();
+    return {
+      agent: active?.agentType,
+      path: active?.workingDirectory,
+      sourceOpen: app.state.activeWorkspace()?.terminals.some(terminal => terminal.id === sourceId),
+    };
+  }, handoffSource.id);
+  if (!activeHandoff.sourceOpen || activeHandoff.agent !== 'codex' || activeHandoff.path !== handoffSource.path) {
+    throw new Error(`Codex must start in the source worktree while leaving the source open: ${JSON.stringify(activeHandoff)}`);
+  }
+
   if (errors.length > 0) {
     throw new Error(`browser errors:\n${errors.join('\n')}`);
   }

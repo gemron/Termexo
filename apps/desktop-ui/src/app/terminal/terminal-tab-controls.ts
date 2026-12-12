@@ -31,6 +31,7 @@ export class TerminalTabControlsComponent {
   readonly layoutRequested = output<string>();
   readonly focusRequested = output<string>();
   readonly renameRequested = output<string>();
+  readonly handoffRequested = output<string>();
   readonly closeRequested = output<TerminalCloseRequest>();
 
   protected readonly status = computed(() => TERMINAL_STATUS_META[this.terminal().status]);

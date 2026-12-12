@@ -2,6 +2,10 @@ import { registerTranslations, type TranslationBundle } from './i18n.service';
 
 const TRANSLATIONS: TranslationBundle = {
   en: {
+    'sessionResume.terminalSubtitle': 'Choose the Agent, model, and account to take over the current terminal.',
+    'sessionResume.strategyTerminalTitle': 'Handoff from the current terminal',
+    'sessionResume.strategyTerminalBody': 'The new session starts in the same directory with the available conversation and terminal output. The source terminal stays open.',
+    'sessionResume.resumingTerminalHandoff': 'Handing off “{name}” to {target}…',
     'sessionResume.title': 'Resume session',
     'sessionResume.subtitle': 'Choose the Agent, model, and account to resume with. Defaults match the previous session.',
     'sessionResume.sourceLabel': 'Source session',
@@ -35,6 +39,10 @@ const TRANSLATIONS: TranslationBundle = {
     'sessionResume.loadingModels': 'Loading available models…',
   },
   'zh-CN': {
+    'sessionResume.terminalSubtitle': '选择接手当前终端的 Agent、模型和账号。',
+    'sessionResume.strategyTerminalTitle': '当前终端交接',
+    'sessionResume.strategyTerminalBody': '新会话将在同一目录启动，带上可读取的对话和终端输出。源终端保持打开。',
+    'sessionResume.resumingTerminalHandoff': '正在将「{name}」交接给 {target}…',
     'sessionResume.title': '恢复会话配置',
     'sessionResume.subtitle': '选择本次恢复使用的 Agent、模型和账号，默认沿用原会话配置。',
     'sessionResume.sourceLabel': '原始会话',
@@ -68,6 +76,10 @@ const TRANSLATIONS: TranslationBundle = {
     'sessionResume.loadingModels': '正在读取可用模型…',
   },
   de: {
+    'sessionResume.terminalSubtitle': 'Wähle Agent, Modell und Konto für die Übernahme des aktuellen Terminals.',
+    'sessionResume.strategyTerminalTitle': 'Übergabe des aktuellen Terminals',
+    'sessionResume.strategyTerminalBody': 'Die neue Sitzung startet im selben Verzeichnis mit dem verfügbaren Verlauf und der Terminalausgabe. Das Quellterminal bleibt geöffnet.',
+    'sessionResume.resumingTerminalHandoff': '„{name}“ wird an {target} übergeben…',
     'sessionResume.title': 'Sitzung fortsetzen',
     'sessionResume.subtitle': 'Agent, Modell und Konto wählen. Standardmäßig werden die vorherigen Einstellungen übernommen.',
     'sessionResume.sourceLabel': 'Quellsitzung',
@@ -101,6 +113,10 @@ const TRANSLATIONS: TranslationBundle = {
     'sessionResume.loadingModels': 'Modelle werden geladen…',
   },
   es: {
+    'sessionResume.terminalSubtitle': 'Elige el agente, el modelo y la cuenta que tomarán el relevo en el terminal actual.',
+    'sessionResume.strategyTerminalTitle': 'Traspaso del terminal actual',
+    'sessionResume.strategyTerminalBody': 'La nueva sesión comienza en el mismo directorio con la conversación y la salida de terminal disponibles. El terminal de origen permanece abierto.',
+    'sessionResume.resumingTerminalHandoff': 'Transfiriendo «{name}» a {target}…',
     'sessionResume.title': 'Reanudar sesión',
     'sessionResume.subtitle': 'Elige Agent, modelo y cuenta. Por defecto se mantienen los ajustes de la sesión anterior.',
     'sessionResume.sourceLabel': 'Sesión original',
@@ -134,6 +150,10 @@ const TRANSLATIONS: TranslationBundle = {
     'sessionResume.loadingModels': 'Cargando modelos disponibles…',
   },
   fr: {
+    'sessionResume.terminalSubtitle': 'Choisissez l’agent, le modèle et le compte qui prendront le relais du terminal actuel.',
+    'sessionResume.strategyTerminalTitle': 'Passation du terminal actuel',
+    'sessionResume.strategyTerminalBody': 'La nouvelle session démarre dans le même dossier avec la conversation et la sortie du terminal disponibles. Le terminal d’origine reste ouvert.',
+    'sessionResume.resumingTerminalHandoff': 'Passation de « {name} » à {target}…',
     'sessionResume.title': 'Reprendre la session',
     'sessionResume.subtitle': 'Choisissez l’Agent, le modèle et le compte. Les paramètres précédents sont sélectionnés par défaut.',
     'sessionResume.sourceLabel': 'Session source',
@@ -167,6 +187,10 @@ const TRANSLATIONS: TranslationBundle = {
     'sessionResume.loadingModels': 'Chargement des modèles…',
   },
   ja: {
+    'sessionResume.terminalSubtitle': '現在のターミナルを引き継ぐエージェント、モデル、アカウントを選択します。',
+    'sessionResume.strategyTerminalTitle': '現在のターミナルの引き継ぎ',
+    'sessionResume.strategyTerminalBody': '新しいセッションは同じディレクトリで起動し、利用できる会話とターミナル出力を引き継ぎます。元のターミナルは開いたままです。',
+    'sessionResume.resumingTerminalHandoff': '「{name}」を {target} に引き継いでいます…',
     'sessionResume.title': 'セッション再開の設定',
     'sessionResume.subtitle': '使用する Agent・モデル・アカウントを選択します。初期値は前回の設定です。',
     'sessionResume.sourceLabel': '元のセッション',
@@ -200,6 +224,10 @@ const TRANSLATIONS: TranslationBundle = {
     'sessionResume.loadingModels': '利用可能なモデルを読み込み中…',
   },
   ko: {
+    'sessionResume.terminalSubtitle': '현재 터미널을 이어받을 에이전트, 모델, 계정을 선택하세요.',
+    'sessionResume.strategyTerminalTitle': '현재 터미널 인계',
+    'sessionResume.strategyTerminalBody': '새 세션은 같은 디렉터리에서 사용 가능한 대화와 터미널 출력을 이어받습니다. 원본 터미널은 열린 상태로 유지됩니다.',
+    'sessionResume.resumingTerminalHandoff': '‘{name}’ 세션을 {target}에게 인계하는 중…',
     'sessionResume.title': '세션 재개 설정',
     'sessionResume.subtitle': '사용할 Agent, 모델, 계정을 선택하세요. 기본값은 이전 세션 설정을 따릅니다.',
     'sessionResume.sourceLabel': '원본 세션',

@@ -42,8 +42,15 @@ import { ModelCatalogService } from '../core/services/model-catalog.service';
 import { IconComponent } from '../shared/icon/icon';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 
+export type TerminalHandoffSource = Pick<
+  AgentSession,
+  'agentType' | 'title' | 'projectPath' | 'modelName' | 'accountProfileId' | 'branch'
+> & { terminalId: string };
+
+type SessionResumeSource = AgentSession | TerminalHandoffSource;
+
 export interface ResumeSessionValue {
-  session: AgentSession;
+  session: SessionResumeSource;
   /** Target agent chosen to resume or take over this session (defaults to session.agentType). */
   targetAgentType?: NativeAgentType;
   profileId?: string;
@@ -89,7 +96,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
         <header>
           <div>
             <h2 id="session-resume-title">{{ 'sessionResume.title' | t }}</h2>
-            <p>{{ 'sessionResume.subtitle' | t }}</p>
+            <p>{{ (isTerminalHandoff() ? 'sessionResume.terminalSubtitle' : 'sessionResume.subtitle') | t }}</p>
           </div>
           <button
             type="button"
@@ -116,7 +123,11 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
                 <span>{{ session().modelName }}</span>
               }
               <i>·</i>
-              <span>{{ 'common.messages' | t: { count: session().messageCount } }}</span>
+              @if (isTerminalHandoff()) {
+                <span>{{ 'handoff.currentTerminal' | t }}</span>
+              } @else {
+                <span>{{ 'common.messages' | t: { count: sourceMessageCount() } }}</span>
+              }
             </small>
           </div>
         </div>
@@ -681,7 +692,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       background: linear-gradient(135deg, rgba(235, 174, 66, 0.12), rgba(235, 174, 66, 0.04));
     }
 
-    .strategy-banner[data-mode='cross_agent'] {
+    .strategy-banner:is([data-mode='cross_agent'], [data-mode='terminal_handoff']) {
       border-color: rgba(83, 178, 233, 0.38);
       background: linear-gradient(135deg, rgba(83, 178, 233, 0.13), rgba(83, 178, 233, 0.04));
     }
@@ -703,7 +714,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       color: var(--warning, #ebae42);
     }
 
-    .strategy-banner[data-mode='cross_agent'] .strategy-icon {
+    .strategy-banner:is([data-mode='cross_agent'], [data-mode='terminal_handoff']) .strategy-icon {
       background: rgba(83, 178, 233, 0.18);
       color: var(--info, #53b2e9);
     }
@@ -739,7 +750,7 @@ export class SessionResumeDialogComponent {
   private readonly modelCatalog = inject(ModelCatalogService);
   private readonly codexCatalog = inject(CodexModelCatalogService);
 
-  readonly session = input.required<AgentSession>();
+  readonly session = input.required<SessionResumeSource>();
   readonly installations = input.required<Record<NativeAgentType, AgentInstallation | null>>();
   readonly profiles = input<ModelProfile[]>([]);
   readonly mcpProfiles = input<McpProfile[]>([]);
@@ -754,7 +765,12 @@ export class SessionResumeDialogComponent {
   protected readonly agentOrder = TARGET_AGENT_ORDER;
   protected readonly officialPrefix = OFFICIAL_MODEL_PREFIX;
 
-  private readonly chosenAgent = linkedSignal<AgentSession, NativeAgentType | null>({
+  protected readonly isTerminalHandoff = computed(() => 'terminalId' in this.session());
+  protected readonly sourceMessageCount = computed(() => {
+    const source = this.session();
+    return 'terminalId' in source ? 0 : source.messageCount;
+  });
+  private readonly chosenAgent = linkedSignal<SessionResumeSource, NativeAgentType | null>({
     source: this.session,
     computation: () => null,
   });
@@ -762,6 +778,10 @@ export class SessionResumeDialogComponent {
     const chosen = this.chosenAgent();
     if (chosen) return chosen;
     const source = this.session().agentType;
+    if (this.isTerminalHandoff()) {
+      const other = TARGET_AGENT_ORDER.find((agent) => agent !== source && this.isAgentHealthy(agent));
+      if (other) return other;
+    }
     return this.isAgentHealthy(source)
       ? source
       : (TARGET_AGENT_ORDER.find((agent) => this.isAgentHealthy(agent)) ?? source);
@@ -849,7 +869,8 @@ export class SessionResumeDialogComponent {
     return base;
   });
 
-  protected readonly resumeStrategy = computed<'native' | 'cross_account' | 'cross_agent'>(() => {
+  protected readonly resumeStrategy = computed(() => {
+    if (this.isTerminalHandoff()) return 'terminal_handoff';
     const sess = this.session();
     const target = this.targetAgent();
     if (target !== sess.agentType) {
@@ -867,13 +888,14 @@ export class SessionResumeDialogComponent {
 
   protected readonly strategyIcon = computed(() => {
     const mode = this.resumeStrategy();
-    if (mode === 'cross_agent') return 'sparkles';
+    if (mode === 'cross_agent' || mode === 'terminal_handoff') return 'sparkles';
     if (mode === 'cross_account') return 'users';
     return 'history';
   });
 
   protected readonly strategyTitle = computed(() => {
     const mode = this.resumeStrategy();
+    if (mode === 'terminal_handoff') return this.i18n.t('sessionResume.strategyTerminalTitle');
     if (mode === 'cross_agent') return this.i18n.t('sessionResume.strategyCrossAgentTitle');
     if (mode === 'cross_account') return this.i18n.t('sessionResume.strategyCrossAccountTitle');
     return this.i18n.t('sessionResume.strategyNativeTitle');
@@ -881,6 +903,7 @@ export class SessionResumeDialogComponent {
 
   protected readonly strategyBody = computed(() => {
     const mode = this.resumeStrategy();
+    if (mode === 'terminal_handoff') return this.i18n.t('sessionResume.strategyTerminalBody');
     if (mode === 'cross_agent') {
       return this.i18n.t('sessionResume.strategyCrossAgentBody', {
         source: this.agentName(this.session().agentType),
@@ -895,7 +918,7 @@ export class SessionResumeDialogComponent {
 
   protected readonly confirmLabel = computed(() => {
     const mode = this.resumeStrategy();
-    if (mode === 'cross_agent') {
+    if (mode === 'cross_agent' || mode === 'terminal_handoff') {
       return this.i18n.t('sessionResume.confirmCrossAgent', {
         agent: this.agentName(this.targetAgent()),
       });

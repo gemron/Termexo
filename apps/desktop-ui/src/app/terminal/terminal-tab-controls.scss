@@ -15,7 +15,9 @@
 }
 
 :host(.embedded) {
+  min-width: 0;
   height: 24px;
+  flex: 0 1 auto;
   margin-inline-start: 0;
   padding: 0;
   gap: 3px;
@@ -42,12 +44,14 @@
 
 .status-slot {
   width: var(--status-width);
-  flex: none;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .model-slot {
   position: relative;
   width: var(--model-width);
+  min-width: 0;
   max-width: 176px;
   flex: 0 1 auto;
   padding-inline-start: 5px;
@@ -302,22 +306,22 @@
 
 .terminal-session-menu > :is(.compact-model, .compact-completion) { display: none; }
 
-@container terminal-tabs (max-width: 960px) {
+@container active-terminal-tab (max-width: 440px) {
   .model-slot {
-    max-width: 130px;
+    max-width: clamp(32px, calc(100cqi - 215px), 144px);
   }
 }
 
-@container terminal-tabs (max-width: 720px) {
+@container active-terminal-tab (max-width: 350px) {
+  .quick-focus-btn { display: none; }
+}
+
+@container active-terminal-tab (max-width: 280px) {
   :host { --model-width: 28px; }
 
   .model-slot {
     max-width: 28px;
     padding-inline-start: 3px;
-  }
-
-  .quick-focus-btn {
-    display: none;
   }
 
   .terminal-model {
@@ -329,11 +333,11 @@
     .model-chevron { display: none !important; }
   }
 
-  .terminal-model.model-readout { display: none; }
+  .model-slot:has(.model-readout) { display: none; }
   .terminal-session-menu > .model-info { display: flex; }
 }
 
-@container terminal-tabs (max-width: 560px) {
+@container active-terminal-tab (max-width: 180px) {
   :host {
     --status-width: 24px;
     gap: 0;
@@ -354,7 +358,7 @@
   .terminal-session-menu > .compact-model { display: flex; }
 }
 
-@container terminal-tabs (max-width: 440px) {
+@container active-terminal-tab (max-width: 110px) {
   :host {
     // The popover still renders from this host when its quick actions are in the tab menu.
     position: absolute;
@@ -371,4 +375,12 @@
     display: flex;
     color: var(--color-success);
   }
+}
+
+@container terminal-tabs (max-width: 560px) {
+  :host(.menu-only) .terminal-session-menu > .compact-model { display: flex; }
+}
+
+@container terminal-tabs (max-width: 440px) {
+  :host(.menu-only) .terminal-session-menu > .compact-completion { display: flex; }
 }

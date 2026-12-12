@@ -144,7 +144,7 @@ const EN: TranslationTable = {
   'prompt.restored': 'Prompt restored into {name}',
   'prompt.recovered': 'An unsent prompt draft was recovered',
   'handoff.title': 'Session handoff',
-  'handoff.subtitle': 'Package task state and continue in Claude Code or Codex',
+  'handoff.subtitle': 'Package task context so another Agent can continue',
   'handoff.generate': 'Build handoff package',
   'handoff.scope': 'Scope',
   'handoff.currentTerminal': 'Current agent terminal',
@@ -175,13 +175,14 @@ const EN: TranslationTable = {
   'handoff.thinTitle': 'This handoff carries almost no context',
   'handoff.thinHelp':
     'No terminal output, pending work, or file changes were captured, so the receiving Agent would start from nothing. Check that the source terminal produced output in this session, or that the workspace has uncommitted changes, then generate again.',
-  'handoff.noAgent': 'No Claude Code or Codex terminal is available',
+  'handoff.noAgent': 'No Agent terminal is available',
   'handoff.generated': 'Handoff package generated',
   'handoff.imported': 'Handoff document imported',
   'handoff.exported': 'Handoff document exported',
   'handoff.targetMissing': 'The target agent terminal is no longer available',
   'handoff.sent': 'Handoff sent to {name}',
   'handoff.open': 'Open session handoff',
+  'handoff.toAnotherAgent': 'Hand off to another Agent',
   'handoff.button': 'Handoff',
   'git.button': 'Git',
   'git.open': 'Open Git graph and diff',
@@ -1162,7 +1163,7 @@ const ZH_CN: TranslationTable = {
   'prompt.restored': '提示词已恢复到 {name}',
   'prompt.recovered': '已恢复一条异常关闭前未发送的提示词草稿',
   'handoff.title': '会话交接',
-  'handoff.subtitle': '打包任务状态，并在 Claude Code 或 Codex 中继续',
+  'handoff.subtitle': '打包当前任务的上下文，交给另一个 Agent 继续',
   'handoff.generate': '生成交接包',
   'handoff.scope': '范围',
   'handoff.currentTerminal': '当前 Agent 终端',
@@ -1193,13 +1194,14 @@ const ZH_CN: TranslationTable = {
   'handoff.thinTitle': '这个交接包几乎没有上下文',
   'handoff.thinHelp':
     '没有采集到终端输出、待办事项或文件改动，接收方将无从下手。确认源终端在本次运行中有过输出，或工作区存在未提交的改动，然后重新生成。',
-  'handoff.noAgent': '当前没有可用的 Claude Code 或 Codex 终端',
+  'handoff.noAgent': '当前没有可用的 Agent 终端',
   'handoff.generated': '交接包已生成',
   'handoff.imported': '交接文档已导入',
   'handoff.exported': '交接文档已导出',
   'handoff.targetMissing': '目标 Agent 终端已不存在',
   'handoff.sent': '交接内容已发送到 {name}',
   'handoff.open': '打开会话交接',
+  'handoff.toAnotherAgent': '交接给其他 Agent',
   'handoff.button': '交接',
   'git.button': 'Git',
   'git.open': '打开 Git Graph 和 Diff',
@@ -2048,6 +2050,7 @@ const ZH_CN: TranslationTable = {
 
 const ES: TranslationTable = {
   ...EN,
+  'handoff.toAnotherAgent': 'Transferir a otro agente',
   'update.section': 'Actualizaciones',
   'update.check': 'Buscar actualizaciones',
   'update.checking': 'Buscando…',
@@ -2262,6 +2265,7 @@ const ES: TranslationTable = {
 
 const FR: TranslationTable = {
   ...EN,
+  'handoff.toAnotherAgent': 'Transmettre à un autre agent',
   'update.section': 'Mises à jour',
   'update.check': 'Rechercher les mises à jour',
   'update.checking': 'Recherche…',
@@ -2477,6 +2481,7 @@ const FR: TranslationTable = {
 
 const DE: TranslationTable = {
   ...EN,
+  'handoff.toAnotherAgent': 'An einen anderen Agenten übergeben',
   'update.section': 'App-Updates',
   'update.check': 'Nach Updates suchen',
   'update.checking': 'Suche läuft…',
@@ -2691,6 +2696,7 @@ const DE: TranslationTable = {
 
 const JA: TranslationTable = {
   ...EN,
+  'handoff.toAnotherAgent': '別のエージェントに引き継ぐ',
   'update.section': 'アプリの更新',
   'update.check': '更新を確認',
   'update.checking': '確認中…',
@@ -2904,6 +2910,7 @@ const JA: TranslationTable = {
 
 const KO: TranslationTable = {
   ...EN,
+  'handoff.toAnotherAgent': '다른 에이전트에게 인계',
   'update.section': '앱 업데이트',
   'update.check': '업데이트 확인',
   'update.checking': '확인 중…',

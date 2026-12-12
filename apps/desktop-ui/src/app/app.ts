@@ -176,7 +176,13 @@ import {
 } from './dialogs/handoff-dialog';
 import { PromptLibraryDialogComponent } from './dialogs/prompt-library-dialog';
 import { RemoteHostsDialogComponent } from './dialogs/remote-hosts-dialog';
-import { ResumeSessionValue, SessionCenterDialogComponent } from './dialogs/session-center-dialog';
+import { SessionCenterDialogComponent } from './dialogs/session-center-dialog';
+import {
+  type ResumeSessionValue,
+  SessionResumeDialogComponent,
+  type SessionLaunchProfiles,
+  type TerminalHandoffSource,
+} from './dialogs/session-resume-dialog';
 import { InspectorPanelComponent } from './inspector/inspector-panel';
 import { RemoteAccessGateComponent } from './remote/remote-access-gate';
 import { RemoteConnectionBadgeComponent } from './remote/remote-connection-badge';
@@ -377,6 +383,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     RemoteConnectionBadgeComponent,
     RemoteHostsDialogComponent,
     SessionCenterDialogComponent,
+    SessionResumeDialogComponent,
     TerminalToolbarComponent,
     TerminalTabControlsComponent,
     TerminalWorkbenchComponent,
@@ -730,6 +737,11 @@ export class App {
   protected readonly handoffOpen = signal(false);
   protected readonly handoffPreview = signal<HandoffPackage | null>(null);
   protected readonly handoffSending = signal(false);
+  protected readonly terminalHandoff = signal<{
+    session: TerminalHandoffSource;
+    previousProfiles: SessionLaunchProfiles;
+  } | null>(null);
+  protected readonly terminalHandoffStarting = signal(false);
   protected readonly settingsOpen = signal(false);
   protected readonly settingsInitialTab = signal<SettingsTab>('diagnostics');
   protected readonly settingsInitialModelProfileId = signal('');
@@ -907,17 +919,20 @@ export class App {
             terminal.agentType !== 'shell',
         ) ?? [],
   );
+  protected readonly agentInstallations = computed(() => ({
+    codex: this.agents.codexInstallation(),
+    claude: this.agents.installation(),
+    opencode: this.agents.openCodeInstallation(),
+    antigravity: this.agents.antigravityInstallation(),
+    kimi: this.agents.kimiInstallation(),
+    pi: this.agents.piInstallation(),
+    grok: this.agents.grokInstallation(),
+  }));
   protected readonly installedNativeAgents = computed<readonly NativeAgentType[]>(() => {
-    const candidates: Array<[NativeAgentType, { installed: boolean } | null]> = [
-      ['codex', this.agents.codexInstallation()],
-      ['claude', this.agents.installation()],
-      ['opencode', this.agents.openCodeInstallation()],
-      ['antigravity', this.agents.antigravityInstallation()],
-      ['kimi', this.agents.kimiInstallation()],
-      ['pi', this.agents.piInstallation()],
-      ['grok', this.agents.grokInstallation()],
-    ];
-    return candidates.filter(([, inst]) => Boolean(inst?.installed)).map(([agent]) => agent);
+    const installations = this.agentInstallations();
+    return (Object.keys(installations) as NativeAgentType[]).filter(
+      (agent) => installations[agent]?.installed,
+    );
   });
   protected readonly handoffSourceTerminalId = computed(() => {
     const active = this.state.activeTerminal();
@@ -2117,9 +2132,37 @@ export class App {
     await this.agents.refreshSessions(projectPath);
   }
 
-  protected async resumeAgent(value: ResumeSessionValue): Promise<void> {
+  protected openTerminalHandoff(terminalId: string): void {
+    const terminal = this.activeAgentTerminals().find((item) => item.id === terminalId);
+    if (!terminal || terminal.accountLogin) return;
+    this.terminalHandoff.set({
+      session: {
+        terminalId,
+        agentType: terminal.agentType,
+        title: terminal.name,
+        projectPath: terminal.workingDirectory,
+        modelName: terminal.model,
+        accountProfileId: terminal.accountProfileId,
+        branch: terminal.branch,
+      },
+      previousProfiles: terminal,
+    });
+  }
+
+  protected async confirmTerminalHandoff(value: ResumeSessionValue): Promise<void> {
+    if (this.terminalHandoffStarting()) return;
+    this.terminalHandoffStarting.set(true);
+    try {
+      if (await this.resumeAgent(value)) this.terminalHandoff.set(null);
+    } finally {
+      this.terminalHandoffStarting.set(false);
+    }
+  }
+
+  protected async resumeAgent(value: ResumeSessionValue): Promise<boolean> {
     const workspace = this.state.activeWorkspace();
-    const sourceAgent = value.session.agentType;
+    const { session } = value;
+    const sourceAgent = session.agentType;
     const targetAgent = value.targetAgentType ?? sourceAgent;
     const launching =
       targetAgent === 'claude'
@@ -2136,7 +2179,17 @@ export class App {
                   ? this.launchingKimi
                   : this.launchingOpenCode;
     if (!workspace || launching()) {
-      return;
+      return false;
+    }
+
+    const history = 'terminalId' in session ? null : session;
+    const source =
+      'terminalId' in session
+        ? workspace.terminals.find((terminal) => terminal.id === session.terminalId)
+        : undefined;
+    if (!history && (!source || source.agentType !== sourceAgent || source.accountLogin)) {
+      this.showToast(this.i18n.t('handoff.noAgent'), 'attention');
+      return false;
     }
 
     const isProfileAgent = targetAgent === 'claude' || targetAgent === 'codex';
@@ -2145,12 +2198,13 @@ export class App {
       : undefined;
     if (profile && needsCredential(profile, targetAgent === 'claude' ? 'claude' : 'codex')) {
       this.openModelCredentialSettings(profile.id, profile.name);
-      return;
+      return false;
     }
 
-    const previous = this.state.findSessionLaunchProfiles(value.session.nativeSessionId);
+    const previous = source ?? (history ? this.state.findSessionLaunchProfiles(history.nativeSessionId) : null);
     const sourceAccountId = isAccountAgentType(sourceAgent)
-      ? (value.session.accountProfileId ??
+      ? (source?.accountProfileId ??
+        session.accountProfileId ??
         previous?.accountProfileId ??
         resolveAccountProfileId(this.agents.accountProfiles(), sourceAgent))
       : undefined;
@@ -2166,10 +2220,10 @@ export class App {
       !isCrossAgent &&
       isAccountAgentType(targetAgent) &&
       Boolean(sourceAccountId && targetAccountId && sourceAccountId !== targetAccountId);
-    const usesContextHandoff = isCrossAgent || isCrossAccount;
+    const usesContextHandoff = Boolean(source) || isCrossAgent || isCrossAccount;
 
     const terminalId = createId();
-    const workingDirectory = value.session.projectPath ?? workspace.projectPath;
+    const workingDirectory = source?.workingDirectory || session.projectPath || workspace.projectPath;
     launching.set(true);
     try {
       let handoff: SessionContextHandoff | null = null;
@@ -2177,25 +2231,28 @@ export class App {
         handoff = await this.agents.prepareSessionContextHandoff({
           sourceAgentType: sourceAgent,
           targetAgentType: targetAgent,
-          nativeSessionId: value.session.nativeSessionId,
-          transcriptPath: value.session.transcriptPath,
+          nativeSessionId: source
+            ? this.latestNativeSessionIdForTerminal(source)
+            : history?.nativeSessionId,
+          transcriptPath: history?.transcriptPath,
           sourceAccountProfileId: sourceAccountId,
-          title: value.session.title,
+          ...(source ? { sourceTerminalId: source.id } : {}),
+          title: source?.name ?? session.title,
           projectPath: workingDirectory,
-          branch: value.session.branch,
-          sourceModel: value.session.modelName,
-          reason: isCrossAgent ? 'cross_agent' : 'account_switch',
+          branch: source?.branch ?? session.branch,
+          sourceModel: source?.model ?? session.modelName,
+          reason: source ? 'terminal_handoff' : isCrossAgent ? 'cross_agent' : 'account_switch',
           language: this.i18n.activeLanguage(),
         });
       }
 
-      const nativeResumeSessionId = usesContextHandoff ? undefined : value.session.nativeSessionId;
+      const nativeResumeSessionId = usesContextHandoff ? undefined : history?.nativeSessionId;
       const reclaim: BackgroundReclaim =
         targetAgent === 'claude' && nativeResumeSessionId
           ? await this.reclaimBackgroundSession(nativeResumeSessionId)
           : { proceed: true, forkSession: false };
       if (!reclaim.proceed) {
-        return;
+        return false;
       }
 
       const explicitModel =
@@ -2297,19 +2354,22 @@ export class App {
                     ? KIMI_DEFAULT_MODEL
                     : OPENCODE_DEFAULT_MODEL);
 
-      const terminal = this.state.createTerminal({
-        id: terminalId,
-        agentType: targetAgent,
-        name: value.session.title,
-        command: launch.baseCommand ?? launch.command,
-        model: resolvedModelLabel,
-        nativeSessionId: nativeResumeSessionId,
-        workingDirectory,
-        profileId: isProfileAgent ? value.profileId : undefined,
-        mcpProfileId: targetAgent === 'claude' ? value.mcpProfileId : undefined,
-        accountProfileId: targetAccountId,
-        autoConfirm: value.autoConfirm,
-      });
+      const terminal = this.state.createTerminal(
+        {
+          id: terminalId,
+          agentType: targetAgent,
+          name: session.title,
+          command: launch.baseCommand ?? launch.command,
+          model: resolvedModelLabel,
+          nativeSessionId: nativeResumeSessionId,
+          workingDirectory,
+          profileId: isProfileAgent ? value.profileId : undefined,
+          mcpProfileId: targetAgent === 'claude' ? value.mcpProfileId : undefined,
+          accountProfileId: targetAccountId,
+          autoConfirm: value.autoConfirm,
+        },
+        workspace.id,
+      );
       if (terminal) {
         if (handoff) {
           this.wireHandoffAfterLaunch(terminal.id, targetAgent, handoff.prompt, launch, {
@@ -2321,20 +2381,27 @@ export class App {
         }
         this.revealCreatedTerminal(terminal.id);
         this.showToast(
-          isCrossAgent
-            ? this.i18n.t('sessionResume.resumingCrossAgent', {
-                name: value.session.title,
-                source: AGENT_LABELS[sourceAgent] ?? sourceAgent,
-                target: AGENT_LABELS[targetAgent] ?? targetAgent,
+          source
+            ? this.i18n.t('sessionResume.resumingTerminalHandoff', {
+                name: source.name,
+                target: AGENT_LABELS[targetAgent],
               })
-            : isCrossAccount
-              ? this.i18n.t('sessionResume.resumingCrossAccount', { name: value.session.title })
-              : this.i18n.t('terminal.resuming', { name: value.session.title }),
+            : isCrossAgent
+              ? this.i18n.t('sessionResume.resumingCrossAgent', {
+                  name: session.title,
+                  source: AGENT_LABELS[sourceAgent] ?? sourceAgent,
+                  target: AGENT_LABELS[targetAgent] ?? targetAgent,
+                })
+              : isCrossAccount
+                ? this.i18n.t('sessionResume.resumingCrossAccount', { name: session.title })
+                : this.i18n.t('terminal.resuming', { name: session.title }),
         );
       }
+      return Boolean(terminal);
     } catch (error) {
       this.agentStartup.cancel(terminalId);
       this.showToast(this.errorMessage(error), 'error');
+      return false;
     } finally {
       launching.set(false);
     }
@@ -2878,7 +2945,11 @@ export class App {
     }
 
     const terminal = workspace.terminals.find((candidate) => candidate.id === request.terminalId);
-    if (!terminal || terminal.agentType === 'shell') {
+    if (
+      !terminal ||
+      terminal.agentType === 'shell' ||
+      terminal.id === request.handoff.sourceTerminalId
+    ) {
       this.showToast(this.i18n.t('handoff.targetMissing'), 'attention');
       return;
     }
@@ -2918,7 +2989,8 @@ export class App {
       });
 
       const terminalId = createId();
-      const workingDirectory = this.selectedTerminalDirectory() || workspace.projectPath;
+      const source = workspace.terminals.find((terminal) => terminal.id === saved.sourceTerminalId);
+      const workingDirectory = source?.workingDirectory || workspace.projectPath;
       const accountProfileId = isAccountAgentType(agentType)
         ? this.agents.accountProfiles().find((p) => p.agentType === agentType && p.isDefault)?.id
         : undefined;

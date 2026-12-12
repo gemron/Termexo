@@ -94,6 +94,13 @@ export class HandoffDialogComponent {
   protected readonly scope = signal<'terminal' | 'workspace'>('terminal');
   protected readonly tokenBudget = signal(8_000);
   protected readonly targetSelection = signal('');
+  protected readonly sourceTerminal = computed(() =>
+    this.terminals().find((terminal) => terminal.id === this.activeTerminalId()),
+  );
+  protected readonly targetTerminals = computed(() => {
+    const sourceId = this.preview()?.sourceTerminalId;
+    return this.terminals().filter((terminal) => terminal.id !== sourceId);
+  });
 
   constructor() {
     effect(() => {
@@ -105,7 +112,7 @@ export class HandoffDialogComponent {
       if (preview) this.mobilePane.set('preview');
     });
     effect(() => {
-      const terminals = this.terminals();
+      const terminals = this.targetTerminals();
       const agents = this.availableAgents();
       const current = this.targetSelection();
       const valid =
@@ -113,7 +120,7 @@ export class HandoffDialogComponent {
         (current.startsWith('terminal:') &&
           terminals.some((terminal) => terminal.id === current.slice(9)));
       if (!valid) {
-        const activeAgent = terminals.find((t) => t.id === this.activeTerminalId())?.agentType;
+        const activeAgent = this.sourceTerminal()?.agentType;
         const otherTerminal = terminals.find((t) => t.id !== this.activeTerminalId());
         const preferredNewAgent = agents.find((agent) => agent !== activeAgent) ?? agents[0];
         if (preferredNewAgent) {
@@ -144,7 +151,7 @@ export class HandoffDialogComponent {
     }
     if (selection.startsWith('terminal:')) {
       const terminalId = selection.slice(9);
-      if (terminalId) {
+      if (this.targetTerminals().some((terminal) => terminal.id === terminalId)) {
         this.sent.emit({ mode: 'terminal', terminalId, handoff });
       }
     }

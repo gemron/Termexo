@@ -79,9 +79,14 @@ export class HandoffService {
   ): Promise<HandoffPackage> {
     return this.run(async () => {
       const { buildHandoffPackage } = await import('../models/handoff');
-      const git = await this.collectGitContext(workspace.projectPath, tokenBudget);
+      const source =
+        scope === 'terminal'
+          ? workspace.terminals.find((terminal) => terminal.id === sourceTerminalId)
+          : undefined;
+      const projectPath = source?.workingDirectory || workspace.projectPath;
+      const git = await this.collectGitContext(projectPath, tokenBudget);
       const handoff = buildHandoffPackage({
-        workspace,
+        workspace: { ...workspace, projectPath },
         terminals: workspace.terminals,
         sourceTerminalId,
         scope,
