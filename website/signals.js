@@ -122,9 +122,67 @@
     }
   }
 
+  // A sheaf of light over the terminals. Split, exchange and lift the two
+  // edges of the same curve, so switching films never restarts the motion.
+  function drawCanopy() {
+    const w = compact ? width * 1.28 : entry;
+    const h = compact ? height * .36 : height;
+    const beat = Math.sin(elapsed * .51);
+    const shift = w * (.02 * beat + .06 * x);
+    const roll = h * (.02 * Math.cos(elapsed * .37) + .045 * y);
+    const pinch = h * (.22 * handoff - .12 * lift);
+    const bend = h * (.11 + .04 * Math.cos(elapsed * .47) + .09 * lift);
+    const end = h * (.48 - .22 * lift);
+    const tint = ctx.createLinearGradient(0, 0, w, 0);
+    tint.addColorStop(0, "#599f9520");
+    tint.addColorStop(.31, "#57e1af70");
+    tint.addColorStop(.57, "#affece");
+    tint.addColorStop(.76, `rgb(${216 + 39 * handoff} ${255 - 24 * handoff} 152)`);
+    tint.addColorStop(1, "#51c9ac15");
+    ctx.strokeStyle = tint;
+    // Cubic controls interpolate as a fan. Brighter edge filaments and
+    // wider translucent strokes give the folds a soft core without filters.
+    function trace(offset, thickness, alpha) {
+      const origin = h * (.97 + offset * .28);
+      const crest = h * .09 + roll + offset * (bend - pinch);
+      const crestX = w * (.63 + offset * .12) + shift;
+      ctx.globalAlpha = alpha * (compact ? .54 : .86);
+      ctx.lineWidth = thickness;
+      ctx.beginPath();
+      ctx.moveTo(-.12 * w, origin);
+      ctx.bezierCurveTo(.09 * w, origin - h * .57, crestX - w * .35, crest, crestX, crest);
+      ctx.bezierCurveTo(crestX + .26 * w, crest, w * .8, end - offset * bend, w * 1.1, end);
+      ctx.stroke();
+    }
+    for (let layer = 10; layer > 0; layer--) {
+      trace(0, layer ** 2 * 1.55, .007 + .0035 * (10 - layer));
+    }
+    bloom(w * .63 + shift, h * .09 + roll, h * .24, .18);
+    const count = compact ? 40 : 74;
+    for (let i = 0; i < count; i++) {
+      const t = i / count;
+      const offset = t ** 1.65;
+      const stripe = .56 + .44 * Math.cos(t * 56 + elapsed * .7);
+      const glint = .5 + .5 * Math.sin(t * 238);
+      trace(offset, .62 + glint * .85, (.04 + .15 * (1 - t)) * stripe + glint * .04);
+    }
+    trace(0, 1.4, .62);
+    // A light follows the leading edge, timed to meet the selected recording.
+    const u = Math.min(1, passage / 1.08);
+    if (u < 1) {
+      const v = 1 - u;
+      const cx = w * .63 + shift;
+      const cy = h * .09 + roll;
+      const px = w * (-.12 * v ** 3 + .27 * v * v * u) + 3 * v * u * u * (cx - .35 * w) + u ** 3 * cx;
+      const py = h * (.97 * v ** 3 + 1.2 * v * v * u) + cy * (3 * v * u * u + u ** 3);
+      bloom(px, py, 82, Math.sin(Math.PI * u) * .8);
+    }
+  }
+
   function draw() {
     ctx.clearRect(0, 0, width, height);
     ctx.globalCompositeOperation = "lighter";
+    drawCanopy();
     for (const upper of [false, true]) {
       drawCurrent(-1, upper);
       drawCurrent(1, upper);

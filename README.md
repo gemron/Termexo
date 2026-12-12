@@ -36,7 +36,8 @@ Let Claude Code implement a change while Codex reviews the diff beside it. Terme
 
 *The 16-second workbench tour follows Claude Code and Codex in a split workspace. On the homepage you can also select a close-up of the handoff or watch the floating HUD in action.*
 
-To try the workbench yourself, click a sample terminal, run `git status` to see simulated output, then switch tabs. [Open the browser demo](https://www.termexo.com/demo/)
+- [Try a fix across devices](https://www.termexo.com/#capabilities). Open the Codex alert, check the Git diff and run the tests from the on-screen phone. The example runs entirely in your browser.
+- [Open the browser demo](https://www.termexo.com/demo/). Click a sample terminal, run `git status` to see simulated output, then switch tabs.
 
 ### When several agents are at work
 

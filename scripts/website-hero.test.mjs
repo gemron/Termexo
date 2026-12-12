@@ -158,7 +158,7 @@ test("static homepage links resolve and real demo artwork is used in social prev
 
 test("homepage asset versions match their content so returning visitors fetch new translations", () => {
   for (const asset of [
-    "app.js", "signals.js", "home.css", "assets/terminal-stack.webp", "assets/workspace-tour.webp",
+    "app.js", "signals.js", "home.css", "workshop.js", "workshop.css", "install.js", "install.css", "assets/terminal-stack.webp", "assets/workspace-tour.webp",
     "assets/workspace-tour.mp4", "assets/session-handoff.webp", "assets/handoff-tour.webp",
     "assets/handoff-tour.mp4", "assets/floating-hud.webp", "assets/floating-hud-tour.mp4",
     "assets/fleet-deck-tour.webp", "assets/fleet-deck-tour.mp4",

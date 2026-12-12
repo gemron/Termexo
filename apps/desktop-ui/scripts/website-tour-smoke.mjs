@@ -93,6 +93,37 @@ try {
       }
       await page.keyboard.press('Escape');
       assert.ok(await enlarge.evaluate(el => el === document.activeElement));
+      for (const part of ['model', 'context', 'agent']) {
+        await page.locator(`[data-focus-part="${part}"]`).click();
+        assert.ok(await page.locator(`[data-focus-note="${part}"]`).isVisible());
+        assert.equal(await page.locator('[data-focus-note]:visible').count(), 1);
+      }
+      const workshop = page.locator('#capabilities');
+      await workshop.locator('[data-show-codex]').click();
+      assert.ok(await workshop.locator('[data-log=codex]').isVisible());
+      await workshop.locator('[data-diff-toggle]').click();
+      assert.ok(await workshop.locator('#sample-diff').isVisible());
+      const access = workshop.locator('[data-allow-control]');
+      const send = workshop.locator('[data-run-tests]');
+      await access.click();
+      assert.equal(await send.getAttribute('aria-disabled'), 'true');
+      await send.press('Enter');
+      assert.equal(await workshop.getAttribute('data-phase'), 'ready');
+      await access.click();
+      await send.click();
+      await page.locator('#capabilities[data-phase=done]').waitFor();
+      assert.equal(await workshop.locator('.stage-tests:visible').count(), 2);
+      await workshop.locator('[data-stage-replay]').click();
+      assert.ok(await workshop.locator('[data-log=claude]').isVisible());
+      assert.ok(await workshop.locator('#sample-diff').isHidden());
+
+      await page.locator('.hero-actions [href="#download"]').click();
+      await page.locator('#platform-windows').click();
+      await page.keyboard.press('ArrowLeft');
+      assert.ok(await page.locator('#install-linux').isVisible());
+      assert.ok(await page.locator('#install-windows').isHidden());
+      await page.locator('#platform-macos').click();
+      assert.ok(await page.locator('#install-macos').isVisible());
       await page.locator('#fleet-promo .film-start').click();
       await page.waitForFunction(() => document.querySelector('#fleet-promo video').currentTime > 0);
       assert.ok(await page.locator('#session-handoff video').evaluate(el => el.paused));

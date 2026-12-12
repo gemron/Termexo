@@ -36,7 +36,8 @@
 
 *16 秒工作台实录展示了如何在分屏中切换 Claude Code 和 Codex。官网还可以单独播放会话交接的近景和桌面悬浮窗的操作。*
 
-想自己试试，可以点进示例终端，输入 `git status` 查看模拟输出，再切换到另一个标签。[打开在线工作台](https://www.termexo.com/demo/)
+- [体验一次跨设备修复](https://www.termexo.com/#capabilities)。点开 Codex 提醒，核对 Git 差异，再用画面里的手机运行测试。整个示例都在浏览器内模拟。
+- [打开在线工作台](https://www.termexo.com/demo/)。点进示例终端，输入 `git status` 查看模拟输出，再切换到另一个标签。
 
 ### 多个 Agent 同时工作时
 
