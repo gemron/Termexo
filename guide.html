@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="文档导航">
           <a href="./">返回官网</a>
-          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.21.8.pdf">下载 PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.21.9.pdf">下载 PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="文档语言">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　数据与安全</a>
           <a href="#versions">功能版本速查</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux 桌面版<br />V0.21.8 · 简体中文</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux 桌面版<br />V0.21.9 · 简体中文</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="zh-CN">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>使用说明</h1>
           <p class="guide-lead">从第一个工作空间开始，把终端、Agent 和项目进度放在一起。</p>
-          <p class="guide-meta">适用版本 V0.21.8 · 更新日期 2026-12-11 · Windows x64 / macOS Apple Silicon、Intel / Linux x64、ARM64</p>
+          <p class="guide-meta">适用版本 V0.21.9 · 更新日期 2026-12-13 · Windows x64 / macOS Apple Silicon、Intel / Linux x64、ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.21.8.pdf">下载使用说明 · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.21.9.pdf">下载使用说明 · PDF</a>
             <a class="button secondary" href="#quick-start">开始阅读 ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>PDF 与本页内容同步，可离线阅读。本文以中文界面为例；其他版本的按钮位置可能略有不同。</p>
@@ -126,9 +126,9 @@
           </ul>
           <p><strong>紧凑标签栏（v0.13.0+）。</strong>「新建」可打开常用操作、任务、Git 和会话中心。设置与远程工具位于「…」菜单。终端标题栏的「最大化终端」隐藏侧栏与标签栏，「占满布局」保留工作台栏位，按 <code>Shift+Esc</code> 恢复。</p>
           <h3>预览与切换终端</h3>
-          <p>打开「新建」旁的标签切换器，或按 <code>Ctrl+Shift+Space</code>。输入名称筛选终端，悬停或用方向键查看输出。点击或按回车切换，按 Esc 取消。层叠视图在终端区域预览，分栏视图在列表旁预览。Termexo 会记住视图选择（v0.21.8）。</p>
+          <p>按 <code>Ctrl+Shift+Space</code> 打开终端切换器。选「全部工作区」可按终端、项目或模型搜索，选「待处理」可定位需要响应的终端。悬停或按方向键预览，回车或点击切换，Esc 取消。层叠和分栏预览沿用上次选择。</p>
           <p>拖动标签排序，也可按 <code>Ctrl+↑</code> 或 <code>Ctrl+↓</code>。按 <code>Alt+P</code> 置顶或取消置顶。还可以点击左侧工作区的 Agent 图标，直接进入对应终端。</p>
-          <p>终端工具面板提供提示词、交接包、字号和分屏操作。按 <code>Ctrl</code> 点击终端输出中的文件路径即可预览，跨行路径也可以打开。</p>
+          <p>按 <code>Ctrl+Shift+P</code> 打开提示词库。可新建提示词或编辑历史记录的副本，存为收藏，或点「填入」放到当前终端，检查后自行发送。按住 <code>Ctrl</code> 点击输出中的文件路径可预览文件。</p>
           <h3>外观与阅读舒适度（v0.19.0+）</h3>
           <ul>
             <li>在「设置 → 外观」中选择<strong>潮汐、琥珀、鸢尾或松林</strong>主题；默认的潮汐以深海蓝搭配薄荷绿。主题同步到工作台、终端和悬浮窗，也可以保留各工作区的自定义强调色。</li>
@@ -154,7 +154,7 @@
         <section id="sessions" class="guide-section">
           <h2>03 / 恢复与交接会话</h2>
           <ol>
-            <li>打开「会话中心」，搜索本机已有的 Claude Code、Codex、OpenCode、Pi Agent、Antigravity、Grok Build 或 Kimi Code CLI 会话；可结合项目、账号等条件筛选。</li>
+            <li>按 <code>Ctrl+Shift+H</code> 打开「会话中心」，搜索本机已有的 Claude Code、Codex、OpenCode、Pi Agent、Antigravity、Grok Build 或 Kimi Code CLI 会话；可结合项目、账号等条件筛选。</li>
             <li>查看会话的目录、Agent、账号与最近活动，确认是要继续的那一次。</li>
             <li>选择恢复，确认启动选项。Termexo 调用 CLI 的原生会话恢复能力，再在终端中继续对话。</li>
           </ol>
@@ -167,7 +167,7 @@
             <li>在终端内切换账号或模型时，会优先原生续聊；无法续聊时自动导出上下文继续对话。</li>
             <li>Codex 子会话标有主会话入口。选择「恢复主会话」并核对目标。当前工作区找不到时，可搜索全部历史（v0.21.8）。</li>
           </ul>
-          <p class="guide-callout"><strong>开发版预览。</strong> 官网演示还展示了从当前终端菜单选择「交接给其他 Agent」。这个入口会打开同一个恢复配置窗口。v0.21.8 用户请从会话中心发起跨 Agent 交接。</p>
+          <p class="guide-callout"><strong>从当前终端交接（v0.21.9）。</strong> 在当前终端菜单选择「交接给其他 Agent」，在恢复窗口核对目标 Agent、模型和账号。确认后，新终端会带着已有上下文继续工作。</p>
           <h3>Antigravity 的自动恢复（v0.17.1+）</h3>
           <p>重启 Termexo 后，Antigravity 终端会自动按已记录的会话 ID（<code>--conversation</code>）或最近对话（<code>--continue</code>）恢复。会话中心恢复和任务流启动时也会传递分支。</p>
         </section>
@@ -185,6 +185,7 @@
           </ol>
           <p>API Key 由 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service保存。余量面板按 Profile 显示支持查询的额度，Antigravity 的余量直接通过 HTTP Quota 接口查询。Grok Build 用量卡片可识别免费额度已用尽；若没有可用百分比，会显示无法查询，不会把未知额度当成 0% 已使用。界面标为估算或不可用的数据，不应当作官方账单。</p>
           <p>可从终端标题栏切换 Claude Code 或 Codex 的模型（v0.13.0+）。在「设置 → 模型」点击「从 API 拉取可用模型」，通过当前工作区代理查询 Anthropic 或 OpenAI 兼容接口的 <code>/v1/models</code>（v0.16.0+）。</p>
+          <p>从终端工具选择「批量切换模型」，选定 Agent 和工作区，核对勾选的终端后确认。忙碌终端默认跳过。</p>
           <h3>Antigravity 的模型与状态回传</h3>
           <p>Antigravity 不使用 Termexo 的模型 Profile。它的模型与推理强度在新建终端的对话框里选择，可选项由本机的 agy 自己提供。</p>
           <p>状态回传默认启用。启动或重连 Antigravity 终端时，Termexo 自动刷新配置，用于识别思考、运行工具和等待回答等状态（v0.17.1+）。支持 <code>--settings</code> 的 Antigravity CLI 使用会话专属配置，同时保留你已有的状态栏命令（v0.19.0+）。</p>
@@ -269,7 +270,7 @@
             <li>重新连接或重启该 AI 应用，发送上面的测试消息。复制内容已包含访问令牌，请妥善保管；修改端口或重新生成令牌后，手动配置需重新复制并更新。</li>
           </ol>
           <p>「AI 操控（MCP）」让 AI 操作 Termexo；「MCP Profile」给 AI 接入其他外部工具，两者独立。Grok 和 Antigravity 的自动连接会添加用户级配置条目，关闭自动连接或服务并应用后会移除 Termexo 自己添加的条目。</p>
-          <p class="guide-callout">桌面远程访问与 MCP 使用不同的连接方式。MCP 默认只监听本机，需要时可显式开启局域网访问。完整工具列表与技术参考见 <a href="https://github.com/gemron/Termexo/blob/v0.21.8/docs/mcp-server.md">MCP 使用指南</a>。</p>
+          <p class="guide-callout">桌面远程访问与 MCP 使用不同的连接方式。MCP 默认只监听本机，需要时可显式开启局域网访问。完整工具列表与技术参考见 <a href="https://github.com/gemron/Termexo/blob/v0.21.9/docs/mcp-server.md">MCP 使用指南</a>。</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -481,11 +482,15 @@
           <ul>
             <li>Codex 主会话恢复与终端切换器层叠、分栏双视图</li>
           </ul>
+          <h3>v0.21.9</h3>
+          <ul>
+            <li>当前终端跨 Agent 交接、跨工作区查找、提示词收藏与批量切换模型</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.21.8</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.21.8.pdf">下载 PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.21.9</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.21.9.pdf">下载 PDF</a></div>
       <div class="shell site-counter">
         <p><span>官网累计访问量（PV）：</span> <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>第三方统计仅记录官网访问；“-”表示暂不可用。</p>
