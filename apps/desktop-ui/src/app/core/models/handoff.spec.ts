@@ -53,7 +53,9 @@ describe('handoff package', () => {
       workspace,
       terminals: [terminal],
       scope: 'workspace',
-      promptAssets: [],
+      promptAssets: [
+        { ...prompt, agentType: 'manual', terminalId: undefined, content: 'Never sent' },
+      ],
       agentSessions: [],
       outputByTerminal: new Map(),
       tokenBudget: 512,
@@ -69,6 +71,7 @@ describe('handoff package', () => {
       },
     });
     const original = JSON.stringify(handoff);
+    expect(original).not.toContain('Never sent');
     const edited = updateHandoffInstructions(
       handoff,
       'Fix layout api_key=abcdefghijklmnop',

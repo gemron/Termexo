@@ -100,17 +100,50 @@
       }
       <div class="list-head">
         <strong>{{ 'batchModel.targets' | t }}</strong>
-        <small>{{ 'batchModel.workspaces' | t: { count: workspaceCount() } }}</small>
+        @if (workspaces().length < 2 && !scope()) {
+          <small>{{ 'batchModel.workspaces' | t: { count: workspaces().length } }}</small>
+        }
         <button
           type="button"
           class="choose"
           data-testid="batch-select-all"
-          [disabled]="!!progress() || !rows().length"
+          [disabled]="!!progress() || !selectable()"
           (click)="toggleAll()"
         >
           {{ (allChecked() ? 'batchModel.clear' : 'batchModel.all') | t }}
         </button>
       </div>
+      @if (workspaces().length > 1 || scope()) {
+        <div class="scope-tools">
+          <label class="scope-field">
+            <app-icon name="folder" [size]="14" aria-hidden="true" />
+            <select
+              data-testid="batch-workspace"
+              [attr.aria-label]="'batchModel.workspaceFilter' | t"
+              [ngModel]="scope()?.id ?? ''"
+              (ngModelChange)="changeScope($event)"
+              [disabled]="!!progress()"
+            >
+              <option value="">{{ 'notice.allWorkspaces' | t }}</option>
+              @for (workspace of workspaces(); track workspace.id) {
+                <option [value]="workspace.id">{{ workspace.name }} · {{ workspace.count }}</option>
+              }
+            </select>
+          </label>
+          @if (scope() || currentWorkspace()) {
+            <button
+              type="button"
+              class="scope-shortcut"
+              data-testid="batch-current-workspace"
+              [disabled]="!!progress()"
+              [title]="scope() ? ('notice.allWorkspaces' | t) : currentWorkspace()?.name"
+              (click)="changeScope(scope() ? '' : (currentWorkspace()?.id ?? ''))"
+            >
+              {{ (scope() ? 'notice.allWorkspaces' : 'batchModel.currentWorkspace') | t }}
+            </button>
+          }
+        </div>
+      }
       <div class="terminal-list">
         @for (row of rows(); track row.terminal.id) {
           <label class="row" [class.same]="row.same" [class.checked]="row.checked">

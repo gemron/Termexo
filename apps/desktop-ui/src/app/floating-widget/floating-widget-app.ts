@@ -55,6 +55,7 @@ const MAX_SATELLITES = 6;
   template: `
     <div
       class="hud-viewport"
+      (window:blur)="releaseTickerHold()"
       [class.is-expanded]="expanded()"
       [class.is-docked]="docked()"
       [attr.data-edge]="docked() ? dockEdge() : null"
@@ -145,7 +146,7 @@ const MAX_SATELLITES = 6;
 
           <div class="compact-glass">
             <div class="compact-top">
-              <span class="status-pill" [attr.data-mood]="snapshot().mood">
+              <span class="status-pill" [attr.data-mood]="snapshot().mood" [title]="moodHeadline()">
                 <i class="status-dot"></i>
                 <strong>{{ moodHeadline() }}</strong>
               </span>
@@ -201,34 +202,58 @@ const MAX_SATELLITES = 6;
               </div>
             </div>
 
-            @if (activeTickerNotice(); as notice) {
-              <button
-                type="button"
-                class="ticker-row ticker-notice"
-                data-no-drag
-                [attr.data-tone]="notice.tone"
-                [title]="noticeHeadline(notice)"
-                (click)="openNotice(notice, $event)"
-              >
-                <span class="ticker-dot" [attr.data-tone]="notice.tone"></span>
-                <span class="ticker-name">{{ noticeBadgeLabel(notice) }}</span>
-                <span class="ticker-state">{{ notice.title }}</span>
-                <span class="ticker-jump">↗</span>
-              </button>
-            } @else {
-              <div class="ticker-row" [attr.title]="tickerText()">
-                @if (activeTickerAgent(); as agent) {
+            <div
+              class="ticker-slot"
+              (pointerenter)="$event.pointerType !== 'touch' && setTickerHold('pointer', true)"
+              (pointerleave)="setTickerHold('pointer', false)"
+              (focusin)="setTickerHold('focus', true)"
+              (focusout)="setTickerHold('focus', false)"
+            >
+              @if (activeTickerNotice(); as notice) {
+                <button
+                  type="button"
+                  class="ticker-row ticker-notice"
+                  data-no-drag
+                  [attr.data-tone]="notice.tone"
+                  [title]="noticeHeadline(notice)"
+                  (click)="openNotice(notice, $event)"
+                  (dblclick)="$event.stopPropagation()"
+                >
+                  <span class="ticker-dot" [attr.data-tone]="notice.tone"></span>
+                  <span class="ticker-name">{{ noticeBadgeLabel(notice) }}</span>
+                  <span class="ticker-state">{{ notice.title }}</span>
+                  <span class="ticker-jump" aria-hidden="true">↗</span>
+                </button>
+              } @else if (activeTickerAgent(); as agent) {
+                @let jumpLabel = 'floatingWidget.jumpToTerminal' | t: { name: agent.name + ' · ' + agent.workspaceName };
+                <button
+                  type="button"
+                  class="ticker-row ticker-agent"
+                  [attr.aria-disabled]="heldAgentMissing() || null"
+                  [title]="jumpLabel"
+                  [attr.aria-label]="jumpLabel"
+                  (pointerdown)="onTickerAgentPointerDown($event, agent)"
+                  (click)="onTickerAgentClick($event, agent)"
+                  (dblclick)="$event.stopPropagation()"
+                >
                   <span class="ticker-dot" [attr.data-tone]="statusTone(agent.status)"></span>
                   <span class="ticker-name">{{ agent.name }}</span>
-                  <span class="ticker-state">{{ agent.activityHint || statusLabel(agent.status) }}</span>
-                  @if (agent.totalTokens) {
-                    <span class="ticker-tok">{{ formatTokens(agent.totalTokens) }}</span>
+                  @if (heldAgent()) {
+                    <span class="ticker-state ticker-workspace">{{ agent.workspaceName }}</span>
+                  } @else {
+                    <span class="ticker-state">{{ agent.activityHint || statusLabel(agent.status) }}</span>
+                    @if (agent.totalTokens) {
+                      <span class="ticker-tok">{{ formatTokens(agent.totalTokens) }}</span>
+                    }
                   }
-                } @else {
+                  <span class="ticker-jump" aria-hidden="true">↗</span>
+                </button>
+              } @else {
+                <div class="ticker-row">
                   <span class="ticker-idle">{{ 'floatingWidget.standby' | t }}</span>
-                }
-              </div>
-            }
+                </div>
+              }
+            </div>
 
             <div class="compact-quota">
               @if (activeTickerQuota(); as quota) {
@@ -548,7 +573,7 @@ const MAX_SATELLITES = 6;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      flex: none;
+      flex: 0 1 auto;
       min-width: 0;
       font-size: var(--ui-text-11-5);
       letter-spacing: -0.01em;
@@ -563,6 +588,7 @@ const MAX_SATELLITES = 6;
     }
 
     .status-dot {
+      flex: none;
       width: 7px;
       height: 7px;
       flex: none;
@@ -589,7 +615,7 @@ const MAX_SATELLITES = 6;
     }
 
     .burn-chip {
-      padding: 2px 6px;
+      padding: 2px 4px;
       border-radius: 999px;
       border: 1px solid rgba(62, 216, 224, 0.34);
       background: rgba(62, 216, 224, 0.14);
@@ -605,7 +631,7 @@ const MAX_SATELLITES = 6;
       align-items: center;
       gap: 3px;
       height: 22px;
-      padding: 0 6px;
+      padding: 0 4px;
       border-radius: 7px;
       border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
       background: color-mix(in srgb, var(--accent) 14%, transparent);
@@ -660,6 +686,8 @@ const MAX_SATELLITES = 6;
       color: #ffd5d0;
     }
 
+    .ticker-slot { display: grid; min-width: 0; }
+
     .ticker-row {
       display: flex;
       align-items: center;
@@ -679,7 +707,8 @@ const MAX_SATELLITES = 6;
       text-align: start;
     }
 
-    .ticker-notice {
+    button.ticker-row {
+      height: 24px;
       padding: 0 5px;
       margin-inline: -5px;
       width: calc(100% + 10px);
@@ -688,7 +717,25 @@ const MAX_SATELLITES = 6;
       transition: background 0.16s;
     }
 
-    .ticker-notice:hover { background: rgba(255, 255, 255, 0.08); }
+    button.ticker-row:hover { background: rgba(255, 255, 255, 0.08); }
+    button.ticker-row:focus-visible {
+      outline: 1px solid var(--accent);
+      outline-offset: 1px;
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+    .ticker-agent[aria-disabled='true'] { opacity: 0.55; cursor: default; }
+    .ticker-agent .ticker-name { max-width: 52%; overflow: hidden; text-overflow: ellipsis; }
+    .ticker-agent .ticker-workspace {
+      color: var(--accent);
+      text-align: end;
+      font-size: var(--ui-text-10);
+    }
+    @media (max-width: 365px) {
+      .compact-top:has(.notice-badge-btn) .burn-chip { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button.ticker-row { transition: none; }
+    }
     .ticker-notice[data-tone='attention'] .ticker-name { color: #ffd166; }
     .ticker-notice[data-tone='danger'] .ticker-name { color: #ff9a91; }
     .ticker-notice[data-tone='success'] .ticker-name { color: #7ee09b; }
@@ -831,6 +878,15 @@ export class FloatingWidgetApp {
         ),
   );
   protected readonly tickerIndex = signal(0);
+  private tickerPointerInside = false;
+  private tickerFocusTarget: Element | null = null;
+  protected readonly heldAgent = signal<FloatingAgentItem | null>(null);
+  private readonly currentHeldAgent = computed(() => {
+    const held = this.heldAgent();
+    return held && this.snapshot().agents.find((agent) => this.sameTerminal(agent, held));
+  });
+  protected readonly heldAgentMissing = computed(() => !!this.heldAgent() && !this.currentHeldAgent());
+  private clickedAgent: FloatingAgentItem | null = null;
   protected readonly now = signal(Date.now());
   protected readonly tiltX = signal(0);
   protected readonly tiltY = signal(0);
@@ -871,6 +927,7 @@ export class FloatingWidgetApp {
    * so pending notifications are immediately clickable with one tap without hiding live activity.
    */
   protected readonly activeTickerNotice = computed<FloatingNoticeItem | null>(() => {
+    if (this.heldAgent()) return null;
     const notices = this.snapshot().notices;
     if (!notices.length) return null;
     const hasActiveAgents = this.snapshot().activeCount > 0;
@@ -881,10 +938,14 @@ export class FloatingWidgetApp {
   });
 
   protected readonly activeTickerAgent = computed<FloatingAgentItem | null>(() => {
+    const held = this.heldAgent();
+    if (held) return this.currentHeldAgent() ?? held;
     const live = activeFloatingAgents(this.snapshot());
     const pool = live.length > 0 ? live : this.snapshot().agents;
     if (!pool.length) return null;
-    return pool[this.tickerIndex() % pool.length] ?? null;
+    const alternates = this.snapshot().notices.length > 0 && this.snapshot().activeCount > 0;
+    const index = alternates ? Math.floor(this.tickerIndex() / 2) : this.tickerIndex();
+    return pool[index % pool.length] ?? null;
   });
 
   /** Prefers provider quotas matching active agents in the compact pod ticker when available. */
@@ -895,12 +956,6 @@ export class FloatingWidgetApp {
     const pool = activeEntries.length > 0 ? activeEntries : this.snapshot().quotas;
     if (!pool.length) return null;
     return pool[this.tickerIndex() % pool.length] ?? null;
-  });
-
-  protected readonly tickerText = computed(() => {
-    const agent = this.activeTickerAgent();
-    if (!agent) return this.i18n.t('floatingWidget.standby');
-    return `${agent.name} · ${agent.activityHint || this.statusLabel(agent.status)}`;
   });
 
   protected readonly moodHeadline = computed(() => formatMoodHeadline(this.snapshot(), this.i18n));
@@ -937,7 +992,13 @@ export class FloatingWidgetApp {
     });
 
     const tickerTimer = window.setInterval(() => {
-      this.tickerIndex.update((n) => n + 1);
+      // A native snapshot can remove a focused notice without firing focusout in the webview.
+      if (this.tickerFocusTarget && this.tickerFocusTarget !== document.activeElement) {
+        this.setTickerHold('focus', false);
+      }
+      if (!this.tickerPointerInside && !this.tickerFocusTarget) {
+        this.tickerIndex.update((n) => n + 1);
+      }
       this.now.set(Date.now());
     }, TICKER_INTERVAL_MS);
 
@@ -967,6 +1028,7 @@ export class FloatingWidgetApp {
       this.dockEdge.set(payload.dockEdge);
     }
     if (payload.mode === 'compact' || payload.mode === 'expanded' || payload.mode === 'docked') {
+      if (payload.mode !== this.displayMode()) this.releaseTickerHold();
       this.displayMode.set(payload.mode);
     }
   }
@@ -1041,6 +1103,46 @@ export class FloatingWidgetApp {
     this.trackDragOrClick(event, () => {
       this.pokeNonce.update((n) => n + 1);
     });
+  }
+
+  protected setTickerHold(source: 'pointer' | 'focus', inside: boolean): void {
+    if (source === 'pointer') {
+      this.tickerPointerInside = inside;
+    } else {
+      this.tickerFocusTarget = inside ? document.activeElement : null;
+    }
+    if (!this.tickerPointerInside && !this.tickerFocusTarget) {
+      this.heldAgent.set(null);
+    } else if (inside && !this.heldAgent() && !this.activeTickerNotice()) {
+      this.heldAgent.set(this.activeTickerAgent());
+    }
+  }
+
+  protected releaseTickerHold(): void {
+    this.tickerPointerInside = false;
+    this.tickerFocusTarget = null;
+    this.heldAgent.set(null);
+    this.clickedAgent = null;
+  }
+
+  private sameTerminal(a: FloatingAgentItem, b: FloatingAgentItem): boolean {
+    return a.terminalId === b.terminalId && a.workspaceId === b.workspaceId;
+  }
+
+  protected onTickerAgentPointerDown(event: PointerEvent, agent: FloatingAgentItem): void {
+    if (event.button !== 0 || !event.isPrimary) return;
+    this.clickedAgent = null;
+    this.trackDragOrClick(event, () => { this.clickedAgent = agent; });
+  }
+
+  protected onTickerAgentClick(event: MouseEvent, agent: FloatingAgentItem): void {
+    const pointerTarget = this.clickedAgent;
+    this.clickedAgent = null;
+    // Native keyboard and assistive activation produce a click without a pointer gesture.
+    if (event.detail > 0 && (!pointerTarget || !this.sameTerminal(pointerTarget, agent))) return;
+    if (this.snapshot().agents.some((item) => this.sameTerminal(item, agent))) {
+      void this.jumpToAgent(agent);
+    }
   }
 
   protected onDockedPointerDown(event: PointerEvent): void {

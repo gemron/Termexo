@@ -91,7 +91,9 @@
         <button
           type="button"
           class="tool-card"
-          [title]="'prompt.open' | t"
+          [title]="('prompt.open' | t) + ' · Ctrl+Shift+P'"
+          aria-keyshortcuts="Control+Shift+P"
+          data-testid="prompt-library-open"
           (click)="close(trigger); promptLibraryRequested.emit()"
         >
           <app-icon name="history" [size]="14" />

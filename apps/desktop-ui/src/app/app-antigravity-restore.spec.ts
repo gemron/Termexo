@@ -13,7 +13,11 @@ import type { ResumeSessionValue } from './dialogs/session-center-dialog';
 describe('Antigravity session restore and resume', () => {
   let app: {
     refreshRestoredNativeModelLaunches(agentType: 'grok' | 'pi' | 'antigravity'): Promise<void>;
-    resumeAgent(value: ResumeSessionValue): Promise<void>;
+    resumeAgent(value: ResumeSessionValue): Promise<boolean>;
+    openTerminalHandoff(terminalId: string): void;
+    confirmTerminalHandoff(value: ResumeSessionValue): Promise<void>;
+    terminalHandoffError(): string | null;
+    terminalHandoff(): { session: ResumeSessionValue['session'] } | null;
   };
   let state: AppStateService;
   let prepareAntigravityLaunch: ReturnType<typeof vi.fn>;
@@ -201,6 +205,23 @@ describe('Antigravity session restore and resume', () => {
     expect(created.nativeSessionId).toBe('conv-history');
     expect(created.model).toBe(ANTIGRAVITY_DEFAULT_MODEL);
     expect(created.command).toBe("agy --conversation 'conv-history'");
+  });
+
+  it('keeps a failed handoff open, redacts credentials and creates just one terminal on retry', async () => {
+    const source = state.createTerminal({ agentType: 'antigravity', name: 'AGY Live' })!;
+    app.openTerminalHandoff(source.id);
+    const session = app.terminalHandoff()!.session;
+    const value: ResumeSessionValue = { session, targetAgentType: 'codex' };
+    prepareCodexLaunch.mockRejectedValueOnce(new Error('Offline, api_key=example_secret'));
+    await app.confirmTerminalHandoff(value);
+    expect(app.terminalHandoffError()).toBe('Offline, api_key=[REDACTED]');
+    expect(app.terminalHandoff()?.session).toBe(session);
+    expect(state.activeWorkspace()!.terminals.map(t => t.id)).toEqual([source.id]);
+
+    await app.confirmTerminalHandoff(value);
+    expect(app.terminalHandoffError()).toBeNull();
+    expect(app.terminalHandoff()).toBeNull();
+    expect(state.activeWorkspace()!.terminals.map(t => t.agentType)).toEqual(['antigravity', 'codex']);
   });
 
   it.each(['codex', 'antigravity'] as const)(

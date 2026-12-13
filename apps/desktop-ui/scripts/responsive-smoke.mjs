@@ -237,7 +237,7 @@ try {
     }),
   );
   const terminalMenu = page.getByTestId('terminal-session-menu');
-  const terminalTabs = page.locator('.terminal-tab-slot:not([hidden]) > .tab');
+  const terminalTabs = page.locator('.terminal-tab-slot:visible > .tab');
   const activePane = page.locator('app-terminal-workbench:not(.workspace-hidden) .terminal-panel.active');
   await activePane.getByTestId('terminal-session-menu').waitFor();
   const terminalScreens = await page.locator('.terminal-panel .xterm-screen').elementHandles();
@@ -560,32 +560,145 @@ try {
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await setLayout('single');
-  const lastTerminal = await page.evaluate(() => {
+  const { lastTerminal, previousActiveId } = await page.evaluate(() => {
     const app = globalThis.ng.getComponent(document.querySelector('app-root'));
-    const initialId = app.activeTerminalId();
+    const initialTerminal = app.state.activeTerminal();
     for (let index = 1; index <= 7; index++) {
       app.state.createTerminal({ agentType: 'codex', name: 'Agent session ' + index });
     }
     const last = app.state.activeTerminal();
-    app.state.selectTerminal(initialId);
-    return last.name;
+    const modelTerminal = [initialTerminal, ...app.state.activeWorkspace().terminals]
+      .find(terminal => terminal && ['claude', 'codex'].includes(terminal.agentType) && !terminal.accountLogin);
+    app.state.selectTerminal(modelTerminal.id);
+    return { lastTerminal: last.name, previousActiveId: app.workbenchTabId('terminal', modelTerminal.id) };
   });
   await page.getByTestId('tab-overflow-toggle').waitFor();
-  if ((await terminalTabs.count()) !== 1) {
-    throw new Error('only the active tab should occupy the full-row strip while unselected tabs stay folded');
+  const activeTab = terminalTabs.and(page.locator('[aria-selected="true"]'));
+  await page.locator(`[id="${previousActiveId}"][aria-selected="true"]`).waitFor();
+  const strip = page.locator('.terminal-tabs .tab-strip');
+  const quickStrip = page.locator('.tab-strip.has-quick-tabs');
+  const quickPositions = () => quickStrip.locator('.terminal-tab-slot:visible').evaluateAll(slots =>
+    slots.map(slot => {
+      const { left, width } = slot.getBoundingClientRect();
+      return { id: slot.querySelector('.tab').id, left, width, pinned: slot.classList.contains('is-pinned') };
+    }),
+  );
+  const settleTabRow = () => page.evaluate(() =>
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  // Prior scenarios can leave both sidebars and several tools open on the 1440px viewport.
+  await settleTabRow();
+  const tabRoom = await strip.evaluate(element => {
+    const gap = parseFloat(getComputedStyle(element).columnGap) || 0;
+    return element.clientWidth - Array.from(element.querySelectorAll('.workspace-tool-tab'))
+      .reduce((sum, tool) => sum + tool.offsetWidth + gap, 0);
+  });
+  const wideViewport = { width: tabRoom >= 650 ? 1440 : 1900, height: 900 };
+  await page.setViewportSize(wideViewport);
+  await quickStrip.waitFor();
+  await settleTabRow();
+  const positions = await quickPositions();
+  const ordinary = positions.filter(slot => !slot.pinned);
+  if (ordinary.length < 2 || ordinary.some(slot => Math.abs(slot.width - ordinary[0].width) > 2)) {
+    throw new Error('wide workspaces should show multiple equal-width terminal tabs: ' + JSON.stringify(positions));
   }
-  const activeCaption = terminalTabs.first().locator('.tab-caption');
-  if (!(await activeCaption.evaluate((label) => label.scrollWidth <= label.clientWidth + 1))) {
-    throw new Error('active session title should fit cleanly in the full-row active tab');
+  const actions = quickStrip.locator(':scope > .tab-active-stage-right');
+  const modelButton = actions.getByTestId('terminal-model-switch');
+  await modelButton.waitFor();
+  await actions.getByTestId('terminal-session-menu').waitFor();
+  const identity = actions.locator('.quick-terminal-identity');
+  const assertQuickIdentity = async () => {
+    await identity.locator('.quick-terminal-name').waitFor();
+    await identity.locator('app-icon svg').waitFor();
+    const check = await identity.evaluate(element => {
+      const active = element.closest('.tab-strip').querySelector('.terminal-tab-slot.is-active');
+      const expectedName = active.querySelector('.tab-caption').textContent.trim();
+      const tabGraphic = active.querySelector('.tab-agent-mark svg');
+      const graphic = element.querySelector('app-icon svg');
+      const bounds = element.getBoundingClientRect();
+      const blocked = Array.from(element.parentElement.querySelectorAll('button')).find(button => {
+        const box = button.getBoundingClientRect();
+        if (!box.width || !box.height) return false;
+        const overlaps = box.left < bounds.right - 1 && box.right > bounds.left + 1;
+        return overlaps || !button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      });
+      return {
+        expectedName,
+        name: element.querySelector('.quick-terminal-name').textContent.trim(),
+        title: element.title,
+        sameGraphic: Boolean(graphic.childElementCount && graphic.innerHTML === tabGraphic?.innerHTML),
+        blocked: blocked?.getAttribute('data-testid') ?? (blocked ? blocked.title || 'button' : null),
+      };
+    });
+    if (!check.expectedName || check.name !== check.expectedName || check.title !== check.expectedName ||
+        !check.sameGraphic || check.blocked) {
+      throw new Error('quick terminal identity or controls do not match the active tab: ' + JSON.stringify(check));
+    }
+  };
+  await assertQuickIdentity();
+  const themeColors = await actions.evaluate(async group => {
+    const appearance = globalThis.ng.getComponent(document.querySelector('app-root')).appearance;
+    const saved = appearance.value();
+    const mark = group.querySelector('.quick-terminal-identity .tab-agent-mark');
+    const colorsFor = async theme => {
+      appearance.setTheme(theme);
+      await Promise.all(mark.getAnimations().map(animation => animation.finished));
+      return { icon: getComputedStyle(mark).color, background: getComputedStyle(group).background };
+    };
+    try {
+      appearance.setUseWorkspaceAccent(false);
+      return [await colorsFor('tide'), await colorsFor('amber')];
+    } finally {
+      appearance.setTheme(saved.theme);
+      appearance.setUseWorkspaceAccent(saved.useWorkspaceAccent);
+    }
+  });
+  if (themeColors[0].icon === themeColors[1].icon || themeColors[0].background === themeColors[1].background) {
+    throw new Error('quick terminal icon and action group should follow the selected theme: ' + JSON.stringify(themeColors));
   }
+  const neighbor = ordinary.find(slot => slot.id !== previousActiveId);
+  await page.locator(`[id="${neighbor.id}"]`).click();
+  await page.locator(`[id="${neighbor.id}"][aria-selected="true"]`).waitFor();
+  await settleTabRow();
+  await assertQuickIdentity();
+  const afterClick = await quickPositions();
+  if (afterClick.length !== positions.length || afterClick.some((slot, index) =>
+    slot.id !== positions[index].id || Math.abs(slot.left - positions[index].left) > 2)) {
+    throw new Error('selecting a visible neighbor moved or replaced quick tabs: ' +
+      JSON.stringify({ before: positions, after: afterClick }));
+  }
+  await page.setViewportSize({ width: 390, height: 800 });
+  await quickStrip.waitFor({ state: 'hidden' });
+  await strip.locator('.terminal-tab-slot.is-active .tab-active-stage-right').waitFor();
+  if (await strip.locator('.quick-terminal-identity:visible').count()) {
+    throw new Error('compact terminal controls should not repeat the active tab identity');
+  }
+  if (await strip.locator('.terminal-tab-slot:not(.is-active):not(.is-pinned):visible').count() ||
+      (await activeTab.getAttribute('id')) !== neighbor.id) {
+    throw new Error('narrowing the window must keep the chosen terminal and fold its unpinned neighbors');
+  }
+  await page.setViewportSize(wideViewport);
+  // Shrinking to phone width collapses both sidebars. Restore the same available strip width.
+  await page.evaluate(() => {
+    const app = globalThis.ng.getComponent(document.querySelector('app-root'));
+    app.workspaceSidebarOpen.set(true);
+    app.inspectorOpen.set(true);
+  });
+  await quickStrip.waitFor();
+  await settleTabRow();
+  await assertQuickIdentity();
+  if ((await activeTab.getAttribute('id')) !== neighbor.id || (await quickPositions()).length !== positions.length) {
+    throw new Error('widening the window should restore the tab capacity and keep the chosen session');
+  }
+  await page.locator(`[id="${previousActiveId}"]`).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await settleTabRow();
   const switcher = page.getByTestId('tab-overflow-toggle');
   const stage = page.locator('.recents-stage');
   const tabSearch = page.getByRole('searchbox', { name: '查找标签页' });
   const deck = page.locator('.recents-deck');
   const rows = deck.locator('.recents-row');
   const rowByName = (name) => rows.filter({ has: page.locator('.recents-row-label', { hasText: name }) });
-  const activeTab = terminalTabs.and(page.locator('[aria-selected="true"]'));
-  const previousActiveId = await activeTab.getAttribute('id');
   const readTerminalOrder = () => deck.locator('[data-recents-terminal] .recents-row-label').allTextContents();
 
   const agentIcon = page.locator('#workspace-sidebar').getByRole('button', { name: lastTerminal });
@@ -699,7 +812,8 @@ try {
   await firstRow.getByText(lastTerminal, { exact: true }).waitFor();
   await movedRowControl.press('Alt+p');
   await movedRow.locator('.recents-pin[aria-pressed="true"]').waitFor();
-  await terminalTabs.filter({ hasText: lastTerminal }).waitFor();
+  const pinnedTab = page.locator('.terminal-tab-slot.is-pinned:visible > .tab').filter({ hasText: lastTerminal });
+  await pinnedTab.waitFor();
   if ((await activeTab.getAttribute('id')) !== previousActiveId) {
     throw new Error('dragging or pinning a row unexpectedly selected the terminal');
   }
@@ -734,11 +848,11 @@ try {
   await tabSearch.fill(originalOrder[0]);
   await tabSearch.press('Enter');
   await activeTab.filter({ hasText: originalOrder[0] }).waitFor();
-  await terminalTabs.filter({ hasText: lastTerminal }).waitFor();
+  await pinnedTab.waitFor();
   await switcher.click();
   await rowByName(lastTerminal).locator('.recents-pin').click();
   await rowByName(lastTerminal).locator('.recents-pin[aria-pressed="false"]').waitFor();
-  await terminalTabs.filter({ hasText: lastTerminal }).waitFor({ state: 'hidden' });
+  await pinnedTab.waitFor({ state: 'hidden' });
   await tabSearch.press('Escape');
   await setLayout('grid');
   await switcher.focus();
@@ -814,21 +928,33 @@ try {
     const geometry = await page.locator('.terminal-tabs').evaluate((header) => {
       const tab = header.querySelector('.terminal-tab-slot.is-active');
       const trigger = header.querySelector('.tab-overflow-trigger');
-      const actions = tab.querySelector('.tab-active-stage-right');
+      const strip = tab.closest('.tab-strip');
+      const quick = strip.classList.contains('has-quick-tabs');
+      const actions = quick
+        ? strip.querySelector(':scope > .tab-active-stage-right')
+        : tab.querySelector('.tab-active-stage-right');
+      if (!actions) throw new Error('active terminal controls are missing');
       const menu = actions.querySelector('.tab-actions');
       const isReachable = (button) => {
         const rect = button.getBoundingClientRect();
         return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
       };
       return {
+        quick,
+        tabsRight: Math.max(...Array.from(strip.querySelectorAll('.tab-slot'), slot => slot.getBoundingClientRect().right)),
         tabRight: tab.getBoundingClientRect().right,
+        captionRight: tab.querySelector('.tab-caption').getBoundingClientRect().right,
+        actionsLeft: actions.getBoundingClientRect().left,
         actionsRight: actions.getBoundingClientRect().right,
         switcherLeft: trigger.getBoundingClientRect().left,
         menuReachable: isReachable(menu),
         switcherReachable: isReachable(trigger),
       };
     });
-    if (geometry.actionsRight > geometry.tabRight + 1 || geometry.tabRight > geometry.switcherLeft ||
+    const controlsOverlap = geometry.quick
+      ? geometry.tabsRight > geometry.actionsLeft + 1
+      : geometry.captionRight > geometry.actionsLeft + 1 || geometry.actionsRight > geometry.tabRight + 1;
+    if (controlsOverlap || Math.max(geometry.tabRight, geometry.actionsRight) > geometry.switcherLeft + 1 ||
         !geometry.menuReachable || !geometry.switcherReachable) {
       throw new Error(`terminal actions overlap or block the switcher at ${width}px: ${JSON.stringify(geometry)}`);
     }

@@ -1,4 +1,4 @@
-import { computed, effect, inject, Injectable, signal, type WritableSignal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked, type WritableSignal } from '@angular/core';
 import { open as openDialog, save } from '@tauri-apps/plugin-dialog';
 
 import { I18nService } from '../i18n/i18n.service';
@@ -183,7 +183,9 @@ export class AgentService {
     effect(() => {
       this.i18n.activeLanguage();
       if (this.initialized && !hasBackend()) {
-        this.initializeBrowserPreview();
+        // Preview initialization reads and replaces the account list. Only language changes
+        // should trigger this effect, never the new array it just wrote.
+        untracked(() => this.initializeBrowserPreview());
       }
     });
   }

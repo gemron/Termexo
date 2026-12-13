@@ -61,6 +61,7 @@ export class BatchModelDialogComponent {
   readonly targets = input.required<readonly BatchTarget[]>();
   readonly initialAgent = input.required<NativeAgentType>();
   readonly profiles = input.required<readonly ModelProfile[]>();
+  readonly activeWorkspaceId = input<string | null | undefined>(null);
   readonly progress = input<BatchProgress | null>(null);
   readonly failures = input<ReadonlyMap<string, string>>(new Map());
   readonly notice = input('');
@@ -73,22 +74,49 @@ export class BatchModelDialogComponent {
   protected readonly labels = AGENT_LABELS;
   protected readonly statuses = TERMINAL_STATUS_META;
   protected readonly official = OFFICIAL_MODEL_PREFIX;
+  protected readonly agent = linkedSignal(this.initialAgent);
+  protected readonly scope = signal<{ id: string; name: string } | null>(null);
   protected readonly groups = computed(() => {
     const counts = new Map<NativeAgentType, number>();
+    const scope = this.scope();
     for (const {
+      workspaceId,
       terminal: { agentType },
     } of this.targets()) {
-      if (agentType !== 'shell') counts.set(agentType, (counts.get(agentType) ?? 0) + 1);
+      if (agentType !== 'shell' && (!scope || scope.id === workspaceId)) {
+        counts.set(agentType, (counts.get(agentType) ?? 0) + 1);
+      }
     }
+    if (!counts.has(this.agent())) counts.set(this.agent(), 0);
     return Array.from(counts, ([agent, count]) => ({ agent, count }));
   });
-  protected readonly agent = linkedSignal(this.initialAgent);
-  protected readonly terminals = computed(() =>
-    this.targets().filter((t) => t.terminal.agentType === this.agent()),
+  private readonly agentTargets = computed(() => {
+    const active = this.activeWorkspaceId();
+    return this.targets()
+      .filter((t) => t.terminal.agentType === this.agent())
+      .sort((a, b) => Number(b.workspaceId === active) - Number(a.workspaceId === active));
+  });
+  protected readonly workspaces = computed(() => {
+    const options = new Map<string, { id: string; name: string; count: number }>();
+    for (const { workspaceId: id, workspaceName: name } of this.agentTargets()) {
+      const option = options.get(id);
+      if (option) option.count++;
+      else options.set(id, { id, name, count: 1 });
+    }
+    // A removed workspace must stay visibly selected until the user changes the scope.
+    const selected = this.scope();
+    if (selected && !options.has(selected.id)) options.set(selected.id, { ...selected, count: 0 });
+    return Array.from(options.values());
+  });
+  protected readonly currentWorkspace = computed(() =>
+    this.workspaces().find((w) => w.id === this.activeWorkspaceId() && w.count > 0),
   );
-  protected readonly workspaceCount = computed(
-    () => new Set(this.terminals().map((t) => t.workspaceId)).size,
-  );
+  protected readonly terminals = computed(() => {
+    const scope = this.scope();
+    return scope
+      ? this.agentTargets().filter((t) => t.workspaceId === scope.id)
+      : this.agentTargets();
+  });
   protected readonly choice = linkedSignal({ source: this.agent, computation: () => '' });
   protected readonly custom = linkedSignal({ source: this.agent, computation: () => '' });
   protected readonly profileAgent = computed(
@@ -122,7 +150,7 @@ export class BatchModelDialogComponent {
       untracked(
         () =>
           new Map(
-            this.terminals()
+            this.agentTargets()
               .filter((t) => safeByDefault(t.terminal))
               .map((t) => [t.terminal.id, t]),
           ),
@@ -254,10 +282,11 @@ export class BatchModelDialogComponent {
     });
   });
   protected readonly selected = computed(() => this.rows().filter((row) => row.checked));
+  protected readonly selectable = computed(() => this.rows().some((row) => !row.same));
   protected readonly retrying = computed(
     () =>
       this.failures().size > 0 &&
-      this.failures().size === this.selected().length &&
+      this.selected().length > 0 &&
       this.selected().every((row) => this.failures().has(row.terminal.id)),
   );
   protected readonly interrupted = computed(() => this.selected().filter((row) => row.busy).length);
@@ -284,16 +313,30 @@ export class BatchModelDialogComponent {
     this.checks.set(next);
   }
 
-  protected toggleAll(): void {
-    this.checks.set(
-      this.allChecked()
-        ? new Map()
-        : new Map(
-            this.rows()
-              .filter((row) => !row.same)
-              .map((row) => [row.terminal.id, row.target]),
+  protected changeScope(id: string): void {
+    if (this.progress() || id === (this.scope()?.id ?? '')) return;
+    const next = this.workspaces().find((w) => w.id === id);
+    if (id && !next) return;
+    // Keep visible selections, but never carry a hidden interruption back into a wider scope.
+    if (next) {
+      this.checks.update(
+        (checks) =>
+          new Map(
+            [...checks].filter(([, t]) => t.workspaceId === next.id || safeByDefault(t.terminal)),
           ),
-    );
+      );
+    }
+    this.scope.set(next ? { id: next.id, name: next.name } : null);
+  }
+
+  protected toggleAll(): void {
+    const next = new Map(this.checks());
+    const clear = this.allChecked();
+    for (const row of this.rows()) {
+      if (clear || row.same) next.delete(row.terminal.id);
+      else next.set(row.terminal.id, row.target);
+    }
+    this.checks.set(next);
   }
 
   protected confirm(): void {

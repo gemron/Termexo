@@ -76,6 +76,8 @@ describe('prompt asset safety and search', () => {
 
     expect(promptAssetMatches(asset, 'CURSOR')).toBe(true);
     expect(promptAssetMatches(asset, 'review')).toBe(true);
+    expect(promptAssetMatches(asset, '  REVIEW  cursor Code  fix ')).toBe(true);
+    expect(promptAssetMatches(asset, 'claude release')).toBe(false);
     expect(promptAssetMatches(asset, 'codex')).toBe(false);
   });
 });

@@ -1,10 +1,33 @@
 import {
   layoutTerminalCapacity,
+  quickTerminalTabs,
   resolveVisibleTerminalIds,
   revealTerminalInLayout,
 } from './terminal-visibility';
 
 const TERMINALS = Array.from({ length: 8 }, (_, index) => ({ id: `terminal-${index + 1}` }));
+
+describe('quick terminal tabs', () => {
+  const items = TERMINALS.map((item, index) => ({ ...item, tabPinned: index === 3 }));
+
+  it('reserves room for actions and always keeps the current session ahead of pins and recents', () => {
+    expect(quickTerminalTabs(items, 'terminal-8', [], 500, 13)).toBeNull();
+    expect(quickTerminalTabs(items.slice(0, 1), 'terminal-1', [], 1400, 13)).toBeNull();
+    const pair = quickTerminalTabs(items, 'terminal-8', ['terminal-3'], 600, 13);
+    expect([...pair!.ids]).toEqual(['terminal-8', 'terminal-4']);
+    expect(quickTerminalTabs(items, 'terminal-8', [], 600, 16)).toBeNull();
+  });
+
+  it('ignores closed or foreign sessions, fills from manual order and leaves the order intact', () => {
+    const recent = ['elsewhere', 'terminal-8', 'closed', 'terminal-6', 'terminal-6'];
+    const selection = quickTerminalTabs(items, 'terminal-8', recent, 910, 13)!;
+    const visible = items.filter(item => selection.ids.has(item.id)).map(item => item.id);
+    expect(visible).toEqual(['terminal-1', 'terminal-4', 'terminal-6', 'terminal-8']);
+    const next = quickTerminalTabs(items, 'terminal-6', recent, 910, 13)!;
+    expect(next.ids).toEqual(selection.ids);
+    expect(quickTerminalTabs(items, 'terminal-6', recent, 2048, 13)!.ids.size).toBe(6);
+  });
+});
 
 describe('terminal visibility', () => {
   it('limits only the visible panes instead of limiting the terminal collection', () => {

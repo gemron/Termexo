@@ -1094,7 +1094,8 @@ app-inspector-panel {
     transition: color 140ms ease, background-color 140ms ease, box-shadow 150ms ease;
   }
 
-  .tab.active .tab-agent-mark {
+  .tab.active .tab-agent-mark,
+  .quick-terminal-identity .tab-agent-mark {
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 15%, transparent);
     box-shadow:
@@ -1276,6 +1277,125 @@ app-inspector-panel {
   }
 }
 
+.tab-strip.has-quick-tabs {
+  --selected-edge: color-mix(in srgb, var(--accent) 42%, var(--border));
+  --selected-line: linear-gradient(90deg, transparent, var(--accent) 50%, transparent);
+
+  // Both surfaces identify the same terminal. Status colors stay on the dot and status button.
+  .tab-slot.terminal-tab-slot.is-active,
+  > .tab-active-stage-right {
+    border-color: var(--selected-edge);
+
+    &::before {
+      background: var(--selected-line);
+      box-shadow: 0 1px 9px color-mix(in srgb, var(--accent) 34%, transparent);
+    }
+  }
+
+  &:has(.terminal-tab-slot.is-active:is(:hover, :focus-within), > .tab-active-stage-right:is(:hover, :focus-within)) {
+    --selected-edge: color-mix(in srgb, var(--accent) 75%, var(--border));
+  }
+
+  // Keep hit targets stationary as selection moves. A changing model or status never
+  // takes width away from the neighbouring terminal.
+  .tab-slot.terminal-tab-slot:not([hidden]) {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 300px;
+
+    .tab {
+      gap: 5px;
+      padding-inline: 6px 2px;
+      overflow: hidden;
+    }
+
+    > .tab-close {
+      width: 19px;
+      height: 20px;
+      margin-inline-end: 4px;
+    }
+
+    &:not(.is-active) {
+      background: transparent;
+      border-color: transparent;
+      .tab { color: var(--text-secondary); }
+      &:hover, &:focus-within {
+        border-color: var(--border);
+        background: var(--surface-raised);
+        .tab { color: var(--text); }
+      }
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      > .tab-close {
+        position: absolute;
+        inset-inline-end: 0;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      &:hover, &:focus-within {
+        > .tab-close { opacity: 0.85; pointer-events: auto; }
+        > .tab-close:is(:hover, :focus-visible) { opacity: 1; }
+        &:has(> .tab-close) .tab { padding-inline-end: 26px; }
+      }
+    }
+
+    @media (hover: none), (pointer: coarse) {
+      > .tab-close { opacity: 0.75; }
+    }
+  }
+
+  > .tab-active-stage-right {
+    position: relative;
+    flex: 0 0 var(--quick-actions-width);
+    justify-content: flex-end;
+    align-self: center;
+    margin: 0 0 3px auto;
+    padding: 0 3px 0 7px;
+    gap: 4px;
+    height: 30px;
+    border: 1px solid var(--selected-edge);
+    border-radius: 9px;
+    background: linear-gradient(105deg,
+      color-mix(in srgb, var(--accent) 10%, var(--surface-raised)),
+      color-mix(in srgb, var(--accent) 3%, var(--surface-1)) 72%);
+    transition: border-color 140ms ease;
+
+    &::before {
+      position: absolute;
+      inset: -1px 18px auto;
+      height: 2px;
+      border-radius: 2px;
+      content: '';
+      pointer-events: none;
+    }
+
+    .quick-terminal-identity {
+      display: flex;
+      align-items: center;
+      flex: 1 0 0;
+      min-width: clamp(92px, calc(var(--quick-actions-width) - 278px), 144px);
+      gap: 6px;
+    }
+
+    .quick-terminal-name {
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-size: var(--ui-text-11-5);
+      font-weight: 640;
+      color: var(--text);
+    }
+
+    .tab-actions {
+      width: 24px;
+      height: 24px;
+    }
+  }
+}
+
 @keyframes active-tab-stage-in {
   from {
     opacity: 0.72;
@@ -1300,7 +1420,7 @@ app-inspector-panel {
   }
 }
 
-@container terminal-tab-strip (max-width: 220px) {
+@container terminal-tab-strip (max-width: 320px) {
   // The switcher still lists every open tab. Preserve a useful active tab in a crowded row.
   .tab-strip:has(> .terminal-tab-slot.is-active) .tab-slot:not(.is-active) {
     display: none;
@@ -2002,7 +2122,7 @@ app-inspector-panel {
     width: 100%;
     height: min(
       calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px),
-      max(148px, calc(var(--recents-count) * var(--recents-row-height) + 68px))
+      calc(var(--recents-count) * var(--recents-row-height) + 68px + var(--scope-height, 0px))
     );
     min-height: 0;
     overflow: hidden;
@@ -2030,6 +2150,13 @@ app-inspector-panel {
       pointer-events: none;
       content: '';
     }
+  }
+
+  .recents-dialog.has-scopes {
+    --scope-height: 43px;
+
+    .recents-title-group strong { display: none; }
+    .recents-toolbar { gap: 6px; padding-inline: 9px; }
   }
 
   .recents-toolbar {
@@ -2639,6 +2766,7 @@ app-inspector-panel {
     padding: 0;
     border: 0;
     outline: 0;
+    text-overflow: ellipsis;
     color: var(--text);
     background: transparent;
     font-size: var(--ui-text-12);
@@ -2933,6 +3061,110 @@ app-inspector-panel {
   }
 }
 
+.recents-scopes {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  margin: 6px 8px 1px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--surface-inset) 82%, transparent);
+
+  button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    gap: 5px;
+    min-width: 0;
+    height: 29px;
+    padding: 0 4px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    font-size: var(--ui-text-11);
+    font-weight: 560;
+    color: var(--text-muted);
+    cursor: pointer;
+    background: transparent;
+    transition: color 130ms ease, background-color 130ms ease;
+
+    span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    b { color: var(--color-warning); font-variant-numeric: tabular-nums; }
+    &:hover { color: var(--text); background: var(--surface-1); }
+    &[aria-pressed='true'] {
+      color: var(--text);
+      background: var(--surface-raised);
+      border-color: var(--border-strong);
+      box-shadow: 0 1px 3px rgb(0 0 0 / 16%);
+    }
+  }
+}
+
+.recents-expand {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--accent);
+  background: transparent;
+  cursor: pointer;
+  &:hover { background: var(--primary-soft); }
+}
+
+.recents-expand:focus-visible, .recents-scopes button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.recents-stage.is-global-scope:is(.is-stack-mode, .is-split-mode) {
+  --recents-row-height: max(48px, calc(var(--ui-text-12) * 3.6));
+  --recents-row-pitch: calc(var(--recents-row-height) + var(--recents-row-gap, 0px));
+
+  .recents-row-select {
+    height: 100%;
+    padding-inline: 6px 21px;
+    gap: 9px;
+  }
+
+  .recents-row-status {
+    gap: 5px;
+    max-width: 38%;
+    > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+    i { flex: none; }
+  }
+  .recents-go {
+    position: absolute;
+    right: 8px;
+    opacity: 0;
+    pointer-events: none;
+    color: var(--accent);
+    transform: translateX(-3px);
+    transition: opacity 120ms ease, transform 160ms var(--recents-out);
+  }
+  .is-focused .recents-go { opacity: 1; transform: none; }
+}
+
+.recents-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.3;
+  gap: 2px;
+
+  small {
+    display: flex;
+    color: var(--text-muted);
+    font-size: var(--ui-text-10);
+    white-space: nowrap;
+    span { overflow: hidden; text-overflow: ellipsis; }
+    span:first-child { flex-shrink: 0; max-width: 64%; color: var(--text-secondary); }
+    span + span::before { content: '·'; margin-inline: 5px; }
+  }
+}
+
 .recents-empty {
   display: grid;
   min-height: 120px;
@@ -2954,7 +3186,7 @@ app-inspector-panel {
   .recents-stage.is-stack-mode {
     .recents-title-group strong,
     .recents-kbd-hint,
-    .recents-row-status > span {
+    &:not(.is-global-scope) .recents-row-status > span {
       display: none;
     }
 
@@ -3024,6 +3256,8 @@ app-inspector-panel {
 }
 
 @media (pointer: coarse) {
+  .recents-stage .recents-scopes button { height: 34px; }
+  .recents-stage.is-stack-mode .recents-dialog.has-scopes { --scope-height: 48px; }
   .recents-stage.is-stack-mode {
     --recents-row-height: 40px;
 

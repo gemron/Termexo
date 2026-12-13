@@ -8,7 +8,12 @@ import {
   type ModelProfile,
 } from '../core/models/agent.models';
 import { CLI_NATIVE_PROFILE_ID } from '../core/models/launch-model-choice';
+import { I18nService } from '../core/i18n/i18n.service';
+import { AgentService } from '../core/services/agent.service';
+import { CodexModelCatalogService } from '../core/services/codex-model-catalog.service';
+import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { type ResumeSessionValue, SessionCenterDialogComponent } from './session-center-dialog';
+import { SessionResumeDialogComponent } from './session-resume-dialog';
 
 const CLAUDE_INSTALLATION: AgentInstallation = {
   agentType: 'claude',
@@ -157,6 +162,12 @@ describe('SessionCenterDialogComponent', () => {
     }).compileComponents();
 
     fixture = TestBed.createComponent(SessionCenterDialogComponent);
+    vi.spyOn(TestBed.inject(CodexModelCatalogService), 'load').mockResolvedValue({
+      source: 'fixture',
+      configuredDefault: null,
+      models: [],
+    });
+    vi.spyOn(TestBed.inject(AgentService), 'listAntigravityModels').mockResolvedValue([]);
     component = fixture.componentInstance;
     root = fixture.nativeElement as HTMLElement;
     fixture.componentRef.setInput('installation', CLAUDE_INSTALLATION);
@@ -178,6 +189,192 @@ describe('SessionCenterDialogComponent', () => {
     fixture.componentRef.setInput('projectPath', 'D:\\devlop\\Termexo');
     fixture.detectChanges();
     await fixture.whenStable();
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('distinguishes duplicate titles by account and searches the displayed name', async () => {
+    const other = {
+      ...SESSIONS[0],
+      id: 'other',
+      accountProfileId: 'claude-default-acct',
+    };
+    fixture.componentRef.setInput('sessions', [other, SESSIONS[0]]);
+    fixture.detectChanges();
+    expect(Array.from(root.querySelectorAll('.session-account'), (item) => item.textContent?.trim()))
+      .toEqual(['Claude Default', 'Claude Work']);
+    vi.useFakeTimers();
+    try {
+      const input = root.querySelector<HTMLInputElement>('.dialog-search input')!;
+      input.value = 'cLaUDE wOrK';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      await vi.runAllTimersAsync();
+      fixture.detectChanges();
+      expect(root.querySelectorAll('.session-row')).toHaveLength(1);
+      expect(root.querySelector('.session-account')?.textContent).toContain('Claude Work');
+    } finally {
+      vi.useRealTimers();
+    }
+    await openResumeModalFor(SESSIONS[0].title);
+    expect(root.querySelector('.source-account')?.textContent).toContain('Claude Work');
+    expect(root.querySelector('.source-project')?.getAttribute('title')).toBe(SESSIONS[0].projectPath);
+  });
+
+  it('keeps the same dialog and edited settings after a failed attempt, then closes on success', async () => {
+    const handler = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const legacy = vi.fn();
+    component.resumed.subscribe(legacy);
+    fixture.componentRef.setInput('resumeHandler', handler);
+    await openResumeModalFor(SESSIONS[0].title);
+    const dialog = root.querySelector('app-session-resume-dialog');
+    const account = root.querySelector<HTMLSelectElement>('[data-testid="resume-account-select"]')!;
+    const profile = root.querySelector<HTMLSelectElement>('[data-testid="resume-model-select"]')!;
+    account.value = 'claude-default-acct';
+    account.dispatchEvent(new Event('change'));
+    profile.value = THIRD_PARTY_PROFILE.id;
+    profile.dispatchEvent(new Event('change'));
+    root.querySelector<HTMLInputElement>('[data-testid="resume-auto-confirm"]')!.click();
+    fixture.detectChanges();
+    await confirmResumeModal();
+    fixture.detectChanges();
+    expect(root.querySelector('app-session-resume-dialog')).toBe(dialog);
+    expect(root.querySelector('.resume-retry')?.textContent)
+      .toContain(TestBed.inject(I18nService).t('sessionResume.retryHint'));
+    expect(root.querySelector('.resume-dialog > .resume-body .agent-grid')).toBeTruthy();
+    expect(root.querySelector('.resume-dialog > footer .resume-retry')).toBeTruthy();
+    expect(root.querySelector('.resume-dialog > footer [data-testid="resume-confirm-button"]'))
+      .toBeTruthy();
+    expect(root.querySelector('.source-account')?.textContent).toContain('Claude Work');
+    expect(account.value).toBe('claude-default-acct');
+    expect(profile.value).toBe(THIRD_PARTY_PROFILE.id);
+    await confirmResumeModal();
+    fixture.detectChanges();
+    expect(handler).toHaveBeenCalledTimes(2);
+    expect(handler.mock.calls[1]).toEqual(handler.mock.calls[0]);
+    expect(handler).toHaveBeenLastCalledWith(expect.objectContaining({
+      accountProfileId: 'claude-default-acct',
+      profileId: THIRD_PARTY_PROFILE.id,
+      autoConfirm: true,
+    }));
+    expect(legacy).not.toHaveBeenCalled();
+    expect(root.querySelector('app-session-resume-dialog')).toBeNull();
+  });
+
+  it('locks submission immediately, then allows cancellation after a rejected launch', async () => {
+    let reject!: (error: Error) => void;
+    const handler = vi.fn(() => new Promise<boolean>((_, fail) => (reject = fail)));
+    fixture.componentRef.setInput('resumeHandler', handler);
+    await openResumeModalFor(SESSIONS[0].title);
+    const submit = root.querySelector<HTMLButtonElement>('[data-testid="resume-confirm-button"]')!;
+    const cancel = root.querySelector<HTMLButtonElement>('.resume-dialog footer .secondary')!;
+    submit.click();
+    submit.click();
+    fixture.detectChanges();
+    expect(handler).toHaveBeenCalledOnce();
+    expect(submit.disabled).toBe(true);
+    expect(cancel.disabled).toBe(true);
+    reject(new Error('Model <offline>\n   Try again.'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(false);
+    expect(cancel.disabled).toBe(false);
+    expect(root.querySelector('.resume-retry')?.textContent).toContain('Model <offline> Try again.');
+    expect(root.querySelector('.resume-retry offline')).toBeNull();
+    expect(submit.getAttribute('aria-describedby')).toBe('resume-error');
+    cancel.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-session-resume-dialog')).toBeNull();
+    await openResumeModalFor(SESSIONS[1].title);
+    expect(root.querySelector('.resume-retry')).toBeNull();
+  });
+
+  it('keeps long errors short and replaces them with a generic message for untyped failures', async () => {
+    const handler = vi.fn()
+      .mockRejectedValueOnce(new Error('🙂'.repeat(250)))
+      .mockRejectedValueOnce({ detail: 'private RPC payload' });
+    fixture.componentRef.setInput('resumeHandler', handler);
+    await openResumeModalFor(SESSIONS[0].title);
+    await confirmResumeModal();
+    fixture.detectChanges();
+    expect(root.querySelector('.resume-retry span')?.textContent).toBe('🙂'.repeat(159) + '…');
+    await confirmResumeModal();
+    fixture.detectChanges();
+    expect(root.querySelector('.resume-retry span')?.textContent)
+      .toBe(TestBed.inject(I18nService).t('sessionResume.retryHint'));
+    expect(root.querySelector('.resume-dialog')?.textContent).not.toContain('private RPC payload');
+  });
+
+  it('blocks read-only launches even if the role changes while the dialog is open', async () => {
+    const handler = vi.fn().mockResolvedValue(true);
+    fixture.componentRef.setInput('resumeHandler', handler);
+    await openResumeModalFor(SESSIONS[0].title);
+    TestBed.inject(RemoteConnectionService).readOnly.set(true);
+    fixture.detectChanges();
+    const submit = root.querySelector<HTMLButtonElement>('[data-testid="resume-confirm-button"]')!;
+    expect(submit.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('.resume-button')!.disabled).toBe(true);
+    submit.click();
+    expect(handler).not.toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>('.resume-dialog footer .secondary')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-session-resume-dialog')).toBeNull();
+  });
+
+  it('keeps the selected target and model when the model catalog cannot load', async () => {
+    vi.mocked(TestBed.inject(CodexModelCatalogService).load).mockRejectedValueOnce(new Error('offline'));
+    const handler = vi.fn().mockResolvedValue(false);
+    fixture.componentRef.setInput('resumeHandler', handler);
+    await openResumeModalFor(SESSIONS[1].title);
+    await confirmResumeModal();
+    fixture.detectChanges();
+    expect(root.querySelector('.agent-chip[data-agent="codex"]')?.getAttribute('aria-checked')).toBe('true');
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({
+      targetAgentType: 'codex',
+      model: SESSIONS[1].modelName,
+    }));
+  });
+
+  it('stops showing catalog progress when switching away from a slow target', async () => {
+    const catalog = vi.mocked(TestBed.inject(CodexModelCatalogService).load);
+    let finish!: () => void;
+    catalog.mockImplementationOnce(() => new Promise((resolve) => {
+      finish = () => resolve({ source: 'fixture', configuredDefault: null, models: [] });
+    }));
+    await openResumeModalFor(SESSIONS[0].title);
+    root.querySelector<HTMLButtonElement>('.agent-chip[data-agent="codex"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.resume-dialog .field-hint')).toBeTruthy();
+    root.querySelector<HTMLButtonElement>('.agent-chip[data-agent="opencode"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.resume-dialog .field-hint')).toBeNull();
+    finish();
+    await fixture.whenStable();
+    expect(root.querySelector('.agent-chip[data-agent="opencode"]')?.getAttribute('aria-checked'))
+      .toBe('true');
+  });
+
+  it('identifies the source terminal and account independently of the target Agent', async () => {
+    const handoff = TestBed.createComponent(SessionResumeDialogComponent);
+    handoff.componentRef.setInput('session', {
+      terminalId: 'work',
+      agentType: 'claude',
+      title: 'Review',
+      projectPath: '/repo/feature',
+    });
+    handoff.componentRef.setInput('accountProfiles', ACCOUNTS);
+    handoff.componentRef.setInput('previousProfiles', { accountProfileId: 'claude-work' });
+    handoff.componentRef.setInput('installations', {
+      claude: CLAUDE_INSTALLATION,
+      codex: CODEX_INSTALLATION,
+    });
+    handoff.detectChanges();
+    await handoff.whenStable();
+    const modal = handoff.nativeElement as HTMLElement;
+    expect(modal.querySelector('.source-account')?.textContent).toContain('Claude Work');
+    expect(modal.querySelector('.source-project')?.textContent).toContain('/repo/feature');
+    expect(modal.querySelector<HTMLSelectElement>('[data-testid="resume-account-select"]')?.value)
+      .toBe('codex-default-acct');
   });
 
   it('shows Agent health, counts, and filters the session list by Agent', () => {
@@ -435,6 +632,161 @@ describe('SessionCenterDialogComponent', () => {
     fixture.detectChanges();
 
     expect(scans).toEqual([undefined]);
+  });
+
+  function searchInput(): HTMLInputElement {
+    return root.querySelector<HTMLInputElement>('.dialog-search input')!;
+  }
+
+  function searchKey(key: string, extra: KeyboardEventInit = {}): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra });
+    searchInput().dispatchEvent(event);
+    fixture.detectChanges();
+    return event;
+  }
+
+  async function searchFor(value: string): Promise<void> {
+    vi.useFakeTimers();
+    try {
+      const input = searchInput();
+      input.focus();
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(160);
+      fixture.detectChanges();
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it('matches every keyword across fields and updates the filter and result counts', async () => {
+    await searchFor('  main    SONNET  DEVLOP/termexo   work 完善 Claude  ');
+    expect(root.querySelectorAll('.session-row')).toHaveLength(1);
+    expect(root.querySelector('.session-row strong')?.textContent).toContain(SESSIONS[0].title);
+    expect(root.querySelector('.session-result-count')?.textContent).toContain('1 / 3');
+    expect(root.querySelector('.session-agent-filter .active span')?.textContent?.trim()).toBe('1');
+    await searchFor('feature\\codex   dataview gpt-5.6');
+    expect(root.querySelector('.session-row strong')?.textContent).toContain(SESSIONS[1].title);
+  });
+
+  it('moves the search cursor, reveals the selected row, and opens settings without launching', async () => {
+    const handler = vi.fn();
+    fixture.componentRef.setInput('resumeHandler', handler);
+    component.focusSearch();
+    expect(document.activeElement).toBe(searchInput());
+    const rows = root.querySelectorAll<HTMLElement>('.session-row');
+    const scroll = vi.fn();
+    rows[1].scrollIntoView = scroll;
+    searchKey('ArrowDown');
+    searchKey('ArrowDown');
+    await Promise.resolve();
+    expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }));
+    expect(rows[1].classList.contains('keyboard-current')).toBe(true);
+    expect(searchInput().getAttribute('aria-activedescendant')).toBe(rows[1].id);
+    searchKey('ArrowUp');
+    searchKey('Enter');
+    expect(root.querySelector('.source-card strong')?.textContent).toContain(SESSIONS[0].title);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it('ignores IME, repeated, stale, and busy submissions; Escape clears the query only', async () => {
+    clickButton('Codex');
+    await searchFor('codex');
+    expect(searchKey('Enter', { isComposing: true }).defaultPrevented).toBe(false);
+    searchKey('Enter', { repeat: true });
+    searchKey('Escape', { isComposing: true });
+    expect(searchInput().value).toBe('codex');
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    searchKey('Enter');
+    fixture.componentRef.setInput('busy', false);
+    fixture.detectChanges();
+    searchInput().value = 'no matched session';
+    searchInput().dispatchEvent(new Event('input'));
+    searchKey('Enter');
+    expect(root.querySelector('app-session-resume-dialog')).toBeNull();
+    expect(searchKey('Escape').defaultPrevented).toBe(true);
+    await fixture.whenStable();
+    expect(searchInput().value).toBe('');
+    expect(root.querySelectorAll('.session-row')).toHaveLength(1);
+    expect(root.querySelector('.session-row strong')?.textContent).toContain(SESSIONS[1].title);
+    expect(searchKey('Escape').defaultPrevented).toBe(false);
+  });
+
+  it('follows a Codex parent only within the source account during keyboard navigation', async () => {
+    const main = { ...SESSIONS[1], accountProfileId: 'account-a' };
+    const child = {
+      ...main, id: 'child', nativeSessionId: 'worker', title: 'Nested worker',
+      accountProfileId: 'account-b',
+      codexSubagent: { parentSessionId: main.nativeSessionId },
+    };
+    fixture.componentRef.setInput('sessions', [child, main]);
+    fixture.detectChanges();
+    await searchFor('nested');
+    searchKey('Enter');
+    expect(root.querySelector('app-session-resume-dialog')).toBeNull();
+    fixture.componentRef.setInput('sessions', [child, { ...main, accountProfileId: 'account-b' }]);
+    fixture.detectChanges();
+    searchKey('Enter');
+    expect(root.querySelector('.source-card strong')?.textContent).toContain(main.title);
+  });
+
+  it('navigates past the 80-row boundary and resets pagination after filtering', async () => {
+    const sessions = Array.from({ length: 82 }, (_, index) => ({
+      ...SESSIONS[0], id: 'row-' + index, nativeSessionId: 'history-' + index, title: 'Item ' + index,
+    }));
+    fixture.componentRef.setInput('sessions', sessions);
+    fixture.detectChanges();
+    component.focusSearch();
+    expect(root.querySelectorAll('.session-row')).toHaveLength(80);
+    for (let i = 0; i <= 80; i++) {
+      searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    }
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.session-row')).toHaveLength(82);
+    expect(root.querySelector('.keyboard-current strong')?.textContent).toContain('Item 80');
+    await searchFor('history-52');
+    expect(root.querySelectorAll('.session-row')).toHaveLength(1);
+    searchKey('Escape');
+    expect(root.querySelectorAll('.session-row')).toHaveLength(80);
+  });
+
+  it('keeps filters on a broader scan and clears both the query and Agent on request', async () => {
+    const refreshed = vi.fn();
+    component.refreshed.subscribe(refreshed);
+    clickButton('Codex');
+    await searchFor('no match at all');
+    root.querySelector<HTMLButtonElement>('.all-projects')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(refreshed).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(searchInput().value).toBe('no match at all');
+    expect(root.querySelector('.all-projects')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.clear-filters')!.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.session-row')).toHaveLength(SESSIONS.length);
+    expect(root.querySelector<HTMLInputElement>('.scope-control input')?.checked).toBe(false);
+    expect(document.activeElement).toBe(searchInput());
+  });
+
+  it('offers the prompt library only within a workspace and preserves search on a failed rescan', async () => {
+    const requested = vi.fn();
+    const refreshed = vi.fn();
+    component.promptLibraryRequested.subscribe(requested);
+    component.refreshed.subscribe(refreshed);
+    root.querySelector<HTMLButtonElement>('.session-prompts')!.click();
+    expect(requested).toHaveBeenCalledOnce();
+    await searchFor('missing');
+    fixture.componentRef.setInput('error', 'Scan interrupted');
+    fixture.detectChanges();
+    expect(root.querySelector('.dialog-empty')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.session-error button')!.click();
+    expect(refreshed).toHaveBeenCalledExactlyOnceWith('D:\\devlop\\Termexo');
+    expect(searchInput().value).toBe('missing');
+    fixture.componentRef.setInput('projectPath', '');
+    fixture.detectChanges();
+    expect(root.querySelector('.session-prompts')).toBeNull();
   });
 
   it('leaves Escape to the workbench when the session tab is focused', () => {

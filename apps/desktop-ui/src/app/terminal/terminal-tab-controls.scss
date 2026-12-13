@@ -48,6 +48,11 @@
   flex: 0 1 auto;
 }
 
+:host(.quick-actions) .status-slot {
+  flex-shrink: 0;
+  max-width: 48%;
+}
+
 .model-slot {
   position: relative;
   width: var(--model-width);

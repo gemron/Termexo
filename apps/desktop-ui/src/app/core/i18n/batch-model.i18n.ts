@@ -3,7 +3,9 @@ import { registerTranslations, type TranslationBundle } from './i18n.service';
 const TRANSLATIONS: TranslationBundle = {
   en: {
     'batchModel.open': 'Switch models across terminals',
-    'batchModel.scope': 'All workspaces · One agent type at a time',
+    'batchModel.scope': 'Choose a model for terminals running the same agent.',
+    'batchModel.workspaceFilter': 'Filter terminals by workspace',
+    'batchModel.currentWorkspace': 'Current workspace',
     'batchModel.agent': 'Choose an agent',
     'batchModel.model': 'Target model',
     'batchModel.custom': 'Enter a model ID',
@@ -35,7 +37,9 @@ const TRANSLATIONS: TranslationBundle = {
   },
   'zh-CN': {
     'batchModel.open': '批量切换模型',
-    'batchModel.scope': '所有工作区 · 仅切换同类 Agent',
+    'batchModel.scope': '为运行同一 Agent 的终端选择模型。',
+    'batchModel.workspaceFilter': '按工作区筛选终端',
+    'batchModel.currentWorkspace': '当前工作区',
     'batchModel.agent': '选择 Agent',
     'batchModel.model': '目标模型',
     'batchModel.custom': '输入模型 ID',
@@ -67,7 +71,9 @@ const TRANSLATIONS: TranslationBundle = {
   },
   de: {
     'batchModel.open': 'Modell für mehrere Terminals wechseln',
-    'batchModel.scope': 'Alle Arbeitsbereiche · Jeweils ein Agententyp',
+    'batchModel.scope': 'Ein Modell für Terminals mit demselben Agenten auswählen.',
+    'batchModel.workspaceFilter': 'Terminals nach Arbeitsbereich filtern',
+    'batchModel.currentWorkspace': 'Aktueller Arbeitsbereich',
     'batchModel.agent': 'Agent auswählen',
     'batchModel.model': 'Zielmodell',
     'batchModel.custom': 'Modell-ID eingeben',
@@ -99,7 +105,9 @@ const TRANSLATIONS: TranslationBundle = {
   },
   es: {
     'batchModel.open': 'Cambiar el modelo en varios terminales',
-    'batchModel.scope': 'Todos los espacios de trabajo · Un tipo de agente a la vez',
+    'batchModel.scope': 'Elige un modelo para los terminales que usan el mismo agente.',
+    'batchModel.workspaceFilter': 'Filtrar terminales por espacio de trabajo',
+    'batchModel.currentWorkspace': 'Espacio actual',
     'batchModel.agent': 'Elegir agente',
     'batchModel.model': 'Modelo de destino',
     'batchModel.custom': 'Introducir el ID del modelo',
@@ -131,7 +139,9 @@ const TRANSLATIONS: TranslationBundle = {
   },
   fr: {
     'batchModel.open': 'Changer le modèle de plusieurs terminaux',
-    'batchModel.scope': 'Tous les espaces de travail · Un type d’agent à la fois',
+    'batchModel.scope': 'Choisissez un modèle pour les terminaux qui utilisent le même agent.',
+    'batchModel.workspaceFilter': 'Filtrer les terminaux par espace de travail',
+    'batchModel.currentWorkspace': 'Espace actuel',
     'batchModel.agent': 'Choisir un agent',
     'batchModel.model': 'Modèle cible',
     'batchModel.custom': 'Saisir un identifiant de modèle',
@@ -163,7 +173,9 @@ const TRANSLATIONS: TranslationBundle = {
   },
   ja: {
     'batchModel.open': 'モデルを一括切り替え',
-    'batchModel.scope': 'すべてのワークスペース · 同じ種類のエージェントが対象',
+    'batchModel.scope': '同じエージェントを使う端末のモデルを選択します。',
+    'batchModel.workspaceFilter': 'ワークスペースで端末を絞り込む',
+    'batchModel.currentWorkspace': '現在のワークスペース',
     'batchModel.agent': 'エージェントを選択',
     'batchModel.model': '切り替え先のモデル',
     'batchModel.custom': 'モデル ID を入力',
@@ -195,7 +207,9 @@ const TRANSLATIONS: TranslationBundle = {
   },
   ko: {
     'batchModel.open': '여러 터미널의 모델 전환',
-    'batchModel.scope': '모든 작업 공간 · 같은 종류의 에이전트만 전환',
+    'batchModel.scope': '같은 에이전트를 실행하는 터미널에 적용할 모델을 선택하세요.',
+    'batchModel.workspaceFilter': '작업 공간으로 터미널 필터링',
+    'batchModel.currentWorkspace': '현재 작업 공간',
     'batchModel.agent': '에이전트 선택',
     'batchModel.model': '전환할 모델',
     'batchModel.custom': '모델 ID 입력',

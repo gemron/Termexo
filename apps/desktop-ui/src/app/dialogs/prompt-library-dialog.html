@@ -1,0 +1,189 @@
+<div class="backdrop modal modal-open" (mousedown)="requestLeave('close')">
+  <section class="prompt-library modal-box" [class.first-use]="!editor() && !assets().length" appModal role="dialog" aria-modal="true"
+    aria-labelledby="prompt-library-title" (mousedown)="$event.stopPropagation()" (dismissModal)="escape()">
+    <header [attr.inert]="confirmation() ? '' : null">
+      <div class="dialog-heading">
+        @if (editor()) {
+          <button class="icon-button back-button" type="button" [disabled]="!!busy()"
+            [title]="'promptLibrary.back' | t" [attr.aria-label]="'promptLibrary.back' | t"
+            (click)="requestLeave('list')"><app-icon name="arrow-left" [size]="17" /></button>
+        }
+        <h2 id="prompt-library-title">
+          {{ (!editor() ? 'prompt.title' : editor()?.source ? 'promptLibrary.edit' : 'promptLibrary.new') | t }}
+        </h2>
+      </div>
+      <button class="icon-button close" type="button" [disabled]="!!busy()"
+        [title]="'common.close' | t" [attr.aria-label]="'common.close' | t"
+        (click)="requestLeave('close')"><app-icon name="x" [size]="16" /></button>
+    </header>
+
+    <main [attr.inert]="confirmation() || busy() ? '' : null" [attr.aria-busy]="!!busy()">
+      @if (editor(); as editing) {
+        <div class="editor-pane">
+          <div class="editor-heading">
+            <label for="prompt-editor">{{ 'promptLibrary.content' | t }}</label>
+            @if (editing.source; as source) {
+              <span [title]="source.terminalName">{{ source.terminalName }}</span>
+            }
+          </div>
+          @if (!editing.source && !content()) {
+            <ng-container *ngTemplateOutlet="starters" />
+          }
+          <textarea id="prompt-editor" spellcheck="false" [value]="content()"
+            (keydown)="editorKey($event)"
+            [attr.aria-invalid]="tooLong() || null" aria-describedby="prompt-editor-hint"
+            (input)="updateContent($any($event.target).value)"></textarea>
+          <div id="prompt-editor-hint" class="editor-hint" aria-live="polite">
+            @if (tooLong()) {
+              <span class="error">{{ 'promptLibrary.tooLong' | t }}</span>
+            } @else if (hasCredentials()) {
+              <app-icon name="shield" [size]="14" />
+              <span>{{ 'promptLibrary.saveRedacted' | t }}</span>
+            } @else if (editing.source) {
+              <span>{{ 'promptLibrary.editHint' | t }}</span>
+            }
+          </div>
+        </div>
+      } @else {
+        <div class="library-toolbar">
+          <div class="search-row">
+            <div class="search-field">
+              <app-icon name="search" [size]="16" />
+              <input autofocus #searchField type="search" [value]="query()" [attr.aria-label]="'promptLibrary.search' | t"
+                (keydown)="navigate($event)"
+                [placeholder]="'promptLibrary.search' | t" (input)="query.set($any($event.target).value)" />
+              @if (query()) {
+                <button class="icon-button" type="button" [attr.aria-label]="'common.clearSearch' | t"
+                  (click)="query.set(''); searchField.focus()"><app-icon name="x" [size]="13" /></button>
+              }
+            </div>
+            <button class="action new-prompt" type="button" (click)="openEditor()">
+              <app-icon name="plus" [size]="14" />{{ 'promptLibrary.new' | t }}
+            </button>
+          </div>
+          <div class="filters-line">
+            <div class="filters" role="group" [attr.aria-label]="'prompt.filter' | t">
+              @for (item of filters; track item) {
+                <button type="button" [class.active]="filter() === item" [attr.aria-pressed]="filter() === item"
+                  (click)="filter.set(item)">{{ ('prompt.filter.' + item) | t }}</button>
+              }
+            </div>
+            <span role="status" class="result-count">{{ 'promptLibrary.results' | t: { count: filteredAssets().length } }}</span>
+          </div>
+        </div>
+        @if (filteredAssets().length) {
+          <div class="asset-list">
+            @for (asset of visibleAssets(); track asset.id) {
+              <article [class.just-saved]="savedId() === asset.id">
+                <button type="button" class="asset-content" [attr.data-id]="asset.id"
+                  (keydown)="navigate($event, $index)"
+                  [title]="'promptLibrary.edit' | t" (click)="openEditor(asset)">
+                  <span class="asset-text">{{ asset.content }}</span>
+                  <span class="asset-meta">
+                    <b>{{ asset.agentType === 'manual' ? ('promptLibrary.manual' | t) : labels[asset.agentType] }}</b>
+                    <span class="origin" [title]="asset.terminalName">{{ asset.terminalName }}</span>
+                    @if (asset.agentType !== 'manual') {
+                      <span>{{ (asset.kind === 'draft' ? 'prompt.draft' : 'prompt.history') | t }}</span>
+                    }
+                    @if (asset.redacted) { <span>{{ 'prompt.redacted' | t }}</span> }
+                    <time>{{ asset.updatedAt | date:'MM-dd HH:mm' }}</time>
+                  </span>
+                </button>
+                <div class="asset-actions">
+                  <button type="button" class="fill-row action" [disabled]="!canUse()"
+                    [title]="(canUse() ? 'promptLibrary.noSend' : 'promptLibrary.unavailable') | t"
+                    (click)="requestFill(asset.content)">{{ 'promptLibrary.fill' | t }}<app-icon name="arrow-right" [size]="13" /></button>
+                  @let saveCopy = asset.kind === 'draft' && !asset.favorite;
+                  @let favoriteLabel = (saveCopy ? 'promptLibrary.save' : asset.favorite ? 'prompt.unfavorite' : 'prompt.favorite') | t;
+                  <button type="button" class="icon-button" [class.active]="asset.favorite" [attr.aria-pressed]="asset.favorite"
+                    [title]="favoriteLabel" [attr.aria-label]="favoriteLabel" [disabled]="saveCopy && !canSave()"
+                    (click)="saveCopy ? perform('save', asset.content) : favoriteToggled.emit(asset)">
+                    <app-icon name="star" [size]="14" /></button>
+                  @let pinLabel = (asset.pinned ? 'prompt.unpin' : 'prompt.pin') | t;
+                  <button type="button" class="icon-button" [class.active]="asset.pinned" [attr.aria-pressed]="asset.pinned"
+                    [title]="pinLabel" [attr.aria-label]="pinLabel" (click)="pinToggled.emit(asset)">
+                    <app-icon name="pin" [size]="14" /></button>
+                  <button type="button" class="icon-button delete" [title]="'common.delete' | t" [attr.aria-label]="'common.delete' | t"
+                    (click)="ask({ kind: 'delete', asset })"><app-icon name="trash" [size]="14" /></button>
+                </div>
+              </article>
+            }
+            @if (remaining()) {
+              <button type="button" class="action show-more" (click)="showMore()">
+                {{ 'common.more' | t }} · {{ remaining() }}
+              </button>
+            }
+          </div>
+        } @else {
+          <div class="empty-library">
+            <app-icon [name]="filtering() ? 'search' : 'message'" [size]="22" />
+            <strong>{{ (filtering() ? 'promptLibrary.noResults' : 'prompt.emptyHelp') | t }}</strong>
+            @if (filtering()) {
+              <button class="action" type="button" (click)="reset()">{{ 'promptLibrary.reset' | t }}</button>
+            } @else {
+              <ng-container *ngTemplateOutlet="starters" />
+            }
+          </div>
+        }
+      }
+    </main>
+
+    @if (confirmation(); as choice) {
+      <div class="confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="prompt-confirm-question">
+        <strong id="prompt-confirm-question">
+          @switch (choice.kind) {
+            @case ('replace') { {{ 'promptLibrary.replaceQuestion' | t: { name: choice.targetName } }} }
+            @case ('discard') { {{ 'promptLibrary.discardQuestion' | t }} }
+            @case ('delete') { {{ 'promptLibrary.deleteQuestion' | t }} }
+          }
+        </strong>
+        <div class="dialog-actions">
+          <button type="button" class="action confirm-cancel" (click)="cancelConfirmation()">
+            {{ (choice.kind === 'discard' ? 'promptLibrary.keep' : 'common.cancel') | t }}</button>
+          <button type="button" class="action primary" (click)="confirm()">
+            {{ (choice.kind === 'replace' ? 'promptLibrary.replace' : choice.kind === 'discard' ? 'promptLibrary.discard' : 'common.delete') | t }}</button>
+        </div>
+      </div>
+    } @else {
+      @if (error()) { <div class="feedback error" role="alert">{{ error() }}</div> }
+      @if (saved() && !editor()) { <div class="feedback success" role="status"><app-icon name="check" [size]="14" />{{ 'promptLibrary.saved' | t }}</div> }
+      <footer>
+        <div class="destination">
+          <app-icon name="terminal" [size]="15" />
+          @if (canUse() && targetName()) {
+            <div><strong [title]="targetName()">{{ 'promptLibrary.target' | t: { name: targetName() } }}</strong>
+              <span>{{ 'promptLibrary.noSend' | t }}</span></div>
+          } @else {
+            <span>{{ 'promptLibrary.unavailable' | t }}</span>
+          }
+        </div>
+        @if (editor()) {
+          <div class="dialog-actions">
+            <button type="button" class="action save" [class.primary]="!canUse()"
+              [disabled]="!!busy() || !canSave() || !content().trim() || tooLong()"
+              [title]="(!canSave() ? 'promptLibrary.saveUnavailable' : 'promptLibrary.save') | t"
+              (click)="perform('save', content())"><app-icon name="star" [size]="14" />
+              {{ (busy() === 'save' ? 'promptLibrary.saving' : 'promptLibrary.save') | t }}</button>
+            <button type="button" class="action primary fill" [disabled]="!!busy() || !canUse() || !content().trim() || tooLong()"
+              aria-keyshortcuts="Control+Enter" [title]="('promptLibrary.noSend' | t) + ' · Ctrl+Enter'"
+              (click)="requestFill(content())">{{ (busy() === 'fill' ? 'promptLibrary.filling' : 'promptLibrary.fill') | t }}
+              <kbd>Ctrl ↵</kbd></button>
+          </div>
+        } @else if (busy() === 'fill') {
+          <span role="status">{{ 'promptLibrary.filling' | t }}</span>
+        }
+      </footer>
+    }
+  </section>
+</div>
+<ng-template #starters>
+  <div class="starters" role="group" [attr.aria-label]="'promptLibrary.examples' | t">
+    <span>{{ 'promptLibrary.examples' | t }}</span>
+    <div>
+      @for (example of examples; track example) {
+        <button type="button" class="action" (click)="useExample(example)">
+          {{ ('promptLibrary.' + example) | t }}</button>
+      }
+    </div>
+  </div>
+</ng-template>

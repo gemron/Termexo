@@ -1,11 +1,16 @@
+import { AGENT_LABELS, type AgentType } from './workspace.models';
+
 export type PromptAssetKind = 'draft' | 'history';
+/** The native store limits UTF-8 bytes, not the number of characters in the editor. */
+export const MAX_PROMPT_BYTES = 256 * 1024;
 
 export interface PromptAsset {
   id: string;
   workspaceId: string;
   terminalId?: string;
   terminalName: string;
-  agentType: 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'antigravity' | 'kimi';
+  /** A manually authored favorite belongs to a workspace and was never submitted to an agent. */
+  agentType: Exclude<AgentType, 'shell'> | 'manual';
   kind: PromptAssetKind;
   content: string;
   redacted: boolean;
@@ -212,10 +217,11 @@ export function redactSensitiveContent(value: string): RedactionResult {
 
 export function promptAssetMatches(asset: PromptAsset, query: string): boolean {
   const normalized = query.trim().toLocaleLowerCase();
-  return (
-    !normalized ||
-    asset.content.toLocaleLowerCase().includes(normalized) ||
-    asset.terminalName.toLocaleLowerCase().includes(normalized) ||
-    asset.agentType.includes(normalized)
+  if (!normalized) return true;
+  const agent = asset.agentType === 'manual' ? '' : AGENT_LABELS[asset.agentType];
+  const source = [asset.terminalName, asset.agentType, agent].join(' ').toLocaleLowerCase();
+  let content: string | undefined;
+  return normalized.split(/\s+/).every((word) =>
+    source.includes(word) || (content ??= asset.content.toLocaleLowerCase()).includes(word),
   );
 }

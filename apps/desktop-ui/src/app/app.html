@@ -54,6 +54,158 @@
       </button>
     </div>
   </ng-template>
+  <ng-template #pickerScopes>
+    @if (tabScopesVisible()) {
+      <div class="recents-scopes" role="group" [attr.aria-label]="'tabFinder.scope' | t">
+        @for (scope of tabScopes; track scope; let index = $index) {
+          @let label = ('tabFinder.' + scope) | t;
+          <button type="button" [attr.data-tab-scope]="scope" [attr.aria-pressed]="tabScope() === scope"
+            [attr.aria-keyshortcuts]="'Alt+' + (index + 1)"
+            [title]="label + ' · Alt+' + (index + 1)" (click)="chooseTabScope(scope)">
+            <span>{{ label }}</span>
+            @if (scope === 'attention' && attentionNotices().length) {
+              <b>{{ attentionNotices().length }}</b>
+            }
+          </button>
+        }
+      </div>
+    }
+  </ng-template>
+
+  <ng-template #pickerEmpty>
+    <div class="recents-empty">
+      <app-icon [name]="tabScope() === 'attention' && !tabQuery() ? 'check' : 'search'" [size]="19" />
+      <p>{{ (tabScope() === 'attention' && !tabQuery() ? 'tabFinder.empty' : 'terminal.noMatchingTabs') | t }}</p>
+      @if (tabScope() !== 'all' && otherTerminalCount()) {
+        <button type="button" class="recents-expand" (click)="chooseTabScope('all')">
+          {{ 'tabFinder.expand' | t }} <app-icon name="arrow-right" [size]="13" />
+        </button>
+      }
+    </div>
+  </ng-template>
+
+  <ng-template #pickerList>
+    @let items = tabPickerItems();
+    @let dropGap = recentsDropGap();
+    @let local = tabScope() === 'current';
+    @let iconSize = tabSwitcherStyle() === 'split' ? 14 : 15;
+    <div
+      class="recents-list"
+      role="list"
+      [class.has-rows]="items.length > 0"
+      [class.is-sorting]="dropGap !== null || !!draggedTerminalId()"
+      [style.--recents-focus-index]="recentsFocusIndex()"
+      [attr.aria-label]="'terminal.tabs' | t"
+    >
+      @if (dropGap !== null) {
+        <span class="recents-drop-line" [style.--recents-gap]="dropGap" aria-hidden="true"></span>
+      }
+      @for (tab of items; track workbenchTabId(tab.view, tab.id); let rowIndex = $index) {
+        @let terminal = tab.view === 'terminal' ? tab.terminal : null;
+        @let label = tab.view === 'terminal' ? tab.terminal.name
+          : tab.view === 'preview' ? tab.preview.title()
+          : (workspaceToolTabs[tab.view].label | t);
+        @let tone = terminal ? statusTone(terminal.status) : 'neutral';
+        @let focused = recentsFocusIndex() === rowIndex;
+        @let isCurrent = activeWorkbenchTab() === tab;
+        <div
+          class="recents-row"
+          role="listitem"
+          [class.is-focused]="focused"
+          [class.is-current]="isCurrent"
+          [class.is-dragging]="terminal && draggedTerminalId() === tab.id"
+          [attr.data-recents-terminal]="terminal?.id ?? null"
+          [attr.data-tone]="tone"
+          (pointermove)="previewRecentsRow($event, rowIndex)"
+          (focusin)="focusRecentsRow($event, rowIndex)"
+        >
+          @if (terminal && local) {
+            <button
+              type="button"
+              class="recents-action recents-grip"
+              [title]="'terminal.reorderTab' | t"
+              [attr.aria-label]="('terminal.reorderTab' | t) + ' · ' + label"
+              (pointerdown)="startRecentsDrag($event, terminal.id)"
+              (pointermove)="moveRecentsDrag($event)"
+              (pointerup)="finishRecentsDrag($event, true)"
+              (pointercancel)="finishRecentsDrag($event, false)"
+              (lostpointercapture)="finishRecentsDrag($event, false)"
+              (keydown.arrowup)="moveRecentsTerminal($event, terminal.id, -1)"
+              (keydown.arrowdown)="moveRecentsTerminal($event, terminal.id, 1)"
+            >
+              <app-icon name="grip-vertical" [size]="iconSize" />
+            </button>
+          } @else if (local) {
+            <span class="recents-grip-spacer" aria-hidden="true"></span>
+          }
+          <button
+            type="button"
+            class="recents-row-select"
+            [title]="!local && tab.view === 'terminal' ? terminalTabTooltip(tab) : label"
+            [attr.aria-current]="isCurrent ? 'true' : null"
+            (click)="selectOverflowTab(tab)"
+          >
+            @if (tab.view === 'terminal') {
+              <span class="recents-row-icon" [attr.data-agent]="tab.terminal.agentType">
+                <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="iconSize" />
+              </span>
+            } @else {
+              <span class="recents-row-icon">
+                <app-icon [name]="tab.view === 'preview' ? 'folder' : workspaceToolTabs[tab.view].icon" [size]="iconSize" />
+              </span>
+            }
+            @if (tab.view === 'terminal' && !local) {
+              <span class="recents-identity">
+                <span class="recents-row-label">{{ label }}</span>
+                <small>
+                  <span>{{ tab.workspaceName }}</span>
+                  @if (tab.terminal.model) { <span>{{ tab.terminal.model }}</span> }
+                </small>
+              </span>
+            } @else {
+              <span class="recents-row-label">{{ label }}</span>
+            }
+            @if (terminal) {
+              <span class="recents-row-status" [attr.data-tone]="tone" [title]="statusLabel(terminal.status)">
+                <i aria-hidden="true"></i>
+                <span>{{ statusLabel(terminal.status) }}</span>
+              </span>
+            }
+          </button>
+          @if (local) {
+            @if (terminal) {
+              @let pinLabel = (terminal.tabPinned ? 'terminal.unpinTab' : 'terminal.pinTab') | t;
+              <button
+                type="button"
+                class="recents-action recents-pin"
+                [attr.aria-pressed]="!!terminal.tabPinned"
+                [attr.aria-label]="pinLabel + ' · ' + label"
+                [title]="pinLabel"
+                (click)="toggleTerminalTabPin(terminal.id)"
+              >
+                <app-icon name="pin" [size]="iconSize - 1" />
+              </button>
+            }
+            <button
+              type="button"
+              class="recents-action recents-close"
+              [title]="'common.close' | t"
+              [attr.aria-label]="('common.close' | t) + ' · ' + label"
+              (click)="tab.view === 'terminal' ? requestCloseTerminal(tab.id, $event)
+                : tab.view === 'preview' ? preview.close(tab.id) : closeWorkspaceTool(tab.view)"
+            >
+              <app-icon name="x" [size]="iconSize - 1" />
+            </button>
+          } @else {
+            <app-icon class="recents-go" name="arrow-right" [size]="iconSize - 1" aria-hidden="true" />
+          }
+        </div>
+      } @empty {
+        <ng-container *ngTemplateOutlet="pickerEmpty" />
+      }
+    </div>
+  </ng-template>
+
   <ng-template #appBrand>
     <div class="app-brand" title="Termexo">
       <span class="brand-mark" aria-hidden="true">
@@ -172,9 +324,81 @@
     }
       <div #tabBar class="tab-bar">
         @let visibleTabs = tabVisibility().visible;
+        <ng-template #sessionActions>
+          @if (state.activeTerminal(); as terminal) {
+            <div
+              class="tab-active-stage-right"
+              role="group"
+              [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + terminal.name"
+            >
+              @if (quickTabs()) {
+                <span class="quick-terminal-identity" [title]="terminal.name" aria-hidden="true">
+                  <span class="tab-agent-mark">
+                    <app-icon [name]="agentIcons[terminal.agentType]" [size]="14" />
+                  </span>
+                  <span class="quick-terminal-name">{{ terminal.name }}</span>
+                </span>
+              }
+              <app-terminal-tab-controls
+                class="embedded"
+                [class.quick-actions]="!!quickTabs()"
+                [terminal]="terminal"
+                [menuAnchor]="activeTabActions"
+                [(menuOpen)]="terminalMenuOpen"
+                [accountProfiles]="agents.accountProfiles()"
+                [layoutAction]="paneLayoutAction()"
+                [focusMode]="terminalFocusMode()"
+                (completionConfirmed)="confirmTerminalCompletion($event)"
+                (idleRequested)="handleTerminalStatus({ terminalId: $event, status: 'IDLE' })"
+                (modelRequested)="openSingleModelSwitch($event)"
+                (accountRequested)="openAccountSwitch($event)"
+                (layoutRequested)="toggleTerminalLayoutFill($event)"
+                (focusRequested)="toggleTerminalFocus($event)"
+                (renameRequested)="renameTerminalFromTab($event)"
+                (handoffRequested)="openTerminalHandoff($event)"
+                (closeRequested)="requestCloseTerminal($event.terminalId, $event.event)"
+              />
+              <span class="tab-stage-divider" aria-hidden="true"></span>
+              <div class="tab-active-controls">
+                <button
+                  #activeTabActions
+                  type="button"
+                  class="tab-actions"
+                  data-testid="terminal-session-menu"
+                  aria-haspopup="menu"
+                  [attr.aria-expanded]="terminalMenuOpen()"
+                  [attr.aria-controls]="terminalMenuOpen() ? 'terminal-session-actions' : null"
+                  [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + terminal.name"
+                  [title]="'terminal.sessionActions' | t"
+                  (click)="terminalMenuOpen.set(!terminalMenuOpen())"
+                  (keydown.arrowdown)="$event.preventDefault(); terminalMenuOpen.set(true)"
+                >
+                  <app-icon name="chevron-down" [size]="12" />
+                  @if (terminal.autoConfirm) {
+                    <span class="tab-auto" [title]="'terminal.autoConfirmActive' | t"></span>
+                  }
+                </button>
+                @if (!quickTabs()) {
+                  <button
+                    type="button"
+                    class="tab-close active-tab-close"
+                    [title]="'terminal.close' | t"
+                    [attr.aria-label]="'terminal.close' | t"
+                    (click)="requestCloseTerminal(terminal.id, $event)"
+                  >
+                    <app-icon name="x" [size]="11" />
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </ng-template>
         @if (hasWorkspace || workspaceTools().length) {
           <div
+            #tabStrip
             class="tab-strip tabs tabs-border"
+            [class.has-quick-tabs]="!!quickTabs()"
+            [style.--quick-actions-width.px]="quickTabs()?.actionsWidth"
             role="tablist"
             [attr.aria-label]="'terminal.tabs' | t"
           >
@@ -183,6 +407,7 @@
               @let label = info.label | t;
               @let toolActive = workspaceView() === tab.tool;
               <div
+                #toolSlot
                 class="tab-slot workspace-tool-tab"
                 [class.is-active]="toolActive"
                 [hidden]="!visibleTabs.has(workbenchTabId(tab.tool, tab.tool))"
@@ -195,7 +420,8 @@
                   [attr.aria-controls]="'workspace-tool-panel-' + tab.tool"
                   [attr.aria-selected]="toolActive"
                   [class.active]="toolActive"
-                  [title]="label"
+                  [title]="tab.tool === 'sessions' ? label + ' · Ctrl+Shift+H' : label"
+                  [attr.aria-keyshortcuts]="tab.tool === 'sessions' ? 'Control+Shift+H' : null"
                   (click)="selectWorkspaceTool(tab.tool)"
                   (auxclick)="$event.button === 1 && closeWorkspaceTool(tab.tool)"
                 >
@@ -274,58 +500,9 @@
                     <app-icon class="tab-pin-mark" name="pin" [size]="10" aria-hidden="true" />
                   }
                 </button>
-                @if (selected && !multiPaneTerminalView()) {
-                  <div class="tab-active-stage-right">
-                    <app-terminal-tab-controls
-                      class="embedded"
-                      [terminal]="terminal"
-                      [menuAnchor]="activeTabActions"
-                      [(menuOpen)]="terminalMenuOpen"
-                      [accountProfiles]="agents.accountProfiles()"
-                      [layoutAction]="paneLayoutAction()"
-                      [focusMode]="terminalFocusMode()"
-                      (completionConfirmed)="confirmTerminalCompletion($event)"
-                      (idleRequested)="handleTerminalStatus({ terminalId: $event, status: 'IDLE' })"
-                      (modelRequested)="openSingleModelSwitch($event)"
-                      (accountRequested)="openAccountSwitch($event)"
-                      (layoutRequested)="toggleTerminalLayoutFill($event)"
-                      (focusRequested)="toggleTerminalFocus($event)"
-                      (renameRequested)="renameTerminalFromTab($event)"
-                      (handoffRequested)="openTerminalHandoff($event)"
-                      (closeRequested)="requestCloseTerminal($event.terminalId, $event.event)"
-                    />
-                    <span class="tab-stage-divider" aria-hidden="true"></span>
-                    <div class="tab-active-controls">
-                      <button
-                        #activeTabActions
-                        type="button"
-                        class="tab-actions"
-                        data-testid="terminal-session-menu"
-                        aria-haspopup="menu"
-                        [attr.aria-expanded]="terminalMenuOpen()"
-                        [attr.aria-controls]="terminalMenuOpen() ? 'terminal-session-actions' : null"
-                        [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + terminal.name"
-                        [title]="'terminal.sessionActions' | t"
-                        (click)="terminalMenuOpen.set(!terminalMenuOpen())"
-                        (keydown.arrowdown)="$event.preventDefault(); terminalMenuOpen.set(true)"
-                      >
-                        <app-icon name="chevron-down" [size]="12" />
-                        @if (terminal.autoConfirm) {
-                          <span class="tab-auto" [title]="'terminal.autoConfirmActive' | t"></span>
-                        }
-                      </button>
-                      <button
-                        type="button"
-                        class="tab-close active-tab-close"
-                        [title]="'terminal.close' | t"
-                        [attr.aria-label]="'terminal.close' | t"
-                        (click)="requestCloseTerminal(terminal.id, $event)"
-                      >
-                        <app-icon name="x" [size]="11" />
-                      </button>
-                    </div>
-                  </div>
-                } @else if (!terminal.tabPinned) {
+                @if (selected && !multiPaneTerminalView() && !quickTabs()) {
+                  <ng-container *ngTemplateOutlet="sessionActions" />
+                } @else if (!terminal.tabPinned || (selected && quickTabs())) {
                   <button
                     type="button"
                     class="tab-close"
@@ -380,6 +557,9 @@
                 </button>
               </div>
             }
+            @if (quickTabs()) {
+              <ng-container *ngTemplateOutlet="sessionActions" />
+            }
           </div>
         }
         @if (tabRenameMenu(); as menu) {
@@ -405,7 +585,7 @@
             </button>
           </div>
         }
-        @if (workbenchTabs().length > 1) {
+        @if (workbenchTabs().length > 1 || otherTerminalCount()) {
           @let summary = foldedTabsSummary();
           <div class="tab-overflow">
             <button
@@ -431,12 +611,14 @@
                   <span class="tab-deck-chip" [style.--chip-index]="i" [attr.data-tone]="chip.tone">
                     <app-icon [name]="chip.icon" [size]="11" />
                   </span>
+                } @empty {
+                  <app-icon name="search" [size]="14" />
                 }
               </span>
               @if (summary.pulseTone) {
                 <i class="tab-deck-live-dot" [attr.data-tone]="summary.pulseTone" aria-hidden="true"></i>
               }
-              <span class="tab-overflow-count">{{ workbenchTabs().length }}</span>
+              <span class="tab-overflow-count">{{ workbenchTabs().length < 2 ? workbenchTabs().length + otherTerminalCount() : workbenchTabs().length }}</span>
               <app-icon class="tab-deck-chevron" name="chevron-down" [size]="11" />
             </button>
           </div>
@@ -544,6 +726,8 @@
                   type="button"
                   role="menuitemcheckbox"
                   data-testid="session-center-open"
+                  aria-keyshortcuts="Control+Shift+H"
+                  [title]="('terminal.sessionCenter' | t) + ' · Ctrl+Shift+H'"
                   [attr.aria-checked]="isWorkspaceToolOpen('sessions')"
                   [attr.aria-current]="workspaceView() === 'sessions' ? 'page' : null"
                   (click)="newTerminalButton.focus(); toggleWorkspaceTool('sessions')"
@@ -723,9 +907,9 @@
     }
     @if (tabMenuOpen() && tabSwitcherStyle() === 'stack') {
       @let items = tabPickerItems();
-      @let dropGap = recentsDropGap();
       <div
         class="recents-stage is-stack-mode"
+        [class.is-global-scope]="tabScope() !== 'current'"
         data-tauri-drag-region="false"
         animate.leave="recents-stage-exit"
         [style.--recents-inset.px]="recentsInset()"
@@ -739,7 +923,8 @@
           role="dialog"
           [attr.aria-label]="'terminal.tabs' | t"
           tabindex="-1"
-          [style.--recents-count]="workbenchTabs().length"
+          [style.--recents-count]="items.length || 3"
+          [class.has-scopes]="tabScopesVisible()"
           (click)="$event.stopPropagation()"
           (pointerdown)="lockTabRecentsOpen()"
           (focusin)="lockTabRecentsOpen()"
@@ -759,7 +944,7 @@
                 #tabSearchInput
                 type="search"
                 [attr.aria-label]="'terminal.searchTabs' | t"
-                [placeholder]="'terminal.searchTabs' | t"
+                [placeholder]="(otherTerminalCount() ? 'tabFinder.search' : 'terminal.searchTabs') | t"
                 [value]="tabQuery()"
                 (input)="searchRecents(tabSearchInput.value)"
                 (keydown)="handleTabSearchKey($event)"
@@ -800,109 +985,10 @@
             </button>
           </header>
 
+          <ng-container *ngTemplateOutlet="pickerScopes" />
           <div class="recents-body">
             <div #recentsDeck class="recents-deck" (pointerleave)="leaveRecentsRows($event)">
-              <div
-                class="recents-list"
-                role="list"
-                [class.has-rows]="items.length > 0"
-                [class.is-sorting]="dropGap !== null || !!draggedTerminalId()"
-                [style.--recents-focus-index]="recentsFocusIndex()"
-                [attr.aria-label]="'terminal.tabs' | t"
-              >
-                @if (dropGap !== null) {
-                  <span class="recents-drop-line" [style.--recents-gap]="dropGap" aria-hidden="true"></span>
-                }
-                @for (tab of items; track workbenchTabId(tab.view, tab.id); let rowIndex = $index) {
-                  @let terminal = tab.view === 'terminal' ? tab.terminal : null;
-                  @let label = tab.view === 'terminal' ? tab.terminal.name
-                    : tab.view === 'preview' ? tab.preview.title()
-                    : (workspaceToolTabs[tab.view].label | t);
-                  @let tone = terminal ? statusTone(terminal.status) : 'neutral';
-                  <div
-                    class="recents-row"
-                    role="listitem"
-                    [class.is-focused]="recentsFocusIndex() === rowIndex"
-                    [class.is-current]="activeWorkbenchTab() === tab"
-                    [class.is-dragging]="terminal && draggedTerminalId() === tab.id"
-                    [attr.data-recents-terminal]="terminal?.id ?? null"
-                    (pointermove)="previewRecentsRow($event, rowIndex)"
-                    (focusin)="focusRecentsRow($event, rowIndex)"
-                  >
-                    @if (terminal) {
-                      <button
-                        type="button"
-                        class="recents-action recents-grip"
-                        [title]="'terminal.reorderTab' | t"
-                        [attr.aria-label]="('terminal.reorderTab' | t) + ' · ' + label"
-                        (pointerdown)="startRecentsDrag($event, terminal.id)"
-                        (pointermove)="moveRecentsDrag($event)"
-                        (pointerup)="finishRecentsDrag($event, true)"
-                        (pointercancel)="finishRecentsDrag($event, false)"
-                        (lostpointercapture)="finishRecentsDrag($event, false)"
-                        (keydown.arrowup)="moveRecentsTerminal($event, terminal.id, -1)"
-                        (keydown.arrowdown)="moveRecentsTerminal($event, terminal.id, 1)"
-                      >
-                        <app-icon name="grip-vertical" [size]="15" />
-                      </button>
-                    } @else {
-                      <span class="recents-grip-spacer" aria-hidden="true"></span>
-                    }
-                    <button
-                      type="button"
-                      class="recents-row-select"
-                      [title]="label"
-                      [attr.aria-current]="activeWorkbenchTab() === tab ? 'true' : null"
-                      (click)="selectOverflowTab(tab)"
-                    >
-                      @if (tab.view === 'terminal') {
-                        <span class="recents-row-icon" [attr.data-agent]="tab.terminal.agentType">
-                          <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="15" />
-                        </span>
-                      } @else {
-                        <span class="recents-row-icon">
-                          <app-icon [name]="tab.view === 'preview' ? 'folder' : workspaceToolTabs[tab.view].icon" [size]="15" />
-                        </span>
-                      }
-                      <span class="recents-row-label">{{ label }}</span>
-                      @if (terminal) {
-                        <span class="recents-row-status" [attr.data-tone]="tone">
-                          <i aria-hidden="true"></i>
-                          <span>{{ statusLabel(terminal.status) }}</span>
-                        </span>
-                      }
-                    </button>
-                    @if (terminal) {
-                      @let pinLabel = (terminal.tabPinned ? 'terminal.unpinTab' : 'terminal.pinTab') | t;
-                      <button
-                        type="button"
-                        class="recents-action recents-pin"
-                        [attr.aria-pressed]="!!terminal.tabPinned"
-                        [attr.aria-label]="pinLabel + ' · ' + label"
-                        [title]="pinLabel"
-                        (click)="toggleTerminalTabPin(terminal.id)"
-                      >
-                        <app-icon name="pin" [size]="14" />
-                      </button>
-                    }
-                    <button
-                      type="button"
-                      class="recents-action recents-close"
-                      [title]="'common.close' | t"
-                      [attr.aria-label]="('common.close' | t) + ' · ' + label"
-                      (click)="tab.view === 'terminal' ? requestCloseTerminal(tab.id, $event)
-                        : tab.view === 'preview' ? preview.close(tab.id) : closeWorkspaceTool(tab.view)"
-                    >
-                      <app-icon name="x" [size]="14" />
-                    </button>
-                  </div>
-                } @empty {
-                  <div class="recents-empty">
-                    <app-icon name="search" [size]="22" />
-                    <p>{{ 'terminal.noMatchingTabs' | t }}</p>
-                  </div>
-                }
-              </div>
+              <ng-container *ngTemplateOutlet="pickerList" />
             </div>
           </div>
         </div>
@@ -1017,6 +1103,8 @@
             @case ('sessions') {
               @defer (on immediate) {
                 <app-session-center-dialog
+                  #sessionCenter
+                  (promptLibraryRequested)="openPromptLibrary()"
                   [installation]="agents.installation()"
                   [codexInstallation]="agents.codexInstallation()"
                   [openCodeInstallation]="agents.openCodeInstallation()"
@@ -1030,12 +1118,13 @@
                   [accountProfiles]="agents.accountProfiles()"
                   [projectPath]="state.activeWorkspace()?.projectPath ?? ''"
                   [busy]="
-                    agents.busy() || launchingClaude() || launchingCodex() || launchingOpenCode() || launchingPi()
+                    agents.busy() || launchingClaude() || launchingCodex() || launchingOpenCode() || launchingPi() ||
+                    launchingAntigravity() || launchingGrok() || launchingKimi()
                   "
                   [error]="agents.error()"
                   [sessionLaunchProfiles]="sessionLaunchProfiles"
                   (refreshed)="refreshSessions($event)"
-                  (resumed)="resumeAgent($event)"
+                  [resumeHandler]="resumeFromCenter"
                 />
               }
             }
@@ -1124,18 +1213,19 @@
 
       @if (tabMenuOpen() && tabSwitcherStyle() === 'split') {
         @let items = tabPickerItems();
-        @let dropGap = recentsDropGap();
         @let previewTab = recentsPreviewTab();
         @let previewTerminal = previewTab?.view === 'terminal' ? previewTab.terminal : null;
         @let previewScreen = previewTerminal ? terminalScreenSnapshot(previewTerminal.id) : null;
         @let previewTone = previewTerminal ? statusTone(previewTerminal.status) : 'neutral';
         @let previewLabel = previewTab
-          ? (previewTab.view === 'terminal' ? previewTab.terminal.name
+          ? (previewTab.view === 'terminal'
+            ? (tabScope() === 'current' ? previewTab.terminal.name : previewTab.workspaceName + ' · ' + previewTab.terminal.name)
             : previewTab.view === 'preview' ? previewTab.preview.title()
             : (workspaceToolTabs[previewTab.view].label | t))
           : '';
         <div
           class="recents-stage is-split-mode"
+          [class.is-global-scope]="tabScope() !== 'current'"
           data-tauri-drag-region="false"
           animate.leave="recents-stage-exit"
           (click)="closeTabRecents()"
@@ -1249,7 +1339,7 @@
               } @else {
                 <div class="recents-preview-empty">
                   <app-icon name="search" [size]="24" />
-                  <p>{{ 'terminal.noMatchingTabs' | t }}</p>
+                  <p>{{ (tabScope() === 'attention' && !tabQuery() ? 'tabFinder.empty' : 'terminal.noMatchingTabs') | t }}</p>
                 </div>
               }
             </section>
@@ -1293,7 +1383,7 @@
                     #tabSearchInput
                     type="search"
                     [attr.aria-label]="'terminal.searchTabs' | t"
-                    [placeholder]="'terminal.searchTabs' | t"
+                    [placeholder]="(otherTerminalCount() ? 'tabFinder.search' : 'terminal.searchTabs') | t"
                     [value]="tabQuery()"
                     (input)="searchRecents(tabSearchInput.value)"
                     (keydown)="handleTabSearchKey($event)"
@@ -1312,112 +1402,9 @@
                 </div>
               </header>
 
+              <ng-container *ngTemplateOutlet="pickerScopes" />
               <div #recentsDeck class="recents-deck" (pointerleave)="leaveRecentsRows($event)">
-                <div
-                  class="recents-list"
-                  role="list"
-                  [class.has-rows]="items.length > 0"
-                  [class.is-sorting]="dropGap !== null || !!draggedTerminalId()"
-                  [style.--recents-focus-index]="recentsFocusIndex()"
-                  [attr.aria-label]="'terminal.tabs' | t"
-                >
-                  @if (dropGap !== null) {
-                    <span class="recents-drop-line" [style.--recents-gap]="dropGap" aria-hidden="true"></span>
-                  }
-                  @for (tab of items; track workbenchTabId(tab.view, tab.id); let rowIndex = $index) {
-                    @let terminal = tab.view === 'terminal' ? tab.terminal : null;
-                    @let label = tab.view === 'terminal' ? tab.terminal.name
-                      : tab.view === 'preview' ? tab.preview.title()
-                      : (workspaceToolTabs[tab.view].label | t);
-                    @let tone = terminal ? statusTone(terminal.status) : 'neutral';
-                    @let focused = recentsFocusIndex() === rowIndex;
-                    @let isCurrent = activeWorkbenchTab() === tab;
-                    <div
-                      class="recents-row"
-                      role="listitem"
-                      [class.is-focused]="focused"
-                      [class.is-current]="isCurrent"
-                      [class.is-dragging]="terminal && draggedTerminalId() === tab.id"
-                      [attr.data-recents-terminal]="terminal?.id ?? null"
-                      [attr.data-tone]="tone"
-                      (pointerenter)="previewRecentsRow($event, rowIndex)"
-                      (pointermove)="previewRecentsRow($event, rowIndex)"
-                      (focusin)="focusRecentsRow($event, rowIndex)"
-                    >
-                      @if (terminal) {
-                        <button
-                          type="button"
-                          class="recents-action recents-grip"
-                          [title]="'terminal.reorderTab' | t"
-                          [attr.aria-label]="('terminal.reorderTab' | t) + ' · ' + label"
-                          (pointerdown)="startRecentsDrag($event, terminal.id)"
-                          (pointermove)="moveRecentsDrag($event)"
-                          (pointerup)="finishRecentsDrag($event, true)"
-                          (pointercancel)="finishRecentsDrag($event, false)"
-                          (lostpointercapture)="finishRecentsDrag($event, false)"
-                          (keydown.arrowup)="moveRecentsTerminal($event, terminal.id, -1)"
-                          (keydown.arrowdown)="moveRecentsTerminal($event, terminal.id, 1)"
-                        >
-                          <app-icon name="grip-vertical" [size]="14" />
-                        </button>
-                      } @else {
-                        <span class="recents-grip-spacer" aria-hidden="true"></span>
-                      }
-                      <button
-                        type="button"
-                        class="recents-row-select"
-                        [title]="label"
-                        [attr.aria-current]="isCurrent ? 'true' : null"
-                        (click)="selectOverflowTab(tab)"
-                      >
-                        @if (tab.view === 'terminal') {
-                          <span class="recents-row-icon" [attr.data-agent]="tab.terminal.agentType">
-                            <app-icon [name]="agentIcons[tab.terminal.agentType]" [size]="14" />
-                          </span>
-                        } @else {
-                          <span class="recents-row-icon">
-                            <app-icon [name]="tab.view === 'preview' ? 'folder' : workspaceToolTabs[tab.view].icon" [size]="14" />
-                          </span>
-                        }
-                        <span class="recents-row-label">{{ label }}</span>
-                        @if (terminal) {
-                          <span class="recents-row-status" [attr.data-tone]="tone" [title]="statusLabel(terminal.status)">
-                            <i aria-hidden="true"></i>
-                            <span>{{ statusLabel(terminal.status) }}</span>
-                          </span>
-                        }
-                      </button>
-                      @if (terminal) {
-                        @let pinLabel = (terminal.tabPinned ? 'terminal.unpinTab' : 'terminal.pinTab') | t;
-                        <button
-                          type="button"
-                          class="recents-action recents-pin"
-                          [attr.aria-pressed]="!!terminal.tabPinned"
-                          [attr.aria-label]="pinLabel + ' · ' + label"
-                          [title]="pinLabel"
-                          (click)="toggleTerminalTabPin(terminal.id)"
-                        >
-                          <app-icon name="pin" [size]="13" />
-                        </button>
-                      }
-                      <button
-                        type="button"
-                        class="recents-action recents-close"
-                        [title]="'common.close' | t"
-                        [attr.aria-label]="('common.close' | t) + ' · ' + label"
-                        (click)="tab.view === 'terminal' ? requestCloseTerminal(tab.id, $event)
-                          : tab.view === 'preview' ? preview.close(tab.id) : closeWorkspaceTool(tab.view)"
-                      >
-                        <app-icon name="x" [size]="13" />
-                      </button>
-                    </div>
-                  } @empty {
-                    <div class="recents-empty">
-                      <app-icon name="search" [size]="20" />
-                      <p>{{ 'terminal.noMatchingTabs' | t }}</p>
-                    </div>
-                  }
-                </div>
+                <ng-container *ngTemplateOutlet="pickerList" />
               </div>
             </aside>
           </div>
@@ -1679,13 +1666,17 @@
 @defer (when promptLibraryOpen()) {
   @if (promptLibraryOpen()) {
     <app-prompt-library-dialog
-      [assets]="activePromptAssets()"
-      [canUse]="!!state.activeTerminal() && state.activeTerminal()?.agentType !== 'shell'"
-      (used)="usePromptAsset($event)"
+      [assets]="libraryAssets()"
+      [canUse]="!!promptTarget()"
+      [canSave]="canSavePrompt()"
+      [targetName]="promptTarget()?.name ?? ''"
+      [hasDraft]="promptTargetHasDraft()"
+      [fillPrompt]="fillLibraryPrompt"
+      [saveFavorite]="saveLibraryFavorite"
       (favoriteToggled)="togglePromptFavorite($event)"
       (pinToggled)="togglePromptPinned($event)"
       (deleted)="deletePromptAsset($event)"
-      (cancelled)="promptLibraryOpen.set(false)"
+      (cancelled)="closePromptLibrary()"
     />
   }
 }
@@ -1700,6 +1691,8 @@
       [accountProfiles]="agents.accountProfiles()"
       [previousProfiles]="handoff.previousProfiles"
       [busy]="terminalHandoffStarting()"
+      [retryAvailable]="terminalHandoffError() !== null"
+      [resumeError]="terminalHandoffError()"
       (confirmed)="confirmTerminalHandoff($event)"
       (cancelled)="terminalHandoff.set(null)"
     />
@@ -1778,6 +1771,7 @@
   <app-batch-model-dialog
     [initialAgent]="agent"
     [targets]="batchSnapshot() ?? batchModelTargets()"
+    [activeWorkspaceId]="state.activeWorkspace()?.id"
     [profiles]="agents.modelProfiles()"
     [readOnly]="remoteConnection.readOnly()"
     [progress]="batchProgress()"

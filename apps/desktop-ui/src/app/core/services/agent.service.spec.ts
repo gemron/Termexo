@@ -1,10 +1,32 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { I18nService } from '../i18n/i18n.service';
 import { type AgentInstallation, type ManagedAgentType } from '../models/agent.models';
 import { AgentService } from './agent.service';
 
 const invoke = vi.fn<(command: string) => Promise<AgentInstallation>>();
+
+it('refreshes preview accounts once per language change without reacting to its own writes', async () => {
+  TestBed.configureTestingModule({});
+  const service = TestBed.inject(AgentService);
+  const i18n = TestBed.inject(I18nService);
+  const original = i18n.preference();
+  try {
+    TestBed.tick();
+    await service.initialize();
+    const before = service.accountProfiles();
+    i18n.setPreference(i18n.activeLanguage() === 'en' ? 'zh-CN' : 'en');
+    TestBed.tick();
+    const updated = service.accountProfiles();
+    expect(updated.map(item => item.id)).toEqual(before.map(item => item.id));
+    expect(updated[0].name).not.toBe(before[0].name);
+    TestBed.tick();
+    expect(service.accountProfiles()).toBe(updated);
+  } finally {
+    i18n.setPreference(original);
+  }
+});
 
 const installed = (agentType: ManagedAgentType): AgentInstallation => ({
   agentType,

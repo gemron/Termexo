@@ -106,6 +106,7 @@ export function buildHandoffPackage(input: HandoffBuildInput): HandoffPackage {
       (asset) =>
         asset.workspaceId === input.workspace.id &&
         asset.kind === 'history' &&
+        asset.agentType !== 'manual' &&
         (!asset.terminalId || terminalIds.has(asset.terminalId)),
     )
     .sort((left, right) => right.updatedAt - left.updatedAt)

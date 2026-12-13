@@ -2,6 +2,7 @@ import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 
 import { createId } from '../models/identifiers';
 import {
+  MAX_PROMPT_BYTES,
   type PromptAsset,
   redactSensitiveContent,
   TerminalPromptCapture,
@@ -78,8 +79,38 @@ export class PromptAssetService {
     );
   }
 
+  /** The last keystroke may still be waiting for the debounced draft write. */
+  hasDraft(terminalId: string): boolean {
+    const stored = this.draftForTerminal(terminalId);
+    return !!(this.captures.get(terminalId)?.draft ?? stored?.content);
+  }
+
+  async saveFavorite(workspace: Workspace, content: string): Promise<string> {
+    if (!content.trim() || new TextEncoder().encode(content).length > MAX_PROMPT_BYTES) {
+      throw new Error('Enter a prompt of up to 256 KiB.');
+    }
+    // A separate record keeps saved text independent of live typing and terminal lifetimes.
+    const safe = redactSensitiveContent(content);
+    const now = Date.now();
+    const id = this.uniqueId('prompt');
+    await this.saveAsset({
+      id,
+      workspaceId: workspace.id,
+      terminalName: workspace.name,
+      agentType: 'manual',
+      kind: 'history',
+      content: safe.content,
+      redacted: safe.redactions > 0 || safe.content.includes('[REDACTED]'),
+      favorite: true,
+      pinned: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return id;
+  }
+
   captureInput(workspace: Workspace, terminal: TerminalSession, data: string): void {
-    if (terminal.agentType === 'shell') {
+    if (terminal.agentType === 'shell' || terminal.accountLogin) {
       return;
     }
     const capture = this.captureFor(terminal.id);
@@ -116,7 +147,7 @@ export class PromptAssetService {
   }
 
   async setDraft(workspace: Workspace, terminal: TerminalSession, content: string): Promise<void> {
-    if (terminal.agentType === 'shell') {
+    if (terminal.agentType === 'shell' || terminal.accountLogin) {
       return;
     }
     const capture = this.captureFor(terminal.id);
@@ -140,16 +171,23 @@ export class PromptAssetService {
   }
 
   async delete(assetId: string): Promise<void> {
+    const asset = this.assetItems().find((candidate) => candidate.id === assetId);
+    if (asset?.kind === 'draft' && asset.terminalId) {
+      // Deleting a stored copy cannot erase the text the user still has in the PTY.
+      // Keep tracking that input so a subsequent replacement still needs confirmation.
+      this.cancelDraftSave(asset.terminalId);
+      this.writeEmergencyDraft(asset.terminalId, null);
+      return this.enqueueDraft(asset.terminalId, () => this.deleteStoredAsset(assetId));
+    }
+    return this.deleteStoredAsset(assetId);
+  }
+
+  private async deleteStoredAsset(assetId: string): Promise<void> {
     try {
-      const asset = this.assetItems().find((candidate) => candidate.id === assetId);
       if (hasBackend()) {
         await invoke('delete_prompt_asset', { assetId });
       }
       this.assetItems.update((assets) => assets.filter((asset) => asset.id !== assetId));
-      if (asset?.kind === 'draft' && asset.terminalId) {
-        this.writeEmergencyDraft(asset.terminalId, null);
-        this.captures.get(asset.terminalId)?.restore('');
-      }
       this.persistLocalAssets();
     } catch (error) {
       this.errorState.set(this.errorMessage(error));
@@ -198,8 +236,7 @@ export class PromptAssetService {
   }
 
   private async removeDraft(terminalId: string): Promise<void> {
-    this.writeEmergencyDraft(terminalId, null);
-    await this.delete(this.draftId(terminalId));
+    await this.deleteStoredAsset(this.draftId(terminalId));
   }
 
   private enqueueDraft<T>(terminalId: string, operation: () => Promise<T>): Promise<T> {
@@ -249,13 +286,12 @@ export class PromptAssetService {
       const saved = hasBackend()
         ? await invoke<PromptAsset>('save_prompt_asset', { input: asset })
         : asset;
-      this.assetItems.update((assets) =>
-        this.sort([saved, ...assets.filter((candidate) => candidate.id !== saved.id)]).slice(
-          0,
-          MAX_LOCAL_ASSETS,
-        ),
-      );
-      this.persistLocalAssets();
+      const next = this.sort([
+        saved, ...this.assetItems().filter((candidate) => candidate.id !== saved.id),
+      ]).slice(0, MAX_LOCAL_ASSETS);
+      // An explicitly saved favorite must be durable before the editor can discard its text.
+      this.persistLocalAssets(next, saved.agentType === 'manual');
+      this.assetItems.set(next);
       this.errorState.set(null);
     } catch (error) {
       this.errorState.set(this.errorMessage(error));
@@ -273,14 +309,15 @@ export class PromptAssetService {
     }
   }
 
-  private persistLocalAssets(): void {
+  private persistLocalAssets(assets = this.assetItems(), required = false): void {
     if (hasBackend()) {
       return;
     }
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.assetItems()));
-    } catch {
-      // The current session still retains assets when browser storage is unavailable.
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(assets));
+    } catch (error) {
+      if (required) throw error;
+      // Automatic captures still remain usable for the rest of this browser session.
     }
   }
 

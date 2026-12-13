@@ -1,225 +1,258 @@
-import { DatePipe } from '@angular/common';
-import { Component, computed, input, output, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, linkedSignal, output, signal } from '@angular/core';
 
-import { promptAssetMatches, type PromptAsset } from '../core/models/prompt-assets';
-import { AGENT_LABELS, type AgentType } from '../core/models/workspace.models';
+import '../core/i18n/prompt-library.i18n';
+import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
-import { ModalFocusDirective } from '../shared/modal-focus.directive';
+import { MAX_PROMPT_BYTES, promptAssetMatches, redactSensitiveContent, type PromptAsset } from '../core/models/prompt-assets';
+import { AGENT_LABELS } from '../core/models/workspace.models';
 import { IconComponent } from '../shared/icon/icon';
+import { ModalFocusDirective } from '../shared/modal-focus.directive';
 
 type AssetFilter = 'all' | 'draft' | 'history' | 'favorite' | 'pinned';
+type Destination = 'list' | 'close';
+const PAGE_SIZE = 40;
+type Confirmation =
+  | { kind: 'discard'; destination: Destination }
+  | { kind: 'replace'; content: string; targetName: string }
+  | { kind: 'delete'; asset: PromptAsset };
 
 @Component({
   selector: 'app-prompt-library-dialog',
-  imports: [ModalFocusDirective, DatePipe, FormsModule, IconComponent, TranslatePipe],
-  template: `
-    <div class="backdrop modal modal-open" (mousedown)="cancelled.emit()">
-      <section
-        class="prompt-library modal-box"
-        appModal
-        (dismissModal)="cancelled.emit()"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="prompt-library-title"
-        (mousedown)="$event.stopPropagation()"
-      >
-        <header>
-          <div class="dialog-heading">
-            <span><app-icon name="history" [size]="17" /></span>
-            <div>
-              <h2 id="prompt-library-title">{{ 'prompt.title' | t }}</h2>
-              <p>{{ 'prompt.subtitle' | t: { count: assets().length } }}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            class="btn btn-square btn-ghost btn-sm"
-            [title]="'common.close' | t"
-            [attr.aria-label]="'common.close' | t"
-            (click)="cancelled.emit()"
-          >
-            <app-icon name="x" [size]="15" />
-          </button>
-        </header>
-
-        <div class="library-toolbar">
-          <label class="input input-bordered input-sm">
-            <app-icon name="search" [size]="14" />
-            <input
-              type="search"
-              [attr.aria-label]="'prompt.search' | t"
-              [placeholder]="'prompt.search' | t"
-              [ngModel]="query()"
-              (ngModelChange)="query.set($event)"
-            />
-            @if (query()) {
-              <button
-                type="button"
-                [attr.aria-label]="'common.clearSearch' | t"
-                (click)="query.set('')"
-              >
-                <app-icon name="x" [size]="11" />
-              </button>
-            }
-          </label>
-          <nav role="tablist" [attr.aria-label]="'prompt.filter' | t">
-            @for (item of filters; track item) {
-              <button
-                type="button"
-                role="tab"
-                [class.active]="filter() === item"
-                [attr.aria-selected]="filter() === item"
-                (click)="filter.set(item)"
-              >
-                {{ filterLabel(item) | t }}
-              </button>
-            }
-          </nav>
-        </div>
-
-        @if (filteredAssets().length) {
-          <div class="asset-list">
-            @for (asset of filteredAssets(); track asset.id) {
-              <article [class.is-draft]="asset.kind === 'draft'">
-                <button
-                  type="button"
-                  class="asset-content"
-                  [disabled]="!canUse()"
-                  [title]="canUse() ? ('prompt.useHint' | t) : ('prompt.noAgent' | t)"
-                  (click)="used.emit(asset)"
-                >
-                  <span class="asset-meta">
-                    <b [attr.data-agent]="asset.agentType">{{ agentLabel(asset.agentType) }}</b>
-                    <strong>{{ asset.terminalName }}</strong>
-                    <em>{{
-                      asset.kind === 'draft' ? ('prompt.draft' | t) : ('prompt.history' | t)
-                    }}</em>
-                    @if (asset.redacted) {
-                      <i>{{ 'prompt.redacted' | t }}</i>
-                    }
-                    <time>{{ asset.updatedAt | date: 'MM-dd HH:mm' }}</time>
-                  </span>
-                  <span class="asset-text">{{ asset.content }}</span>
-                </button>
-                <div class="asset-actions">
-                  <button
-                    type="button"
-                    class="btn btn-primary btn-xs"
-                    [title]="canUse() ? ('prompt.useHint' | t) : ('prompt.noAgent' | t)"
-                    [disabled]="!canUse()"
-                    (click)="used.emit(asset)"
-                  >
-                    <app-icon name="play" [size]="12" />
-                    {{ 'prompt.use' | t }}
-                  </button>
-                  <button
-                    type="button"
-                    [class.active]="asset.pinned"
-                    [title]="asset.pinned ? ('prompt.unpin' | t) : ('prompt.pin' | t)"
-                    (click)="pinToggled.emit(asset)"
-                  >
-                    <app-icon name="bookmark" [size]="13" />
-                  </button>
-                  <button
-                    type="button"
-                    [class.active]="asset.favorite"
-                    [title]="asset.favorite ? ('prompt.unfavorite' | t) : ('prompt.favorite' | t)"
-                    (click)="favoriteToggled.emit(asset)"
-                  >
-                    <app-icon name="star" [size]="13" />
-                  </button>
-                  @if (pendingDelete() === asset.id) {
-                    <div class="inline-confirm" role="alert">
-                      <span>{{ 'prompt.deleteConfirm' | t }}</span>
-                      <button type="button" class="btn btn-sm" (click)="pendingDelete.set(null)">
-                        {{ 'common.cancel' | t }}
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-error btn-sm"
-                        (click)="confirmDelete(asset)"
-                      >
-                        {{ 'common.delete' | t }}
-                      </button>
-                    </div>
-                  } @else {
-                    <button
-                      type="button"
-                      class="delete"
-                      [title]="'common.delete' | t"
-                      (click)="pendingDelete.set(asset.id)"
-                    >
-                      <app-icon name="trash" [size]="13" />
-                    </button>
-                  }
-                </div>
-              </article>
-            }
-          </div>
-        } @else {
-          <div class="empty-library">
-            <app-icon name="message" [size]="24" />
-            <strong>{{ 'prompt.empty' | t }}</strong>
-            <span>{{ 'prompt.emptyHelp' | t }}</span>
-          </div>
-        }
-
-        <footer>
-          <span>{{ 'prompt.storageNotice' | t }}</span>
-          <button type="button" class="btn btn-sm" (click)="cancelled.emit()">
-            {{ 'common.close' | t }}
-          </button>
-        </footer>
-      </section>
-    </div>
-  `,
+  imports: [DatePipe, IconComponent, ModalFocusDirective, NgTemplateOutlet, TranslatePipe],
+  templateUrl: './prompt-library-dialog.html',
   styleUrls: ['./dialog.scss', './prompt-library-dialog.scss'],
 })
 export class PromptLibraryDialogComponent {
   readonly assets = input.required<PromptAsset[]>();
   readonly canUse = input(false);
-
-  readonly used = output<PromptAsset>();
+  readonly canSave = input(false);
+  readonly hasDraft = input(false);
+  readonly targetName = input('');
+  readonly fillPrompt = input.required<(content: string) => Promise<void>>();
+  readonly saveFavorite = input.required<(content: string) => Promise<string>>();
   readonly favoriteToggled = output<PromptAsset>();
   readonly pinToggled = output<PromptAsset>();
   readonly deleted = output<PromptAsset>();
   readonly cancelled = output<void>();
 
-  protected readonly pendingDelete = signal<string | null>(null);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  private readonly i18n = inject(I18nService);
+  private readonly encoder = new TextEncoder();
+  private confirmTrigger: HTMLElement | null = null;
 
-  protected confirmDelete(asset: PromptAsset): void {
-    this.pendingDelete.set(null);
-    this.deleted.emit(asset);
-  }
-
+  protected readonly labels = AGENT_LABELS;
+  protected readonly examples = ['review', 'debug', 'tests'] as const;
+  protected readonly filters: AssetFilter[] = ['all', 'draft', 'history', 'favorite', 'pinned'];
   protected readonly query = signal('');
   protected readonly filter = signal<AssetFilter>('all');
-  protected readonly filters: readonly AssetFilter[] = [
-    'all',
-    'draft',
-    'history',
-    'favorite',
-    'pinned',
-  ];
-  protected readonly filteredAssets = computed(() =>
-    this.assets().filter((asset) => {
-      const filter = this.filter();
-      return (
-        promptAssetMatches(asset, this.query()) &&
-        (filter === 'all' ||
-          asset.kind === filter ||
-          (filter === 'favorite' && asset.favorite) ||
-          (filter === 'pinned' && asset.pinned))
-      );
-    }),
-  );
+  protected readonly filtering = computed(() => !!this.query().trim() || this.filter() !== 'all');
+  protected readonly filteredAssets = computed(() => {
+    const filter = this.filter();
+    return this.assets().filter((asset) =>
+      (filter === 'all' || (asset.kind === filter && asset.agentType !== 'manual') ||
+        (filter === 'favorite' && asset.favorite) || (filter === 'pinned' && asset.pinned)) &&
+      promptAssetMatches(asset, this.query()),
+    );
+  });
+  // Keep searching the entire library, but only build button groups for the current page.
+  private readonly limit = linkedSignal({
+    source: () => [this.query(), this.filter()],
+    computation: () => PAGE_SIZE,
+  });
+  protected readonly visibleAssets = computed(() => this.filteredAssets().slice(0, this.limit()));
+  protected readonly remaining = computed(() => this.filteredAssets().length - this.visibleAssets().length);
 
-  protected filterLabel(filter: AssetFilter): string {
-    return `prompt.filter.${filter}`;
+  protected showMore(): void {
+    const firstNew = this.filteredAssets()[this.limit()];
+    this.limit.update(count => count + PAGE_SIZE);
+    if (firstNew) afterNextRender(() => this.focusRow(firstNew.id), { injector: this.injector });
   }
 
-  protected agentLabel(agentType: string): string {
-    return AGENT_LABELS[agentType as AgentType] ?? agentType;
+  protected navigate(event: KeyboardEvent, index = -1): void {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (index === -1 && event.key === 'Escape' && this.query()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.query.set('');
+      return;
+    }
+    const assets = this.filteredAssets();
+    if (!assets.length) return;
+    if (index === -1 && event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat) this.openEditor(assets[0]);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const next = index + (event.key === 'ArrowDown' ? 1 : -1);
+    if (next >= this.limit() && this.remaining()) this.showMore();
+    else if (next < assets.length) this.focusRow(assets[next]?.id);
+  }
+
+  protected editorKey(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || !event.ctrlKey || event.altKey || event.shiftKey ||
+        event.metaKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat) this.requestFill(this.content());
+  }
+
+  protected readonly editor = signal<{ initial: string; source?: PromptAsset } | null>(null);
+  protected readonly content = signal('');
+  protected readonly tooLong = computed(() => this.encoder.encode(this.content()).length > MAX_PROMPT_BYTES);
+  protected readonly hasCredentials = computed(() =>
+    this.canSave() && !this.tooLong() && redactSensitiveContent(this.content()).redactions > 0,
+  );
+  protected readonly confirmation = signal<Confirmation | null>(null);
+  protected readonly busy = signal<'save' | 'fill' | null>(null);
+  protected readonly error = signal('');
+  protected readonly savedId = signal('');
+  protected readonly saved = computed(() => {
+    const id = this.savedId();
+    return !!id && this.filter() === 'favorite' && !this.query() &&
+      this.filteredAssets().some(asset => asset.id === id);
+  });
+
+  protected openEditor(source?: PromptAsset, initialText = ''): void {
+    this.error.set('');
+    this.savedId.set('');
+    this.content.set(source?.content ?? initialText);
+    this.editor.set({ initial: source?.content ?? '', source });
+    this.focusAfterRender('textarea');
+  }
+
+  protected useExample(example: (typeof this.examples)[number]): void {
+    this.openEditor(undefined, this.i18n.t('promptLibrary.' + example + 'Text'));
+  }
+
+  protected updateContent(value: string): void {
+    this.content.set(value);
+    this.error.set('');
+  }
+
+  protected reset(): void {
+    this.query.set('');
+    this.filter.set('all');
+    this.focusAfterRender('input[type="search"]');
+  }
+
+  protected escape(): void {
+    if (this.confirmation()) this.cancelConfirmation();
+    else this.requestLeave(this.editor() ? 'list' : 'close');
+  }
+
+  protected requestLeave(destination: Destination): void {
+    if (this.busy() || this.confirmation()) return;
+    const editor = this.editor();
+    if (editor && editor.initial !== this.content()) {
+      this.ask({ kind: 'discard', destination });
+      return;
+    }
+    this.leave(destination);
+  }
+
+  private leave(destination: Destination): void {
+    if (destination === 'close') {
+      this.cancelled.emit();
+      return;
+    }
+    const sourceId = this.editor()?.source?.id;
+    this.editor.set(null);
+    this.content.set('');
+    this.error.set('');
+    afterNextRender(() => this.focusRow(sourceId), { injector: this.injector });
+  }
+
+  protected ask(confirmation: Confirmation): void {
+    this.error.set('');
+    this.confirmTrigger = this.host.ownerDocument.activeElement as HTMLElement | null;
+    this.confirmation.set(confirmation);
+    this.focusAfterRender('.confirm-cancel');
+  }
+
+  protected cancelConfirmation(): void {
+    this.confirmation.set(null);
+    const trigger = this.confirmTrigger;
+    this.confirmTrigger = null;
+    afterNextRender(() => {
+      if (trigger?.isConnected) trigger.focus();
+    }, { injector: this.injector });
+  }
+
+  protected confirm(): void {
+    const decision = this.confirmation();
+    if (!decision || this.busy()) return;
+    this.confirmation.set(null);
+    this.confirmTrigger = null;
+    if (decision.kind === 'discard') this.leave(decision.destination);
+    if (decision.kind === 'delete') {
+      this.deleted.emit(decision.asset);
+      this.focusAfterRender('input[type="search"]');
+    }
+    if (decision.kind === 'replace') {
+      if (decision.targetName !== this.targetName()) this.requestFill(decision.content);
+      else void this.perform('fill', decision.content);
+    }
+  }
+
+  protected requestFill(content: string): void {
+    if (this.busy() || this.confirmation() || !this.canUse() || !content.trim()) return;
+    if (this.hasDraft()) {
+      this.ask({ kind: 'replace', content, targetName: this.targetName() });
+    } else {
+      void this.perform('fill', content);
+    }
+  }
+
+  protected async perform(action: 'save' | 'fill', value: string): Promise<void> {
+    if (this.busy() || !value.trim() || this.confirmation()) return;
+    this.error.set('');
+    if ((action === 'save' && !this.canSave()) || (action === 'fill' && !this.canUse())) {
+      this.error.set(this.i18n.t(action === 'save' ? 'promptLibrary.saveUnavailable' : 'promptLibrary.unavailable'));
+      return;
+    }
+    if (this.encoder.encode(value).length > MAX_PROMPT_BYTES) {
+      this.error.set(this.i18n.t('promptLibrary.tooLong'));
+      return;
+    }
+    this.busy.set(action);
+    try {
+      if (action === 'fill') {
+        await this.fillPrompt()(value);
+      } else {
+        const id = await this.saveFavorite()(value);
+        this.filter.set('favorite');
+        this.query.set('');
+        this.editor.set(null);
+        this.content.set('');
+        this.savedId.set(id);
+        afterNextRender(() => {
+          const index = this.filteredAssets().findIndex(asset => asset.id === id);
+          if (index >= this.limit()) {
+            this.limit.set(index + 1);
+            afterNextRender(() => this.focusRow(id), { injector: this.injector });
+          } else {
+            this.focusRow(id);
+          }
+        }, { injector: this.injector });
+      }
+    } catch (error) {
+      this.error.set(error instanceof Error && error.message ? error.message : this.i18n.t('promptLibrary.error'));
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  private focusRow(id?: string): void {
+    const row = id && Array.from(this.host.querySelectorAll<HTMLButtonElement>('.asset-content'))
+      .find((button) => button.dataset['id'] === id);
+    (row || this.host.querySelector<HTMLElement>('input[type="search"]'))?.focus();
+  }
+
+  private focusAfterRender(selector: string): void {
+    afterNextRender(() => this.host.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
 }

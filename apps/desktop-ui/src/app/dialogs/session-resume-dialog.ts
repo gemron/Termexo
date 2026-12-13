@@ -39,6 +39,7 @@ import { AGENT_ICONS, AGENT_LABELS } from '../core/models/workspace.models';
 import { AgentService } from '../core/services/agent.service';
 import { CodexModelCatalogService } from '../core/services/codex-model-catalog.service';
 import { ModelCatalogService } from '../core/services/model-catalog.service';
+import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { IconComponent } from '../shared/icon/icon';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 
@@ -90,6 +91,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
         (dismissModal)="!busy() && cancelled.emit()"
         role="dialog"
         aria-modal="true"
+        [attr.aria-busy]="busy()"
         aria-labelledby="session-resume-title"
         (mousedown)="$event.stopPropagation()"
       >
@@ -110,192 +112,217 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
           </button>
         </header>
 
-        <div class="source-card">
-          <span class="source-agent-icon" [attr.data-agent]="session().agentType">
-            <app-icon [name]="agentIcon(session().agentType)" [size]="16" />
-          </span>
-          <div class="source-copy">
-            <strong [title]="session().title">{{ session().title }}</strong>
-            <small>
-              <span class="source-meta-tag">{{ agentName(session().agentType) }}</span>
-              @if (session().modelName) {
+        <div class="resume-body">
+          <div class="source-card" role="group" [attr.aria-label]="'sessionResume.sourceLabel' | t">
+            <span class="source-agent-icon" [attr.data-agent]="session().agentType">
+              <app-icon [name]="agentIcon(session().agentType)" [size]="16" />
+            </span>
+            <div class="source-copy">
+              <strong [title]="session().title">{{ session().title }}</strong>
+              <small>
+                <span class="source-meta-tag">{{ agentName(session().agentType) }}</span>
+                @if (session().modelName) {
+                  <i>·</i>
+                  <span class="source-model" [title]="session().modelName ?? ''">{{ session().modelName }}</span>
+                }
                 <i>·</i>
-                <span>{{ session().modelName }}</span>
-              }
-              <i>·</i>
-              @if (isTerminalHandoff()) {
-                <span>{{ 'handoff.currentTerminal' | t }}</span>
-              } @else {
-                <span>{{ 'common.messages' | t: { count: sourceMessageCount() } }}</span>
-              }
-            </small>
-          </div>
-        </div>
-
-        <div class="resume-field">
-          <span class="field-label">{{ 'sessionResume.agentLabel' | t }}</span>
-          <div class="agent-grid" role="radiogroup" [attr.aria-label]="'sessionResume.agentLabel' | t">
-            @for (agent of agentOrder; track agent) {
-              <button
-                type="button"
-                role="radio"
-                class="agent-chip"
-                [attr.data-agent]="agent"
-                [class.selected]="targetAgent() === agent"
-                [class.unavailable]="!isAgentHealthy(agent)"
-                [attr.aria-checked]="targetAgent() === agent"
-                [disabled]="busy() || !isAgentHealthy(agent)"
-                [title]="
-                  isAgentHealthy(agent)
-                    ? agentName(agent)
-                    : ('session.agentUnavailable' | t: { agent: agentName(agent) })
-                "
-                (click)="selectTargetAgent(agent)"
-              >
-                <span class="agent-chip-icon">
-                  <app-icon [name]="agentIcon(agent)" [size]="14" />
-                </span>
-                <span class="agent-chip-name">{{ agentName(agent) }}</span>
-                @if (agent === session().agentType) {
-                  <em>{{ 'sessionResume.previousBadge' | t }}</em>
+                @if (isTerminalHandoff()) {
+                  <span>{{ 'handoff.currentTerminal' | t }}</span>
+                } @else {
+                  <span>{{ 'common.messages' | t: { count: sourceMessageCount() } }}</span>
                 }
-              </button>
-            }
-          </div>
-        </div>
-
-        <div class="resume-field">
-          <label>
-            <span class="field-label">{{ 'sessionResume.modelLabel' | t }}</span>
-            @if (isProfileAgent()) {
-              <select
-                class="select select-bordered select-sm"
-                data-testid="resume-model-select"
-                [disabled]="busy()"
-                [ngModel]="profileChoice()"
-                (ngModelChange)="profileChoice.set($event)"
-              >
-                <optgroup [label]="'launch.officialModels' | t">
-                  <option [value]="officialPrefix">{{ 'launch.cliDefaultModel' | t }}</option>
-                  @for (model of officialModelOptions(); track model.id) {
-                    <option [value]="officialPrefix + model.id">{{ model.name }}</option>
+              </small>
+              @let directory = session().projectPath || projectPath();
+              @if (sourceAccount() || directory) {
+                <small class="source-location">
+                  @if (sourceAccount(); as account) {
+                    <span class="source-account" [title]="'sessionResume.sourceAccount' | t: { name: account }">
+                      <app-icon name="users" [size]="12" />
+                      <bdi>{{ account }}</bdi>
+                    </span>
                   }
-                </optgroup>
-                @if (agentModelProfiles().length) {
-                  <optgroup [label]="'launch.savedProfiles' | t">
-                    @for (profile of agentModelProfiles(); track profile.id) {
-                      <option [value]="profile.id">
-                        {{ profile.name }} · {{ modelOfProfile(profile) || ('common.defaultModel' | t) }}
-                        @if (profileNeedsKey(profile)) {
-                          ({{ 'settings.keyRequired' | t }})
-                        }
-                      </option>
-                    }
-                  </optgroup>
-                }
-              </select>
-            } @else if (targetAgent() === 'antigravity') {
-              <select
-                class="select select-bordered select-sm"
-                data-testid="resume-model-select"
-                [disabled]="busy()"
-                [ngModel]="freeformModel()"
-                (ngModelChange)="freeformModel.set($event)"
-              >
-                <option value="">{{ 'launch.cliDefaultModel' | t }}</option>
-                @for (model of antigravityModelOptions(); track model.id) {
-                  <option [value]="model.id">{{ model.name }}</option>
-                }
-              </select>
-            } @else {
-              <input
-                type="text"
-                class="input input-bordered input-sm"
-                data-testid="resume-model-input"
-                [disabled]="busy()"
-                [placeholder]="'sessionResume.modelPlaceholder' | t"
-                [ngModel]="freeformModel()"
-                (ngModelChange)="freeformModel.set($event)"
-              />
-            }
-          </label>
-          @if (loadingCatalog()) {
-            <p class="field-hint">{{ 'sessionResume.loadingModels' | t }}</p>
-          }
-        </div>
-
-        <div class="resume-field">
-          @if (supportsAccounts()) {
-            <label>
-              <span class="field-label">{{ 'sessionResume.accountLabel' | t }}</span>
-              <select
-                class="select select-bordered select-sm"
-                data-testid="resume-account-select"
-                [disabled]="busy() || targetAccounts().length === 0"
-                [ngModel]="resolvedAccountProfileId()"
-                (ngModelChange)="selectedAccountProfileId.set($event)"
-              >
-                @for (account of targetAccounts(); track account.id) {
-                  <option [value]="account.id">{{ accountOptionLabel(account) }}</option>
-                }
-              </select>
-            </label>
-          } @else {
-            <div class="self-managed-note">
-              <app-icon name="users" [size]="13" />
-              <span>{{ 'sessionResume.accountSelfManaged' | t: { agent: agentName(targetAgent()) } }}</span>
+                  @if (directory) {
+                    <span class="source-project" [title]="directory">
+                      <app-icon name="folder" [size]="12" />
+                      <span dir="rtl"><bdi dir="ltr">{{ directory }}</bdi></span>
+                    </span>
+                  }
+                </small>
+              }
             </div>
-          }
-        </div>
+          </div>
 
-        @if (targetAgent() === 'claude' && mcpProfiles().length > 0) {
+          <div class="resume-field">
+            <span class="field-label">{{ 'sessionResume.agentLabel' | t }}</span>
+            <div class="agent-grid" role="radiogroup" [attr.aria-label]="'sessionResume.agentLabel' | t">
+              @for (agent of agentOrder; track agent) {
+                <button
+                  type="button"
+                  role="radio"
+                  class="agent-chip"
+                  [attr.data-agent]="agent"
+                  [class.selected]="targetAgent() === agent"
+                  [class.unavailable]="!isAgentHealthy(agent)"
+                  [attr.aria-checked]="targetAgent() === agent"
+                  [disabled]="busy() || !isAgentHealthy(agent)"
+                  [title]="
+                    isAgentHealthy(agent)
+                      ? agentName(agent)
+                      : ('session.agentUnavailable' | t: { agent: agentName(agent) })
+                  "
+                  (click)="selectTargetAgent(agent)"
+                >
+                  <span class="agent-chip-icon">
+                    <app-icon [name]="agentIcon(agent)" [size]="14" />
+                  </span>
+                  <span class="agent-chip-name">{{ agentName(agent) }}</span>
+                  @if (agent === session().agentType) {
+                    <em>{{ 'sessionResume.previousBadge' | t }}</em>
+                  }
+                </button>
+              }
+            </div>
+          </div>
+
           <div class="resume-field">
             <label>
-              <span class="field-label">{{ 'sessionResume.mcpLabel' | t }}</span>
-              <select
-                class="select select-bordered select-sm"
-                data-testid="resume-mcp-select"
+              <span class="field-label">{{ 'sessionResume.modelLabel' | t }}</span>
+              @if (isProfileAgent()) {
+                <select
+                  class="select select-bordered select-sm"
+                  data-testid="resume-model-select"
+                  [disabled]="busy()"
+                  [ngModel]="profileChoice()"
+                  (ngModelChange)="profileChoice.set($event)"
+                >
+                  <optgroup [label]="'launch.officialModels' | t">
+                    <option [value]="officialPrefix">{{ 'launch.cliDefaultModel' | t }}</option>
+                    @for (model of officialModelOptions(); track model.id) {
+                      <option [value]="officialPrefix + model.id">{{ model.name }}</option>
+                    }
+                  </optgroup>
+                  @if (agentModelProfiles().length) {
+                    <optgroup [label]="'launch.savedProfiles' | t">
+                      @for (profile of agentModelProfiles(); track profile.id) {
+                        <option [value]="profile.id">
+                          {{ profile.name }} · {{ modelOfProfile(profile) || ('common.defaultModel' | t) }}
+                          @if (profileNeedsKey(profile)) {
+                            ({{ 'settings.keyRequired' | t }})
+                          }
+                        </option>
+                      }
+                    </optgroup>
+                  }
+                </select>
+              } @else if (targetAgent() === 'antigravity') {
+                <select
+                  class="select select-bordered select-sm"
+                  data-testid="resume-model-select"
+                  [disabled]="busy()"
+                  [ngModel]="freeformModel()"
+                  (ngModelChange)="freeformModel.set($event)"
+                >
+                  <option value="">{{ 'launch.cliDefaultModel' | t }}</option>
+                  @for (model of antigravityModelOptions(); track model.id) {
+                    <option [value]="model.id">{{ model.name }}</option>
+                  }
+                </select>
+              } @else {
+                <input
+                  type="text"
+                  class="input input-bordered input-sm"
+                  data-testid="resume-model-input"
+                  [disabled]="busy()"
+                  [placeholder]="'sessionResume.modelPlaceholder' | t"
+                  [ngModel]="freeformModel()"
+                  (ngModelChange)="freeformModel.set($event)"
+                />
+              }
+            </label>
+            @if (loadingCatalog()) {
+              <p class="field-hint">{{ 'sessionResume.loadingModels' | t }}</p>
+            }
+          </div>
+
+          <div class="resume-field">
+            @if (supportsAccounts()) {
+              <label>
+                <span class="field-label">{{ 'sessionResume.accountLabel' | t }}</span>
+                <select
+                  class="select select-bordered select-sm"
+                  data-testid="resume-account-select"
+                  [disabled]="busy() || targetAccounts().length === 0"
+                  [ngModel]="resolvedAccountProfileId()"
+                  (ngModelChange)="selectedAccountProfileId.set($event)"
+                >
+                  @for (account of targetAccounts(); track account.id) {
+                    <option [value]="account.id">{{ accountOptionLabel(account) }}</option>
+                  }
+                </select>
+              </label>
+            } @else {
+              <div class="self-managed-note">
+                <app-icon name="users" [size]="13" />
+                <span>{{ 'sessionResume.accountSelfManaged' | t: { agent: agentName(targetAgent()) } }}</span>
+              </div>
+            }
+          </div>
+
+          @if (targetAgent() === 'claude' && mcpProfiles().length > 0) {
+            <div class="resume-field">
+              <label>
+                <span class="field-label">{{ 'sessionResume.mcpLabel' | t }}</span>
+                <select
+                  class="select select-bordered select-sm"
+                  data-testid="resume-mcp-select"
+                  [disabled]="busy()"
+                  [ngModel]="selectedMcpProfileId()"
+                  (ngModelChange)="selectedMcpProfileId.set($event)"
+                >
+                  <option value="">{{ 'sessionResume.mcpDefault' | t }}</option>
+                  @for (mcp of mcpProfiles(); track mcp.id) {
+                    <option [value]="mcp.id">{{ mcp.name }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+          }
+
+          <div class="auto-confirm-section">
+            <label class="auto-confirm-card" [class.enabled]="autoConfirm()" [class.disabled]="busy()">
+              <span class="auto-confirm-copy">
+                <strong>{{ 'launch.autoConfirm' | t }}</strong>
+                <small>{{ 'launch.autoConfirmHelp' | t }}</small>
+              </span>
+              <input
+                type="checkbox"
+                class="switch-input"
+                data-testid="resume-auto-confirm"
                 [disabled]="busy()"
-                [ngModel]="selectedMcpProfileId()"
-                (ngModelChange)="selectedMcpProfileId.set($event)"
-              >
-                <option value="">{{ 'sessionResume.mcpDefault' | t }}</option>
-                @for (mcp of mcpProfiles(); track mcp.id) {
-                  <option [value]="mcp.id">{{ mcp.name }}</option>
-                }
-              </select>
+                [ngModel]="autoConfirm()"
+                (ngModelChange)="autoConfirm.set($event)"
+              />
             </label>
           </div>
-        }
 
-        <div class="auto-confirm-section">
-          <label class="auto-confirm-card" [class.enabled]="autoConfirm()" [class.disabled]="busy()">
-            <span class="auto-confirm-copy">
-              <strong>{{ 'launch.autoConfirm' | t }}</strong>
-              <small>{{ 'launch.autoConfirmHelp' | t }}</small>
+          <div class="strategy-banner" [attr.data-mode]="resumeStrategy()">
+            <span class="strategy-icon">
+              <app-icon [name]="strategyIcon()" [size]="15" />
             </span>
-            <input
-              type="checkbox"
-              class="switch-input"
-              data-testid="resume-auto-confirm"
-              [disabled]="busy()"
-              [ngModel]="autoConfirm()"
-              (ngModelChange)="autoConfirm.set($event)"
-            />
-          </label>
-        </div>
-
-        <div class="strategy-banner" [attr.data-mode]="resumeStrategy()">
-          <span class="strategy-icon">
-            <app-icon [name]="strategyIcon()" [size]="15" />
-          </span>
-          <div class="strategy-copy">
-            <strong>{{ strategyTitle() }}</strong>
-            <p>{{ strategyBody() }}</p>
+            <div class="strategy-copy">
+              <strong>{{ strategyTitle() }}</strong>
+              <p>{{ strategyBody() }}</p>
+            </div>
           </div>
         </div>
 
         <footer>
+          @if (retryAvailable()) {
+            <div class="resume-retry" id="resume-error" role="alert">
+              <app-icon name="triangle-alert" [size]="14" />
+              <span [title]="retryMessage()">{{ retryMessage() }}</span>
+            </div>
+          }
           <button
             type="button"
             class="secondary btn btn-ghost btn-sm"
@@ -308,11 +335,13 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
             type="button"
             class="primary btn btn-primary btn-sm"
             data-testid="resume-confirm-button"
+            [attr.aria-describedby]="retryAvailable() ? 'resume-error' : null"
+            [title]="confirmLabel()"
             [disabled]="busy() || !canConfirm()"
             (click)="confirm()"
           >
-            <app-icon name="play" [size]="12" />
-            {{ confirmLabel() }}
+            <app-icon [name]="retryAvailable() ? 'refresh' : 'play'" [size]="12" />
+            {{ busy() ? ('status.starting' | t) : retryAvailable() ? ('common.retry' | t) : confirmLabel() }}
           </button>
         </footer>
       </section>
@@ -320,16 +349,39 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
   `,
   styleUrls: ['./dialog.scss', './launch-dialog.scss'],
   styles: `
-    .resume-dialog {
-      width: min(568px, calc(100vw - 28px));
+    .backdrop > .resume-dialog {
+      width: min(568px, 100%);
+      min-height: 0;
+      max-height: calc(100vh - 36px);
+      max-height: calc(100dvh - 36px);
+      overflow: hidden;
       padding: 0 20px 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr) auto;
       border-color: color-mix(in oklab, var(--border-strong) 82%, var(--color-primary) 18%);
       box-shadow:
         0 26px 78px rgb(0 0 0 / 54%),
         inset 0 1px 0 color-mix(in oklab, white 7%, transparent);
+    }
+
+    .resume-body {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin: 0 -8px;
+      padding: 14px 8px;
+      scroll-padding-block: 12px;
+      gap: 14px;
+      scrollbar-width: thin;
+    }
+
+    .resume-body > * {
+      flex-shrink: 0;
+      min-width: 0;
     }
 
     .resume-dialog > header {
@@ -338,9 +390,10 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
     }
 
     .resume-dialog > footer {
-      margin-top: 4px;
+      margin-top: 0;
       padding-top: 14px;
       border-top: 1px solid var(--border);
+      flex-wrap: wrap;
       gap: 8px;
     }
 
@@ -399,6 +452,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
 
     .source-copy {
       min-width: 0;
+      flex: 1;
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -420,6 +474,60 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       flex-wrap: wrap;
       font-size: var(--ui-text-11-5);
       color: var(--text-muted);
+    }
+
+    .source-copy .source-location {
+      flex-wrap: nowrap;
+      gap: 12px;
+      color: var(--text-secondary);
+      font-size: var(--ui-text-11);
+    }
+
+    .source-account,
+    .source-project,
+    .resume-retry {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+    }
+
+    .source-account:not(:only-child) {
+      flex: none;
+      max-width: 44%;
+    }
+
+    .source-project {
+      color: var(--text-muted);
+    }
+
+    .source-model,
+    .source-account bdi,
+    .source-project > span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .resume-retry {
+      flex: 0 0 100%;
+      gap: 8px;
+      color: var(--text-secondary);
+      font-size: var(--ui-text-11-5);
+      line-height: 1.45;
+    }
+
+    .resume-retry app-icon {
+      flex: none;
+      color: var(--color-warning);
+    }
+
+    .resume-retry span {
+      display: -webkit-box;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
     }
 
     .source-meta-tag {
@@ -486,6 +594,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
 
     .agent-chip {
       display: flex;
+      container-type: inline-size;
       align-items: center;
       gap: 8px;
       padding: 8px 10px;
@@ -536,6 +645,22 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       font-weight: 620;
       line-height: 1.2;
       flex: none;
+    }
+
+    /* Keep the Agent name readable. The source card above already identifies the original. */
+    @container (max-width: 144px) {
+      .agent-chip em {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+
+      .agent-chip-name {
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
     }
 
     .agent-chip:hover:not(:disabled) {
@@ -738,8 +863,77 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
     }
 
     @media (max-width: 520px) {
+      .backdrop > .resume-dialog {
+        padding: 0 12px 12px;
+      }
+
+      .resume-body {
+        padding-block: 11px;
+        gap: 11px;
+      }
+
+      .source-card {
+        padding: 10px;
+        gap: 8px;
+      }
+
+      .source-copy .source-location {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .source-copy .source-account,
+      .source-project {
+        max-width: 100%;
+      }
+
+      .resume-dialog > footer {
+        padding-top: 10px;
+      }
+
+      .resume-dialog > footer button {
+        height: auto;
+        min-height: 36px;
+        padding: 7px 12px;
+        white-space: normal;
+      }
+
       .agent-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 370px) {
+      .agent-chip {
+        gap: 5px;
+        padding-inline: 6px;
+      }
+
+      .source-copy small i {
+        display: none;
+      }
+    }
+
+    @media (max-height: 480px) {
+      .backdrop > .resume-dialog {
+        padding-bottom: 8px;
+      }
+
+      .resume-dialog > header {
+        min-height: 40px;
+      }
+
+      .resume-dialog > header p {
+        display: none;
+      }
+
+      .resume-dialog > footer {
+        padding-top: 8px;
+      }
+
+      .resume-retry span {
+        -webkit-line-clamp: 2;
       }
     }
   `,
@@ -749,6 +943,7 @@ export class SessionResumeDialogComponent {
   private readonly agents = inject(AgentService);
   private readonly modelCatalog = inject(ModelCatalogService);
   private readonly codexCatalog = inject(CodexModelCatalogService);
+  private readonly readOnly = inject(RemoteConnectionService).readOnly;
 
   readonly session = input.required<SessionResumeSource>();
   readonly installations = input.required<Record<NativeAgentType, AgentInstallation | null>>();
@@ -758,6 +953,14 @@ export class SessionResumeDialogComponent {
   readonly previousProfiles = input<SessionLaunchProfiles>(null);
   readonly projectPath = input('');
   readonly busy = input(false);
+  readonly retryAvailable = input(false);
+  readonly resumeError = input<string | null>(null);
+  protected readonly retryMessage = computed(() => {
+    const message = this.resumeError()?.replace(/\s+/g, ' ').trim();
+    if (!message) return this.i18n.t('sessionResume.retryHint');
+    const chars = Array.from(message);
+    return chars.length > 160 ? chars.slice(0, 159).join('') + '…' : message;
+  });
 
   readonly confirmed = output<ResumeSessionValue>();
   readonly cancelled = output<void>();
@@ -769,6 +972,14 @@ export class SessionResumeDialogComponent {
   protected readonly sourceMessageCount = computed(() => {
     const source = this.session();
     return 'terminalId' in source ? 0 : source.messageCount;
+  });
+  protected readonly sourceAccount = computed(() => {
+    const session = this.session();
+    const id = session.accountProfileId || this.previousProfiles()?.accountProfileId;
+    if (!id) return '';
+    return this.accountProfiles().find(
+      (account) => account.agentType === session.agentType && account.id === id,
+    )?.name ?? id;
   });
   private readonly chosenAgent = linkedSignal<SessionResumeSource, NativeAgentType | null>({
     source: this.session,
@@ -929,7 +1140,9 @@ export class SessionResumeDialogComponent {
     return this.i18n.t('sessionResume.confirm');
   });
 
-  protected readonly canConfirm = computed(() => this.isAgentHealthy(this.targetAgent()));
+  protected readonly canConfirm = computed(
+    () => !this.readOnly() && this.isAgentHealthy(this.targetAgent()),
+  );
 
   constructor() {
     // Apply defaults when the session or target changes. Background refreshes must not
@@ -940,51 +1153,40 @@ export class SessionResumeDialogComponent {
       untracked(() => this.applyDefaultsForTarget(agent));
     });
 
-    // Dynamically load Codex models for the currently selected Codex account.
+    // Only the active target owns the loading indicator. Switching Agent or Codex account
+    // invalidates both the old catalog and any late reply without resetting the selection.
     effect((onCleanup) => {
-      if (this.targetAgent() !== 'codex') {
-        this.codexModels.set([]);
-        return;
-      }
-      const accountId = this.resolvedAccountProfileId();
-      const directory = this.session().projectPath || this.projectPath();
+      const agent = this.targetAgent();
+      this.codexModels.set([]);
+      this.loadingCatalog.set(false);
+      if (this.readOnly() || (agent !== 'codex' && agent !== 'antigravity')) return;
+      if (agent === 'antigravity' && untracked(this.antigravityModels).length > 0) return;
       let active = true;
       onCleanup(() => {
         active = false;
       });
       this.loadingCatalog.set(true);
+      const finish = () => {
+        if (active) this.loadingCatalog.set(false);
+      };
+      if (agent === 'antigravity') {
+        void this.agents.listAntigravityModels().then((models) => {
+          if (active) this.antigravityModels.set(models);
+          finish();
+        }, finish);
+        return;
+      }
+      const accountId = this.resolvedAccountProfileId();
+      const directory = this.session().projectPath || this.projectPath();
       void this.codexCatalog.load(accountId, directory).then(
         (catalog) => {
           if (!active) return;
           this.codexModels.set(
             catalog.models.map((m) => ({ id: m.id, name: m.displayName || m.id })),
           );
-          this.loadingCatalog.set(false);
+          finish();
         },
-        () => {
-          if (active) this.loadingCatalog.set(false);
-        },
-      );
-    });
-
-    // Dynamically load Antigravity models when Antigravity is targeted.
-    effect((onCleanup) => {
-      if (this.targetAgent() !== 'antigravity') return;
-      if (this.antigravityModels().length > 0) return;
-      let active = true;
-      onCleanup(() => {
-        active = false;
-      });
-      this.loadingCatalog.set(true);
-      void this.agents.listAntigravityModels().then(
-        (models) => {
-          if (!active) return;
-          this.antigravityModels.set(models);
-          this.loadingCatalog.set(false);
-        },
-        () => {
-          if (active) this.loadingCatalog.set(false);
-        },
+        finish,
       );
     });
   }
@@ -1084,7 +1286,7 @@ export class SessionResumeDialogComponent {
   }
 
   protected confirm(): void {
-    if (!this.canConfirm()) return;
+    if (this.busy() || !this.canConfirm()) return;
     const sess = this.session();
     const target = this.targetAgent();
     const accountId = this.supportsAccounts() ? this.resolvedAccountProfileId() || undefined : undefined;

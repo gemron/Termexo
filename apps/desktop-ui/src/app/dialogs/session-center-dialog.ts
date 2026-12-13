@@ -5,11 +5,13 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   input,
   linkedSignal,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
@@ -24,6 +26,7 @@ import {
 import { AGENT_ICONS } from '../core/models/workspace.models';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { IconComponent } from '../shared/icon/icon';
 import {
   SessionResumeDialogComponent,
@@ -123,6 +126,19 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
               </p>
             </div>
           </div>
+          @if (projectPath() && !readOnly()) {
+            <button
+              type="button"
+              class="session-prompts"
+              [title]="('prompt.open' | t) + ' · Ctrl+Shift+P'"
+              [attr.aria-label]="'prompt.open' | t"
+              aria-keyshortcuts="Control+Shift+P"
+              (click)="promptLibraryRequested.emit()"
+            >
+              <app-icon name="message" [size]="14" />
+              {{ 'prompt.button' | t }}
+            </button>
+          }
         </header>
 
         <div class="agent-health-strip" [attr.aria-label]="'session.connectionStatus' | t">
@@ -147,11 +163,21 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
           <label class="dialog-search input input-bordered input-sm">
             <app-icon name="search" [size]="14" />
             <input
+              #searchBox
               type="search"
-              [placeholder]="'session.searchPlaceholder' | t"
+              autocomplete="off"
+              aria-controls="session-results"
+              aria-describedby="session-shortcuts"
+              aria-keyshortcuts="ArrowUp ArrowDown Enter Escape"
+              [attr.aria-activedescendant]="activeIndex() >= 0 ? 'session-row-' + activeIndex() : null"
+              [placeholder]="'sessionResume.searchPlaceholder' | t"
+              [title]="'sessionResume.searchPlaceholder' | t"
               [attr.aria-label]="'session.searchAria' | t"
               [ngModel]="search()"
               (ngModelChange)="search.set($event)"
+              (focus)="searchFocused.set(true)"
+              (blur)="searchFocused.set(false)"
+              (keydown)="onSearchKey($event)"
             />
             @if (search()) {
               <button
@@ -159,7 +185,7 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
                 class="search-clear"
                 [title]="'common.clearSearch' | t"
                 [attr.aria-label]="'common.clearSearch' | t"
-                (click)="search.set('')"
+                (click)="clearSearch()"
               >
                 <app-icon name="x" [size]="11" />
               </button>
@@ -215,7 +241,7 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
           </div>
         }
 
-        <div class="session-list" [attr.aria-busy]="busy()">
+        <div #sessionList id="session-results" class="session-list" [attr.aria-busy]="busy() || searchPending()">
           @if (busy() && sessions().length === 0) {
             <div class="session-loading">
               <app-icon name="refresh" [size]="18" />
@@ -223,17 +249,31 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
               <span>{{ 'session.scanningHelp' | t }}</span>
             </div>
           } @else {
-            @for (session of visibleSessions(); track session.id) {
+            @for (session of visibleSessions(); track session.id; let index = $index) {
               @let target = resumeTarget(session);
               @let canResume = target && canResumeSession(target);
-              <article class="session-row" [attr.data-agent]="session.agentType">
+              <article
+                class="session-row"
+                [id]="'session-row-' + index"
+                [class.keyboard-current]="index === activeIndex()"
+                [attr.aria-current]="index === activeIndex() ? 'true' : null"
+                [attr.data-agent]="session.agentType"
+              >
                 <span class="session-agent" [attr.data-agent]="session.agentType">
                   <app-icon [name]="agentIcon(session)" [size]="15" />
                 </span>
                 <div class="session-copy">
                   <strong [title]="session.title">{{ session.title }}</strong>
-                  <small [title]="session.projectPath ?? ('common.unknownProject' | t)">
-                    {{ session.projectPath ?? ('common.unknownProject' | t) }}
+                  <small class="session-location">
+                    @if (sourceAccount(session); as account) {
+                      <span class="session-account" [title]="'sessionResume.sourceAccount' | t: { name: account }">
+                        <app-icon name="users" [size]="11" />
+                        <bdi>{{ account }}</bdi>
+                      </span>
+                    }
+                    <span class="session-path" [title]="session.projectPath ?? ('common.unknownProject' | t)">
+                      {{ session.projectPath ?? ('common.unknownProject' | t) }}
+                    </span>
                   </small>
                   <div class="session-metadata">
                     <span class="agent-tag" [attr.data-agent]="session.agentType">
@@ -263,7 +303,7 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
                 <button
                   type="button"
                   class="resume-button"
-                  [disabled]="busy() || !canResume"
+                  [disabled]="busy() || searchPending() || resuming() || readOnly() || !canResume"
                   [title]="
                     !target
                       ? ('session.codexParentMissing' | t)
@@ -284,16 +324,27 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
                 </button>
               </article>
             } @empty {
-              <div class="dialog-empty">
-                <app-icon name="history" [size]="22" />
-                <strong>{{ emptyTitle() }}</strong>
-                <span>{{ emptyDescription() }}</span>
-                @if (search()) {
-                  <button type="button" class="secondary" (click)="search.set('')">
-                    {{ 'common.clearSearch' | t }}
-                  </button>
-                }
-              </div>
+              @if (!error() && !searchPending() && !busy()) {
+                <div class="dialog-empty">
+                  <app-icon name="history" [size]="22" />
+                  <strong>{{ emptyTitle() }}</strong>
+                  <span>{{ emptyDescription() }}</span>
+                  <div class="empty-actions">
+                    @if (hasFilters()) {
+                      <button type="button" class="clear-filters" (click)="clearFilters()">
+                        <app-icon name="x" [size]="12" />
+                        {{ 'sessionResume.clearFilters' | t }}
+                      </button>
+                    }
+                    @if (onlyWorkspace() && projectPath()) {
+                      <button type="button" class="all-projects" (click)="showAllProjects()">
+                        <app-icon name="folder" [size]="13" />
+                        {{ 'sessionResume.allProjects' | t }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
             }
             @if (hiddenSessionCount() > 0) {
               <button
@@ -309,13 +360,18 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
         </div>
 
         <footer class="session-footer">
-          <span class="session-result-count">
+          <span class="session-result-count" role="status" [attr.aria-busy]="searchPending()">
             {{
-              'session.resultCount'
+              'sessionResume.resultCount'
                 | t: { visible: filteredSessions().length, total: sessions().length }
             }}
           </span>
           <span class="session-read-only">{{ 'session.readOnly' | t }}</span>
+          <span class="session-shortcuts" id="session-shortcuts">
+            <span><kbd>↑↓</kbd>{{ 'sessionResume.move' | t }}</span>
+            <span><kbd>Enter</kbd>{{ 'sessionResume.configure' | t }}</span>
+            <span><kbd>Esc</kbd>{{ 'sessionResume.clear' | t }}</span>
+          </span>
         </footer>
 
         @if (pendingResumeSession(); as selectedSession) {
@@ -327,17 +383,257 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
             [accountProfiles]="accountProfiles()"
             [previousProfiles]="sessionLaunchProfiles()(selectedSession.nativeSessionId)"
             [projectPath]="projectPath()"
-            [busy]="busy()"
+            [busy]="busy() || resuming()"
+            [retryAvailable]="resumeError() !== null"
+            [resumeError]="resumeError()"
             (confirmed)="confirmResume($event)"
-            (cancelled)="pendingResumeSession.set(null)"
+            (cancelled)="cancelResume()"
           />
         }
     </section>
   `,
   styleUrl: './agent-dialog.scss',
+  styles: `
+    .session-center > header {
+      gap: 10px;
+    }
+
+    .session-center .dialog-title > div {
+      min-width: 0;
+    }
+
+    .session-center > header .session-prompts {
+      display: inline-flex;
+      flex: none;
+      width: auto;
+      gap: 6px;
+      align-items: center;
+      padding: 0 9px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-field);
+      background: var(--surface-2);
+      color: var(--text-secondary);
+      font-size: var(--ui-text-11);
+      white-space: nowrap;
+    }
+
+    .session-center > header .session-prompts:hover,
+    .empty-actions button:hover {
+      color: var(--color-primary);
+      border-color: var(--color-primary);
+    }
+
+    .session-center .dialog-search,
+    .session-center .dialog-search input,
+    .session-center .session-agent-filter {
+      min-width: 0;
+      width: 100%;
+    }
+
+    .session-center .dialog-search input::-webkit-search-cancel-button {
+      appearance: none;
+    }
+
+    .session-center .dialog-search:focus-within {
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 2px var(--primary-soft);
+    }
+
+    .session-center .dialog-search input:focus {
+      outline: none;
+      box-shadow: none;
+    }
+
+    .session-center .dialog-search input {
+      text-overflow: ellipsis;
+    }
+
+    .session-center .session-agent-filter {
+      overflow-x: auto;
+      scrollbar-width: thin;
+    }
+
+    .session-agent-filter button {
+      flex: none;
+      white-space: nowrap;
+    }
+
+    .session-center .session-list {
+      min-height: 0;
+    }
+
+    .session-center .session-row.keyboard-current {
+      background: var(--primary-soft);
+      box-shadow: inset 2px 0 var(--color-primary);
+    }
+
+    .session-center .session-row.keyboard-current .resume-button:enabled {
+      border-color: var(--color-primary);
+    }
+
+    .session-error span {
+      overflow-wrap: anywhere;
+      max-height: 4.5em;
+      overflow-y: auto;
+    }
+
+    .session-center .dialog-empty {
+      min-height: min(100%, 220px);
+      padding: 16px;
+    }
+
+    .empty-actions,
+    .empty-actions button,
+    .session-shortcuts,
+    .session-shortcuts > span {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .empty-actions {
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .empty-actions:not(:empty) {
+      margin-top: 14px;
+    }
+
+    .empty-actions button {
+      min-height: 30px;
+      padding: 4px 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-field);
+      color: var(--text-secondary);
+      background: var(--surface-2);
+      font-size: var(--ui-text-11);
+    }
+
+    .session-shortcuts {
+      gap: 11px;
+      color: var(--text-muted);
+      font-size: var(--ui-text-10);
+    }
+
+    .session-shortcuts kbd {
+      padding: 2px 4px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-selector);
+      background: var(--surface-inset);
+      color: var(--text-secondary);
+      font: var(--ui-text-10)/1 var(--mono);
+    }
+
+    .session-center > .session-footer {
+      flex: none;
+      padding-block: 8px;
+    }
+
+    @media (min-width: 721px) {
+      .session-center .session-toolbar {
+        grid-template-columns: minmax(185px, 1fr) minmax(0, auto) auto 30px;
+      }
+    }
+
+    @media (max-width: 1100px) {
+      .session-center .agent-health-strip {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        flex: none;
+      }
+
+      .session-center .agent-health {
+        flex: none;
+        max-width: 180px;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .session-center > header {
+        padding-inline: 10px;
+      }
+
+      .session-center .session-toolbar {
+        gap: 6px;
+      }
+
+      .session-center .session-row {
+        padding-inline: 10px;
+        gap: 7px;
+      }
+
+      .session-center .resume-button {
+        max-width: 28vw;
+        white-space: normal;
+        min-height: 32px;
+        height: auto;
+        padding: 5px 7px;
+        overflow-wrap: anywhere;
+      }
+
+      .session-center > .session-footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        padding: 7px 10px;
+        gap: 6px;
+      }
+
+      .session-shortcuts {
+        gap: 7px;
+        flex-wrap: wrap;
+      }
+
+      .session-shortcuts > span {
+        gap: 3px;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .session-center .title-icon {
+        display: none;
+      }
+
+      .session-center .dialog-title h2 {
+        font-size: var(--ui-text-13);
+      }
+    }
+
+    @media (pointer: coarse) {
+      .session-shortcuts { display: none; }
+    }
+
+    .session-copy > .session-location,
+    .session-account {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      gap: 6px;
+    }
+
+    .session-account {
+      flex: 0 1 auto;
+      max-width: 44%;
+      padding-right: 7px;
+      border-right: 1px solid var(--border-strong);
+      gap: 4px;
+      color: var(--text-secondary);
+      font: 550 var(--ui-text-10)/1.3 var(--sans);
+    }
+
+    .session-account bdi,
+    .session-path {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  `,
 })
 export class SessionCenterDialogComponent {
   private readonly i18n = inject(I18nService);
+  protected readonly readOnly = inject(RemoteConnectionService).readOnly;
   readonly installation = input<AgentInstallation | null>(null);
   readonly codexInstallation = input<AgentInstallation | null>(null);
   readonly openCodeInstallation = input<AgentInstallation | null>(null);
@@ -356,13 +652,29 @@ export class SessionCenterDialogComponent {
   readonly sessionLaunchProfiles = input<(nativeSessionId: string) => SessionLaunchProfiles>(
     () => null,
   );
+  readonly resumeHandler = input<(value: ResumeSessionValue) => Promise<boolean>>();
   readonly refreshed = output<string | undefined>();
+  readonly promptLibraryRequested = output<void>();
   readonly resumed = output<ResumeSessionValue>();
 
   protected readonly search = signal('');
+  protected readonly debouncedSearch = signal('');
+  protected readonly searchPending = computed(() => this.search() !== this.debouncedSearch());
+  protected readonly searchFocused = signal(false);
+  private readonly searchBox = viewChild.required<ElementRef<HTMLInputElement>>('searchBox');
+  private readonly sessionList = viewChild.required<ElementRef<HTMLElement>>('sessionList');
   protected readonly onlyWorkspace = linkedSignal(() => !!this.projectPath());
   protected readonly agentFilter = signal<SessionAgentFilter>('all');
+  protected readonly hasFilters = computed(
+    () => !!this.search().trim() || this.agentFilter() !== 'all',
+  );
   protected readonly pendingResumeSession = signal<AgentSession | null>(null);
+  protected readonly resuming = signal(false);
+  // Null before a retry is needed, empty for a declined launch with no additional detail.
+  protected readonly resumeError = signal<string | null>(null);
+  private readonly accountsById = computed(
+    () => new Map(this.accountProfiles().map((account) => [account.id, account])),
+  );
   protected readonly agentFilters = AGENT_FILTERS;
   protected readonly installationMap = computed<Record<NativeAgentType, AgentInstallation | null>>(
     () => ({
@@ -384,9 +696,33 @@ export class SessionCenterDialogComponent {
       installation: this.installationOf(entry.agentType),
     })),
   );
-  /** Counted per Agent from the one description of them, so a new Agent needs no edit here. */
+  // Build searchable text lazily, once per scan. Repeated keystrokes only check substrings.
+  private readonly searchText = computed(() =>
+    this.sessions().map((session) =>
+      [
+        session.title,
+        session.projectPath,
+        session.branch,
+        session.modelName,
+        session.nativeSessionId,
+        session.codexSubagent?.parentSessionId,
+        session.accountProfileId,
+        this.sourceAccount(session),
+        this.agentLabel(session),
+        session.agentType,
+        session.agentType === 'antigravity' ? 'agy' : '',
+      ].join(' ').replaceAll('\\', '/').toLocaleLowerCase(),
+    ),
+  );
+  private readonly matches = computed(() => {
+    const query = this.debouncedSearch().trim().replaceAll('\\', '/').toLocaleLowerCase();
+    if (!query) return this.sessions();
+    const keywords = query.split(/\s+/);
+    const text = this.searchText();
+    return this.sessions().filter((_, index) => keywords.every((word) => text[index].includes(word)));
+  });
   protected readonly sessionCounts = computed(() => {
-    const sessions = this.sessions();
+    const sessions = this.matches();
     const counts = { all: sessions.length } as Record<SessionAgentFilter, number>;
     for (const { agentType } of AGENT_PRESENTATIONS) {
       counts[agentType] = sessions.filter((session) => session.agentType === agentType).length;
@@ -394,27 +730,10 @@ export class SessionCenterDialogComponent {
     return counts;
   });
   protected readonly filteredSessions = computed(() => {
-    const query = this.debouncedSearch().trim().toLocaleLowerCase();
     const agentFilter = this.agentFilter();
-    return this.sessions().filter((session) => {
-      if (agentFilter !== 'all' && session.agentType !== agentFilter) {
-        return false;
-      }
-      if (!query) {
-        return true;
-      }
-      return [
-        session.title,
-        session.projectPath,
-        session.branch,
-        session.modelName,
-        session.nativeSessionId,
-        session.codexSubagent?.parentSessionId,
-        this.agentLabel(session),
-      ]
-        .filter(Boolean)
-        .some((value) => value!.toLocaleLowerCase().includes(query));
-    });
+    return agentFilter === 'all'
+      ? this.matches()
+      : this.matches().filter((session) => session.agentType === agentFilter);
   });
 
   private readonly codexSessionsByAccount = computed(() => {
@@ -438,9 +757,12 @@ export class SessionCenterDialogComponent {
    */
   private static readonly INITIAL_VISIBLE_ROWS = 80;
   private static readonly ROW_INCREMENT = 80;
-  protected readonly visibleSessionCount = signal(
-    SessionCenterDialogComponent.INITIAL_VISIBLE_ROWS,
-  );
+  protected readonly visibleSessionCount = linkedSignal<number>(() => {
+    this.debouncedSearch();
+    this.agentFilter();
+    this.onlyWorkspace();
+    return SessionCenterDialogComponent.INITIAL_VISIBLE_ROWS;
+  });
   protected readonly visibleSessions = computed(() =>
     this.filteredSessions().slice(0, this.visibleSessionCount()),
   );
@@ -452,35 +774,19 @@ export class SessionCenterDialogComponent {
   protected loadMoreSessions(): void {
     this.visibleSessionCount.update((count) => count + SessionCenterDialogComponent.ROW_INCREMENT);
   }
-  /**
-   * Reset the visible-row window whenever the filter changes; otherwise a narrowed result can
-   * still show the old "load more" tail that no longer exists.
-   */
-  private resetVisibleRows = effect(() => {
-    // Touch the signals so this effect re-runs whenever the user types in the search field or
-    // picks a different agent filter.
-    this.search();
+  // Keep a cursor by full account-qualified row ID even if a rescan reorders the list.
+  private readonly cursor = linkedSignal<string | null>(() => {
+    this.debouncedSearch();
     this.agentFilter();
-    this.visibleSessionCount.set(SessionCenterDialogComponent.INITIAL_VISIBLE_ROWS);
+    this.onlyWorkspace();
+    return null;
   });
-
-  /**
-   * The filter pipeline reads `search` directly to keep the input responsive, but with 2k+
-   * sessions a 1ms keystroke can take 4 seconds to filter. Mirror `search` into a debounced
-   * signal so the filter only re-runs after the user stops typing for 150ms; the input itself
-   * shows the un-debounced value.
-   */
-  protected readonly debouncedSearch = signal('');
-  private debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private rescheduleDebounce = effect(() => {
-    const next = this.search();
-    if (this.debounceTimer !== null) {
-      clearTimeout(this.debounceTimer);
-    }
-    this.debounceTimer = setTimeout(() => {
-      this.debouncedSearch.set(next);
-      this.debounceTimer = null;
-    }, 150);
+  protected readonly activeIndex = computed(() => {
+    if (!this.searchFocused() || this.searchPending() || this.busy()) return -1;
+    const rows = this.visibleSessions();
+    const id = this.cursor();
+    if (id) return rows.findIndex((session) => session.id === id);
+    return rows.length && this.debouncedSearch().trim() ? 0 : -1;
   });
 
   protected readonly emptyTitle = computed(() => {
@@ -496,25 +802,106 @@ export class SessionCenterDialogComponent {
     if (this.agentFilter() === 'opencode') {
       return this.i18n.t('session.noOpenCode');
     }
+    if (this.agentFilter() !== 'all') return this.i18n.t('session.noMatch');
     return this.i18n.t(this.onlyWorkspace() ? 'session.noWorkspace' : 'session.noLocal');
   });
   protected readonly emptyDescription = computed(() =>
-    runtimeMode() === 'preview'
-      ? this.i18n.t('preview.notice')
-      : this.search().trim()
-        ? this.i18n.t('session.tryFilters')
+    this.hasFilters()
+      ? this.i18n.t('session.tryFilters')
+      : runtimeMode() === 'preview'
+        ? this.i18n.t('preview.notice')
         : this.onlyWorkspace()
           ? this.i18n.t('session.showOtherProjects')
           : this.i18n.t('session.verifyCli'),
   );
 
   constructor() {
-    afterNextRender(() => this.refresh());
-    // Both `effect()` instances subscribe to filter signals and reset the visible row window or
-    // debounce the search; registering them as field initialisers keeps them alive even though
-    // their values are otherwise unused.
-    this.resetVisibleRows;
-    void this.rescheduleDebounce;
+    afterNextRender(() => {
+      this.refresh();
+      if (window.innerWidth > 720 && !window.matchMedia?.('(pointer: coarse)').matches) {
+        this.focusSearch();
+      }
+    });
+    effect((onCleanup) => {
+      const next = this.search();
+      if (!next.trim()) {
+        this.debouncedSearch.set(next);
+        return;
+      }
+      const timer = setTimeout(() => this.debouncedSearch.set(next), 150);
+      onCleanup(() => clearTimeout(timer));
+    });
+    effect(() => {
+      const index = this.activeIndex();
+      if (index < 0) return;
+      const list = this.sessionList().nativeElement;
+      // A new page may still be rendering when the cursor crosses the page boundary.
+      queueMicrotask(() => {
+        if (this.activeIndex() !== index) return;
+        list.querySelector<HTMLElement>('#session-row-' + index)
+          ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      });
+    });
+  }
+
+  focusSearch(): void {
+    if (this.pendingResumeSession()) return;
+    const input = this.searchBox().nativeElement;
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+
+  protected clearSearch(): void {
+    this.search.set('');
+    this.debouncedSearch.set('');
+    this.focusSearch();
+  }
+
+  protected clearFilters(): void {
+    this.agentFilter.set('all');
+    this.clearSearch();
+  }
+
+  protected showAllProjects(): void {
+    if (this.busy() || !this.onlyWorkspace()) return;
+    this.onlyWorkspace.set(false);
+    this.refresh();
+    this.focusSearch();
+  }
+
+  protected onSearchKey(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (!['ArrowUp', 'ArrowDown', 'Enter', 'Escape'].includes(event.key)) return;
+    if (event.isComposing || event.keyCode === 229) {
+      event.stopPropagation();
+      return;
+    }
+    if (event.key === 'Escape' && !this.search()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      this.clearSearch();
+      return;
+    }
+    if (
+      this.busy() || this.resuming() || this.pendingResumeSession() || this.searchPending() ||
+      this.searchBox().nativeElement.value !== this.debouncedSearch()
+    ) return;
+
+    const index = this.activeIndex();
+    if (event.key === 'Enter') {
+      if (event.repeat || index < 0) return;
+      const target = this.resumeTarget(this.visibleSessions()[index]);
+      if (target) this.openResumePrompt(target);
+      return;
+    }
+    const rows = this.filteredSessions();
+    if (!rows.length) return;
+    const next = event.key === 'ArrowDown'
+      ? Math.min(index + 1, rows.length - 1)
+      : Math.max(index - 1, 0);
+    if (next >= this.visibleSessionCount()) this.loadMoreSessions();
+    this.cursor.set(rows[next].id);
   }
 
   protected filterLabel(filter: SessionAgentFilter): string {
@@ -548,14 +935,52 @@ export class SessionCenterDialogComponent {
     return current;
   }
 
+  protected sourceAccount(session: AgentSession): string {
+    if (!session.accountProfileId) return '';
+    const account = this.accountsById().get(session.accountProfileId);
+    // A deleted profile must not make an old session look like it used today's default.
+    return account?.agentType === session.agentType ? account.name : session.accountProfileId;
+  }
+
   protected openResumePrompt(session: AgentSession): void {
-    if (!this.canResumeSession(session)) return;
+    if (this.readOnly() || this.busy() || this.resuming() || !this.canResumeSession(session)) return;
+    this.resumeError.set(null);
     this.pendingResumeSession.set(session);
   }
 
-  protected confirmResume(value: ResumeSessionValue): void {
+  protected cancelResume(): void {
+    if (this.resuming()) return;
     this.pendingResumeSession.set(null);
-    this.resumed.emit(value);
+    this.resumeError.set(null);
+  }
+
+  protected async confirmResume(value: ResumeSessionValue): Promise<void> {
+    if (
+      this.readOnly() ||
+      this.busy() ||
+      this.resuming() ||
+      value.session !== this.pendingResumeSession()
+    ) return;
+    const handle = this.resumeHandler();
+    if (!handle) {
+      this.cancelResume();
+      this.resumed.emit(value);
+      return;
+    }
+    this.resuming.set(true);
+    this.resumeError.set(null);
+    try {
+      if (await handle(value)) {
+        this.pendingResumeSession.set(null);
+      } else {
+        this.resumeError.set('');
+      }
+    } catch (error) {
+      // The launch handler exposes user-facing messages as Errors. Avoid rendering raw RPC data.
+      this.resumeError.set(error instanceof Error ? error.message : '');
+    } finally {
+      this.resuming.set(false);
+    }
   }
 
   protected installationFor(session: AgentSession): AgentInstallation | null {

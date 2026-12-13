@@ -120,6 +120,14 @@ describe('terminalPasteShortcut', () => {
 });
 
 describe('workbenchShortcut', () => {
+  it('keeps the agent shortcuts Ctrl+P and Ctrl+H separate from the two libraries', () => {
+    for (const [key, action] of [['P', 'openPromptLibrary'], ['h', 'openSessionCenter']]) {
+      expect(workbenchShortcut(keyEvent({ key, ctrlKey: true, shiftKey: true }))).toEqual({ action });
+      expect(workbenchShortcut(keyEvent({ key, ctrlKey: true, shiftKey: false }))).toBeNull();
+      expect(workbenchShortcut(keyEvent({ key, ctrlKey: true, altKey: true }))).toBeNull();
+    }
+  });
+
   it('cycles tabs with Ctrl+Tab, backwards when Shift is held', () => {
     expect(workbenchShortcut(keyEvent({ ctrlKey: true, shiftKey: false }))).toEqual({
       action: 'cycleTab',

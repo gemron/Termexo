@@ -143,6 +143,43 @@ strong {
 .choose:hover {
   text-decoration: underline;
 }
+.scope-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+.scope-field {
+  position: relative;
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+.scope-field app-icon {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.scope-field select {
+  padding-inline-start: 32px;
+}
+.scope-shortcut {
+  border: 0;
+  padding: 5px 0;
+  color: var(--color-primary);
+  font: inherit;
+  background: transparent;
+}
+.scope-shortcut:hover:enabled {
+  text-decoration: underline;
+}
+.scope-shortcut:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
 .terminal-list {
   max-height: clamp(155px, 37dvh, 320px);
   overflow: auto;
@@ -283,6 +320,7 @@ footer .btn-primary:not(:disabled) {
     padding: 11px 8px;
   }
   .btn,
+  .scope-shortcut,
   input[type='text'],
   select {
     min-height: 40px;

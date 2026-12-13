@@ -117,13 +117,136 @@ describe('BatchModelDialogComponent', () => {
     });
   }
 
-  function choose(name: 'agent' | 'model', value: string) {
+  function choose(name: 'agent' | 'model' | 'workspace', value: string) {
     const select = control<HTMLSelectElement>(name);
     expect(Array.from(select.options, (option) => option.value)).toContain(value);
     select.value = value;
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
   }
+
+  it('only shows the filter for multiple workspaces and puts the active workspace first', async () => {
+    const local = target('claude', 'local');
+    const other = {
+      ...target('claude', 'other'),
+      workspaceId: 'elsewhere',
+      workspaceName: 'Other',
+    };
+    fixture.componentRef.setInput('activeWorkspaceId', local.workspaceId);
+    await open('claude', [other, local]);
+    const scope = control<HTMLSelectElement>('workspace');
+    expect(scope.value).toBe('');
+    expect(Array.from(scope.options, (option) => option.value)).toEqual(['', 'work', 'elsewhere']);
+    expect(root.querySelector('input[data-terminal-id]')).toBe(row('local'));
+    const shortcut = control<HTMLButtonElement>('current-workspace');
+    shortcut.focus();
+    shortcut.click();
+    fixture.detectChanges();
+    expect(row('other')).toBeNull();
+    expect(document.activeElement).toBe(shortcut);
+    choose('model', 'official:sonnet');
+    confirm().click();
+    expect(requests[0].targets).toEqual([local]);
+    shortcut.click();
+    fixture.detectChanges();
+    expect(row('other')).not.toBeNull();
+    fixture.componentRef.setInput('targets', [local]);
+    fixture.detectChanges();
+    expect(control('workspace')).toBeNull();
+  });
+
+  it('confines select-all to the current scope and requires fresh consent before including busy terminals again', async () => {
+    const local = target('claude', 'local');
+    const other = {
+      ...target('claude', 'other', { status: 'THINKING' }),
+      workspaceId: 'other',
+      workspaceName: 'Other',
+    };
+    const same = {
+      ...other,
+      terminal: {
+        ...other.terminal,
+        id: 'same',
+        model: 'sonnet',
+        profileId: CLI_NATIVE_PROFILE_ID,
+      },
+    };
+    const differentAgent = target('pi', 'local-pi');
+    const hiddenBusy = target('claude', 'local-busy', { status: 'RUNNING' });
+    await open('claude', [local, hiddenBusy, other, same, differentAgent]);
+    choose('model', 'official:sonnet');
+    row('local-busy').click();
+    fixture.detectChanges();
+    choose('workspace', 'other');
+    expect(
+      Array.from(control<HTMLSelectElement>('agent').options, (option) => option.value),
+    ).toEqual(['claude']);
+    expect(confirm().disabled).toBe(true);
+    control<HTMLButtonElement>('select-all').click();
+    fixture.detectChanges();
+    expect(row('same').checked).toBe(false);
+    confirm().click();
+    expect(requests[0].targets).toEqual([other]);
+    choose('workspace', '');
+    expect(row('local-busy').checked).toBe(false);
+    expect(row('other').checked).toBe(true);
+    confirm().click();
+    expect(requests[1].targets).toEqual([local, other]);
+  });
+
+  it('revalidates a scoped Codex model before other workspaces can join the batch', async () => {
+    const local = target('codex', 'personal', { accountProfileId: 'personal' });
+    const team = {
+      ...target('codex', 'team', { accountProfileId: 'team' }),
+      workspaceId: 'other',
+      workspaceName: 'Team',
+    };
+    loadCodex.mockImplementation(async (account) => catalog('shared', account));
+    await open('codex', [local, team]);
+    await waitForModel('official:shared');
+    choose('workspace', 'work');
+    await waitForModel('official:personal');
+    choose('model', 'official:personal');
+    confirm().click();
+    expect(requests[0].targets).toEqual([local]);
+    choose('workspace', '');
+    expect(confirm().disabled).toBe(true);
+    await waitForModel('official:shared');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(modelIds()).not.toContain('official:personal');
+      expect(control<HTMLSelectElement>('model').value).toBe('');
+    });
+    choose('model', 'official:shared');
+    confirm().click();
+    expect(requests[1].targets).toEqual([local, team]);
+  });
+
+  it('keeps retries and empty workspace scopes isolated after live targets disappear', async () => {
+    const local = target('claude', 'local');
+    const other = { ...target('claude', 'other'), workspaceId: 'other', workspaceName: 'Other' };
+    await open('claude', [local, other]);
+    choose('model', 'official:sonnet');
+    fixture.componentRef.setInput(
+      'failures',
+      new Map([
+        ['local', 'Local failure'],
+        ['other', 'Other failure'],
+      ]),
+    );
+    fixture.detectChanges();
+    const retryLabel = confirm().textContent.trim();
+    choose('workspace', 'other');
+    expect(confirm().textContent.trim()).toBe(retryLabel);
+    expect(root.textContent).not.toContain('Local failure');
+    confirm().click();
+    expect(requests[0].targets).toEqual([other]);
+    fixture.componentRef.setInput('targets', [local]);
+    fixture.detectChanges();
+    expect(control<HTMLSelectElement>('workspace').value).toBe('other');
+    expect(row('local')).toBeNull();
+    expect(confirm().disabled).toBe(true);
+  });
 
   function typeModel(value: string) {
     const input = control<HTMLInputElement>('custom');

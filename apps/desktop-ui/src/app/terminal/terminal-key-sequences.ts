@@ -97,6 +97,8 @@ const MAX_DIRECT_TAB_INDEX = 9;
 /** A tab action the workbench performs instead of the focused terminal consuming the key. */
 export type WorkbenchShortcut =
   | { readonly action: 'openTabSwitcher' }
+  | { readonly action: 'openSessionCenter' }
+  | { readonly action: 'openPromptLibrary' }
   /** Moves the selection `delta` tabs along the strip, wrapping at both ends. */
   | { readonly action: 'cycleTab'; readonly delta: -1 | 1 }
   /** Moves the active terminal itself `delta` positions along the strip. */
@@ -118,6 +120,8 @@ export function workbenchShortcut(event: KeyLike): WorkbenchShortcut | null {
 
   if (event.ctrlKey && !event.altKey) {
     if (event.shiftKey && event.key === ' ') return { action: 'openTabSwitcher' };
+    if (event.shiftKey && event.key.toLowerCase() === 'h') return { action: 'openSessionCenter' };
+    if (event.shiftKey && event.key.toLowerCase() === 'p') return { action: 'openPromptLibrary' };
     if (event.key === 'Tab') {
       return { action: 'cycleTab', delta: event.shiftKey ? -1 : 1 };
     }

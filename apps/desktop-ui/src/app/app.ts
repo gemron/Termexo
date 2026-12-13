@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import './core/i18n/terminal-switcher.i18n';
 import './core/i18n/session-resume.i18n';
 import './core/i18n/workspace-tools.i18n';
 import { RemoteReadOnlyViewComponent } from './remote/remote-read-only-view';
@@ -70,7 +71,7 @@ import {
   TERMINAL_STATUS_META,
 } from './core/models/workspace.models';
 import type { HandoffPackage, HandoffRecord } from './core/models/handoff';
-import type { PromptAsset } from './core/models/prompt-assets';
+import { MAX_PROMPT_BYTES, redactSensitiveContent, type PromptAsset } from './core/models/prompt-assets';
 import type { RepositoryTarget } from './core/models/git.models';
 import { createId } from './core/models/identifiers';
 
@@ -207,8 +208,10 @@ import {
 } from './terminal/terminal-font';
 import { TerminalInputStatusTracker } from './terminal/terminal-input-status';
 import { AGENT_INTERRUPT_SEQUENCE, workbenchShortcut } from './terminal/terminal-key-sequences';
+import { quickKeySequence } from './terminal/terminal-quick-key-sequences';
 import {
   layoutTerminalCapacity,
+  quickTerminalTabs,
   resolveVisibleTerminalIds,
   revealTerminalInLayout,
 } from './terminal/terminal-visibility';
@@ -234,8 +237,9 @@ type SidebarResizeTarget = 'workspace' | 'inspector';
 type WorkspaceTool = 'common-actions' | 'tasks' | 'git' | 'sessions';
 type OpenWorkspaceTool = { workspaceId: string | null; tool: WorkspaceTool };
 type WorkspaceView = 'terminal' | 'preview' | WorkspaceTool;
+type TabScope = 'current' | 'all' | 'attention';
 type WorkbenchTab =
-  | { view: 'terminal'; id: string; terminal: TerminalSession }
+  | { view: 'terminal'; id: string; terminal: TerminalSession; workspaceId: string; workspaceName: string }
   | { view: 'preview'; id: string; preview: ProjectPreviewSession }
   | { view: WorkspaceTool; id: WorkspaceTool };
 
@@ -487,6 +491,21 @@ export class App {
     return this.openedWorkspaceTools().filter((tab) => tab.workspaceId === workspaceId);
   });
   protected readonly workspaceToolTabs = WORKSPACE_TOOL_TABS;
+  private readonly tabStrip = viewChild<ElementRef<HTMLElement>>('tabStrip');
+  private readonly sessionCenter = viewChild<SessionCenterDialogComponent>('sessionCenter');
+  private readonly toolSlots = viewChildren<ElementRef<HTMLElement>>('toolSlot');
+  private readonly terminalStripWidth = signal(0);
+  private readonly recentTerminalIds = signal<string[]>([]);
+  protected readonly quickTabs = computed(() => {
+    const workspace = this.state.activeWorkspace();
+    const activeId = this.activeTerminalId();
+    if (!workspace || !activeId || this.workspaceView() !== 'terminal' ||
+        this.multiPaneTerminalView() || this.terminalFocusMode() || this.phoneLayout()) return null;
+    return quickTerminalTabs(
+      workspace.terminals, activeId, this.recentTerminalIds(),
+      this.terminalStripWidth(), this.appearance.value().size,
+    );
+  });
   protected readonly activeTabActions = viewChild<ElementRef<HTMLButtonElement>>('activeTabActions');
   private readonly tabMenuTrigger = viewChild<ElementRef<HTMLButtonElement>>('tabMenuTrigger');
   private readonly recentsDialog = viewChild<ElementRef<HTMLElement>>('recentsDialog');
@@ -502,9 +521,11 @@ export class App {
   private readonly tabRenameInput = viewChild<ElementRef<HTMLInputElement>>('tabRenameInput');
   private readonly workbenches = viewChildren(TerminalWorkbenchComponent);
   protected readonly workbenchTabs = computed<WorkbenchTab[]>(() => {
-    const terminals = (this.state.activeWorkspace()?.terminals ?? []).map((terminal) => ({
+    const workspace = this.state.activeWorkspace();
+    const terminals = workspace?.terminals.map((terminal) => ({
       view: 'terminal' as const, id: terminal.id, terminal,
-    }));
+      workspaceId: workspace.id, workspaceName: workspace.name,
+    })) ?? [];
     if (this.terminalFocusMode()) return terminals;
     return [
       ...terminals,
@@ -560,10 +581,20 @@ export class App {
       }
     }
 
-    // Any enabled workspace tool (常用操作 / 任务 / Git / 会话中心) stays pinned on the tab bar.
+    const quick = this.quickTabs();
+    // In the inline layout reserve space for the current title and its actions. Excess pins
+    // remain available in the switcher without changing their saved pin or order.
+    const inline = !multiPane && activeTab.view === 'terminal' && !quick;
+    let pinSlots = inline ? (this.terminalStripWidth() >= 470 ? 1 : 0) : Infinity;
     for (const tab of tabs) {
-      if (tab.view === 'terminal' ? tab.terminal.tabPinned : tab.view !== 'preview') {
-        visible.add(this.workbenchTabId(tab.view, tab.id));
+      if (tab.view === 'preview') continue;
+      const key = this.workbenchTabId(tab.view, tab.id);
+      if (visible.has(key)) continue;
+      if (tab.view !== 'terminal' || quick?.ids.has(tab.id)) {
+        visible.add(key);
+      } else if (!quick && tab.terminal.tabPinned && pinSlots > 0) {
+        visible.add(key);
+        pinSlots--;
       }
     }
 
@@ -627,22 +658,59 @@ export class App {
     source: this.tabMenuOpen,
     computation: () => '',
   });
+  protected readonly otherTerminalCount = computed(() => this.state.workspaces()
+    .reduce((count, workspace) => count + (workspace.id === this.workspaceTabScope() ? 0 : workspace.terminals.length), 0));
+  protected readonly attentionNotices = computed(() => this.globalTerminalNotices().filter(isAttentionNotice));
+  private readonly chosenTabScope = linkedSignal<TabScope | null>(() => {
+    this.tabMenuOpen();
+    return null;
+  });
+  protected readonly tabScope = computed<TabScope>(() => this.chosenTabScope() ??
+    (this.otherTerminalCount() && (this.tabQuery().trim() || this.workbenchTabs().length < 2) ? 'all' : 'current'));
+  protected readonly tabScopesVisible = computed(() =>
+    !!this.otherTerminalCount() || !!this.attentionNotices().length || this.tabScope() !== 'current');
+  protected readonly tabScopes = ['current', 'all', 'attention'] as const;
+  private readonly allPickerTabs = computed<WorkbenchTab[]>(() => [
+    ...this.workbenchTabs(),
+    ...this.state.workspaces().filter(workspace => workspace.id !== this.workspaceTabScope())
+      .flatMap(workspace => workspace.terminals.map(terminal => ({
+        view: 'terminal' as const, id: terminal.id, terminal,
+        workspaceId: workspace.id, workspaceName: workspace.name,
+      }))),
+  ]);
+  private readonly scopedPickerTabs = computed(() => {
+    const scope = this.tabScope();
+    if (scope === 'current') return this.workbenchTabs();
+    const all = this.allPickerTabs();
+    if (scope === 'all') return all;
+    const terminals = new Map(all.filter(tab => tab.view === 'terminal').map(tab => [tab.id, tab]));
+    return this.attentionNotices().flatMap(notice => {
+      const tab = terminals.get(notice.terminalId);
+      return tab && tab.workspaceId === notice.workspaceId ? [tab] : [];
+    });
+  });
   protected readonly tabPickerItems = computed(() => {
     const query = this.tabQuery().trim().toLocaleLowerCase();
-    const candidates = this.workbenchTabs();
+    const candidates = this.scopedPickerTabs();
     if (!query) return candidates;
-
-    return candidates.filter((tab) => {
-      const label = tab.view === 'terminal' ? tab.terminal.name
-        : tab.view === 'preview' ? tab.preview.title()
-        : this.i18n.t(WORKSPACE_TOOL_TABS[tab.view].label);
-      return label.toLocaleLowerCase().includes(query);
+    const words = query.split(/\s+/);
+    return candidates.filter(tab => {
+      const fields = tab.view === 'terminal'
+        ? [tab.terminal.name, tab.workspaceName, tab.terminal.agentType, AGENT_LABELS[tab.terminal.agentType],
+          tab.terminal.model, tab.terminal.branch, tab.terminal.workingDirectory, this.statusLabel(tab.terminal.status)]
+        : [tab.view === 'preview' ? tab.preview.title() : this.i18n.t(WORKSPACE_TOOL_TABS[tab.view].label)];
+      const text = fields.join(' ').toLocaleLowerCase();
+      return words.every(word => text.includes(word));
     });
   });
   protected readonly recentsFocusIndex = linkedSignal({
-    source: () => ({ open: this.tabMenuOpen(), query: this.tabQuery(), items: this.tabPickerItems() }),
-    computation: ({ open, query, items }, previous): number => {
+    source: () => ({ open: this.tabMenuOpen(), query: this.tabQuery(), scope: this.tabScope(), items: this.tabPickerItems() }),
+    computation: ({ open, query, scope, items }, previous): number => {
       if (!open || !previous?.source.open) return Math.max(0, untracked(this.activeWorkbenchTabIndex));
+      if (previous.source.scope !== scope && scope === 'attention') {
+        return Math.max(0, items.findIndex(tab => tab.id !== untracked(this.activeTerminalId)));
+      }
+      if (previous.source.scope !== scope) return 0;
       if (previous.source.query !== query) return 0;
       const focused = previous.source.items[previous.value];
       if (!focused) return 0;
@@ -657,8 +725,11 @@ export class App {
   private readonly recentsPeekMode = signal<'pointer' | 'keyboard' | null>(null);
   protected readonly recentsPreviewDirection = signal<-1 | 0 | 1>(0);
   private readonly recentsPreviewId = computed(() => {
-    if (this.tabSwitcherStyle() !== 'stack') return null;
+    if (!this.tabMenuOpen()) return null;
     const tab = this.recentsPreviewTab();
+    if (this.tabSwitcherStyle() === 'split') {
+      return this.tabScope() !== 'current' && tab?.view === 'terminal' ? tab.id : null;
+    }
     return this.tabMenuOpen() && this.recentsPeekMode() && this.workspaceView() === 'terminal' &&
       !this.draggedTerminalId() && tab?.view === 'terminal' && tab.id !== this.activeTerminalId()
       ? tab.id
@@ -669,6 +740,10 @@ export class App {
     screen: TerminalScreenSnapshot | null;
     loading: boolean;
   } | null>(null);
+  private readonly recentsPreviewWorkspace = computed(() => {
+    const tab = this.recentsPreviewTab();
+    return tab?.view === 'terminal' ? tab.workspaceId : null;
+  });
   protected readonly terminalSwitcherStack = computed<TerminalStackTab[]>(() => {
     if (!this.tabMenuOpen() || this.tabSwitcherStyle() !== 'stack' || this.workspaceView() !== 'terminal') {
       return [];
@@ -676,7 +751,7 @@ export class App {
     const activeId = this.activeTerminalId();
     const focused = this.recentsPreviewTab();
     const focusedId = focused?.view === 'terminal' ? focused.id : null;
-    return this.workbenchTabs()
+    return this.scopedPickerTabs()
       .filter((tab): tab is Extract<WorkbenchTab, { view: 'terminal' }> => tab.view === 'terminal')
       .map((tab) => ({
         id: tab.id,
@@ -690,17 +765,17 @@ export class App {
   protected readonly terminalPreviewPage = computed<TerminalPreviewPage | null>(() => {
     if (this.tabSwitcherStyle() !== 'stack') return null;
     const snapshot = this.recentsSnapshot();
-    if (!this.recentsPreviewId() || !snapshot) return null;
-    const tabs = this.workbenchTabs();
+    if (!snapshot || snapshot.id !== this.recentsPreviewId()) return null;
+    const tabs = this.scopedPickerTabs();
     const index = tabs.findIndex((tab) => tab.view === 'terminal' && tab.id === snapshot.id);
     const tab = tabs[index];
     if (tab?.view !== 'terminal') return null;
     return {
       id: tab.id,
-      title: tab.terminal.name,
+      title: this.tabScope() === 'current' ? tab.terminal.name : tab.workspaceName + ' · ' + tab.terminal.name,
       agent: tab.terminal.agentType,
       index,
-      activeIndex: this.activeWorkbenchTabIndex(),
+      activeIndex: tabs.findIndex(item => item === this.activeWorkbenchTab()),
       screen: snapshot.screen,
       loading: snapshot.loading,
     };
@@ -737,7 +812,31 @@ export class App {
   protected readonly kimiLaunchOpen = signal(false);
   protected readonly launchingKimi = signal(false);
   protected readonly remoteHostsOpen = signal(false);
-  protected readonly promptLibraryOpen = signal(false);
+  // Pin the library to what the user opened. A background switch must never retarget a paste.
+  protected readonly promptLibraryOpen = signal<{
+    workspaceId: string;
+    terminalId?: string;
+    revision?: number;
+  } | null>(null);
+  protected readonly canSavePrompt = computed(() =>
+    !!this.promptLibraryOpen() && !this.remoteConnection.readOnly() &&
+    this.promptLibraryOpen()?.workspaceId === this.state.activeWorkspace()?.id,
+  );
+  protected readonly promptTarget = computed(() => {
+    const source = this.promptLibraryOpen();
+    const terminal = this.state.activeTerminal();
+    if (!this.canSavePrompt() || !source || !terminal || terminal.id !== source.terminalId ||
+        (terminal.runtimeRevision ?? 0) !== source.revision || terminal.agentType === 'shell' ||
+        terminal.accountLogin || this.state.hasTerminalExited(terminal.id) ||
+        ['STARTING', 'STOPPED', 'DISCONNECTED', 'FAILED', 'WAITING_APPROVAL'].includes(terminal.status)) {
+      return null;
+    }
+    return terminal;
+  });
+  protected readonly promptTargetHasDraft = computed(() => {
+    const target = this.promptTarget();
+    return !!target && this.promptAssets.hasDraft(target.id);
+  });
   /** Empty until the shell reports it, and in browser preview, where there is no packaged build. */
   protected readonly appVersion = signal('');
   /** Login terminal id to the account it signs in, so its exit can refresh that account. */
@@ -750,6 +849,7 @@ export class App {
     previousProfiles: SessionLaunchProfiles;
   } | null>(null);
   protected readonly terminalHandoffStarting = signal(false);
+  protected readonly terminalHandoffError = signal<string | null>(null);
   protected readonly settingsOpen = signal(false);
   protected readonly settingsInitialTab = signal<SettingsTab>('diagnostics');
   protected readonly settingsInitialModelProfileId = signal('');
@@ -925,6 +1025,9 @@ export class App {
   protected readonly activePromptAssets = computed(() =>
     this.promptAssets.forWorkspace(this.state.activeWorkspace()?.id ?? ''),
   );
+  protected readonly libraryAssets = computed(() =>
+    this.promptAssets.forWorkspace(this.promptLibraryOpen()?.workspaceId ?? ''),
+  );
   protected readonly activeHandoffRecords = computed(() =>
     this.handoffs.forWorkspace(this.state.activeWorkspace()?.id ?? ''),
   );
@@ -1029,6 +1132,26 @@ export class App {
 
   constructor() {
     effect(() => {
+      // Only committed selections update recency. Hover previews and running tasks never reorder tabs.
+      const id = this.activeTerminalId();
+      if (id) this.recentTerminalIds.update(ids =>
+        ids[0] === id ? ids : [id, ...ids.filter(other => other !== id).slice(0, 63)]);
+    });
+    effect((onCleanup) => {
+      const strip = this.tabStrip()?.nativeElement;
+      if (!strip || typeof ResizeObserver === 'undefined') return;
+      const tools = this.toolSlots().map(slot => slot.nativeElement);
+      const observer = new ResizeObserver(() => {
+        const width = strip.clientWidth;
+        const gap = parseFloat(getComputedStyle(strip).columnGap) || 0;
+        const toolsWidth = tools.reduce((sum, tool) => sum + tool.offsetWidth + gap, 0);
+        this.terminalStripWidth.set(Math.max(0, width - toolsWidth));
+      });
+      observer.observe(strip);
+      for (const tool of tools) observer.observe(tool);
+      onCleanup(() => observer.disconnect());
+    });
+    effect(() => {
       const color = this.state.activeWorkspace()?.themeColor;
       untracked(() => this.appearance.setWorkspaceColor(color));
     });
@@ -1047,7 +1170,7 @@ export class App {
     });
     effect((onCleanup) => {
       const terminalId = this.recentsPreviewId();
-      const workspaceId = this.workspaceTabScope();
+      const workspaceId = terminalId ? this.recentsPreviewWorkspace() : null;
       if (!terminalId || !workspaceId) {
         this.recentsSnapshot.set(null);
         return;
@@ -1074,7 +1197,7 @@ export class App {
           reading = true;
           update(null, true);
           const themeColor = this.appearance.useWorkspaceAccent()
-            ? this.state.activeWorkspace()?.themeColor
+            ? this.state.workspaces().find(workspace => workspace.id === workspaceId)?.themeColor
             : undefined;
           const theme = createTerminalTheme(themeColor, this.appearance.theme());
           // Brief highlights still get a page, but only settled ones ask the host for output.
@@ -1102,7 +1225,8 @@ export class App {
       });
     });
     effect((onCleanup) => {
-      const open = this.tabMenuOpen() && this.tabSwitcherStyle() === 'split';
+      // Outside the current workspace only the highlighted terminal may fetch a snapshot.
+      const open = this.tabMenuOpen() && this.tabSwitcherStyle() === 'split' && this.tabScope() === 'current';
       const workspaceId = this.workspaceTabScope();
       if (!open || !workspaceId) {
         return;
@@ -2153,6 +2277,7 @@ export class App {
   protected openTerminalHandoff(terminalId: string): void {
     const terminal = this.activeAgentTerminals().find((item) => item.id === terminalId);
     if (!terminal || terminal.accountLogin) return;
+    this.terminalHandoffError.set(null);
     this.terminalHandoff.set({
       session: {
         terminalId,
@@ -2170,12 +2295,17 @@ export class App {
   protected async confirmTerminalHandoff(value: ResumeSessionValue): Promise<void> {
     if (this.terminalHandoffStarting()) return;
     this.terminalHandoffStarting.set(true);
+    this.terminalHandoffError.set(null);
     try {
       if (await this.resumeAgent(value)) this.terminalHandoff.set(null);
+    } catch (error) {
+      this.terminalHandoffError.set(this.errorMessage(error));
     } finally {
       this.terminalHandoffStarting.set(false);
     }
   }
+
+  protected readonly resumeFromCenter = (value: ResumeSessionValue) => this.resumeAgent(value);
 
   protected async resumeAgent(value: ResumeSessionValue): Promise<boolean> {
     const workspace = this.state.activeWorkspace();
@@ -2206,8 +2336,7 @@ export class App {
         ? workspace.terminals.find((terminal) => terminal.id === session.terminalId)
         : undefined;
     if (!history && (!source || source.agentType !== sourceAgent || source.accountLogin)) {
-      this.showToast(this.i18n.t('handoff.noAgent'), 'attention');
-      return false;
+      throw new Error(this.i18n.t('handoff.noAgent'));
     }
 
     const isProfileAgent = targetAgent === 'claude' || targetAgent === 'codex';
@@ -2418,8 +2547,8 @@ export class App {
       return Boolean(terminal);
     } catch (error) {
       this.agentStartup.cancel(terminalId);
-      this.showToast(this.errorMessage(error), 'error');
-      return false;
+      // Both callers keep their dialog open. A global toast would cover retry on small screens.
+      throw new Error(redactSensitiveContent(this.errorMessage(error)).content);
     } finally {
       launching.set(false);
     }
@@ -2813,25 +2942,53 @@ export class App {
   }
 
   protected openPromptLibrary(): void {
-    this.promptLibraryOpen.set(true);
+    const workspace = this.state.activeWorkspace();
+    if (!workspace || this.promptLibraryOpen() || this.remoteConnection.readOnly()) return;
+    const terminal = this.state.activeTerminal();
+    this.promptLibraryOpen.set({
+      workspaceId: workspace.id,
+      terminalId: terminal?.id,
+      revision: terminal?.runtimeRevision ?? 0,
+    });
   }
 
-  protected async usePromptAsset(asset: PromptAsset): Promise<void> {
-    const workspace = this.state.activeWorkspace();
-    const terminal = this.state.activeTerminal();
-    if (!workspace || !terminal || terminal.agentType === 'shell') {
-      this.showToast(this.i18n.t('prompt.noAgent'), 'attention');
-      return;
-    }
-    try {
-      this.rememberPromptDraft(workspace, terminal, asset.content);
-      await this.deliverTerminalPrompt(terminal.id, asset.content, false);
-      this.promptLibraryOpen.set(false);
-      this.showToast(this.i18n.t('prompt.restored', { name: terminal.name }));
-    } catch (error) {
-      this.showToast(this.errorMessage(error), 'attention');
-    }
+  protected closePromptLibrary(): void {
+    this.promptLibraryOpen.set(null);
   }
+
+  protected readonly saveLibraryFavorite = async (content: string): Promise<string> => {
+    const workspace = this.state.activeWorkspace();
+    if (!workspace || !this.canSavePrompt()) throw new Error(this.i18n.t('promptLibrary.saveUnavailable'));
+    return this.promptAssets.saveFavorite(workspace, content);
+  };
+
+  protected readonly fillLibraryPrompt = async (content: string): Promise<void> => {
+    const workspace = this.state.activeWorkspace();
+    const terminal = this.promptTarget();
+    if (!workspace || !terminal || !content.trim()) throw new Error(this.i18n.t('promptLibrary.unavailable'));
+    if (new TextEncoder().encode(content).length > MAX_PROMPT_BYTES) {
+      throw new Error(this.i18n.t('promptLibrary.tooLong'));
+    }
+    const source = this.promptLibraryOpen();
+    const writes = terminalPromptWrites(content, false);
+    // Ctrl+U clears only the text before the cursor in readline-style editors.
+    if (this.promptAssets.hasDraft(terminal.id)) writes.unshift(quickKeySequence('end', false));
+    await this.writeTerminalSequence(terminal.id, writes, () => {
+      // The target may close, restart or become read-only between Ctrl+U and the paste.
+      if (this.promptLibraryOpen() !== source || !this.promptTarget() ||
+          this.state.hasTerminalExited(terminal.id)) {
+        throw new Error(this.i18n.t('promptLibrary.unavailable'));
+      }
+    });
+    this.rememberPromptDraft(workspace, terminal, content);
+    if (this.promptLibraryOpen() !== source) return;
+    this.closePromptLibrary();
+    if (this.activeTerminalId() === terminal.id && this.state.activeWorkspace()?.id === workspace.id) {
+      this.selectTerminal(terminal.id);
+      this.focusSelectedTerminal();
+    }
+    this.showToast(this.i18n.t('prompt.restored', { name: terminal.name }));
+  };
 
   protected async togglePromptFavorite(asset: PromptAsset): Promise<void> {
     try {
@@ -3276,12 +3433,21 @@ export class App {
     return 'workspace-tool-tab-' + id;
   }
 
+  protected terminalTabTooltip(tab: Extract<WorkbenchTab, { view: 'terminal' }>): string {
+    const { name, branch, workingDirectory } = tab.terminal;
+    return [tab.workspaceName, name, branch, workingDirectory].filter(Boolean).join(' · ');
+  }
+
   protected selectOverflowTab(tab: WorkbenchTab): void {
-    this.closeTabRecents(false);
     if (tab.view === 'terminal') {
-      this.selectTerminalTab(tab.id);
+      const owner = this.state.workspaces().find(workspace => workspace.id === tab.workspaceId);
+      if (!owner?.terminals.some(item => item.id === tab.id)) return;
+      this.closeTabRecents(false);
+      if (tab.workspaceId === this.workspaceTabScope()) this.selectTerminalTab(tab.id);
+      else this.selectSidebarTerminal({ workspaceId: tab.workspaceId, terminalId: tab.id });
       return;
     }
+    this.closeTabRecents(false);
     this.activateWorkbenchTab(tab);
     if (tab.view === 'preview') {
       window.requestAnimationFrame(() => {
@@ -3430,6 +3596,10 @@ export class App {
   }
 
   protected terminalScreenSnapshot(terminalId: string): TerminalScreenSnapshot | null {
+    if (this.tabScope() !== 'current') {
+      const snapshot = this.recentsSnapshot();
+      return snapshot?.id === terminalId ? snapshot.screen : null;
+    }
     return this.recentsSnapshots()[terminalId] ?? null;
   }
 
@@ -3502,6 +3672,18 @@ export class App {
     this.scrollRecentsRow(next, focusRow, true);
   }
 
+  protected chooseTabScope(scope: TabScope): void {
+    this.endRecentsDrag();
+    this.chosenTabScope.set(scope);
+    this.recentsPreviewDirection.set(0);
+    this.recentsPeekMode.set('keyboard');
+    afterNextRender(() => {
+      if (!this.tabMenuOpen()) return;
+      this.scrollRecentsRow(this.recentsFocusIndex(), false);
+      this.focusTabRecents();
+    }, { injector: this.injector });
+  }
+
   protected searchRecents(value: string): void {
     this.endRecentsDrag();
     this.tabQuery.set(value);
@@ -3533,12 +3715,18 @@ export class App {
 
   private scrollRecentsRow(index: number, focusRow: boolean, smooth = false): void {
     window.requestAnimationFrame(() => {
-      const row = this.recentsDeck()?.nativeElement.querySelectorAll<HTMLElement>('.recents-row')[index];
-      if (!row) return;
+      if (!this.tabMenuOpen() || this.recentsFocusIndex() !== index) return;
+      const deck = this.recentsDeck()?.nativeElement;
+      const row = deck?.querySelectorAll<HTMLElement>('.recents-row')[index];
+      if (!deck || !row) return;
       if (focusRow) row.querySelector<HTMLButtonElement>('.recents-row-select')?.focus({ preventScroll: true });
+      // Held arrows can outrun a smooth scroll. Catch up immediately on long jumps and wraps.
+      const bounds = deck.getBoundingClientRect();
+      const target = row.getBoundingClientRect();
+      const nearby = Math.max(bounds.top - target.top, target.bottom - bounds.bottom) <= target.height * 1.5;
       row.scrollIntoView({
         block: 'nearest',
-        behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
+        behavior: smooth && nearby && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant',
       });
     });
   }
@@ -3915,6 +4103,11 @@ export class App {
 
   protected selectWorkspaceTool(tool: WorkspaceTool): void {
     this.workspaceView.set(tool);
+    if (tool === 'sessions' && !this.phoneLayout()) {
+      // On first open the deferred component focuses its search field once it has rendered.
+      this.sessionCenter()?.focusSearch();
+      return;
+    }
     window.requestAnimationFrame(() => {
       if (this.workspaceView() !== tool) return;
       document.getElementById(this.workbenchTabId(tool, tool))?.focus({ preventScroll: true });
@@ -3963,10 +4156,18 @@ export class App {
         return;
       }
       const target = event.target instanceof HTMLElement ? event.target : null;
+      if (this.tabScopesVisible() && event.altKey && !event.metaKey && !event.shiftKey && !event.ctrlKey) {
+        const scope = this.tabScopes.find((_, index) => event.code === 'Digit' + (index + 1));
+        if (scope) {
+          event.preventDefault();
+          if (!event.repeat) this.chooseTabScope(scope);
+          return;
+        }
+      }
       const highlighted = this.recentsPreviewTab();
       const terminalId = target?.closest<HTMLElement>('[data-recents-terminal]')?.dataset['recentsTerminal'] ??
         (highlighted?.view === 'terminal' ? highlighted.id : undefined);
-      if (terminalId && !event.metaKey && !event.shiftKey) {
+      if (terminalId && this.tabScope() === 'current' && !event.metaKey && !event.shiftKey) {
         if (event.altKey && !event.ctrlKey && event.key.toLowerCase() === 'p') {
           event.preventDefault();
           if (!event.repeat) this.toggleTerminalTabPin(terminalId);
@@ -4023,6 +4224,15 @@ export class App {
     if (this.tabMenuOpen() && !this.recentsHoverOnly) return;
 
     const view = this.workspaceView();
+    if (shortcut.action === 'openSessionCenter' || shortcut.action === 'openPromptLibrary') {
+      if (this.promptLibraryOpen() || (shortcut.action === 'openPromptLibrary' && !this.state.activeWorkspace())) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      this.closeTabRecents(false);
+      if (shortcut.action === 'openSessionCenter') this.openWorkspaceTool('sessions');
+      else this.openPromptLibrary();
+      return;
+    }
     if (shortcut.action === 'moveTab') {
       if (view === 'terminal' && this.moveActiveTerminal(shortcut.delta)) event.preventDefault();
       return;
@@ -6129,6 +6339,7 @@ export class App {
   private async writeTerminalSequence(
     terminalId: string,
     writes: readonly string[],
+    beforeWrite?: () => void,
   ): Promise<void> {
     for (const [index, data] of writes.entries()) {
       if (index > 0) {
@@ -6138,6 +6349,7 @@ export class App {
             : TERMINAL_INPUT_SETTLE_MS,
         );
       }
+      beforeWrite?.();
       await this.writeToTerminal(terminalId, data);
     }
   }

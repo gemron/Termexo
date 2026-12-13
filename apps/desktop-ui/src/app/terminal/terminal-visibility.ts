@@ -5,6 +5,33 @@ import {
   TerminalSession,
 } from '../core/models/workspace.models';
 
+/** Choose membership only. The tab strip renders these IDs in the user's saved order. */
+export function quickTerminalTabs(
+  terminals: readonly Pick<TerminalSession, 'id' | 'tabPinned'>[],
+  activeId: string,
+  recentIds: readonly string[],
+  availableWidth: number,
+  uiSize: number,
+) {
+  // Reserve space for the active terminal's identity and controls without measuring the
+  // changing title, status or model. Compress the group slightly before folding the last pair.
+  const scale = Math.max(0, uiSize - 13);
+  const tabWidth = 128 + scale * 8;
+  const actionsWidth = Math.max(340 + scale * 18, Math.min(392 + scale * 20, availableWidth - 2 * tabWidth));
+  const capacity = Math.min(6, Math.floor((availableWidth - actionsWidth) / tabWidth));
+  if (capacity < 2 || terminals.length < 2) return null;
+
+  const ids = new Set([activeId]);
+  const available = new Set(terminals.map(t => t.id));
+  const add = (id: string) => {
+    if (ids.size < capacity && available.has(id)) ids.add(id);
+  };
+  for (const terminal of terminals) if (terminal.tabPinned) add(terminal.id);
+  for (const id of recentIds) add(id);
+  for (const terminal of terminals) add(terminal.id);
+  return { ids, actionsWidth };
+}
+
 export function layoutTerminalCapacity(
   layout: LayoutMode,
   gridColumns = DEFAULT_TERMINAL_GRID_DIMENSION,
