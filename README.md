@@ -41,7 +41,7 @@ Let Claude Code implement a change while Codex reviews the diff beside it. Terme
 
 ### When several agents are at work
 
-- **Hand a conversation to another agent.** In v0.21.8, choose a conversation in Session Center, select the receiving CLI and pass it the available context. The development build also opens these settings from a running terminal. [Watch Claude Code hand off to Codex](https://www.termexo.com/#session-handoff)
+- **Hand a conversation to another agent.** Open the handoff from the current terminal or Session Center, choose the receiving CLI and model, and continue with the available context. The source terminal stays open. [Watch Claude Code hand off to Codex](https://www.termexo.com/#session-handoff)
 - **See which terminal needs you.** Open the floating HUD from **Work status**. While you edit, it shows which agent needs input or approval. Select a notice to return to that terminal. [Watch the HUD tour](https://www.termexo.com/#floating-hud-promo)
 - **Reply from your phone.** Leave Termexo running and reconnect to the same terminal through your own relay, a trusted LAN, or a VPN. Read the latest output and send a reply. [Phone setup guide](https://www.termexo.com/guide.en.html#remote)
 - **Route tasks across machines.** Termexo Fleet, a separate companion app, matches task difficulty to accounts and models on connected nodes. Open the corresponding Termexo terminal to follow execution. [Explore Fleet](https://www.termexo.com/#fleet)
@@ -140,7 +140,11 @@ Keep the token private. Closing Termexo or stopping the PC ends the running proc
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. The [v0.21.8 release notes](docs/releases/v0.21.8.md) cover Codex session recovery and the stacked and split terminal switcher views.
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.21.9](docs/releases/v0.21.9.md)
+
+- Press `Ctrl+Shift+H` to search Session Center with multiple keywords. Use the arrow keys to select a conversation and Enter to open its resume settings.
+- Press `Ctrl+Shift+P` to find a prompt, edit a copy, and fill the target terminal when ready. You can also save it as a favorite. You choose when to send it.
+- Press `Ctrl+Shift+Space` and choose all workspaces to find a terminal by name. To change models in bulk, choose an agent and the terminals to restart. Running terminals and those waiting for approval are skipped by default.
 [Full changelog](CHANGELOG.md).
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
@@ -498,6 +502,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.21.2 | Background operation, Linux ARM64, Windows npm upgrades, and native context handoff | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.20.1 | Proxy-auth test & npm-proxy updater fixes, fractional-DPI floating HUD fix, and docked fused tabs & sidebars | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.3 | Persistent tray, visible floating widget in the background, and configurable close behavior | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
+| V0.21.9 | Session and prompt search, cross-workspace terminal switching, batch model changes, and handoff from the current terminal | [Release notes](docs/releases/v0.21.9.md) |
 | V0.21.8 | Codex main session recovery and a choice of stacked or split terminal switcher views | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.7 | Layered terminal switcher animation, cyclic full-content hover previews, and updater proxy retry fallback | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.6 | Vertical terminal switcher, keyboard navigation and ordering, tab pins, and Windows background window restore | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |

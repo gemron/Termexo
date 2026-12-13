@@ -41,7 +41,7 @@
 
 ### 多个 Agent 同时工作时
 
-- **换个 Agent 接着做。** v0.21.8 可以在会话中心选中已有对话，指定接手的 CLI，把可读取的上下文交给它。开发版还可以从正在使用的终端直接打开交接配置。[观看 Claude Code 交接给 Codex](https://www.termexo.com/#session-handoff)
+- **换个 Agent 接着做。** 从当前终端或会话中心打开交接配置，选择接手的 CLI 和模型，再带着可用的上下文到新终端继续。原终端会保留。[观看 Claude Code 交接给 Codex](https://www.termexo.com/#session-handoff)
 - **有事再切回终端。** 从「工作状态」打开桌面悬浮窗。切回编辑器后仍能看到哪个 Agent 在等输入或审批，点通知即可返回对应终端。[悬浮窗演示](https://www.termexo.com/#floating-hud-promo)
 - **离开电脑也能回复。** 电脑上保持 Termexo 运行，手机通过自建中继、可信局域网或 VPN 连回同一终端，查看输出并发送回复。[手机连接指南](https://www.termexo.com/guide.html#remote)
 - **在多台机器之间分配任务。** 独立应用 Termexo Fleet 按任务难度为已连接的节点选择账号和模型，你可以打开对应的 Termexo 终端查看执行过程。[了解 Fleet](https://www.termexo.com/#fleet)
@@ -139,7 +139,11 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。查看 [v0.21.8 发布说明](docs/releases/v0.21.8.md)，了解 Codex 会话恢复与终端切换器的层叠、分栏视图。
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.21.9 发布说明](docs/releases/v0.21.9.md)
+
+- 按 `Ctrl+Shift+H` 打开会话中心，用多个关键词查找旧对话。用方向键选中结果，按回车打开恢复配置。
+- 按 `Ctrl+Shift+P` 打开提示词库，编辑副本后可存为收藏，也可直接填入目标终端，确认内容后自行发送。
+- 按 `Ctrl+Shift+Space` 打开终端切换器，选择「全部工作区」即可按名称查找终端。批量换模型时，先选 Agent，再勾选要重启的终端。运行中和等待确认的终端默认跳过。
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -477,6 +481,7 @@ flowchart LR
 | V0.21.2 | 后台运行、Linux ARM64、Windows npm 升级和原生上下文交接 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.20.1 | 代理鉴权与 npm 代理更新修复、悬浮窗分数 DPI 残影修复，以及融合式选中页签与左右侧栏美化 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.3 | 常驻托盘、后台悬浮窗和可配置的关闭窗口行为 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
+| V0.21.9 | 会话与提示词检索、跨工作区终端切换、批量切换模型，以及从当前终端交接给其他 Agent | [发布说明](docs/releases/v0.21.9.md) |
 | V0.21.8 | Codex 主会话恢复与终端切换器双视图 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.7 | 层叠终端切换动画、跟手循环完整预览，以及更新下载代理容错 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.6 | 竖排终端切换、键盘操作、标签排序与置顶、Windows 后台窗口恢复 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |

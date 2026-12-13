@@ -2,6 +2,14 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.21.9
+
+- **Live terminal handoff**. Choose **Hand off to another Agent** from the terminal menu and select the model and account. The new terminal picks up the context while the original stays open.
+- **Batch model switching**. Restart terminals running the same agent across workspaces with a new model and their existing accounts. Only idle and completed terminals are selected by default, leaving busy tasks alone.
+- **Terminal switcher and floating widget**. Press Ctrl+Shift+Space to search across workspaces or filter by **Needs you**. Wide tab bars prioritize pinned and recent terminals. Hover over an agent in the widget to pause rotation and click to return to its terminal.
+- **Session Center**. Press Ctrl+Shift+H to combine project, account, branch, and model keywords. Use ↑↓ to select a session and Enter to review its settings. Retry a failed launch without losing your choices.
+- **Prompt library**. Press Ctrl+Shift+P to open the library. **Insert** and Ctrl+Enter in the editor both fill the terminal without sending. Termexo asks before replacing a draft.
+
 ## V0.21.8
 
 - **Codex session recovery**. Session Center identifies subagent records and opens the corresponding main session for confirmation. The launcher checks saved records before starting Codex.

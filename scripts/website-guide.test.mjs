@@ -110,10 +110,15 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 52);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 53);
   assert.equal(chinese.at(-1)[0], 'v' + version);
-  assert.match(guides.en, /Development preview\.<\/strong>[^<]*active terminal menu/);
-  assert.match(guides.zh, /开发版预览。<\/strong>[^<]*当前终端菜单/);
+  assert.match(guides.en, /Hand off the active terminal \(v0\.21\.9\)\.<\/strong>[^<]*active terminal menu/);
+  assert.match(guides.zh, /从当前终端交接（v0\.21\.9）。<\/strong>[^<]*当前终端菜单/);
+  for (const guide of [guides.en, guides.zh]) {
+    for (const shortcut of ['Ctrl+Shift+H', 'Ctrl+Shift+P', 'Ctrl+Shift+Space']) {
+      assert.ok(guide.includes('<code>' + shortcut + '</code>'), shortcut);
+    }
+  }
   assert.ok(reference(guides.en).includes('https://github.com/gemron/Termexo/pull/55'));
 });
 

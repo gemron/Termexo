@@ -41,7 +41,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For a specific published release, run `npx termexo@0.21.8`.
+For v0.21.9, run `npx termexo@0.21.9`.
 
 ### GitHub Packages
 
@@ -95,6 +95,13 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.21.9
+
+- Press `Ctrl+Shift+H` to search Session Center with multiple keywords. Select a conversation and press Enter to review its resume settings.
+- Press `Ctrl+Shift+P` to open the prompt library. Edit a copy, save a favorite, or fill a terminal and send it when ready.
+- Use `Ctrl+Shift+Space` to find terminals across workspaces. Batch model changes restart selected terminals for the same agent. Running terminals and those waiting for approval are skipped by default.
+- Open a handoff from the current terminal to pass available context to another agent while keeping the source terminal open.
 
 ## Version 0.21.8
 
@@ -206,7 +213,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.21.8)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.21.9)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP
