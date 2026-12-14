@@ -14,10 +14,10 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::runtime::State;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::State;
 
 use crate::database::WorkspaceDatabase;
 use crate::pty::PtyManager;
@@ -96,7 +96,7 @@ struct ConversationTurn {
     tools: Vec<String>,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_manual_handoff_document(
     request: ManualHandoffDocumentRequest,
     data_dirs: State<'_, DataDirectories>,
@@ -152,7 +152,7 @@ fn build_manual_handoff_in_dir(
     })
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_session_context_handoff(
     request: SessionContextHandoffRequest,
     database: State<'_, WorkspaceDatabase>,

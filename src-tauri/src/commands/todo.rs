@@ -1,10 +1,11 @@
 use std::collections::HashSet;
 use std::sync::Arc;
+#[cfg(feature = "desktop")]
 use std::{fs, path::Path};
 
+use crate::runtime::{AppHandle, State};
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, State};
 
 use crate::database::WorkspaceDatabase;
 use crate::remote::{broadcast_event, RemoteEventHub, EVENT_TODO_SNAPSHOT_CHANGED};
@@ -17,14 +18,14 @@ struct TodoSnapshotChangedEvent {
     origin_id: Option<String>,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_todo_snapshots(database: State<'_, WorkspaceDatabase>) -> Result<Vec<Value>, String> {
     database
         .list_todo_snapshots()
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn save_todo_snapshot(
     snapshot: Value,
     origin_id: Option<String>,
@@ -95,7 +96,7 @@ pub fn save_todo_snapshot(
     Ok(())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn delete_todo_snapshot(
     workspace_id: String,
     origin_id: Option<String>,
@@ -119,6 +120,7 @@ pub fn delete_todo_snapshot(
     Ok(())
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command(async)]
 pub fn write_todo_export(path: String, contents: String) -> Result<(), String> {
     if contents.len() > 16 * 1024 * 1024 {

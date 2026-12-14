@@ -11,6 +11,7 @@ export type RuntimeMode = 'desktop' | 'remote' | 'preview';
 export interface RemoteRuntimeInfo {
   version: string;
   secure: boolean;
+  headless?: boolean;
 }
 
 const REMOTE_MARKER_SELECTOR = 'meta[name="termexo-remote"]';
@@ -44,7 +45,11 @@ export function remoteRuntimeInfo(): RemoteRuntimeInfo | null {
       'secure' in value &&
       typeof value.secure === 'boolean'
     ) {
-      return { version: value.version, secure: value.secure };
+      return {
+        version: value.version,
+        secure: value.secure,
+        ...('headless' in value && value.headless === true ? { headless: true } : {}),
+      };
     }
   } catch {
     // A malformed marker must never be trusted: it would make the app open a WebSocket bridge

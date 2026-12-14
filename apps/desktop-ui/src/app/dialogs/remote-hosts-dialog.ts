@@ -1,10 +1,22 @@
-import { Component, computed, inject, output, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  output,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
+
+import { RemoteAgentInstallComponent } from './remote-agent-install';
 
 import { I18nService } from '../core/i18n/i18n.service';
 import { registerRemoteHostsTranslations } from '../core/i18n/remote-hosts.i18n';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
+  formatFingerprint,
   parseRemoteAccessLink,
   ProbeOutcome,
   RemoteHost,
@@ -29,7 +41,13 @@ const HOST_COLORS: readonly string[] = [
 
 @Component({
   selector: 'app-remote-hosts-dialog',
-  imports: [ModalFocusDirective, FormsModule, IconComponent, TranslatePipe],
+  imports: [
+    ModalFocusDirective,
+    FormsModule,
+    IconComponent,
+    TranslatePipe,
+    RemoteAgentInstallComponent,
+  ],
   template: `
     <div class="backdrop modal modal-open" (mousedown)="cancelled.emit()">
       <section
@@ -43,8 +61,19 @@ const HOST_COLORS: readonly string[] = [
       >
         <header>
           <div>
-            <h2 id="remote-hosts-title">{{ 'remoteHosts.title' | t }}</h2>
-            <p>{{ 'remoteHosts.subtitle' | t }}</p>
+            <h2 id="remote-hosts-title">
+              {{
+                (editorOpen()
+                  ? editingHostId()
+                    ? 'remoteHosts.editTitle'
+                    : 'remoteHosts.addTitle'
+                  : 'remoteHosts.title'
+                ) | t
+              }}
+            </h2>
+            @if (!editorOpen()) {
+              <p>{{ 'remoteHosts.subtitle' | t }}</p>
+            }
           </div>
           <button
             type="button"
@@ -57,7 +86,7 @@ const HOST_COLORS: readonly string[] = [
           </button>
         </header>
 
-        <div class="toolbar">
+        <div class="toolbar" [hidden]="editorOpen()">
           <div class="search-box">
             <app-icon name="search" [size]="14" />
             <input
@@ -114,10 +143,6 @@ const HOST_COLORS: readonly string[] = [
 
         @if (editorOpen()) {
           <form class="editor-panel" (ngSubmit)="saveEditor()">
-            <h3>
-              {{ (editingHostId() ? 'remoteHosts.editTitle' : 'remoteHosts.addTitle') | t }}
-            </h3>
-
             <div class="editor-grid">
               <label class="full">
                 <span>{{ 'remoteHosts.pasteLinkLabel' | t }}</span>
@@ -180,12 +205,13 @@ const HOST_COLORS: readonly string[] = [
                   autocomplete="new-password"
                   spellcheck="false"
                   [placeholder]="
-                    (editingHostId()
+                    (canReuseToken()
                       ? 'remoteHosts.tokenPlaceholderKeep'
-                      : 'remoteHosts.tokenPlaceholderNew') | t
+                      : 'remoteHosts.tokenPlaceholderNew'
+                    ) | t
                   "
                   [value]="draftToken()"
-                  (input)="draftToken.set($any($event.target).value)"
+                  (input)="draftToken.set($any($event.target).value); probeResult.set(null)"
                 />
               </label>
 
@@ -197,6 +223,8 @@ const HOST_COLORS: readonly string[] = [
                       type="button"
                       [style.background]="swatch"
                       [class.selected]="draftColor() === swatch"
+                      [attr.aria-label]="('remoteHosts.colorLabel' | t) + ' ' + swatch"
+                      [attr.aria-pressed]="draftColor() === swatch"
                       (click)="draftColor.set(swatch)"
                     ></button>
                   }
@@ -204,7 +232,24 @@ const HOST_COLORS: readonly string[] = [
               </label>
             </div>
 
-            <small class="field-hint">{{ 'remoteHosts.tokenHint' | t }}</small>
+            <small class="field-hint">
+              {{
+                (editingHostId() && !canReuseToken()
+                  ? 'remoteHosts.newToken'
+                  : 'remoteHosts.tokenHint'
+                ) | t
+              }}
+            </small>
+            @if (canReuseToken() && editingHost()?.certificateFingerprint; as pin) {
+              <div class="fingerprint">
+                {{ 'remoteHosts.pinned' | t }} · SHA-256
+                <code>
+                  @for (group of fingerprintGroups(pin); track $index) {
+                    <span>{{ group }}</span>
+                  }
+                </code>
+              </div>
+            }
 
             @if (probeResult(); as result) {
               <div
@@ -212,7 +257,18 @@ const HOST_COLORS: readonly string[] = [
                 [class.ok]="result.health === 'online'"
                 [class.fail]="result.health !== 'online'"
               >
-                {{ formatProbeOutcome(result) }}
+                @if (result.presentedFingerprint; as pin) {
+                  {{ 'remoteHosts.saveThenReview' | t }}
+                  <div class="fingerprint">
+                    <code>
+                      @for (group of fingerprintGroups(pin); track $index) {
+                        <span>{{ group }}</span>
+                      }
+                    </code>
+                  </div>
+                } @else {
+                  {{ formatProbeOutcome(result) }}
+                }
               </div>
             }
 
@@ -248,8 +304,10 @@ const HOST_COLORS: readonly string[] = [
           </form>
         }
 
-        <div class="host-scroll">
-          @if (filteredHosts().length === 0) {
+        <div class="host-scroll" [hidden]="editorOpen()">
+          @if (remoteHosts.loading() && remoteHosts.hosts().length === 0) {
+            <p class="empty-state" role="status">{{ 'remoteHosts.statusProbing' | t }}</p>
+          } @else if (filteredHosts().length === 0) {
             <div class="empty-state" data-testid="remote-hosts-empty">
               <app-icon name="devices" [size]="24" />
               <h3>{{ 'remoteHosts.emptyTitle' | t }}</h3>
@@ -264,6 +322,15 @@ const HOST_COLORS: readonly string[] = [
           } @else {
             @for (host of filteredHosts(); track host.id) {
               @let status = statusFor(host.id);
+              @let untrusted = status?.health === 'untrusted-certificate';
+              @let job = remoteHosts.installs().get(host.id);
+              @let active = agentHostId() === host.id;
+              @let review = reviewing();
+              @let reviewingThis =
+                untrusted &&
+                review?.hostId === host.id &&
+                review?.url === host.url &&
+                review?.fingerprint === status?.presentedFingerprint;
               <article class="host-card" [class.open]="status?.open" data-testid="remote-host-card">
                 <i
                   class="host-accent"
@@ -283,8 +350,19 @@ const HOST_COLORS: readonly string[] = [
                       {{ healthLabel(status?.health) }}
                     </span>
                     <span class="badge-pill">
-                      {{ (host.kind === 'relay' ? 'remoteHosts.kindRelay' : 'remoteHosts.kindLan') | t }}
+                      {{
+                        (host.kind === 'relay' ? 'remoteHosts.kindRelay' : 'remoteHosts.kindLan')
+                          | t
+                      }}
                     </span>
+                    @if (host.certificateFingerprint && status?.health === 'online') {
+                      <span
+                        class="badge-pill"
+                        [title]="formatFingerprint(host.certificateFingerprint)"
+                      >
+                        <app-icon name="shield" [size]="11" />{{ 'remoteHosts.pinned' | t }}
+                      </span>
+                    }
                     @if (host.readOnly) {
                       <span class="badge-pill">{{ 'remoteHosts.readOnly' | t }}</span>
                     }
@@ -303,8 +381,26 @@ const HOST_COLORS: readonly string[] = [
                     }
                   </div>
 
-                  @if (status?.error; as err) {
-                    <p class="host-error">{{ err }}</p>
+                  @if (untrusted && status?.presentedFingerprint && !reviewingThis) {
+                    <p class="host-warning">
+                      {{
+                        (host.certificateFingerprint
+                          ? 'remoteHosts.changed'
+                          : 'remoteHosts.reviewFirst'
+                        ) | t
+                      }}
+                    </p>
+                  } @else if (status?.error && !reviewingThis) {
+                    <p class="host-error">{{ status?.error }}</p>
+                  }
+                  @if (!active && job?.progress; as progress) {
+                    <span class="job-state">{{ 'remoteHosts.phase.' + progress.phase | t }}</span>
+                  } @else if (!active && job?.receipt; as receipt) {
+                    <span class="job-state"
+                      >{{ 'remoteHosts.installed' | t }} · {{ receipt.version }}</span
+                    >
+                  } @else if (!active && job?.error) {
+                    <p class="host-error">{{ job?.error }}</p>
                   }
                 </div>
 
@@ -313,70 +409,152 @@ const HOST_COLORS: readonly string[] = [
                     type="button"
                     class="primary"
                     data-testid="remote-host-open"
-                    [disabled]="openingHostId() === host.id"
-                    (click)="openHost(host)"
+                    [disabled]="
+                      openingHostId() === host.id || status?.health === 'probing' || trusting()
+                    "
+                    (click)="untrusted ? reviewCertificate(host, status) : openHost(host)"
                   >
-                    <app-icon name="external" [size]="13" />
-                    <span>
-                      {{ (status?.open ? 'remoteHosts.focus' : 'remoteHosts.open') | t }}
-                    </span>
+                    <app-icon [name]="untrusted ? 'shield' : 'external'" [size]="13" />
+                    <span>{{
+                      (untrusted
+                        ? 'remoteHosts.review'
+                        : status?.open
+                          ? 'remoteHosts.focus'
+                          : 'remoteHosts.open'
+                      ) | t
+                    }}</span>
                   </button>
 
-                  @if (status?.open) {
+                  @if (
+                    job?.progress ||
+                    (status?.health === 'online' &&
+                      !host.readOnly &&
+                      host.url.startsWith('https://'))
+                  ) {
                     <button
                       type="button"
-                      class="secondary icon-btn"
-                      [title]="'remoteHosts.closeWindow' | t"
-                      (click)="closeHostWindow(host)"
+                      class="secondary"
+                      data-testid="remote-host-agent"
+                      [class.selected]="active"
+                      [attr.aria-expanded]="active"
+                      (click)="agentHostId.set(active ? null : host.id)"
                     >
-                      <app-icon name="square" [size]="12" />
+                      <app-icon name="upload" [size]="13" />
+                      {{ 'remoteHosts.installAgent' | t }}
                     </button>
                   }
 
-                  <button
-                    type="button"
-                    class="secondary icon-btn"
-                    [title]="'remoteHosts.probe' | t"
-                    (click)="probeSingle(host)"
-                  >
-                    <app-icon name="refresh" [size]="13" />
-                  </button>
+                  <div class="host-tools">
+                    @if (status?.open) {
+                      <button
+                        type="button"
+                        class="secondary icon-btn"
+                        [title]="'remoteHosts.closeWindow' | t"
+                        (click)="closeHostWindow(host)"
+                      >
+                        <app-icon name="square" [size]="12" />
+                      </button>
+                    }
 
-                  <button
-                    type="button"
-                    class="secondary icon-btn"
-                    [title]="'remoteHosts.copyUrl' | t"
-                    (click)="copyHostUrl(host)"
-                  >
-                    <app-icon name="copy" [size]="13" />
-                  </button>
+                    <button
+                      type="button"
+                      class="secondary icon-btn"
+                      [title]="'remoteHosts.probe' | t"
+                      (click)="probeSingle(host)"
+                    >
+                      <app-icon name="refresh" [size]="13" />
+                    </button>
 
-                  <button
-                    type="button"
-                    class="secondary icon-btn"
-                    data-testid="remote-host-edit"
-                    [title]="'remoteHosts.edit' | t"
-                    (click)="startEdit(host)"
-                  >
-                    <app-icon name="edit" [size]="13" />
-                  </button>
+                    <button
+                      type="button"
+                      class="secondary icon-btn"
+                      [title]="'remoteHosts.copyUrl' | t"
+                      (click)="copyHostUrl(host)"
+                    >
+                      <app-icon name="copy" [size]="13" />
+                    </button>
 
-                  <button
-                    type="button"
-                    class="secondary icon-btn"
-                    data-testid="remote-host-delete"
-                    [title]="'remoteHosts.delete' | t"
-                    (click)="deleteHost(host)"
-                  >
-                    <app-icon name="trash" [size]="13" />
-                  </button>
+                    <button
+                      type="button"
+                      class="secondary icon-btn"
+                      data-testid="remote-host-edit"
+                      [disabled]="!!job?.progress || trusting()"
+                      [title]="'remoteHosts.edit' | t"
+                      (click)="startEdit(host)"
+                    >
+                      <app-icon name="edit" [size]="13" />
+                    </button>
+
+                    <button
+                      type="button"
+                      class="secondary icon-btn"
+                      data-testid="remote-host-delete"
+                      [disabled]="!!job?.progress || trusting()"
+                      [title]="'remoteHosts.delete' | t"
+                      (click)="deleteHost(host)"
+                    >
+                      <app-icon name="trash" [size]="13" />
+                    </button>
+                  </div>
                 </div>
+                @if (reviewingThis && review) {
+                  <section class="host-detail trust" data-testid="remote-certificate-review">
+                    <strong
+                      ><app-icon name="shield" [size]="15" />{{ 'remoteHosts.review' | t }} ·
+                      {{ host.url }}</strong
+                    >
+                    <p>{{ 'remoteHosts.trustHint' | t }}</p>
+                    @if (host.certificateFingerprint; as previous) {
+                      <p class="host-warning">{{ 'remoteHosts.changed' | t }}</p>
+                      <div class="fingerprint">
+                        {{ 'remoteHosts.previous' | t }} · SHA-256
+                        <code>
+                          @for (group of fingerprintGroups(previous); track $index) {
+                            <span>{{ group }}</span>
+                          }
+                        </code>
+                      </div>
+                    }
+                    <div class="fingerprint current">
+                      {{ 'remoteHosts.current' | t }} · SHA-256
+                      <code data-testid="remote-fingerprint">
+                        @for (group of fingerprintGroups(review.fingerprint); track $index) {
+                          <span>{{ group }}</span>
+                        }
+                      </code>
+                    </div>
+                    <div class="editor-actions">
+                      <button
+                        type="button"
+                        class="secondary"
+                        [disabled]="trusting()"
+                        (click)="reviewing.set(null)"
+                      >
+                        {{ 'common.cancel' | t }}
+                      </button>
+                      <button
+                        type="button"
+                        class="primary"
+                        data-testid="remote-trust-open"
+                        [disabled]="trusting() || !!job?.progress"
+                        (click)="trustAndOpen(host, review.fingerprint)"
+                      >
+                        <app-icon name="shield" [size]="13" />
+                        {{ (trusting() ? 'remoteHosts.testing' : 'remoteHosts.trustAndOpen') | t }}
+                      </button>
+                    </div>
+                  </section>
+                } @else if (
+                  active && (job?.progress || (!host.readOnly && status?.health === 'online'))
+                ) {
+                  <app-remote-agent-install class="host-detail" [host]="host" />
+                }
               </article>
             }
           }
         </div>
 
-        <div class="dialog-footer">
+        <div class="dialog-footer" [hidden]="editorOpen()">
           <span>
             {{
               'remoteHosts.summary'
@@ -400,10 +578,33 @@ const HOST_COLORS: readonly string[] = [
 export class RemoteHostsDialogComponent {
   protected readonly remoteHosts = inject(RemoteHostsService);
   private readonly i18n = inject(I18nService);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly cancelled = output<void>();
 
   protected readonly colors = HOST_COLORS;
+  protected readonly formatFingerprint = formatFingerprint;
+  // Keep groups of eight complete bytes together, even in a narrow dialog.
+  protected fingerprintGroups(pin: string): string[] {
+    return formatFingerprint(pin).match(/.{1,24}/g) ?? [];
+  }
+  protected readonly reviewing = signal<{
+    hostId: string;
+    url: string;
+    fingerprint: string;
+  } | null>(null);
+  protected readonly trusting = signal(false);
+  protected readonly agentHostId = signal<string | null>(null);
+  protected readonly editingHost = computed(() =>
+    this.remoteHosts.hosts().find((host) => host.id === this.editingHostId()),
+  );
+  protected readonly normalizedDraft = computed(
+    () => parseRemoteAccessLink(this.draftUrl())?.url ?? this.draftUrl().trim(),
+  );
+  protected readonly canReuseToken = computed(
+    () => this.editingHost()?.url === this.normalizedDraft(),
+  );
   protected readonly searchQuery = signal('');
   protected readonly selectedGroup = signal('');
   protected readonly bannerError = signal<string | null>(null);
@@ -451,11 +652,14 @@ export class RemoteHostsDialogComponent {
   });
 
   constructor() {
-    void this.remoteHosts.ensureLoaded().then(() => {
-      if (this.remoteHosts.hosts().length > 0) {
-        void this.remoteHosts.refreshAll();
-      }
-    });
+    void this.remoteHosts
+      .ensureLoaded()
+      .then(() => {
+        if (this.remoteHosts.hosts().length > 0) {
+          void this.refreshAll();
+        }
+      })
+      .catch((error) => this.bannerError.set(String(error)));
   }
 
   protected statusFor(hostId: string): RemoteHostStatus | undefined {
@@ -464,9 +668,7 @@ export class RemoteHostsDialogComponent {
 
   protected isErrorHealth(health: RemoteHostHealth | undefined): boolean {
     return (
-      health === 'unauthorized' ||
-      health === 'untrusted-certificate' ||
-      health === 'incompatible'
+      health === 'unauthorized' || health === 'untrusted-certificate' || health === 'incompatible'
     );
   }
 
@@ -492,7 +694,7 @@ export class RemoteHostsDialogComponent {
   protected canSaveDraft(): boolean {
     const hasName = this.draftName().trim().length > 0;
     const hasUrl = this.draftUrl().trim().length > 0;
-    const hasToken = this.editingHostId() !== null || this.draftToken().trim().length > 0;
+    const hasToken = this.canReuseToken() || this.draftToken().trim().length > 0;
     return hasName && hasUrl && hasToken;
   }
 
@@ -507,6 +709,8 @@ export class RemoteHostsDialogComponent {
     this.draftGroup.set('');
     this.draftColor.set(HOST_COLORS[this.remoteHosts.hosts().length % HOST_COLORS.length]);
     this.probeResult.set(null);
+    this.reviewing.set(null);
+    this.agentHostId.set(null);
     this.editorOpen.set(true);
   }
 
@@ -521,11 +725,15 @@ export class RemoteHostsDialogComponent {
     this.draftGroup.set(host.group ?? '');
     this.draftColor.set(host.color ?? HOST_COLORS[0]);
     this.probeResult.set(null);
+    this.reviewing.set(null);
+    this.agentHostId.set(null);
     this.editorOpen.set(true);
   }
 
   protected closeEditor(): void {
     this.editorOpen.set(false);
+    this.bannerNotice.set(null);
+    this.bannerError.set(null);
     this.draftToken.set('');
     this.pastedLink.set('');
     this.probeResult.set(null);
@@ -533,9 +741,14 @@ export class RemoteHostsDialogComponent {
 
   protected onPasteLinkInput(value: string): void {
     this.pastedLink.set(value);
+    this.probeResult.set(null);
     const parsed = parseRemoteAccessLink(value);
     if (!parsed) {
       return;
+    }
+    if (this.draftUrl() && this.normalizedDraft() !== parsed.url) {
+      this.draftToken.set('');
+      this.bannerNotice.set(null);
     }
     this.draftUrl.set(parsed.url);
     if (parsed.token) {
@@ -549,6 +762,7 @@ export class RemoteHostsDialogComponent {
   }
 
   protected onUrlInput(value: string): void {
+    this.probeResult.set(null);
     const parsed = parseRemoteAccessLink(value);
     if (parsed && parsed.token) {
       this.draftUrl.set(parsed.url);
@@ -559,6 +773,10 @@ export class RemoteHostsDialogComponent {
       this.bannerNotice.set(this.i18n.t('remoteHosts.pasteLinkApplied'));
       return;
     }
+    if (parseRemoteAccessLink(this.draftUrl()) && this.normalizedDraft() !== parsed?.url) {
+      this.draftToken.set('');
+      this.bannerNotice.set(null);
+    }
     this.draftUrl.set(value);
   }
 
@@ -567,15 +785,22 @@ export class RemoteHostsDialogComponent {
     this.probeResult.set(null);
     this.bannerError.set(null);
     try {
-      const hasToken =
-        this.draftToken().trim().length > 0 || this.editingHostId() !== null;
+      const url = this.normalizedDraft();
+      const token = this.draftToken().trim();
+      const hasToken = token.length > 0 || this.canReuseToken();
       const result = await this.remoteHosts.probeHost({
         hostId: this.editingHostId(),
-        url: this.draftUrl().trim(),
+        url: this.normalizedDraft(),
         token: this.draftToken().trim() || null,
         verifyToken: hasToken,
       });
-      this.probeResult.set(result);
+      if (
+        this.editorOpen() &&
+        this.normalizedDraft() === url &&
+        this.draftToken().trim() === token
+      ) {
+        this.probeResult.set(result);
+      }
     } catch (error) {
       this.bannerError.set(String(error));
     } finally {
@@ -584,6 +809,9 @@ export class RemoteHostsDialogComponent {
   }
 
   protected formatProbeOutcome(outcome: ProbeOutcome): string {
+    if (outcome.health === 'online' && outcome.readOnly === null) {
+      return this.i18n.t('remoteHosts.statusOnline');
+    }
     if (outcome.health === 'online') {
       const key = outcome.readOnly
         ? 'remoteHosts.probeValidReadOnly'
@@ -606,11 +834,13 @@ export class RemoteHostsDialogComponent {
       await this.remoteHosts.saveHost({
         id: this.editingHostId(),
         name: this.draftName().trim(),
-        url: this.draftUrl().trim(),
+        url: this.normalizedDraft(),
         token: this.draftToken().trim() || null,
         group: this.draftGroup().trim() || null,
         color: this.draftColor(),
       });
+      this.searchQuery.set('');
+      this.selectedGroup.set('');
       this.closeEditor();
     } catch (error) {
       this.bannerError.set(String(error));
@@ -640,13 +870,63 @@ export class RemoteHostsDialogComponent {
     }
   }
 
+  protected async reviewCertificate(host: RemoteHost, status?: RemoteHostStatus): Promise<void> {
+    this.bannerError.set(null);
+    this.bannerNotice.set(null);
+    this.agentHostId.set(null);
+    if (!status?.presentedFingerprint) {
+      await this.probeSingle(host);
+      status = this.statusFor(host.id);
+    }
+    if (status?.health === 'untrusted-certificate' && status.presentedFingerprint) {
+      this.reviewing.set({
+        hostId: host.id,
+        url: host.url,
+        fingerprint: status.presentedFingerprint,
+      });
+      afterNextRender(
+        () => {
+          this.element.nativeElement.querySelector<HTMLElement>('.trust')?.scrollIntoView?.({
+            block: 'nearest',
+            inline: 'nearest',
+          });
+        },
+        { injector: this.injector },
+      );
+    }
+  }
+
+  protected async trustAndOpen(host: RemoteHost, fingerprint: string): Promise<void> {
+    if (this.trusting() || this.statusFor(host.id)?.presentedFingerprint !== fingerprint) {
+      return;
+    }
+    this.trusting.set(true);
+    this.bannerError.set(null);
+    try {
+      const snapshot = await this.remoteHosts.trustCertificate(host, fingerprint);
+      this.reviewing.set(null);
+      if (snapshot.statuses.some((item) => item.hostId === host.id && item.health === 'online')) {
+        await this.openHost(host);
+      }
+    } catch (error) {
+      this.bannerError.set(String(error));
+    } finally {
+      this.trusting.set(false);
+    }
+  }
+
   protected async openHost(host: RemoteHost): Promise<void> {
     this.openingHostId.set(host.id);
     this.bannerError.set(null);
     try {
       await this.remoteHosts.openHost(host.id);
     } catch (error) {
-      this.bannerError.set(String(error));
+      const status = this.statusFor(host.id);
+      if (status?.health === 'untrusted-certificate' && status.presentedFingerprint) {
+        await this.reviewCertificate(host, status);
+      } else if (status?.error !== String(error)) {
+        this.bannerError.set(String(error));
+      }
     } finally {
       this.openingHostId.set(null);
     }

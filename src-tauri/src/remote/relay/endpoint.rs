@@ -22,7 +22,7 @@ const PLAIN_WEBSOCKET_SCHEME: &str = "ws";
 const SCHEME_SEPARATOR: &str = "://";
 
 /// Also how [`super::connect_failure`] recognizes this verifier's refusal inside a wrapped error.
-pub(super) const FINGERPRINT_MISMATCH: &str = "中继证书指纹与已保存的不一致。";
+pub(crate) const FINGERPRINT_MISMATCH: &str = "中继证书指纹与已保存的不一致。";
 
 /// One relay's address together with the trust decision that goes with it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +83,18 @@ impl RelayEndpoint {
 /// This is what makes a relay on a home network usable without a public domain: the panel records
 /// the fingerprint on the first enrollment and every later connection has to present the very same
 /// certificate, which is a stronger promise than a public CA makes about a public name.
-fn pinned_tls_config(fingerprint: String) -> ClientConfig {
+pub(crate) fn pinned_tls_config(fingerprint: String) -> ClientConfig {
+    leaf_verifier_config(fingerprint, None)
+}
+
+/// Read the offered fingerprint without trusting it. The empty pin cannot match a digest,
+/// so no HTTP request (or application credential) is ever sent to this endpoint.
+#[cfg(feature = "desktop")]
+pub(crate) fn inspect_tls_config(observed: Arc<std::sync::OnceLock<String>>) -> ClientConfig {
+    leaf_verifier_config(String::new(), Some(observed))
+}
+
+fn leaf_verifier_config(fingerprint: String, observed: Option<Arc<std::sync::OnceLock<String>>>) -> ClientConfig {
     // The provider is named rather than read from the process-wide default so that a unit test,
     // which never runs the app's startup, builds the same configuration the app does.
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
@@ -93,6 +104,7 @@ fn pinned_tls_config(fingerprint: String) -> ClientConfig {
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(PinnedCertificateVerifier {
             fingerprint,
+            observed,
             provider,
         }))
         .with_no_client_auth()
@@ -106,6 +118,7 @@ pub fn certificate_fingerprint(certificate: &[u8]) -> String {
 #[derive(Debug)]
 struct PinnedCertificateVerifier {
     fingerprint: String,
+    observed: Option<Arc<std::sync::OnceLock<String>>>,
     provider: Arc<CryptoProvider>,
 }
 
@@ -121,7 +134,11 @@ impl ServerCertVerifier for PinnedCertificateVerifier {
         _ocsp_response: &[u8],
         _now: UnixTime,
     ) -> Result<ServerCertVerified, TlsError> {
-        if tokens_match(&self.fingerprint, &certificate_fingerprint(end_entity)) {
+        let presented = certificate_fingerprint(end_entity);
+        if let Some(observed) = &self.observed {
+            let _ = observed.set(presented.clone());
+        }
+        if tokens_match(&self.fingerprint, &presented) {
             return Ok(ServerCertVerified::assertion());
         }
         Err(TlsError::General(FINGERPRINT_MISMATCH.into()))
@@ -238,6 +255,7 @@ mod tests {
         let certificate = CertificateDer::from(b"relay-certificate".to_vec());
         let verifier = PinnedCertificateVerifier {
             fingerprint: certificate_fingerprint(&certificate),
+            observed: None,
             provider: Arc::new(rustls::crypto::aws_lc_rs::default_provider()),
         };
         let name = ServerName::try_from("relay.example.com").expect("a valid name");

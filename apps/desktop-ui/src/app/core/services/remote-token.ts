@@ -16,9 +16,18 @@ export function remoteTokenStorageKey(): string {
   return path === ROOT_BASE_PATH ? REMOTE_TOKEN_STORAGE_KEY : `${REMOTE_TOKEN_STORAGE_KEY}:${path}`;
 }
 
+// A pinned desktop window uses a one-time loopback origin. Its token should
+// survive a reload but disappear when the window closes, even if the port is reused.
+function tokenStorage(): Storage {
+  const base = new URL(document.baseURI);
+  return base.hostname === '127.0.0.1' && base.pathname.startsWith('/_termexo/')
+    ? window.sessionStorage
+    : window.localStorage;
+}
+
 function readStorage(): string | null {
   try {
-    return window.localStorage.getItem(remoteTokenStorageKey());
+    return tokenStorage().getItem(remoteTokenStorageKey());
   } catch {
     // Private-mode browsers can refuse storage entirely; the token then lives for one page load.
     return null;
@@ -53,7 +62,7 @@ function scrubLocation(): void {
 
 export function storeRemoteToken(token: string): void {
   try {
-    window.localStorage.setItem(remoteTokenStorageKey(), token);
+    tokenStorage().setItem(remoteTokenStorageKey(), token);
   } catch {
     // Storage is optional: the caller still connects with the token it holds.
   }
@@ -61,7 +70,7 @@ export function storeRemoteToken(token: string): void {
 
 export function clearRemoteToken(): void {
   try {
-    window.localStorage.removeItem(remoteTokenStorageKey());
+    tokenStorage().removeItem(remoteTokenStorageKey());
   } catch {
     // Nothing to clean up when storage is unavailable.
   }

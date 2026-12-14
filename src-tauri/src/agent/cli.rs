@@ -13,6 +13,9 @@ pub(super) fn command_paths(command: &str) -> Vec<PathBuf> {
         .unwrap_or_default();
     #[cfg(not(windows))]
     let mut paths = Vec::new();
+    if let Some(managed) = crate::agent_transfer::managed_executable(command) {
+        paths.insert(0, managed);
+    }
     if let Some(search_path) = env::var_os("PATH") {
         paths.extend(paths_from_search(
             command,

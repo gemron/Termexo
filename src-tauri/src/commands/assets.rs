@@ -1,12 +1,14 @@
+#[cfg(feature = "desktop")]
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::runtime::State;
 use serde::{Deserialize, Serialize};
-use tauri::State;
 
 use crate::database::{HandoffRecord, PromptAsset, WorkspaceDatabase};
 use crate::process::hidden_command;
 
+#[cfg(feature = "desktop")]
 const MAX_HANDOFF_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
 const DEFAULT_MAX_GIT_DIFF_BYTES: usize = 96 * 1024;
 const MAX_GIT_DIFF_BYTES: usize = 512 * 1024;
@@ -31,7 +33,7 @@ pub struct GitContext {
     pub diagnostic: String,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_prompt_assets(
     workspace_id: Option<String>,
     database: State<'_, WorkspaceDatabase>,
@@ -41,7 +43,7 @@ pub fn list_prompt_assets(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn save_prompt_asset(
     input: PromptAsset,
     database: State<'_, WorkspaceDatabase>,
@@ -53,7 +55,7 @@ pub fn save_prompt_asset(
     Ok(input)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn delete_prompt_asset(
     asset_id: String,
     database: State<'_, WorkspaceDatabase>,
@@ -63,7 +65,7 @@ pub fn delete_prompt_asset(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_handoff_packages(
     workspace_id: Option<String>,
     database: State<'_, WorkspaceDatabase>,
@@ -73,7 +75,7 @@ pub fn list_handoff_packages(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn save_handoff_package(
     input: HandoffRecord,
     database: State<'_, WorkspaceDatabase>,
@@ -85,7 +87,7 @@ pub fn save_handoff_package(
     Ok(input)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn delete_handoff_package(
     package_id: String,
     database: State<'_, WorkspaceDatabase>,
@@ -95,7 +97,7 @@ pub fn delete_handoff_package(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn collect_git_context(request: GitContextRequest) -> Result<GitContext, String> {
     let project_path = PathBuf::from(request.project_path.trim());
     if !project_path.is_dir() {
@@ -202,6 +204,7 @@ pub fn collect_git_context(request: GitContextRequest) -> Result<GitContext, Str
     })
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command(async)]
 pub fn write_handoff_document(path: String, contents: String) -> Result<(), String> {
     if contents.len() > MAX_HANDOFF_DOCUMENT_BYTES {
@@ -211,6 +214,7 @@ pub fn write_handoff_document(path: String, contents: String) -> Result<(), Stri
     fs::write(path, contents).map_err(|error| format!("Failed to write handoff document: {error}"))
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command(async)]
 pub fn read_handoff_document(path: String) -> Result<String, String> {
     let path = validate_handoff_path(&path)?;
@@ -249,6 +253,7 @@ fn truncate_utf8(value: &mut String, max_bytes: usize) -> bool {
     true
 }
 
+#[cfg(any(test, feature = "desktop"))]
 fn validate_handoff_path(value: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(value.trim());
     if value.trim().is_empty() || path.file_name().is_none() {

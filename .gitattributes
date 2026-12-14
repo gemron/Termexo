@@ -1,0 +1,2 @@
+deploy/openwrt/* text eol=lf
+deploy/systemd/*.service text eol=lf

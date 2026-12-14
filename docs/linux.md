@@ -1,5 +1,9 @@
 # Linux desktop development and validation
 
+For a server without a graphical session, use the [standalone host](headless.md).
+It serves the browser workbench directly and runs under [systemd](../deploy/systemd/termexo-server.service)
+or [OpenWrt procd](../deploy/openwrt/termexo).
+
 Linux builds use GTK 3 and WebKitGTK 4.1. The source build supports native PTYs,
 Secret Service credentials, Fontconfig font discovery, and opening paths/URLs through
 `xdg-open`. The release workflow builds Linux x64 and ARM64 on native runners

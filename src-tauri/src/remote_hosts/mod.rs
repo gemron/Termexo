@@ -1,7 +1,10 @@
 //! Manages saved remote Termexo hosts, their health statuses, and the windows opened for them.
 
+mod loopback;
+mod packages;
 pub mod probe;
 pub mod store;
+pub mod transfer;
 pub mod window;
 
 use std::collections::HashMap;
@@ -34,6 +37,7 @@ pub struct RemoteHostStatus {
     pub checked_at: Option<i64>,
     pub error: Option<String>,
     pub open: bool,
+    pub presented_fingerprint: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -65,6 +69,7 @@ struct ManagerState {
 pub struct RemoteHostManager {
     app: AppHandle,
     state: Mutex<ManagerState>,
+    transfers: Mutex<HashMap<String, tokio_util::sync::CancellationToken>>,
 }
 
 impl RemoteHostManager {
@@ -77,6 +82,7 @@ impl RemoteHostManager {
         Arc::new(Self {
             app,
             state: Mutex::new(ManagerState { hosts, statuses }),
+            transfers: Mutex::new(HashMap::new()),
         })
     }
 
@@ -93,7 +99,7 @@ impl RemoteHostManager {
         if name.is_empty() {
             return Err("远程主机名称不能为空。".into());
         }
-        let normalized = store::normalize_host_url(&request.url)?;
+        let mut normalized = store::normalize_host_url(&request.url)?;
         let provided_token = request
             .token
             .as_deref()
@@ -111,6 +117,23 @@ impl RemoteHostManager {
             Some(index) => state.hosts[index].id.clone(),
             None => generate_host_id()?,
         };
+
+        if self.transfers.lock().await.contains_key(&host_id) {
+            return Err("请先等待安装包传输结束。".into());
+        }
+        if let Some(index) = existing_index {
+            let old = &state.hosts[index];
+            if old.url == normalized.url {
+                normalized.fingerprint = old.certificate_fingerprint.clone();
+            } else if provided_token.is_none() {
+                return Err("主机地址已变更，请填写新地址的访问令牌。".into());
+            }
+            if (old.url != normalized.url || provided_token.is_some())
+                && window::is_window_open(&self.app, &host_id)
+            {
+                window::close_window(&self.app, &host_id)?;
+            }
+        }
 
         let credentials = self.app.state::<CredentialStore>();
         let effective_token = match provided_token {
@@ -130,6 +153,15 @@ impl RemoteHostManager {
         match existing_index {
             Some(index) => {
                 let current = &mut state.hosts[index];
+                current.certificate_fingerprint = normalized.fingerprint.clone();
+                if current.url != normalized.url
+                    || request
+                        .token
+                        .as_deref()
+                        .is_some_and(|t| !t.trim().is_empty())
+                {
+                    current.read_only = false;
+                }
                 current.name = name;
                 current.kind = normalized.kind;
                 current.url = normalized.url.clone();
@@ -154,6 +186,7 @@ impl RemoteHostManager {
                     sort_order: next_order,
                     created_at: now,
                     last_connected_at: None,
+                    certificate_fingerprint: None,
                 });
                 state
                     .statuses
@@ -162,6 +195,9 @@ impl RemoteHostManager {
         }
 
         store::store_hosts(&self.app.state::<WorkspaceDatabase>(), &state.hosts)?;
+        let mut status = initial_status(&host_id);
+        status.health = RemoteHostHealth::Probing;
+        state.statuses.insert(host_id.clone(), status);
         let snapshot = self.build_snapshot(&state);
         drop(state);
 
@@ -169,17 +205,22 @@ impl RemoteHostManager {
         let manager = Arc::clone(self);
         tauri::async_runtime::spawn(async move {
             let outcome = probe::probe_with_token(&normalized, &effective_token).await;
-            manager.apply_probe_outcome(&host_id, outcome).await;
+            manager
+                .apply_probe_outcome(&host_id, &normalized, outcome)
+                .await;
         });
 
         Ok(snapshot)
     }
 
     pub async fn delete_host(&self, host_id: &str) -> Result<RemoteHostsSnapshot, String> {
+        let mut state = self.state.lock().await;
+        if self.transfers.lock().await.contains_key(host_id) {
+            return Err("请先等待安装包传输结束。".into());
+        }
         let _ = window::close_window(&self.app, host_id);
         store::delete_token(&self.app.state::<CredentialStore>(), host_id);
 
-        let mut state = self.state.lock().await;
         state.hosts.retain(|host| host.id != host_id);
         state.statuses.remove(host_id);
         normalize_sort_order(&mut state.hosts);
@@ -191,7 +232,10 @@ impl RemoteHostManager {
         Ok(snapshot)
     }
 
-    pub async fn reorder_hosts(&self, ordered_ids: Vec<String>) -> Result<RemoteHostsSnapshot, String> {
+    pub async fn reorder_hosts(
+        &self,
+        ordered_ids: Vec<String>,
+    ) -> Result<RemoteHostsSnapshot, String> {
         let mut state = self.state.lock().await;
         let order_map: HashMap<&str, usize> = ordered_ids
             .iter()
@@ -230,7 +274,8 @@ impl RemoteHostManager {
             (false, _) => probe::check_health(&target).await,
         };
         if let Some(host_id) = host_id_for_update {
-            self.apply_probe_outcome(&host_id, outcome.clone()).await;
+            self.apply_probe_outcome(&host_id, &target, outcome.clone())
+                .await;
         }
         Ok(outcome)
     }
@@ -242,7 +287,7 @@ impl RemoteHostManager {
                 .hosts
                 .iter()
                 .filter_map(|host| {
-                    store::normalize_host_url(&host.url)
+                    host.target()
                         .ok()
                         .map(|normalized| (host.id.clone(), normalized))
                 })
@@ -259,32 +304,83 @@ impl RemoteHostManager {
 
         for (host_id, target) in targets {
             let outcome = probe::check_health(&target).await;
-            self.apply_probe_outcome(&host_id, outcome).await;
+            self.apply_probe_outcome(&host_id, &target, outcome).await;
         }
         self.snapshot().await
     }
 
-    pub async fn open_host(self: &Arc<Self>, host_id: &str) -> Result<RemoteHostsSnapshot, String> {
-        let host = {
-            let state = self.state.lock().await;
-            state
-                .hosts
-                .iter()
-                .find(|item| item.id == host_id)
-                .cloned()
-                .ok_or_else(|| "未找到该远程主机。".to_string())?
-        };
+    pub async fn trust_certificate(
+        &self,
+        host_id: &str,
+        url: &str,
+        fingerprint: &str,
+    ) -> Result<RemoteHostsSnapshot, String> {
+        let (host, token) = self.host_credentials(host_id).await?;
+        if host.url != url {
+            return Err("主机地址已变更，请重新核对证书。".into());
+        }
+        let mut target = host.target()?;
+        if !target.secure {
+            return Err("证书绑定仅适用于 HTTPS。".into());
+        }
+        let pin = crate::remote::settings::normalized_fingerprint(fingerprint)?;
+        target.fingerprint = Some(pin.clone());
+        // Repeat both checks against the precise certificate the user saw. A
+        // replacement between presentation and confirmation must not be saved.
+        let outcome = probe::probe_with_token(&target, &token).await;
+        if !matches!(
+            outcome.health,
+            RemoteHostHealth::Online | RemoteHostHealth::Unauthorized
+        ) {
+            self.apply_probe_outcome(host_id, &host.target()?, outcome.clone())
+                .await;
+            return Err(outcome.error.unwrap_or_else(|| "无法确认证书。".into()));
+        }
+        let mut state = self.state.lock().await;
+        if self.transfers.lock().await.contains_key(host_id) {
+            return Err("请先等待安装包传输结束。".into());
+        }
+        let mut changed = state.hosts.clone();
+        let current = changed
+            .iter_mut()
+            .find(|h| {
+                h.id == host_id
+                    && h.url == url
+                    && h.certificate_fingerprint == host.certificate_fingerprint
+            })
+            .ok_or("主机设置已变更，请重试。")?;
+        current.certificate_fingerprint = Some(pin);
+        if window::is_window_open(&self.app, host_id) {
+            window::close_window(&self.app, host_id)?;
+        }
+        store::store_hosts(&self.app.state::<WorkspaceDatabase>(), &changed)?;
+        state.hosts = changed;
+        drop(state);
+        self.apply_probe_outcome(host_id, &target, outcome).await;
+        Ok(self.snapshot().await)
+    }
+
+    async fn host_credentials(&self, host_id: &str) -> Result<(RemoteHost, String), String> {
+        let state = self.state.lock().await;
+        let host = state
+            .hosts
+            .iter()
+            .find(|host| host.id == host_id)
+            .cloned()
+            .ok_or("未找到该远程主机。")?;
         let token = store::read_token(&self.app.state::<CredentialStore>(), host_id)?
             .filter(|value| !value.trim().is_empty())
-            .ok_or_else(|| "未找到该远程主机的访问令牌，请编辑主机重新填写。".to_string())?;
+            .ok_or("未找到该远程主机的访问令牌，请编辑主机重新填写。")?;
+        Ok((host, token))
+    }
 
-        // Check that the host can be loaded before opening a blank/broken window on a self-signed cert.
-        let normalized = store::normalize_host_url(&host.url)?;
+    pub async fn open_host(self: &Arc<Self>, host_id: &str) -> Result<RemoteHostsSnapshot, String> {
+        let (host, token) = self.host_credentials(host_id).await?;
+        let normalized = host.target()?;
         let outcome = probe::probe_with_token(&normalized, &token).await;
-        self.apply_probe_outcome(host_id, outcome.clone()).await;
-        if outcome.health == RemoteHostHealth::UntrustedCertificate
-            || outcome.health == RemoteHostHealth::Unauthorized
-        {
+        self.apply_probe_outcome(host_id, &normalized, outcome.clone())
+            .await;
+        if outcome.health != RemoteHostHealth::Online {
             return Err(outcome
                 .error
                 .unwrap_or_else(|| "远程主机鉴权或证书检查未通过。".into()));
@@ -292,7 +388,34 @@ impl RemoteHostManager {
 
         let manager = Arc::clone(self);
         let closed_id = host_id.to_string();
-        window::open_or_focus_window(&self.app, &host, &token, move || {
+        if window::focus_if_open(&self.app, host_id)? {
+            return Ok(self.snapshot().await);
+        }
+        let bridge = if normalized.fingerprint.is_some() {
+            Some(
+                loopback::WindowBridge::start(self.app.clone(), normalized, outcome.headless)
+                    .await?,
+            )
+        } else {
+            None
+        };
+        let base = bridge
+            .as_ref()
+            .map_or_else(|| host.url.clone(), |b| b.url.clone());
+        // The user may have changed or deleted this host while the network
+        // checks ran. Never open a stale window with the old credentials.
+        let mut state = self.state.lock().await;
+        if !state.hosts.iter().any(|current| {
+            current.id == host.id
+                && current.url == host.url
+                && current.certificate_fingerprint == host.certificate_fingerprint
+        }) || store::read_token(&self.app.state::<CredentialStore>(), host_id)?.as_deref()
+            != Some(token.as_str())
+        {
+            return Err("主机设置已变更，请重新打开。".into());
+        }
+        window::open_or_focus_window(&self.app, &host, &base, &token, move || {
+            drop(bridge);
             let manager = Arc::clone(&manager);
             let closed_id = closed_id.clone();
             tauri::async_runtime::spawn(async move {
@@ -300,7 +423,6 @@ impl RemoteHostManager {
             });
         })?;
 
-        let mut state = self.state.lock().await;
         if let Some(entry) = state.hosts.iter_mut().find(|item| item.id == host_id) {
             entry.last_connected_at = Some(now_millis());
             let _ = store::store_hosts(&self.app.state::<WorkspaceDatabase>(), &state.hosts);
@@ -340,7 +462,10 @@ impl RemoteHostManager {
             .map(str::to_string)
             .or_else(|| existing.as_ref().map(|host| host.url.clone()))
             .ok_or_else(|| "请填写远程主机地址。".to_string())?;
-        let target = store::normalize_host_url(&raw_url)?;
+        let mut target = store::normalize_host_url(&raw_url)?;
+        if let Some(host) = existing.as_ref().filter(|host| host.url == target.url) {
+            target = host.target()?;
+        }
 
         let provided_token = request
             .token
@@ -351,12 +476,17 @@ impl RemoteHostManager {
         let token = match provided_token {
             Some(token) => Some(token),
             None => match &existing {
-                Some(host) => store::read_token(&self.app.state::<CredentialStore>(), &host.id)?,
-                None => None,
+                Some(host) if host.url == target.url => {
+                    store::read_token(&self.app.state::<CredentialStore>(), &host.id)?
+                }
+                _ => None,
             },
         };
+        // An unsaved token belongs to the editor, not to the stored host's status.
         let update_id = existing
-            .filter(|host| host.url == target.url)
+            .filter(|host| {
+                host.url == target.url && request.url.is_none() && request.token.is_none()
+            })
             .map(|host| host.id);
         Ok((target, token, update_id))
     }
@@ -371,24 +501,36 @@ impl RemoteHostManager {
         self.emit_snapshot(&snapshot);
     }
 
-    async fn apply_probe_outcome(&self, host_id: &str, outcome: ProbeOutcome) {
+    async fn apply_probe_outcome(
+        &self,
+        host_id: &str,
+        target: &store::NormalizedHostUrl,
+        outcome: ProbeOutcome,
+    ) {
         let mut state = self.state.lock().await;
+        if !state.hosts.iter().any(|host| {
+            host.id == host_id
+                && host.url == target.url
+                && host.certificate_fingerprint == target.fingerprint
+        }) {
+            return;
+        }
         if let Some(read_only) = outcome.read_only {
             if let Some(host) = state.hosts.iter_mut().find(|item| item.id == host_id) {
                 if host.read_only != read_only {
                     host.read_only = read_only;
-                    let _ = store::store_hosts(&self.app.state::<WorkspaceDatabase>(), &state.hosts);
+                    let _ =
+                        store::store_hosts(&self.app.state::<WorkspaceDatabase>(), &state.hosts);
                 }
             }
         }
         if let Some(status) = state.statuses.get_mut(host_id) {
             status.health = outcome.health;
-            if outcome.version.is_some() {
-                status.version = outcome.version;
-            }
+            status.version = outcome.version;
             status.latency_ms = outcome.latency_ms;
             status.checked_at = Some(now_millis());
             status.error = outcome.error;
+            status.presented_fingerprint = outcome.presented_fingerprint;
         }
         let snapshot = self.build_snapshot(&state);
         drop(state);
@@ -427,7 +569,9 @@ impl RemoteHostManager {
     }
 
     fn emit_snapshot(&self, snapshot: &RemoteHostsSnapshot) {
-        let _ = self.app.emit(EVENT_REMOTE_HOSTS_CHANGED, snapshot);
+        let _ = self
+            .app
+            .emit_to("main", EVENT_REMOTE_HOSTS_CHANGED, snapshot);
     }
 }
 
@@ -440,6 +584,7 @@ fn initial_status(host_id: &str) -> RemoteHostStatus {
         checked_at: None,
         error: None,
         open: false,
+        presented_fingerprint: None,
     }
 }
 

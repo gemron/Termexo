@@ -135,6 +135,15 @@ pub fn linux_data_dir() -> Option<PathBuf> {
 }
 
 /// Application data directory under the macOS convention, or the one Tauri chose elsewhere.
+#[cfg(not(feature = "desktop"))]
+pub fn app_data_dir(app: &crate::runtime::AppHandle) -> Result<PathBuf, String> {
+    Ok(app
+        .state::<crate::storage::DataDirectories>()
+        .active
+        .clone())
+}
+
+#[cfg(feature = "desktop")]
 pub fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     use tauri::Manager;
 

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tauri::{AppHandle, State};
+use crate::runtime::{AppHandle, State};
 
 use crate::database::WorkspaceDatabase;
 use crate::hooks::{AgentEvent, ClaudeRuntimeSettings, HookEventStore};
@@ -9,7 +9,7 @@ use crate::remote::{broadcast_event, RemoteEventHub, EVENT_AGENT_EVENTS};
 /// The UI keeps this many recent events, so a batch never needs to carry more than that.
 const BROADCAST_LIMIT: usize = 250;
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_claude_runtime(
     terminal_id: String,
     hooks: State<'_, HookEventStore>,
@@ -24,7 +24,7 @@ pub fn prepare_claude_runtime(
 /// The spool is consumed from a byte cursor, so whichever client polls first would otherwise be
 /// the only one to see a batch. Broadcasting it lets every client derive terminal state from the
 /// same events regardless of who triggered the sync.
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn sync_agent_events(
     app: AppHandle,
     hooks: State<'_, HookEventStore>,
@@ -49,7 +49,7 @@ pub fn sync_agent_events(
     Ok(recent)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_agent_events(
     terminal_id: Option<String>,
     database: State<'_, WorkspaceDatabase>,

@@ -1,5 +1,5 @@
+use crate::runtime::State;
 use serde::Deserialize;
-use tauri::State;
 
 use crate::database::WorkspaceDatabase;
 use std::path::Path;
@@ -43,7 +43,7 @@ pub struct RepositoryDiffRequest {
     path: String,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn get_repository_overview(
     request: RepositoryOverviewRequest,
     repositories: State<'_, RepositoryManager>,
@@ -70,7 +70,7 @@ pub struct RepositoryHistoryRequest {
     commit_limit: Option<usize>,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn get_repository_history(
     request: RepositoryHistoryRequest,
     repositories: State<'_, RepositoryManager>,
@@ -85,7 +85,7 @@ pub fn get_repository_history(
     )
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn get_repository_diff(
     request: RepositoryDiffRequest,
     repositories: State<'_, RepositoryManager>,
@@ -101,7 +101,7 @@ pub struct CommitDetailsRequest {
     oid: String,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn get_repository_commit(
     request: CommitDetailsRequest,
     repositories: State<'_, RepositoryManager>,
@@ -118,7 +118,7 @@ pub struct BranchComparisonRequest {
     head: String,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn compare_repository_branches(
     request: BranchComparisonRequest,
     repositories: State<'_, RepositoryManager>,
@@ -141,7 +141,7 @@ pub struct RevisionDiffRequest {
     old_path: Option<String>,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn get_repository_revision_diff(
     request: RevisionDiffRequest,
     repositories: State<'_, RepositoryManager>,

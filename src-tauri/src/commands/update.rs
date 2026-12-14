@@ -1,13 +1,18 @@
-use tauri::{ipc::Channel, AppHandle, Manager, State};
+use crate::runtime::{AppHandle, State};
+#[cfg(feature = "desktop")]
+use tauri::{ipc::Channel, Manager};
 
 use crate::config::CredentialStore;
 use crate::database::WorkspaceDatabase;
-use crate::update::{self, DownloadProgress, InstallMethod, StagedUpdate, UpdateCheck};
+use crate::update::{self, UpdateCheck};
+#[cfg(feature = "desktop")]
+use crate::update::{DownloadProgress, InstallMethod, StagedUpdate};
 
+#[cfg(feature = "desktop")]
 #[derive(Default)]
 pub(crate) struct UpdateStore(tokio::sync::Mutex<Option<StagedUpdate>>);
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn check_for_update(
     app: AppHandle,
     database: State<'_, WorkspaceDatabase>,
@@ -17,7 +22,7 @@ pub async fn check_for_update(
 ) -> Result<UpdateCheck, String> {
     let network = update_network(&database, &credentials, use_configured_registry)?;
     update::check_for_update(
-        &app.package_info().version.to_string(),
+        &crate::runtime::version(&app),
         prefer_china.unwrap_or(false),
         &network,
     )
@@ -25,6 +30,7 @@ pub async fn check_for_update(
 }
 
 /// Only versioned release pages from the project can be opened by this command.
+#[cfg(feature = "desktop")]
 #[tauri::command(async)]
 pub fn open_release_page(url: Option<String>) -> Result<(), String> {
     let target = url.unwrap_or_else(|| update::RELEASES_PAGE.to_owned());
@@ -38,6 +44,7 @@ pub fn open_release_page(url: Option<String>) -> Result<(), String> {
     open_url(&target)
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn download_update(
     app: AppHandle,
@@ -98,6 +105,7 @@ fn update_network(
     )
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn install_downloaded_update(
     app: AppHandle,
@@ -111,9 +119,10 @@ pub async fn install_downloaded_update(
         .ok_or("请先下载该版本的安装包。")?;
     let file = saved.file.clone();
     let package = saved.package;
-    let method = tauri::async_runtime::spawn_blocking(move || launch_installer(&file, package))
-        .await
-        .map_err(|error| error.to_string())??;
+    let method =
+        crate::runtime::async_runtime::spawn_blocking(move || launch_installer(&file, package))
+            .await
+            .map_err(|error| error.to_string())??;
     if method == InstallMethod::Restart {
         // The Windows helper needs the verified file after Termexo exits.
         if let Some(saved) = staged.take() {
@@ -127,6 +136,7 @@ pub async fn install_downloaded_update(
 // Pass paths by environment rather than interpolating file names into PowerShell source.
 // The helper waits for the running executable to unlock, waits strictly for the installer PID
 // (never for child processes such as a newly launched Termexo), and reports failures after exit.
+#[cfg(feature = "desktop")]
 #[cfg(windows)]
 const WINDOWS_UPDATE_HELPER_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
@@ -190,6 +200,7 @@ try {
 }
 "#;
 
+#[cfg(feature = "desktop")]
 #[cfg(windows)]
 fn launch_installer(
     file: &std::path::Path,
@@ -252,6 +263,7 @@ fn launch_installer(
     Ok(InstallMethod::Restart)
 }
 
+#[cfg(feature = "desktop")]
 #[cfg(not(windows))]
 fn launch_installer(
     file: &std::path::Path,
@@ -273,6 +285,7 @@ fn launch_installer(
     }
 }
 
+#[cfg(feature = "desktop")]
 #[cfg(windows)]
 pub(crate) fn open_url(url: &str) -> Result<(), String> {
     use std::process::Command;
@@ -308,6 +321,7 @@ pub(crate) fn open_url(_url: &str) -> Result<(), String> {
     Err("当前平台不支持打开发布页面。".into())
 }
 
+#[cfg(feature = "desktop")]
 #[cfg(all(test, windows))]
 mod tests {
     use super::WINDOWS_UPDATE_HELPER_SCRIPT;

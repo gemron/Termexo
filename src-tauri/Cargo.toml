@@ -6,12 +6,21 @@ authors = ["Termexo contributors"]
 edition = "2021"
 rust-version = "1.88"
 
+[features]
+default = ["desktop"]
+desktop = [
+    "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-clipboard-manager",
+    "dep:tauri-plugin-dialog", "dep:tauri-plugin-notification",
+    "dep:tauri-plugin-single-instance", "dep:tauri-winrt-notification",
+    "dep:gio", "dep:notify-rust", "dep:keyring",
+]
+
 [lib]
 name = "termexo_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2.5.1", features = [] }
+tauri-build = { optional = true, version = "2.5.1", features = [] }
 
 [dependencies]
 aes-gcm = "0.10"
@@ -22,6 +31,7 @@ axum-server = { version = "0.8.0", features = ["tls-rustls"] }
 bytes = "1"
 data-encoding = "2"
 flate2 = "1"
+fs2 = "0.4"
 futures-util = { version = "0.3", default-features = false, features = [
     "sink",
     "std",
@@ -52,14 +62,15 @@ serde_json = "1.0"
 sha2 = "0.10"
 tar = "0.4"
 tempfile = "3"
-tauri = { version = "2.11.5", features = ["macos-private-api", "tray-icon"] }
-tauri-plugin-clipboard-manager = "=2.3.3"
-tauri-plugin-dialog = "2.7.2"
-tauri-plugin-notification = "2.3.3"
+tauri = { optional = true, version = "2.11.5", features = ["macos-private-api", "tray-icon"] }
+tauri-plugin-clipboard-manager = { optional = true, version = "=2.3.3" }
+tauri-plugin-dialog = { optional = true, version = "2.7.2" }
+tauri-plugin-notification = { optional = true, version = "2.3.3" }
+termexo-command = { path = "../crates/termexo-command" }
 termexo-relay-protocol = { path = "../crates/termexo-relay-protocol" }
 thiserror = "2.0"
 time = { version = "0.3", features = ["formatting", "parsing", "local-offset"] }
-tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 toml = "1.1"
@@ -72,11 +83,11 @@ yamux = "0.14"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 
 [target.'cfg(any(windows, target_os = "linux", target_os = "macos"))'.dependencies]
-tauri-plugin-single-instance = "=2.4.2"
+tauri-plugin-single-instance = { optional = true, version = "=2.4.2" }
 
 [target.'cfg(windows)'.dependencies]
-keyring = { version = "3.6.3", features = ["windows-native"] }
-tauri-winrt-notification = "0.7.3"
+keyring = { optional = true, version = "3.6.3", features = ["windows-native"] }
+tauri-winrt-notification = { optional = true, version = "0.7.3" }
 windows = { version = "0.61.3", features = [
     "Win32_Foundation",
     "Win32_Globalization",
@@ -96,11 +107,11 @@ windows = { version = "0.61.3", features = [
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-gio = "0.18.4"
-keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
-notify-rust = "4.18"
+gio = { optional = true, version = "0.18.4" }
+keyring = { optional = true, version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
+notify-rust = { optional = true, version = "4.18" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3.6.3", features = ["apple-native"] }
+keyring = { optional = true, version = "3.6.3", features = ["apple-native"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFArray", "CFLocale", "CFString", "CFBase"] }
 objc2-core-text = { version = "0.3.2", default-features = false, features = ["std", "CTFont", "CTFontDescriptor", "CTFontManager", "CTFontTraits"] }

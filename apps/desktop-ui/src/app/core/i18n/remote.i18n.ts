@@ -124,6 +124,7 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.gateReconnecting': 'Connection lost. Reconnecting…',
     'remote.gateUnauthorized': 'The token is missing or no longer valid. Enter it again.',
     'remote.gateTokenLabel': 'Access token',
+    'remote.gateServerHint': 'Run termexo-server token as the service user on the server.',
     'remote.gateTokenPlaceholder': 'Paste the token from the desktop app',
     'remote.gateTokenHint':
       'Find it under Settings → Remote access on the desktop app; scanning the QR code fills it in for you.',
@@ -240,6 +241,7 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.gateReconnecting': '连接已断开，正在重连…',
     'remote.gateUnauthorized': '令牌缺失或已失效，请重新输入。',
     'remote.gateTokenLabel': '访问令牌',
+    'remote.gateServerHint': '在服务器上以服务用户运行 termexo-server token 获取令牌。',
     'remote.gateTokenPlaceholder': '粘贴桌面端的访问令牌',
     'remote.gateTokenHint': '令牌在桌面端「设置 → 远程访问」中；扫描二维码会自动填入。',
     'remote.gateConnect': '连接',
@@ -369,6 +371,7 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.gateReconnecting': 'Se perdió la conexión. Reconectando…',
     'remote.gateUnauthorized': 'Falta el token o ya no es válido. Vuelve a introducirlo.',
     'remote.gateTokenLabel': 'Token de acceso',
+    'remote.gateServerHint': 'Ejecuta termexo-server token en el servidor como usuario del servicio.',
     'remote.gateTokenPlaceholder': 'Pega el token de la aplicación de escritorio',
     'remote.gateTokenHint':
       'Está en Ajustes → Acceso remoto de la aplicación de escritorio; al escanear el código QR se rellena solo.',
@@ -503,6 +506,7 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.gateReconnecting': 'Connexion perdue. Reconnexion…',
     'remote.gateUnauthorized': 'Le jeton est absent ou n’est plus valide. Saisissez-le à nouveau.',
     'remote.gateTokenLabel': 'Jeton d’accès',
+    'remote.gateServerHint': 'Sur le serveur, lancez termexo-server token avec le compte du service.',
     'remote.gateTokenPlaceholder': 'Collez le jeton de l’application de bureau',
     'remote.gateTokenHint':
       'Il se trouve dans Paramètres → Accès à distance de l’application de bureau ; scanner le QR code le remplit pour vous.',
@@ -636,6 +640,7 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.gateReconnecting': 'Verbindung verloren. Neuer Verbindungsversuch…',
     'remote.gateUnauthorized': 'Das Token fehlt oder ist nicht mehr gültig. Bitte erneut eingeben.',
     'remote.gateTokenLabel': 'Zugriffstoken',
+    'remote.gateServerHint': 'Führen Sie auf dem Server als Dienstbenutzer termexo-server token aus.',
     'remote.gateTokenPlaceholder': 'Token aus der Desktop-App einfügen',
     'remote.gateTokenHint':
       'Zu finden unter Einstellungen → Fernzugriff in der Desktop-App; beim Scannen des QR-Codes wird es automatisch eingetragen.',
@@ -766,6 +771,7 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.gateReconnecting': '接続が切れました。再接続しています…',
     'remote.gateUnauthorized': 'トークンがないか、無効になりました。もう一度入力してください。',
     'remote.gateTokenLabel': 'アクセストークン',
+    'remote.gateServerHint': 'サーバーでサービス実行ユーザーとして termexo-server token を実行してください。',
     'remote.gateTokenPlaceholder': 'デスクトップ版のトークンを貼り付けてください',
     'remote.gateTokenHint':
       'デスクトップ版の「設定 → リモートアクセス」にあります。QR コードを読み取ると自動で入力されます。',
@@ -890,6 +896,7 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.gateReconnecting': '연결이 끊겼습니다. 다시 연결하는 중…',
     'remote.gateUnauthorized': '토큰이 없거나 더 이상 유효하지 않습니다. 다시 입력하세요.',
     'remote.gateTokenLabel': '접속 토큰',
+    'remote.gateServerHint': '서버에서 서비스 계정으로 termexo-server token 명령을 실행하세요.',
     'remote.gateTokenPlaceholder': '데스크톱 앱의 토큰을 붙여넣으세요',
     'remote.gateTokenHint':
       '데스크톱 앱의 [설정 → 원격 접속]에 있습니다. QR 코드를 스캔하면 자동으로 입력됩니다.',

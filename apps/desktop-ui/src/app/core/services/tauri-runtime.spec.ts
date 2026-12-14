@@ -41,6 +41,12 @@ describe('runtimeMode', () => {
     expect(hasBackend()).toBe(true);
   });
 
+  it('recognizes the standalone host while keeping the remote transport', () => {
+    markRemote('{"version":"1","secure":true,"headless":true}');
+    expect(remoteRuntimeInfo()?.headless).toBe(true);
+    expect(runtimeMode()).toBe('remote');
+  });
+
   it('reports browser preview without any marker', () => {
     expect(runtimeMode()).toBe('preview');
     expect(hasBackend()).toBe(false);

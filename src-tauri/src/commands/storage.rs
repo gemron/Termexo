@@ -1,14 +1,15 @@
 use std::path::PathBuf;
 
-use tauri::State;
+use crate::runtime::State;
 
+#[cfg(feature = "desktop")]
 use crate::database::WorkspaceDatabase;
 use crate::storage::{self, DataDirectories, StorageOverview};
 
 /// Reports where Termexo keeps its data and what is in there.
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn read_storage_overview(
-    app: tauri::AppHandle,
+    app: crate::runtime::AppHandle,
     directories: State<'_, DataDirectories>,
 ) -> Result<StorageOverview, String> {
     let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("termexo.exe"));
@@ -16,7 +17,7 @@ pub fn read_storage_overview(
         &directories.active,
         &directories.default,
         &executable,
-        app.package_info().version.to_string().as_str(),
+        &crate::runtime::version(&app),
     ))
 }
 
@@ -26,6 +27,7 @@ pub fn read_storage_overview(
 /// came from is left exactly as it was, so a move that turns out to be wrong is undone by pointing
 /// the setting back — the old data is still there. That also means the user reclaims the space
 /// themselves, which is the right way round: this command must never be the reason data is gone.
+#[cfg(feature = "desktop")]
 #[tauri::command(async)]
 pub fn relocate_application_data(
     target: String,
@@ -50,6 +52,7 @@ pub fn relocate_application_data(
 }
 
 /// Returns the next start to the default directory, leaving the moved copy where it is.
+#[cfg(feature = "desktop")]
 #[tauri::command(async)]
 pub fn reset_application_data_location(
     directories: State<'_, DataDirectories>,

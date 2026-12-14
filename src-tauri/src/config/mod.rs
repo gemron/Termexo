@@ -1,10 +1,15 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+#[cfg(feature = "desktop")]
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+#[cfg(not(feature = "desktop"))]
+pub use crate::headless::credentials::CredentialStore;
+
+#[cfg(feature = "desktop")]
 const CREDENTIAL_SERVICE: &str = "dev.agentdock.desktop";
 
 /// Keyring target for the remote access token.
@@ -21,10 +26,15 @@ pub const RELAY_CREDENTIAL_TARGET: &str = "relay-device-credential";
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
+    #[cfg(feature = "desktop")]
     #[error("credential store operation failed: {0}")]
     Credential(#[from] keyring::Error),
+    #[cfg(feature = "desktop")]
     #[error("credential store did not persist the saved secret")]
     CredentialNotPersisted,
+    #[cfg(not(feature = "desktop"))]
+    #[error("server credential store: {0}")]
+    Server(String),
     #[error("launch environment lock is poisoned")]
     LockPoisoned,
 }
@@ -282,10 +292,17 @@ fn default_true() -> bool {
     true
 }
 
+#[cfg(feature = "desktop")]
 #[derive(Default)]
 pub struct CredentialStore;
 
+#[cfg(feature = "desktop")]
 impl CredentialStore {
+    #[cfg(test)]
+    pub fn for_test(_: &std::path::Path) -> Self {
+        Self
+    }
+
     pub fn set(&self, target: &str, secret: &str) -> Result<(), ConfigError> {
         Entry::new(CREDENTIAL_SERVICE, target)?.set_password(secret)?;
         match self.get_optional(target)? {
@@ -315,6 +332,7 @@ impl CredentialStore {
     }
 }
 
+#[cfg(feature = "desktop")]
 fn normalize_credential_result(
     result: Result<String, keyring::Error>,
 ) -> Result<Option<String>, ConfigError> {
@@ -350,6 +368,7 @@ mod tests {
         assert_eq!(normalized_effort("", &CLAUDE_EFFORT_LEVELS), "");
     }
 
+    #[cfg(feature = "desktop")]
     #[test]
     fn missing_secure_storage_entry_is_an_empty_optional_credential() {
         assert!(normalize_credential_result(Err(keyring::Error::NoEntry))
@@ -357,6 +376,7 @@ mod tests {
             .is_none());
     }
 
+    #[cfg(feature = "desktop")]
     #[test]
     fn existing_secure_storage_entry_is_returned() {
         assert_eq!(
@@ -367,12 +387,14 @@ mod tests {
         );
     }
 
+    #[cfg(feature = "desktop")]
     #[cfg(target_os = "windows")]
     #[test]
     fn native_windows_credential_store_is_enabled() {
         let _ = keyring::windows::default_credential_builder();
     }
 
+    #[cfg(feature = "desktop")]
     #[test]
     #[ignore = "uses the operating system credential store"]
     fn secure_storage_round_trips_a_credential() {

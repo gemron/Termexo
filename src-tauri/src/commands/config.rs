@@ -1,5 +1,5 @@
+use crate::runtime::{AppHandle, State};
 use serde::Deserialize;
-use tauri::{AppHandle, State};
 
 use crate::account;
 use crate::agent::{AgentAdapter, AgentLaunchSpec, ClaudeCodeAdapter, ClaudeLaunchOptions};
@@ -12,7 +12,7 @@ use crate::database::WorkspaceDatabase;
 use crate::network::{self, NetworkTestResult};
 use crate::system_proxy::{self, SystemProxyDiscovery};
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_model_profiles(
     database: State<'_, WorkspaceDatabase>,
     credentials: State<'_, CredentialStore>,
@@ -31,7 +31,7 @@ pub fn list_model_profiles(
     Ok(profiles)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn save_model_profile(
     input: ModelProfileInput,
     database: State<'_, WorkspaceDatabase>,
@@ -137,7 +137,7 @@ fn trimmed_endpoint(value: Option<String>) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn delete_model_profile(
     profile_id: String,
     database: State<'_, WorkspaceDatabase>,
@@ -156,7 +156,7 @@ pub fn delete_model_profile(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_mcp_profiles(
     database: State<'_, WorkspaceDatabase>,
 ) -> Result<Vec<McpProfile>, String> {
@@ -165,7 +165,7 @@ pub fn list_mcp_profiles(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn save_mcp_profile(
     input: McpProfileInput,
     database: State<'_, WorkspaceDatabase>,
@@ -186,7 +186,7 @@ pub fn save_mcp_profile(
     Ok(profile)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn delete_mcp_profile(
     profile_id: String,
     database: State<'_, WorkspaceDatabase>,
@@ -196,7 +196,7 @@ pub fn delete_mcp_profile(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_network_profiles(
     database: State<'_, WorkspaceDatabase>,
 ) -> Result<Vec<NetworkProfile>, String> {
@@ -205,12 +205,12 @@ pub fn list_network_profiles(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn discover_system_proxy() -> Result<SystemProxyDiscovery, String> {
     system_proxy::discover()
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn save_network_profile(
     input: NetworkProfileInput,
     database: State<'_, WorkspaceDatabase>,
@@ -273,7 +273,7 @@ pub fn save_network_profile(
     Ok(profile)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn delete_network_profile(
     profile_id: String,
     database: State<'_, WorkspaceDatabase>,
@@ -292,7 +292,7 @@ pub fn delete_network_profile(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_account_profiles(
     database: State<'_, WorkspaceDatabase>,
 ) -> Result<Vec<AccountProfile>, String> {
@@ -305,7 +305,7 @@ pub fn list_account_profiles(
     Ok(profiles)
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn save_account_profile(
     input: AccountProfileInput,
     app: AppHandle,
@@ -355,13 +355,14 @@ pub async fn save_account_profile(
     database
         .save_account_profile(&profile)
         .map_err(|error| error.to_string())?;
-    profile = tauri::async_runtime::spawn_blocking(move || account::refresh_status(profile))
-        .await
-        .map_err(|error| error.to_string())?;
+    profile =
+        crate::runtime::async_runtime::spawn_blocking(move || account::refresh_status(profile))
+            .await
+            .map_err(|error| error.to_string())?;
     Ok(profile)
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn refresh_account_profile(
     profile_id: String,
     database: State<'_, WorkspaceDatabase>,
@@ -370,9 +371,10 @@ pub async fn refresh_account_profile(
         .find_account_profile(&profile_id)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "账号 Profile 不存在。".to_owned())?;
-    let refreshed = tauri::async_runtime::spawn_blocking(move || account::refresh_status(profile))
-        .await
-        .map_err(|error| error.to_string())?;
+    let refreshed =
+        crate::runtime::async_runtime::spawn_blocking(move || account::refresh_status(profile))
+            .await
+            .map_err(|error| error.to_string())?;
     // Status is probed live, while configuration may have changed during the CLI call.
     // A refresh must not overwrite a newly saved login method with its earlier snapshot.
     let mut current = database
@@ -388,7 +390,7 @@ pub async fn refresh_account_profile(
 ///
 /// Returns the entries that were copied so the caller can say what actually moved; an empty
 /// result means the source account had none of the portable files yet.
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn copy_account_configuration(
     source_profile_id: String,
     target_profile_id: String,
@@ -402,12 +404,14 @@ pub async fn copy_account_configuration(
     };
     let source = find(&source_profile_id)?;
     let target = find(&target_profile_id)?;
-    tauri::async_runtime::spawn_blocking(move || account::copy_configuration(&source, &target))
-        .await
-        .map_err(|error| error.to_string())?
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        account::copy_configuration(&source, &target)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn delete_account_profile(
     profile_id: String,
     app: AppHandle,
@@ -429,7 +433,7 @@ pub fn delete_account_profile(
     Ok(())
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn test_network_profile(
     profile_id: String,
     database: State<'_, WorkspaceDatabase>,
@@ -445,7 +449,7 @@ pub async fn test_network_profile(
         .map(|target| credentials.get(target))
         .transpose()
         .map_err(|error| error.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::async_runtime::spawn_blocking(move || {
         network::test_profile(&profile, password.as_deref())
     })
     .await
@@ -464,7 +468,7 @@ pub struct ValidateClaudeProfileRequest {
     pub profile_id: String,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn validate_claude_profile(
     request: ValidateClaudeProfileRequest,
     database: State<'_, WorkspaceDatabase>,

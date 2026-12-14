@@ -108,7 +108,7 @@ fn normalized_relay_url(raw: &str) -> Result<String, String> {
 }
 
 /// Accepts a fingerprint in either spelling a certificate viewer offers and stores the compact one.
-fn normalized_fingerprint(raw: &str) -> Result<String, String> {
+pub(crate) fn normalized_fingerprint(raw: &str) -> Result<String, String> {
     let compact: String = raw
         .chars()
         .filter(|character| *character != FINGERPRINT_SEPARATOR && !character.is_whitespace())

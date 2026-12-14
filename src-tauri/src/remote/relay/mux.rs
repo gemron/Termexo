@@ -35,7 +35,7 @@ pub(super) async fn serve(byte_stream: ChannelByteStream, router: Router, device
     loop {
         match poll_fn(|context| connection.poll_next_inbound(context)).await {
             Some(Ok(stream)) => {
-                tauri::async_runtime::spawn(serve_stream(
+                crate::runtime::async_runtime::spawn(serve_stream(
                     stream,
                     router.clone(),
                     device_id.clone(),

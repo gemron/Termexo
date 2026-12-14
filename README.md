@@ -138,6 +138,20 @@ The image shows the mobile interface. **[Read the phone connection guide](https:
 Remote access is off by default. The relay browser entry point requires HTTPS; direct desktop access uses self-signed HTTPS by default.
 Keep the token private. Closing Termexo or stopping the PC ends the running processes.
 
+### Headless servers
+
+Build the standalone host with `npm --prefix apps/desktop-ui ci` and `npm run build:server`.
+Run `artifacts/server/termexo-server serve` as an unprivileged user, then run
+`artifacts/server/termexo-server token` as the same user to sign in at `https://127.0.0.1:7420/`.
+Use `--bind` with the server's LAN IPv4 address for direct access, or enroll a self-hosted relay.
+In **More tools → Remote Hosts**, verify the host’s SHA-256 certificate fingerprint and open the workbench.
+For a host that cannot reach the package registry, choose **Install Agent** to download the matching
+Codex CLI or Claude Code package on this computer or send a trusted offline package over HTTPS.
+The host runs the CLI under its own service account and needs its own credentials and API access.
+
+See the [deployment guide](docs/headless.md), [systemd unit](deploy/systemd/termexo-server.service)
+and [OpenWrt init script](deploy/openwrt/termexo).
+
 ## Latest release
 
 **[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.21.9](docs/releases/v0.21.9.md)

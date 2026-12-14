@@ -240,7 +240,7 @@ async fn pump(
 ) -> SessionEnd {
     let (inbound, inbound_receiver) = mpsc::channel::<Bytes>(FRAME_CAPACITY);
     let (outbound, mut outbound_receiver) = mpsc::channel::<Bytes>(FRAME_CAPACITY);
-    let multiplexer = tauri::async_runtime::spawn(mux::serve(
+    let multiplexer = crate::runtime::async_runtime::spawn(mux::serve(
         ChannelByteStream::new(inbound_receiver, outbound),
         config.router.clone(),
         device_id,

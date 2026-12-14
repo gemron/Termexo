@@ -26,8 +26,11 @@ use crate::remote::server::ConnectionCommand;
 
 use client::{SessionConfig, SessionEnd, SessionOutcome};
 
+#[cfg(feature = "desktop")]
 pub use connect_failure::{error_chain, is_untrusted_certificate};
 pub use endpoint::RelayEndpoint;
+#[cfg(feature = "desktop")]
+pub(crate) use endpoint::{inspect_tls_config, pinned_tls_config, FINGERPRINT_MISMATCH};
 pub use enroll::{enroll, RelayEnrollRequest};
 
 /// Upper bound on waiting for the link to wind down, so a stuck session cannot hang a settings
@@ -164,7 +167,7 @@ pub struct LinkRequest {
 struct RunningLink {
     endpoint: RelayEndpoint,
     cancel: CancellationToken,
-    task: tauri::async_runtime::JoinHandle<()>,
+    task: crate::runtime::async_runtime::JoinHandle<()>,
     /// Cleared by the supervisor when it stops for good, so a link that gave up — or that was
     /// revoked — can be started again against the very same relay after a fresh enrollment.
     alive: Arc<AtomicBool>,
@@ -242,7 +245,7 @@ impl RelayLink {
         let cancel = CancellationToken::new();
         let endpoint = request.endpoint.clone();
         let alive = Arc::new(AtomicBool::new(true));
-        let task = tauri::async_runtime::spawn(supervise(
+        let task = crate::runtime::async_runtime::spawn(supervise(
             request,
             self.status.clone(),
             cancel.clone(),
@@ -255,6 +258,15 @@ impl RelayLink {
             task,
             alive,
         });
+    }
+
+    #[cfg(not(feature = "desktop"))]
+    pub async fn is_running(&self) -> bool {
+        self.running
+            .lock()
+            .await
+            .as_ref()
+            .is_some_and(RunningLink::is_alive)
     }
 
     pub async fn stop(&self) {

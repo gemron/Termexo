@@ -1349,7 +1349,6 @@ export class App {
       }
     });
     this.adaptLayoutToViewport();
-    if (hasBackend()) this.modelCatalog.initialize();
     void this.initialize();
     effect(() => {
       const unhandled = this.agents
@@ -6523,6 +6522,10 @@ export class App {
     // Started now so the task-flow wording is in place before anyone opens the board; the task
     // actions still await it, because a prompt must never reach an agent as raw keys.
     void this.loadTodoTranslations();
+    // On a fresh browser there is no credential yet. A rejected first call
+    // would leave the workspace empty even after the user enters a valid token.
+    if (this.remoteMode) await this.remoteConnection.whenReady();
+    if (hasBackend()) this.modelCatalog.initialize();
     await this.state.initialize();
     if (this.remoteConnection.readOnly()) {
       this.workspacesLoaded.set(true);

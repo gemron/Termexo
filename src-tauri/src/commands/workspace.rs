@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
+use crate::runtime::{AppHandle, State};
 use serde::Serialize;
-use tauri::{AppHandle, State};
 
 use crate::database::{Workspace, WorkspaceDatabase};
 use crate::remote::{
@@ -26,12 +26,12 @@ struct WorkspaceDeletedEvent {
     origin_id: Option<String>,
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_workspaces(database: State<'_, WorkspaceDatabase>) -> Result<Vec<Workspace>, String> {
     database.list().map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn save_workspace(
     workspace: Workspace,
     origin_id: Option<String>,
@@ -54,7 +54,7 @@ pub fn save_workspace(
     Ok(())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn delete_workspace(
     workspace_id: String,
     origin_id: Option<String>,

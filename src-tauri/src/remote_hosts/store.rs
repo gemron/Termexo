@@ -43,6 +43,9 @@ pub struct RemoteHost {
     pub created_at: i64,
     #[serde(default)]
     pub last_connected_at: Option<i64>,
+    /// Only a local user can pin a certificate, and only for this exact base URL.
+    #[serde(default)]
+    pub certificate_fingerprint: Option<String>,
 }
 
 /// What the edit dialog sends when creating or updating a host.
@@ -68,6 +71,20 @@ pub struct NormalizedHostUrl {
     /// Value suitable for the `Origin` header (`scheme://host[:port]`).
     pub origin: String,
     pub secure: bool,
+    pub fingerprint: Option<String>,
+}
+
+impl RemoteHost {
+    pub fn target(&self) -> Result<NormalizedHostUrl, String> {
+        let mut target = normalize_host_url(&self.url)?;
+        if let Some(pin) = &self.certificate_fingerprint {
+            if !target.secure {
+                return Err("证书绑定仅适用于 HTTPS。".into());
+            }
+            target.fingerprint = Some(crate::remote::settings::normalized_fingerprint(pin)?);
+        }
+        Ok(target)
+    }
 }
 
 /// Validates and canonicalizes a remote Termexo base URL.
@@ -80,7 +97,7 @@ pub fn normalize_host_url(raw: &str) -> Result<NormalizedHostUrl, String> {
     if trimmed.is_empty() {
         return Err("远程主机地址不能为空。".into());
     }
-    let parsed = Url::parse(trimmed).map_err(|_| format!("远程主机地址「{trimmed}」不是有效的 URL。"))?;
+    let parsed = Url::parse(trimmed).map_err(|_| "远程主机地址不是有效的 URL。".to_string())?;
     if !ALLOWED_SCHEMES.contains(&parsed.scheme()) {
         return Err("远程主机地址必须以 http:// 或 https:// 开头。".into());
     }
@@ -100,6 +117,7 @@ pub fn normalize_host_url(raw: &str) -> Result<NormalizedHostUrl, String> {
         kind,
         origin,
         secure: parsed.scheme() == "https",
+        fingerprint: None,
     })
 }
 
@@ -185,6 +203,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn legacy_hosts_start_unpinned_and_only_the_selected_host_keeps_the_pin_on_restart() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("settings.db");
+        let db = WorkspaceDatabase::open(path.clone()).unwrap();
+        let previous = r#"[
+            {"id":"a","name":"local","kind":"lan","url":"https://192.168.1.20:7420/","createdAt":1},
+            {"id":"b","name":"copy","kind":"lan","url":"https://192.168.1.20:7420/","createdAt":2}
+        ]"#;
+        db.write_app_setting(REMOTE_HOSTS_SETTING_KEY, previous)
+            .unwrap();
+        let mut hosts = load_hosts(&db);
+        assert_eq!(hosts.len(), 2);
+        assert!(hosts
+            .iter()
+            .all(|host| host.target().unwrap().fingerprint.is_none()));
+        hosts[0].certificate_fingerprint = Some("ad".repeat(32));
+        store_hosts(&db, &hosts).unwrap();
+        drop(db);
+        let mut stored = load_hosts(&WorkspaceDatabase::open(path).unwrap());
+        assert_eq!(stored, hosts);
+        assert_eq!(
+            stored[0].target().unwrap().fingerprint,
+            Some("ad".repeat(32))
+        );
+        assert!(stored[1].target().unwrap().fingerprint.is_none());
+        stored[0].url = "http://192.168.1.20:7420/".into();
+        assert!(stored[0].target().is_err());
+        stored[1].certificate_fingerprint = Some("invalid".into());
+        assert!(stored[1].target().is_err());
+    }
+
+    #[test]
     fn normalizes_lan_addresses_and_strips_any_pasted_token() {
         let parsed =
             normalize_host_url("https://192.168.1.20:7420/#token=secret").expect("valid LAN URL");
@@ -197,9 +247,8 @@ mod tests {
 
     #[test]
     fn recognizes_a_relay_device_path_and_adds_its_trailing_slash() {
-        let parsed =
-            normalize_host_url("https://relay.example.com/d/abcdefghijklmnopqrstuvwxyz")
-                .expect("valid relay device URL");
+        let parsed = normalize_host_url("https://relay.example.com/d/abcdefghijklmnopqrstuvwxyz")
+            .expect("valid relay device URL");
 
         assert_eq!(
             parsed.url,

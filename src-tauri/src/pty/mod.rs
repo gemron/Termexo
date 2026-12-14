@@ -16,9 +16,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use crate::runtime::AppHandle;
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
 use thiserror::Error;
 
 use crate::commands::terminal::{TerminalStartRequest, TerminalStartResult};
@@ -716,6 +716,13 @@ impl PtyManager {
         // The viewer supplies a real terminal even when the host advertises TERM=dumb.
         // Explicit process overrides still take precedence over this default.
         command.env("TERM", "xterm-256color");
+        let managed_bins = crate::agent_transfer::installed_bins()
+            .filter(|_| !environment.keys().any(|k| k.eq_ignore_ascii_case("PATH")));
+        if let Some(bins) = &managed_bins {
+            if let Ok(path) = crate::agent_transfer::path_with_bins(bins) {
+                command.env("PATH", path);
+            }
+        }
         for (key, value) in environment {
             command.env(key, value);
         }
@@ -730,6 +737,10 @@ impl PtyManager {
         #[cfg(windows)]
         let hidden_command = gated_command.as_deref().or(hidden_command);
         let command_started_without_echo = configure_shell(&mut command, &shell, hidden_command);
+        #[cfg(unix)]
+        if let Some(bins) = &managed_bins {
+            restore_managed_bins(&mut command, &shell, bins);
+        }
 
         let child = pair
             .slave
@@ -988,7 +999,7 @@ impl PtyManager {
             rows: viewport.rows,
         };
         self.hub.publish(EVENT_TERMINAL_RESIZED, &event);
-        let _ = app.emit(EVENT_TERMINAL_RESIZED, &event);
+        crate::runtime::emit_local(app, EVENT_TERMINAL_RESIZED, &event);
         Ok(())
     }
 
@@ -1104,7 +1115,7 @@ fn spawn_exit_watcher(
             intentional: stop_requested.load(Ordering::Acquire),
         };
         hub.publish(EVENT_TERMINAL_EXIT, &event);
-        let _ = app.emit(EVENT_TERMINAL_EXIT, &event);
+        crate::runtime::emit_local(&app, EVENT_TERMINAL_EXIT, &event);
     });
 }
 
@@ -1223,7 +1234,7 @@ fn spawn_reader(terminal: TerminalReader, mut reader: Box<dyn Read + Send>) {
                         data: String::from_utf8_lossy(chunk).into_owned(),
                     };
                     hub.publish(EVENT_TERMINAL_OUTPUT, &event);
-                    let _ = app.emit(EVENT_TERMINAL_OUTPUT, &event);
+                    crate::runtime::emit_local(&app, EVENT_TERMINAL_OUTPUT, &event);
                 }
                 Err(error) => {
                     tracing::warn!(%terminal_id, %error, "terminal reader stopped");
@@ -1303,6 +1314,30 @@ fn stage_command_script(
 fn is_powershell(shell: &str) -> bool {
     let shell = shell.to_ascii_lowercase();
     shell.contains("powershell") || shell.ends_with("pwsh") || shell.ends_with("pwsh.exe")
+}
+
+/// A login profile can replace PATH completely (e.g. BusyBox /etc/profile).
+/// Read that profile first, then run the interactive shell with the managed
+/// bins restored. No command is typed into the PTY or written to a dotfile.
+/// Paths are passed as data, even if the user's directory contains quotes.
+#[cfg(unix)]
+fn restore_managed_bins(command: &mut CommandBuilder, shell: &str, bins: &[PathBuf]) {
+    if !accepts_login_flag(shell) {
+        return;
+    }
+    let Ok(prefix) = std::env::join_paths(bins) else {
+        return;
+    };
+    command.env("TERMEXO_AGENT_BINS", prefix);
+    if shell.rsplit('/').next() == Some("fish") {
+        command.args(["-C", r#"set -gx PATH (string split : -- "$TERMEXO_AGENT_BINS") $PATH; set -e TERMEXO_AGENT_BINS"#]);
+    } else {
+        command.args([
+            "-c",
+            r#"case "$PATH" in "$TERMEXO_AGENT_BINS":*) ;; *) export PATH="$TERMEXO_AGENT_BINS${PATH:+:$PATH}" ;; esac; unset TERMEXO_AGENT_BINS; exec "$0" -i"#,
+            shell,
+        ]);
+    }
 }
 
 fn configure_shell(

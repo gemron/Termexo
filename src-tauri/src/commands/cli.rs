@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use tauri::{AppHandle, State};
+use crate::runtime::{AppHandle, State};
 
 use crate::cli::{
     self, CliOperationManager, CliOperationPlan, CliOperationRequest, CliOperationResult,
@@ -12,7 +12,7 @@ use crate::database::WorkspaceDatabase;
 use crate::network;
 use crate::remote::{broadcast_event, RemoteEventHub, EVENT_CLI_OPERATION_OUTPUT};
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn preview_cli_operation(
     request: CliOperationRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -20,14 +20,14 @@ pub async fn preview_cli_operation(
     let network_profile = database
         .find_effective_network_profile(request.workspace_id.as_deref())
         .map_err(|error| error.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::async_runtime::spawn_blocking(move || {
         cli::build_operation_plan(&request, network_profile.as_ref())
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn execute_cli_operation(
     request: CliOperationRequest,
     app: AppHandle,
@@ -50,7 +50,7 @@ pub async fn execute_cli_operation(
     });
 
     let result = match prepare_operation(&request, &database, &credentials) {
-        Ok((plan, environment)) => tauri::async_runtime::spawn_blocking(move || {
+        Ok((plan, environment)) => crate::runtime::async_runtime::spawn_blocking(move || {
             cli::execute_operation(plan, environment, cancel, Some(output_callback))
         })
         .await
@@ -61,7 +61,7 @@ pub async fn execute_cli_operation(
     result
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn cancel_cli_operation(manager: State<'_, CliOperationManager>) -> Result<bool, String> {
     Ok(manager.request_cancel())
 }

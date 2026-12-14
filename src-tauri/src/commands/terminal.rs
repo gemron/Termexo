@@ -1,6 +1,8 @@
+use crate::runtime::{AppHandle, State};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use tauri::{AppHandle, Manager, State};
+#[cfg(feature = "desktop")]
+use tauri::Manager;
 
 use crate::agent::OpenCodeAdapter;
 use crate::commands::agent::{
@@ -67,7 +69,7 @@ pub struct TerminalStartResult {
 
 // Tauri injects each managed state as its own argument, so the count follows what the command reads.
 #[allow(clippy::too_many_arguments)]
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn create_terminal(
     mut request: TerminalStartRequest,
     app: AppHandle,
@@ -218,6 +220,7 @@ pub fn create_terminal(
             .ensure_private_server(&mut request.command)
             .map_err(|error| error.to_string())?;
     }
+    #[cfg(feature = "desktop")]
     app.state::<std::sync::Arc<crate::mcp::McpManager>>()
         .prepare_agent_launch(&mut request, &mut environment)?;
     if let (Some(command), Some(arguments)) = (&mut request.command, one_shot_arguments) {
@@ -318,7 +321,7 @@ fn apply_terminal_environment(
 
 /// Returns everything a client needs to catch up with a terminal it was not connected to.
 /// Viewing does not start a process or change its size, palette or ownership.
-#[tauri::command]
+#[crate::runtime::command]
 pub fn attach_terminal(
     terminal_id: String,
     manager: State<'_, PtyManager>,
@@ -330,7 +333,7 @@ pub fn attach_terminal(
 }
 
 /// Returns everything a client needs to catch up with a terminal it was not connected to.
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn read_terminal_scrollback(
     terminal_id: String,
     manager: State<'_, PtyManager>,
@@ -345,19 +348,19 @@ pub fn read_terminal_scrollback(
 /// A client cannot tell from its own startup whether the backend started with it: a reloaded
 /// window and a second client both load into a backend whose terminals are still running, and
 /// relaunching those would kill the agents working in them.
-#[tauri::command]
+#[crate::runtime::command]
 pub fn list_live_terminals(manager: State<'_, PtyManager>) -> Result<Vec<LiveTerminal>, String> {
     manager.live_terminals().map_err(|error| error.to_string())
 }
 
 /// Reports the pseudo console terminals run on, which decides what the frontend may leave to
 /// xterm. An old system ConPTY reflows wrapped lines itself, so xterm has to stop doing it too.
-#[tauri::command]
+#[crate::runtime::command]
 pub fn get_pty_backend() -> PtyBackendInfo {
     backend::describe()
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub fn write_terminal(
     terminal_id: String,
     data: String,
@@ -369,7 +372,7 @@ pub fn write_terminal(
 }
 
 /// Stages a browser clipboard image on the host and pastes a path into the running terminal.
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn paste_terminal_image(
     terminal_id: String,
     runtime_revision: u64,
@@ -384,7 +387,7 @@ pub fn paste_terminal_image(
 
 /// Records the foreground and background a terminal is drawn in (`#rrggbb`), so the PTY can answer
 /// a program's colour queries itself instead of leaving every viewer to answer them.
-#[tauri::command]
+#[crate::runtime::command]
 pub fn set_terminal_palette(
     terminal_id: String,
     foreground: String,
@@ -398,7 +401,7 @@ pub fn set_terminal_palette(
 
 /// Reports a viewer's window size; `claim` marks the user working there, which hands that view
 /// the terminal's size. Everyone else renders whatever grid it settles on.
-#[tauri::command]
+#[crate::runtime::command]
 pub fn resize_terminal(
     terminal_id: String,
     viewer_id: String,
@@ -413,7 +416,7 @@ pub fn resize_terminal(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn close_terminal(
     terminal_id: String,
     preserve_repository_baseline: bool,

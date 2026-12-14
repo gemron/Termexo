@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
+use crate::runtime::State;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::State;
 
 use crate::commands::agent::network_environment;
 use crate::config::CredentialStore;
@@ -61,7 +61,7 @@ const PROVIDERS: &[(&str, &str)] = &[
 ];
 
 /// Public model metadata only. Neither API keys nor account credentials are sent to the catalog.
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn read_model_catalog() -> ModelCatalog {
     let result = fetch_catalog().await;
     let (mut models, warning) = match result {
@@ -70,9 +70,7 @@ pub async fn read_model_catalog() -> ModelCatalog {
     };
     let home = std::env::var_os("CODEX_HOME")
         .map(std::path::PathBuf::from)
-        .or_else(|| {
-            crate::platform::home_dir().map(|home| home.join(".codex"))
-        });
+        .or_else(|| crate::platform::home_dir().map(|home| home.join(".codex")));
     if let Some(home) = home {
         let path = home.join("models_cache.json");
         if std::fs::metadata(&path).is_ok_and(|meta| meta.len() < 16 * 1024 * 1024) {
@@ -230,7 +228,7 @@ fn merge_codex_cache(models: &mut Vec<CatalogModel>, cache: &Value) {
 ///
 /// Accepts either an unsaved API key from the editor form or looks up the saved credential for
 /// `profile_id` directly in the OS keyring so secrets never round-trip through the frontend.
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn fetch_provider_models(
     request: FetchProviderModelsRequest,
     database: State<'_, WorkspaceDatabase>,

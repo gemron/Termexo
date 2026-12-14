@@ -1,18 +1,20 @@
 use std::sync::Arc;
 
-use tauri::State;
+use crate::runtime::State;
 
 use crate::remote::qr;
-use crate::remote::settings::RemoteAccessSettings;
-use crate::remote::{QrCodeImage, RelayEnrollRequest, RemoteAccessManager, RemoteAccessStatus};
+#[cfg(feature = "desktop")]
+use crate::remote::{settings::RemoteAccessSettings, RelayEnrollRequest};
+use crate::remote::{QrCodeImage, RemoteAccessManager, RemoteAccessStatus};
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn get_remote_access_status(
     manager: State<'_, Arc<RemoteAccessManager>>,
 ) -> Result<RemoteAccessStatus, String> {
     Ok(manager.status().await)
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn update_remote_access_settings(
     settings: RemoteAccessSettings,
@@ -21,6 +23,7 @@ pub async fn update_remote_access_settings(
     manager.update_settings(settings).await
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn regenerate_remote_access_token(
     manager: State<'_, Arc<RemoteAccessManager>>,
@@ -30,6 +33,7 @@ pub async fn regenerate_remote_access_token(
 
 /// Trades an enrollment code or an account password for a device credential and brings the
 /// tunnel up. Nothing is written when the relay refuses the request.
+#[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn enroll_relay_device(
     request: RelayEnrollRequest,
@@ -39,6 +43,7 @@ pub async fn enroll_relay_device(
 }
 
 /// Leaves the relay: the tunnel closes and the device credential is forgotten.
+#[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn disconnect_relay(
     manager: State<'_, Arc<RemoteAccessManager>>,
@@ -47,7 +52,7 @@ pub async fn disconnect_relay(
 }
 
 /// Encodes an access URL as an SVG path so the panel can draw it without `innerHTML`.
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn render_remote_access_qr(url: String) -> Result<QrCodeImage, String> {
     qr::render(&url)
 }

@@ -54,6 +54,17 @@ describe('resolveRemoteToken', () => {
     expect(resolveRemoteToken()).toBeNull();
   });
 
+  it('keeps private window credentials only in this window session', () => {
+    withBaseHref('http://127.0.0.1:17493/_termexo/random-window/', () => {
+      storeRemoteToken('ephemeral');
+      expect(resolveRemoteToken()).toBe('ephemeral');
+      expect(localStorage.getItem(remoteTokenStorageKey())).toBeNull();
+      expect(sessionStorage.getItem(remoteTokenStorageKey())).toBe('ephemeral');
+      clearRemoteToken();
+      expect(sessionStorage.getItem(remoteTokenStorageKey())).toBeNull();
+    });
+  });
+
   it('keeps the unsuffixed key for a page served at the site root', () => {
     expect(remoteTokenStorageKey()).toBe(REMOTE_TOKEN_STORAGE_KEY);
   });

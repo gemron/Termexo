@@ -1,11 +1,17 @@
 @use './dialog';
 
 .remote-hosts-dialog {
-  width: min(760px, 100%);
+  width: min(830px, 100%);
+  min-width: 0;
+  overflow: hidden;
   max-height: min(680px, calc(100vh - 36px));
   display: flex;
   flex-direction: column;
   padding: 0 18px 16px;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 .toolbar {
@@ -68,6 +74,7 @@
 
 .dialog-banner {
   margin-top: 10px;
+  overflow-wrap: anywhere;
   padding: 8px 11px;
   border: 1px solid color-mix(in oklab, var(--color-error) 55%, var(--border));
   border-radius: var(--radius-field);
@@ -85,7 +92,7 @@
 
 .host-scroll {
   flex: 1 1 auto;
-  min-height: 220px;
+  min-height: min(220px, 32vh);
   max-height: 440px;
   overflow-y: auto;
   margin-top: 12px;
@@ -132,6 +139,7 @@
 
 .host-card {
   display: grid;
+  flex: none;
   grid-template-columns: 6px minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
@@ -174,6 +182,7 @@
   strong {
     font-size: var(--ui-text-13);
     font-weight: 620;
+    overflow-wrap: anywhere;
     color: var(--text);
   }
 }
@@ -231,18 +240,82 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 340px;
+    max-width: min(340px, 100%);
   }
 }
 
-.host-error {
+.host-detail {
+  grid-column: 2 / -1;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.trust,
+.fingerprint {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: var(--ui-text-11);
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 0;
+  }
+  strong {
+    color: var(--text);
+    font-size: var(--ui-text-12);
+  }
+  app-icon {
+    vertical-align: middle;
+    color: var(--color-primary);
+  }
+}
+
+.fingerprint {
+  gap: 3px;
+  code {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    user-select: all;
+    font: var(--ui-text-11)/1.6 var(--mono);
+  }
+  &.current {
+    padding: 8px 10px;
+    border-radius: var(--radius-field);
+    background: var(--primary-soft);
+    color: var(--text);
+  }
+}
+
+.host-error,
+.host-warning,
+.job-state {
+  overflow-wrap: anywhere;
   margin: 0;
   color: var(--color-error);
   font-size: var(--ui-text-11);
   line-height: 1.4;
 }
 
+.host-warning {
+  color: var(--color-warning, #e9a745);
+}
+.job-state {
+  color: var(--color-primary);
+}
+.host-tools {
+  display: inline-flex;
+  gap: 5px;
+}
 .host-actions {
+  flex-wrap: wrap;
+  button.selected {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+  }
   display: flex;
   align-items: center;
   gap: 5px;
@@ -266,6 +339,8 @@
 }
 
 .editor-panel {
+  min-height: 0;
+  overflow-y: auto;
   margin-top: 12px;
   padding: 14px;
   border: 1px solid var(--border-strong);
@@ -274,16 +349,19 @@
   display: grid;
   gap: 11px;
 
-  h3 {
-    margin: 0;
-    font-size: var(--ui-text-13);
-    font-weight: 620;
+  .editor-actions {
+    position: sticky;
+    bottom: -10px;
+    margin: 0 -4px -4px;
+    padding: 8px 4px 4px;
+    background: var(--surface-inset);
+    border-top: 1px solid var(--border);
   }
 }
 
 .editor-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 
   label.full {
@@ -291,6 +369,7 @@
   }
 
   label {
+    min-width: 0;
     display: grid;
     gap: 5px;
 
@@ -301,6 +380,7 @@
     }
 
     input {
+      min-width: 0;
       height: 33px;
       padding: 0 10px;
       border: 1px solid var(--border-strong);
@@ -358,6 +438,7 @@
 
 .editor-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
@@ -387,4 +468,100 @@
   border-top: 1px solid var(--border);
   color: var(--text-muted);
   font-size: var(--ui-text-11);
+}
+
+@media (max-width: 790px) {
+  .host-card {
+    grid-template-columns: 4px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .host-actions {
+    grid-column: 2;
+  }
+  .host-accent {
+    width: 4px;
+  }
+  .host-actions button {
+    height: 32px;
+  }
+  .host-actions .icon-btn {
+    width: 32px;
+  }
+}
+
+@media (max-width: 560px) {
+  .backdrop {
+    padding: 8px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .remote-hosts-dialog {
+    padding: 0 10px 10px;
+    max-height: calc(100dvh - 16px);
+  }
+  .remote-hosts-dialog > header {
+    padding: 10px 0;
+    gap: 6px;
+  }
+  .remote-hosts-dialog > header button {
+    flex-shrink: 0;
+  }
+  .toolbar {
+    margin-top: 9px;
+  }
+  .group-select {
+    max-width: 100%;
+  }
+  .toolbar-actions {
+    margin-left: auto;
+    flex-wrap: wrap;
+  }
+  .host-scroll {
+    max-height: none;
+  }
+  .host-card {
+    padding: 10px 8px;
+  }
+  .editor-panel {
+    padding: 10px;
+  }
+  .editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editor-actions .right {
+    margin-left: auto;
+  }
+  .dialog-footer {
+    gap: 6px;
+    margin-top: 10px;
+  }
+}
+
+@media (max-height: 580px) {
+  .remote-hosts-dialog > header p {
+    display: none;
+  }
+  .remote-hosts-dialog > header {
+    min-height: 43px;
+  }
+  .toolbar,
+  .host-scroll,
+  .dialog-footer {
+    margin-top: 8px;
+  }
+  .dialog-footer {
+    padding-top: 7px;
+  }
+  .trust,
+  .fingerprint {
+    gap: 4px;
+  }
+}
+
+@media (max-height: 510px) {
+  .remote-hosts-dialog {
+    overflow-y: auto;
+  }
+  .dialog-footer {
+    flex-shrink: 0;
+  }
 }

@@ -1,4 +1,4 @@
-import { parseRemoteAccessLink } from './remote-host.models';
+import { formatFingerprint, parseRemoteAccessLink } from './remote-host.models';
 
 describe('parseRemoteAccessLink', () => {
   it('extracts the base URL and token from a LAN access link with a fragment', () => {
@@ -23,6 +23,19 @@ describe('parseRemoteAccessLink', () => {
       suggestedName: 'relay.example.com (abcdef)',
       kind: 'relay',
     });
+  });
+
+  it('defaults a pasted host and port to HTTPS without retaining secrets', () => {
+    expect(parseRemoteAccessLink('192.0.2.10:7420/#token=abc')?.url).toBe(
+      'https://192.0.2.10:7420/',
+    );
+    expect(parseRemoteAccessLink('[::1]:7420')?.url).toBe('https://[::1]:7420/');
+    expect(parseRemoteAccessLink('https://name:password@example.test')).toBeNull();
+    expect(parseRemoteAccessLink('https://example.test/not-a-host')).toBeNull();
+    expect(parseRemoteAccessLink('http://192.0.2.10:7420')?.url).toBe(
+      'http://192.0.2.10:7420/',
+    );
+    expect(formatFingerprint('a7fe'.repeat(16))).toBe('A7:FE:'.repeat(16).slice(0, -1));
   });
 
   it('accepts a bare address without a token and rejects non-HTTP schemes', () => {

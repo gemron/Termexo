@@ -54,6 +54,51 @@ pub async fn refresh_remote_hosts(
 }
 
 #[tauri::command]
+pub async fn trust_remote_host_certificate(
+    window: tauri::WebviewWindow,
+    host_id: String,
+    url: String,
+    fingerprint: String,
+    manager: State<'_, Arc<RemoteHostManager>>,
+) -> Result<RemoteHostsSnapshot, String> {
+    if window.label() != "main" {
+        return Err("仅本机主窗口可以信任主机证书。".into());
+    }
+    manager
+        .trust_certificate(&host_id, &url, &fingerprint)
+        .await
+}
+
+#[tauri::command]
+pub async fn remote_agent_target(
+    host_id: String,
+    manager: State<'_, Arc<RemoteHostManager>>,
+) -> Result<crate::remote_hosts::transfer::AgentTarget, String> {
+    manager.agent_target(&host_id).await
+}
+
+#[tauri::command]
+pub async fn install_remote_agent(
+    window: tauri::WebviewWindow,
+    request: crate::remote_hosts::transfer::InstallRequest,
+    manager: State<'_, Arc<RemoteHostManager>>,
+) -> Result<crate::remote_hosts::transfer::Receipt, String> {
+    if window.label() != "main" {
+        return Err("仅本机主窗口可以发送安装包。".into());
+    }
+    manager.install_agent(request).await
+}
+
+#[tauri::command]
+pub async fn cancel_remote_agent_install(
+    host_id: String,
+    manager: State<'_, Arc<RemoteHostManager>>,
+) -> Result<(), String> {
+    manager.cancel_install(&host_id).await;
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn open_remote_host(
     host_id: String,
     manager: State<'_, Arc<RemoteHostManager>>,

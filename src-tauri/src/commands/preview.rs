@@ -1,9 +1,9 @@
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
+use crate::runtime::State;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Serialize;
-use tauri::State;
 
 use crate::database::WorkspaceDatabase;
 
@@ -83,7 +83,7 @@ fn project_path(
     Ok((resolved, used_continuation))
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_project_directory(
     workspace_id: String,
     path: Option<String>,
@@ -127,7 +127,7 @@ fn list_directory(root: &Path, path: &str) -> Result<ProjectDirectory, String> {
     })
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn read_project_preview(
     workspace_id: String,
     path: String,

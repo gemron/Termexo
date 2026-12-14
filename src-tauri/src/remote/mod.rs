@@ -11,9 +11,11 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::runtime::AppHandle;
 use if_addrs::IfAddr;
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+#[cfg(feature = "desktop")]
+use tauri::Manager;
 use tokio::sync::{watch, Mutex};
 
 use crate::config::{CredentialStore, RELAY_CREDENTIAL_TARGET, REMOTE_ACCESS_CREDENTIAL_TARGET};
@@ -39,7 +41,10 @@ const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
 /// Always in a certificate's SAN list, and never a useful name for a device on a relay.
 pub(crate) const LOCALHOST_NAME: &str = "localhost";
 /// What a device is called on the relay when this machine does not report a name of its own.
+#[cfg(feature = "desktop")]
 const FALLBACK_DEVICE_NAME: &str = "Termexo 桌面端";
+#[cfg(not(feature = "desktop"))]
+const FALLBACK_DEVICE_NAME: &str = "Termexo Server";
 
 const RELAY_NOT_ENROLLED: &str = "尚未接入中继，请先使用接入码或账号密码接入。";
 
@@ -113,7 +118,7 @@ pub(crate) fn machine_name() -> Option<String> {
 struct RunningServer {
     handle: axum_server::Handle<SocketAddr>,
     commands: watch::Sender<ConnectionCommand>,
-    task: tauri::async_runtime::JoinHandle<()>,
+    task: crate::runtime::async_runtime::JoinHandle<()>,
 }
 
 struct ManagerState {
@@ -163,11 +168,66 @@ impl RemoteAccessManager {
             let Some(manager) = owner.upgrade() else {
                 return;
             };
-            tauri::async_runtime::spawn(async move { manager.forget_relay_device(&reason).await });
+            crate::runtime::async_runtime::spawn(async move {
+                manager.forget_relay_device(&reason).await
+            });
         }));
         manager
     }
 
+    /// The command line owns the listener. Never inherit a desktop bind address
+    /// or persist a one-off LAN override on the next service start.
+    #[cfg(not(feature = "desktop"))]
+    pub async fn start_service(
+        &self,
+        bind: std::net::Ipv4Addr,
+        port: u16,
+        relay_only: bool,
+    ) -> Result<(), String> {
+        let mut state = self.state.lock().await;
+        state.settings = RemoteAccessSettings {
+            enabled: !relay_only,
+            bind_address: bind.to_string(),
+            port,
+            tls: true,
+            relay: state.settings.relay.clone(),
+        }
+        .normalized()?;
+        if relay_only && !state.settings.relay.enabled {
+            return Err("use relay-enroll before --relay-only".into());
+        }
+        if state.settings.relay.enabled && !state.settings.relay.url.starts_with("https://") {
+            return Err("relay requires HTTPS".into());
+        }
+        if !relay_only {
+            self.ensure_running(&mut state).await?;
+        }
+        if state.settings.relay.enabled {
+            self.start_relay(&state.settings).await?;
+        }
+        Ok(())
+    }
+
+    #[cfg(not(feature = "desktop"))]
+    pub async fn stop_service(&self) {
+        self.relay.stop().await;
+        Self::shutdown(&mut *self.state.lock().await).await;
+    }
+
+    #[cfg(not(feature = "desktop"))]
+    pub async fn check_service(&self) -> Result<(), String> {
+        let state = self.state.lock().await;
+        if let Some(listener) = &state.running {
+            if listener.task.is_finished() {
+                return Err("HTTPS listener exited unexpectedly".into());
+            }
+        } else if !self.relay.is_running().await {
+            return Err("relay-only service lost its registration or was refused".into());
+        }
+        Ok(())
+    }
+
+    #[cfg(feature = "desktop")]
     /// Starts whichever ways in the stored settings ask for, recording failures rather than
     /// keeping the app from starting.
     pub async fn start_if_enabled(&self) {
@@ -185,6 +245,7 @@ impl RemoteAccessManager {
         self.snapshot(&state)
     }
 
+    #[cfg(feature = "desktop")]
     /// Persists new settings, then restarts only what the change actually touched.
     pub async fn update_settings(
         &self,
@@ -216,6 +277,7 @@ impl RemoteAccessManager {
         Ok(self.snapshot(&state))
     }
 
+    #[cfg(feature = "desktop")]
     /// Issues a new token and forces every connected client, LAN or tunnel, back through
     /// authentication.
     pub async fn regenerate_token(&self) -> Result<RemoteAccessStatus, String> {
@@ -265,8 +327,11 @@ impl RemoteAccessManager {
         );
         // A re-enrollment after a revocation targets the very same relay, so the previous link has
         // to go before the new credential can be presented.
-        self.relay.stop().await;
-        self.apply_relay(&state).await;
+        #[cfg(feature = "desktop")]
+        {
+            self.relay.stop().await;
+            self.apply_relay(&state).await;
+        }
         Ok(self.snapshot(&state))
     }
 
@@ -304,6 +369,7 @@ impl RemoteAccessManager {
         }
     }
 
+    #[cfg(feature = "desktop")]
     /// Brings the relay link in line with the settings.
     async fn apply_relay(&self, state: &ManagerState) {
         if !state.settings.relay.enabled {
@@ -390,16 +456,16 @@ impl RemoteAccessManager {
             let server = axum_server::tls_rustls::from_tcp_rustls(listener, tls_config)
                 .map_err(|error| format!("无法启动 HTTPS 服务：{error}"))?
                 .handle(handle.clone());
-            tauri::async_runtime::spawn(
-                async move { report_serve_result(server.serve(service).await) },
-            )
+            crate::runtime::async_runtime::spawn(async move {
+                report_serve_result(server.serve(service).await)
+            })
         } else {
             let server = axum_server::from_tcp(listener)
                 .map_err(|error| format!("无法启动 HTTP 服务：{error}"))?
                 .handle(handle.clone());
-            tauri::async_runtime::spawn(
-                async move { report_serve_result(server.serve(service).await) },
-            )
+            crate::runtime::async_runtime::spawn(async move {
+                report_serve_result(server.serve(service).await)
+            })
         };
 
         tracing::info!(%address, tls = settings.tls, "远程访问服务已启动");
@@ -427,7 +493,7 @@ impl RemoteAccessManager {
             commands,
             secure: settings.tls,
             port: settings.port,
-            version: self.app.package_info().version.to_string(),
+            version: crate::runtime::version(&self.app),
             via_relay,
         })
     }
@@ -488,6 +554,7 @@ impl RemoteAccessManager {
     }
 }
 
+#[cfg(any(test, feature = "desktop"))]
 /// Whether anything the LAN listener is bound to changed.
 ///
 /// A relay change must not tear the local listener down: the two ways in are independent, and

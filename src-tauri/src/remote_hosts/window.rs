@@ -49,6 +49,7 @@ pub fn close_window(app: &AppHandle, host_id: &str) -> Result<(), String> {
 pub fn open_or_focus_window<F>(
     app: &AppHandle,
     host: &RemoteHost,
+    base: &str,
     token: &str,
     on_closed: F,
 ) -> Result<(), String>
@@ -58,13 +59,20 @@ where
     if focus_if_open(app, &host.id)? {
         return Ok(());
     }
-    let target_url = build_launch_url(&host.url, token)?;
+    let target_url = build_launch_url(base, token)?;
+    let origin = target_url.origin();
+    let local_base = (base != host.url).then(|| target_url.path().to_string());
     let title = format!("{} — Termexo 远程", host.name);
     let window = WebviewWindowBuilder::new(
         app,
         window_label(&host.id),
         WebviewUrl::External(target_url),
     )
+    .on_navigation(move |url| {
+        local_base
+            .as_ref()
+            .is_none_or(|base| url.origin() == origin && url.path().starts_with(base))
+    })
     .title(title)
     .inner_size(DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT)
     .min_inner_size(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)
@@ -88,8 +96,7 @@ where
 /// Builds `<base>#token=<percent-encoded>`, keeping the token in the fragment so it is never sent
 /// in an HTTP request line or `Referer` header.
 pub fn build_launch_url(base_url: &str, token: &str) -> Result<Url, String> {
-    let mut parsed =
-        Url::parse(base_url).map_err(|error| format!("远程主机地址无效：{error}"))?;
+    let mut parsed = Url::parse(base_url).map_err(|error| format!("远程主机地址无效：{error}"))?;
     let encoded_token: String =
         url::form_urlencoded::byte_serialize(token.trim().as_bytes()).collect();
     parsed.set_fragment(Some(&format!("token={encoded_token}")));
@@ -102,8 +109,11 @@ mod tests {
 
     #[test]
     fn places_the_encoded_token_in_the_fragment_only() {
-        let url = build_launch_url("https://relay.example.com/d/abcdefghijklmnopqrstuvwxyz/", "a+b/c=1")
-            .expect("launch url");
+        let url = build_launch_url(
+            "https://relay.example.com/d/abcdefghijklmnopqrstuvwxyz/",
+            "a+b/c=1",
+        )
+        .expect("launch url");
 
         assert_eq!(
             url.as_str(),

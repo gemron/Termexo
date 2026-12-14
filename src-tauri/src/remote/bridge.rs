@@ -1,14 +1,21 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
+use crate::runtime::AppHandle;
 use serde::Serialize;
 use serde_json::Value;
+#[cfg(feature = "desktop")]
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponse, InvokeResponseBody};
+#[cfg(feature = "desktop")]
 use tauri::webview::InvokeRequest;
-use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::{broadcast, oneshot};
+#[cfg(feature = "desktop")]
+use tauri::Manager;
+use tokio::sync::broadcast;
+#[cfg(feature = "desktop")]
+use tokio::sync::oneshot;
 
 /// The window `tauri.conf.json` declares without an explicit label.
+#[cfg(feature = "desktop")]
 const MAIN_WINDOW_LABEL: &str = "main";
 
 /// URL the bridge claims the invoke came from.
@@ -18,8 +25,10 @@ const MAIN_WINDOW_LABEL: &str = "main";
 /// this app never sets). Reading `Webview::url()` instead would block on a round trip to the main
 /// thread, so the constant is deliberate — `local_invoke_url_matches_the_tauri_protocol_url`
 /// locks the assumption in place.
+#[cfg(feature = "desktop")]
 #[cfg(windows)]
 pub const LOCAL_INVOKE_URL: &str = "http://tauri.localhost/";
+#[cfg(feature = "desktop")]
 #[cfg(not(windows))]
 pub const LOCAL_INVOKE_URL: &str = "tauri://localhost/";
 
@@ -34,6 +43,8 @@ pub const EVENT_AGENT_EVENTS: &str = "agent-events";
 pub const EVENT_TERMINAL_RESIZED: &str = "terminal-resized";
 /// Live stdout/stderr/status chunks from an agent CLI installation or update.
 pub const EVENT_CLI_OPERATION_OUTPUT: &str = "cli-operation-output";
+/// Tells connected workbenches to probe a CLI again after a managed replacement.
+pub const EVENT_AGENT_INSTALLED: &str = "agent-installed";
 
 pub const REMOTE_EVENTS: &[&str] = &[
     EVENT_TERMINAL_OUTPUT,
@@ -44,117 +55,133 @@ pub const REMOTE_EVENTS: &[&str] = &[
     EVENT_AGENT_EVENTS,
     EVENT_TERMINAL_RESIZED,
     EVENT_CLI_OPERATION_OUTPUT,
+    EVENT_AGENT_INSTALLED,
+    // get_repository_overview marks this root as watched, so browsers stop polling it.
+    crate::git::watch::EVENT_REPOSITORY_CHANGED,
 ];
 
 /// Application commands a remote client may invoke.
 ///
-/// Tauri's ACL does not cover application commands under `Origin::Local`, and the bridge replays
-/// remote requests through that very origin, so this list is the only authorization boundary a
-/// remote client passes. Every command in `generate_handler!` must appear here or in
+/// Both hosts authorize against this table. Only entries here have a server handler.
+/// Every command in `generate_handler!` must appear here or in
 /// [`REMOTE_DENIED`]; `every_registered_command_is_classified` fails the build's test run when a
 /// newly added command is left unclassified.
-pub const REMOTE_ALLOWED: &[&str] = &[
-    "detect_claude",
-    "detect_codex",
-    "list_codex_models",
-    "detect_opencode",
-    "detect_grok",
-    "detect_pi",
-    "detect_antigravity",
-    "detect_kimi",
-    "scan_antigravity_sessions",
-    "list_antigravity_models",
-    "read_model_catalog",
-    "fetch_provider_models",
-    "prepare_antigravity_launch",
-    "scan_claude_sessions",
-    "scan_codex_sessions",
-    "scan_opencode_sessions",
-    "scan_grok_sessions",
-    "scan_pi_sessions",
-    "scan_kimi_sessions",
-    "list_agent_sessions",
-    "build_claude_launch_command",
-    "build_codex_launch_command",
-    "build_opencode_launch_command",
-    "build_grok_launch_command",
-    "build_kimi_launch_command",
-    "prepare_claude_launch",
-    "inspect_claude_background_session",
-    "stop_claude_background_session",
-    "prepare_codex_launch",
-    "prepare_opencode_launch",
-    "prepare_grok_launch",
-    "prepare_pi_launch",
-    "prepare_kimi_launch",
-    "prepare_account_login",
-    "prepare_session_context_handoff",
-    "prepare_manual_handoff_document",
-    "read_live_token_usage",
-    "list_prompt_assets",
-    "save_prompt_asset",
-    "delete_prompt_asset",
-    "list_handoff_packages",
-    "save_handoff_package",
-    "delete_handoff_package",
-    "collect_git_context",
-    "preview_cli_operation",
-    "execute_cli_operation",
-    "cancel_cli_operation",
-    "list_model_profiles",
-    "save_model_profile",
-    "delete_model_profile",
-    "list_mcp_profiles",
-    "save_mcp_profile",
-    "delete_mcp_profile",
-    "list_network_profiles",
-    "save_network_profile",
-    "delete_network_profile",
-    "test_network_profile",
-    "discover_system_proxy",
-    "list_account_profiles",
-    "save_account_profile",
-    "refresh_account_profile",
-    "copy_account_configuration",
-    "delete_account_profile",
-    "validate_claude_profile",
-    "list_system_fonts",
-    "get_repository_overview",
-    "get_repository_history",
-    "get_repository_commit",
-    "compare_repository_branches",
-    "get_repository_revision_diff",
-    "get_repository_diff",
-    "export_network_profiles",
-    "check_for_update",
-    "prepare_claude_runtime",
-    "sync_agent_events",
-    "list_agent_events",
-    "get_provider_quotas",
-    "list_workspaces",
-    "save_workspace",
-    "delete_workspace",
-    "list_todo_snapshots",
-    "save_todo_snapshot",
-    "delete_todo_snapshot",
-    "get_pty_backend",
-    "list_live_terminals",
-    "create_terminal",
-    "attach_terminal",
-    "write_terminal",
-    "paste_terminal_image",
-    "resize_terminal",
-    "set_terminal_palette",
-    "close_terminal",
-    "read_terminal_scrollback",
-    "list_project_directory",
-    "read_project_preview",
-    "get_remote_access_status",
-    "render_remote_access_qr",
-    // Reading where the data lives and how large it has grown is diagnosis a phone has as
-    // much reason to do as the desktop; it changes nothing.
-    "read_storage_overview",
-];
+macro_rules! remote_commands {
+    ($($module:ident :: $name:ident),+ $(,)?) => {
+        pub const REMOTE_ALLOWED: &[&str] = &[$(stringify!($name)),+];
+
+        #[cfg(not(feature = "desktop"))]
+        async fn invoke_allowed(app: &AppHandle, command: String, args: Value) -> Result<Value, Value> {
+            use crate::commands::*;
+            use crate::{session_context, token_usage};
+            match command.as_str() {
+                $(stringify!($name) => $module::$name::invoke(app.clone(), args).await,)+
+                _ => Err(Value::String("该命令不支持远程调用。".into())),
+            }
+        }
+    };
+}
+
+remote_commands! {
+    agent::detect_claude,
+    agent::detect_codex,
+    agent::list_codex_models,
+    agent::detect_opencode,
+    agent::detect_grok,
+    agent::detect_pi,
+    agent::detect_antigravity,
+    agent::detect_kimi,
+    agent::scan_antigravity_sessions,
+    agent::list_antigravity_models,
+    model_catalog::read_model_catalog,
+    model_catalog::fetch_provider_models,
+    agent::prepare_antigravity_launch,
+    agent::scan_claude_sessions,
+    agent::scan_codex_sessions,
+    agent::scan_opencode_sessions,
+    agent::scan_grok_sessions,
+    agent::scan_pi_sessions,
+    agent::scan_kimi_sessions,
+    agent::list_agent_sessions,
+    agent::build_claude_launch_command,
+    agent::build_codex_launch_command,
+    agent::build_opencode_launch_command,
+    agent::build_grok_launch_command,
+    agent::build_kimi_launch_command,
+    agent::prepare_claude_launch,
+    agent::inspect_claude_background_session,
+    agent::stop_claude_background_session,
+    agent::prepare_codex_launch,
+    agent::prepare_opencode_launch,
+    agent::prepare_grok_launch,
+    agent::prepare_pi_launch,
+    agent::prepare_kimi_launch,
+    agent::prepare_account_login,
+    session_context::prepare_session_context_handoff,
+    session_context::prepare_manual_handoff_document,
+    token_usage::read_live_token_usage,
+    assets::list_prompt_assets,
+    assets::save_prompt_asset,
+    assets::delete_prompt_asset,
+    assets::list_handoff_packages,
+    assets::save_handoff_package,
+    assets::delete_handoff_package,
+    assets::collect_git_context,
+    cli::preview_cli_operation,
+    cli::execute_cli_operation,
+    cli::cancel_cli_operation,
+    config::list_model_profiles,
+    config::save_model_profile,
+    config::delete_model_profile,
+    config::list_mcp_profiles,
+    config::save_mcp_profile,
+    config::delete_mcp_profile,
+    config::list_network_profiles,
+    config::save_network_profile,
+    config::delete_network_profile,
+    config::test_network_profile,
+    config::discover_system_proxy,
+    config::list_account_profiles,
+    config::save_account_profile,
+    config::refresh_account_profile,
+    config::copy_account_configuration,
+    config::delete_account_profile,
+    config::validate_claude_profile,
+    fonts::list_system_fonts,
+    git::get_repository_overview,
+    git::get_repository_history,
+    git::get_repository_commit,
+    git::compare_repository_branches,
+    git::get_repository_revision_diff,
+    git::get_repository_diff,
+    network_export::export_network_profiles,
+    update::check_for_update,
+    hooks::prepare_claude_runtime,
+    hooks::sync_agent_events,
+    hooks::list_agent_events,
+    quota::get_provider_quotas,
+    workspace::list_workspaces,
+    workspace::save_workspace,
+    workspace::delete_workspace,
+    todo::list_todo_snapshots,
+    todo::save_todo_snapshot,
+    todo::delete_todo_snapshot,
+    terminal::get_pty_backend,
+    terminal::list_live_terminals,
+    terminal::create_terminal,
+    terminal::attach_terminal,
+    terminal::write_terminal,
+    terminal::paste_terminal_image,
+    terminal::resize_terminal,
+    terminal::set_terminal_palette,
+    terminal::close_terminal,
+    terminal::read_terminal_scrollback,
+    preview::list_project_directory,
+    preview::read_project_preview,
+    remote::get_remote_access_status,
+    remote::render_remote_access_qr,
+    storage::read_storage_overview,
+}
 
 /// Commands a remote client must never reach, with the reason each one is held back.
 pub const REMOTE_DENIED: &[&str] = &[
@@ -225,6 +252,10 @@ pub const REMOTE_DENIED: &[&str] = &[
     "reorder_remote_hosts",
     "probe_remote_host",
     "refresh_remote_hosts",
+    "remote_agent_target",
+    "install_remote_agent",
+    "cancel_remote_agent_install",
+    "trust_remote_host_certificate",
     "open_remote_host",
     "close_remote_host",
 ];
@@ -239,10 +270,6 @@ pub fn is_remote_command_allowed(command: &str) -> bool {
     REMOTE_ALLOWED.contains(&command)
 }
 
-/// Replays a remote request through the desktop webview's own command table.
-///
-/// Reusing `on_message` is what keeps a single implementation of every command, its argument
-/// deserialization and its validation, instead of a second dispatcher that would drift.
 /// Explicit allowlist: new commands are denied to viewing credentials until reviewed.
 pub fn is_read_only_command_allowed(command: &str) -> bool {
     matches!(
@@ -291,6 +318,11 @@ pub async fn dispatch(
     if !is_remote_command_allowed(&command) {
         return Err(Value::String("该命令不支持远程调用。".into()));
     }
+    invoke_allowed(app, command, args).await
+}
+
+#[cfg(feature = "desktop")]
+async fn invoke_allowed(app: &AppHandle, command: String, args: Value) -> Result<Value, Value> {
     let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
         return Err(Value::String("桌面窗口不可用。".into()));
     };
@@ -332,6 +364,7 @@ pub async fn dispatch(
     }
 }
 
+#[cfg(feature = "desktop")]
 fn decode_response_body(body: InvokeResponseBody) -> Value {
     match body {
         InvokeResponseBody::Json(raw) => serde_json::from_str(&raw).unwrap_or(Value::Null),
@@ -438,9 +471,7 @@ pub fn broadcast_event<T: Serialize + Clone>(
     payload: &T,
 ) {
     hub.publish(name, payload);
-    if let Err(error) = app.emit(name, payload) {
-        tracing::warn!(%name, %error, "无法向桌面窗口派发事件");
-    }
+    crate::runtime::emit_local(app, name, payload);
 }
 
 #[cfg(test)]
@@ -541,6 +572,7 @@ mod tests {
         assert!(!is_remote_command_allowed("unknown_command"));
     }
 
+    #[cfg(feature = "desktop")]
     #[test]
     fn local_invoke_url_matches_the_tauri_protocol_url() {
         let url: url::Url = LOCAL_INVOKE_URL
@@ -572,6 +604,12 @@ mod tests {
         assert!(frame.contains(EVENT_TERMINAL_EXIT));
         assert!(!frame.contains("secret-internal-event"));
         assert!(receiver.try_recv().is_err());
+
+        hub.publish(
+            crate::git::watch::EVENT_REPOSITORY_CHANGED,
+            &serde_json::json!({"root": "project"}),
+        );
+        assert!(receiver.try_recv().unwrap().contains("repository-changed"));
     }
 
     #[test]
@@ -589,6 +627,7 @@ mod tests {
         assert_eq!(hub.connected_clients(), 0);
     }
 
+    #[cfg(feature = "desktop")]
     #[test]
     fn raw_response_bodies_become_byte_arrays() {
         assert_eq!(

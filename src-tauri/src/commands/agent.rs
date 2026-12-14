@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use crate::runtime::State;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::State;
 
 use crate::account;
 use crate::agent::{
@@ -21,9 +21,9 @@ use crate::database::WorkspaceDatabase;
 use crate::hooks::{toml_literal, HookEventStore};
 use crate::network;
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn detect_claude() -> Result<AgentInstallation, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::runtime::async_runtime::spawn_blocking(|| {
         ClaudeCodeAdapter::new()
             .detect()
             .map_err(|error| error.to_string())
@@ -32,9 +32,9 @@ pub async fn detect_claude() -> Result<AgentInstallation, String> {
     .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn detect_codex() -> Result<AgentInstallation, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::runtime::async_runtime::spawn_blocking(|| {
         CodexCliAdapter::new()
             .detect()
             .map_err(|error| error.to_string())
@@ -43,9 +43,9 @@ pub async fn detect_codex() -> Result<AgentInstallation, String> {
     .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn detect_opencode() -> Result<AgentInstallation, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::runtime::async_runtime::spawn_blocking(|| {
         OpenCodeAdapter::new()
             .detect()
             .map_err(|error| error.to_string())
@@ -54,16 +54,16 @@ pub async fn detect_opencode() -> Result<AgentInstallation, String> {
     .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn detect_pi() -> Result<AgentInstallation, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::runtime::async_runtime::spawn_blocking(|| {
         PiAdapter::new().detect().map_err(|error| error.to_string())
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn scan_pi_sessions(
     project_path: Option<String>,
     database: State<'_, WorkspaceDatabase>,
@@ -74,7 +74,7 @@ pub async fn scan_pi_sessions(
         .into_iter()
         .filter(|profile| profile.agent_type == "pi")
         .collect::<Vec<_>>();
-    let sessions = tauri::async_runtime::spawn_blocking(move || {
+    let sessions = crate::runtime::async_runtime::spawn_blocking(move || {
         let mut sessions = Vec::new();
         for profile in profiles {
             account::prepare_managed_directory(&profile)?;
@@ -101,9 +101,9 @@ pub async fn scan_pi_sessions(
     Ok(sessions)
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn detect_grok() -> Result<AgentInstallation, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::runtime::async_runtime::spawn_blocking(|| {
         GrokBuildAdapter::new()
             .detect()
             .map_err(|error| error.to_string())
@@ -112,9 +112,9 @@ pub async fn detect_grok() -> Result<AgentInstallation, String> {
     .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn detect_kimi() -> Result<AgentInstallation, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::runtime::async_runtime::spawn_blocking(|| {
         KimiAdapter::new()
             .detect()
             .map_err(|error| error.to_string())
@@ -123,7 +123,7 @@ pub async fn detect_kimi() -> Result<AgentInstallation, String> {
     .map_err(|error| error.to_string())?
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn scan_claude_sessions(
     project_path: Option<String>,
     database: State<'_, WorkspaceDatabase>,
@@ -156,7 +156,7 @@ pub fn scan_claude_sessions(
     Ok(sessions)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn scan_codex_sessions(
     project_path: Option<String>,
     database: State<'_, WorkspaceDatabase>,
@@ -190,7 +190,7 @@ pub fn scan_codex_sessions(
     Ok(sessions)
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn scan_opencode_sessions(
     project_path: Option<String>,
     database: State<'_, WorkspaceDatabase>,
@@ -201,7 +201,7 @@ pub async fn scan_opencode_sessions(
         .into_iter()
         .filter(|profile| profile.agent_type == "opencode")
         .collect::<Vec<_>>();
-    let sessions = tauri::async_runtime::spawn_blocking(move || {
+    let sessions = crate::runtime::async_runtime::spawn_blocking(move || {
         let base_adapter = OpenCodeAdapter::new();
         let installation = base_adapter.detect().map_err(|error| error.to_string())?;
         if !installation.installed {
@@ -243,7 +243,7 @@ pub async fn scan_opencode_sessions(
     Ok(sessions)
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn scan_grok_sessions(
     project_path: Option<String>,
     database: State<'_, WorkspaceDatabase>,
@@ -254,7 +254,7 @@ pub async fn scan_grok_sessions(
         .into_iter()
         .filter(|profile| profile.agent_type == "grok")
         .collect::<Vec<_>>();
-    let sessions = tauri::async_runtime::spawn_blocking(move || {
+    let sessions = crate::runtime::async_runtime::spawn_blocking(move || {
         let mut sessions = Vec::new();
         for profile in profiles {
             account::prepare_managed_directory(&profile)?;
@@ -281,7 +281,7 @@ pub async fn scan_grok_sessions(
     Ok(sessions)
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn scan_kimi_sessions(
     project_path: Option<String>,
     database: State<'_, WorkspaceDatabase>,
@@ -292,13 +292,14 @@ pub async fn scan_kimi_sessions(
         .into_iter()
         .filter(|profile| profile.agent_type == "kimi")
         .collect::<Vec<_>>();
-    let sessions = tauri::async_runtime::spawn_blocking(move || {
+    let sessions = crate::runtime::async_runtime::spawn_blocking(move || {
         let mut sessions = Vec::new();
         for profile in profiles {
             account::prepare_managed_directory(&profile)?;
             let mut profile_sessions = match profile.config_dir.as_deref() {
-                Some(config_dir) => KimiAdapter::with_home(config_dir.into())
-                    .list_sessions(project_path.as_deref()),
+                Some(config_dir) => {
+                    KimiAdapter::with_home(config_dir.into()).list_sessions(project_path.as_deref())
+                }
                 None => KimiAdapter::new().list_sessions(project_path.as_deref()),
             }
             .map_err(|error| error.to_string())?;
@@ -319,7 +320,7 @@ pub async fn scan_kimi_sessions(
     Ok(sessions)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_agent_sessions(
     database: State<'_, WorkspaceDatabase>,
 ) -> Result<Vec<AgentSession>, String> {
@@ -328,7 +329,7 @@ pub fn list_agent_sessions(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn build_claude_launch_command(
     options: ClaudeLaunchOptions,
 ) -> Result<AgentLaunchSpec, String> {
@@ -337,14 +338,14 @@ pub fn build_claude_launch_command(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn build_codex_launch_command(options: CodexLaunchOptions) -> Result<AgentLaunchSpec, String> {
     CodexCliAdapter::new()
         .build_launch_command(&options)
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn build_opencode_launch_command(
     options: OpenCodeLaunchOptions,
 ) -> Result<AgentLaunchSpec, String> {
@@ -353,14 +354,14 @@ pub fn build_opencode_launch_command(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn build_grok_launch_command(options: GrokLaunchOptions) -> Result<AgentLaunchSpec, String> {
     GrokBuildAdapter::new()
         .build_launch_command(&options)
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn build_kimi_launch_command(options: KimiLaunchOptions) -> Result<AgentLaunchSpec, String> {
     KimiAdapter::new()
         .build_launch_command(&options)
@@ -540,7 +541,7 @@ fn record_agent_launch(
     Ok(spec)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_claude_launch(
     request: PrepareClaudeLaunchRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -659,11 +660,11 @@ pub fn prepare_claude_launch(
  * place. Callers check this before resuming so they can stop an idle one and hand a busy one back
  * to the user rather than launching a terminal that exits on a message.
  */
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn inspect_claude_background_session(
     session_id: String,
 ) -> Result<Option<ClaudeBackgroundSession>, String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::async_runtime::spawn_blocking(move || {
         ClaudeCodeAdapter::new().background_session(&session_id)
     })
     .await
@@ -671,9 +672,9 @@ pub async fn inspect_claude_background_session(
 }
 
 /// Ends a background session so its id can be resumed in a Termexo terminal again.
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn stop_claude_background_session(short_id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
+    crate::runtime::async_runtime::spawn_blocking(move || {
         ClaudeCodeAdapter::new()
             .stop_background_session(&short_id)
             .map_err(|error| error.to_string())
@@ -682,7 +683,7 @@ pub async fn stop_claude_background_session(short_id: String) -> Result<(), Stri
     .map_err(|error| error.to_string())?
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_codex_launch(
     request: PrepareCodexLaunchRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -820,7 +821,7 @@ pub fn prepare_codex_launch(
     )
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn list_codex_models(
     account_profile_id: Option<String>,
     working_directory: Option<String>,
@@ -856,7 +857,7 @@ pub fn list_codex_models(
     serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_opencode_launch(
     request: PrepareOpenCodeLaunchRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -1062,7 +1063,7 @@ fn merge_opencode_mcp_servers(
     Ok(())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_pi_launch(
     request: PreparePiLaunchRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -1098,7 +1099,7 @@ pub fn prepare_pi_launch(
     Ok(launch)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_grok_launch(
     request: PrepareGrokLaunchRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -1132,7 +1133,7 @@ pub fn prepare_grok_launch(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_kimi_launch(
     request: PrepareKimiLaunchRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -1164,9 +1165,9 @@ pub fn prepare_kimi_launch(
         .map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn detect_antigravity() -> Result<AgentInstallation, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::runtime::async_runtime::spawn_blocking(|| {
         AntigravityAdapter::new()
             .detect()
             .map_err(|error| error.to_string())
@@ -1175,12 +1176,12 @@ pub async fn detect_antigravity() -> Result<AgentInstallation, String> {
     .map_err(|error| error.to_string())?
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn scan_antigravity_sessions(
     project_path: Option<String>,
     database: State<'_, WorkspaceDatabase>,
 ) -> Result<Vec<AgentSession>, String> {
-    let sessions = tauri::async_runtime::spawn_blocking(move || {
+    let sessions = crate::runtime::async_runtime::spawn_blocking(move || {
         let adapter = AntigravityAdapter::new();
         let installation = adapter.detect().map_err(|error| error.to_string())?;
         if !installation.installed {
@@ -1199,9 +1200,9 @@ pub async fn scan_antigravity_sessions(
 }
 
 /// The models this installation offers, for the launch dialog's picker.
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn list_antigravity_models() -> Result<Vec<AntigravityModel>, String> {
-    tauri::async_runtime::spawn_blocking(|| {
+    crate::runtime::async_runtime::spawn_blocking(|| {
         AntigravityAdapter::new()
             .list_models()
             .map_err(|error| error.to_string())
@@ -1226,7 +1227,9 @@ pub(crate) fn ensure_antigravity_status_feed(
     let adapter = AntigravityAdapter::new();
     if adapter.supports_settings_flag() {
         match antigravity_settings::restore_legacy_status_line() {
-            Ok(true) => tracing::info!("已自动清理 Antigravity 全局配置中的旧版 Termexo statusLine"),
+            Ok(true) => {
+                tracing::info!("已自动清理 Antigravity 全局配置中的旧版 Termexo statusLine")
+            }
             Ok(false) => {}
             Err(error) => tracing::warn!(%error, "无法恢复 Antigravity 全局 statusLine 配置"),
         }
@@ -1280,7 +1283,7 @@ fn ensure_legacy_antigravity_status_feed() {
     }
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_antigravity_launch(
     request: PrepareAntigravityLaunchRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -1341,7 +1344,7 @@ pub fn prepare_antigravity_launch(
     )
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn prepare_account_login(
     request: PrepareAccountLoginRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -1423,6 +1426,7 @@ fn log_proxy_environment(environment: &HashMap<String, String>) {
     let line = entries.join(" ");
     tracing::info!(target: "termexo::proxy", "launch proxy env: {line}");
     // The GUI has no console, so the same line goes to a file the user can hand over.
+    #[cfg(feature = "desktop")]
     append_proxy_diagnostic(&line);
 }
 
@@ -1430,6 +1434,7 @@ fn log_proxy_environment(environment: &HashMap<String, String>) {
 ///
 /// Written with plain `std::fs` rather than through Tauri's path API so the caller does not
 /// need an `AppHandle`; failures are ignored because diagnostics must never block a launch.
+#[cfg(feature = "desktop")]
 fn append_proxy_diagnostic(line: &str) {
     let Some(directory) = dirs_app_data() else {
         return;
@@ -1448,6 +1453,7 @@ fn append_proxy_diagnostic(line: &str) {
 
 /// Resolves the app data directory: Tauri's for `dev.agentdock.desktop` on Windows, the
 /// `Application Support/Termexo` one on macOS.
+#[cfg(feature = "desktop")]
 fn dirs_app_data() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     return crate::platform::macos_data_dir();
@@ -2395,7 +2401,7 @@ mod tests {
         assert!(stash.take("worker").unwrap().is_none());
         let environment = relaunch_environment(
             &database,
-            &CredentialStore,
+            &CredentialStore::for_test(&directory),
             &hooks,
             &RelaunchRequest {
                 terminal_id: "worker",
@@ -2448,7 +2454,7 @@ mod tests {
 
         let environment = relaunch_environment(
             &database,
-            &CredentialStore,
+            &CredentialStore::for_test(&directory),
             &hooks,
             &RelaunchRequest {
                 terminal_id: "terminal-1",
@@ -2546,7 +2552,7 @@ mod tests {
 
         let environment = relaunch_environment_with_opencode_adapter(
             &database,
-            &CredentialStore,
+            &CredentialStore::for_test(&directory),
             &hooks,
             &RelaunchRequest {
                 terminal_id: "terminal-1",

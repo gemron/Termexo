@@ -18,8 +18,11 @@ use crate::agent::{
     AntigravityAdapter, AntigravityUsage, AntigravityUsageBucket, AntigravityUsageGroup,
 };
 
+#[cfg(feature = "desktop")]
 const CREDENTIAL_SERVICE: &str = "gemini";
+#[cfg(feature = "desktop")]
 const CREDENTIAL_USER: &str = "antigravity";
+#[cfg(feature = "desktop")]
 const CREDENTIAL_TARGET: &str = "gemini:antigravity";
 const FALLBACK_TOKEN_FILE: &str = "jetski-standalone-oauth-token";
 const API_ORIGIN: &str = "https://daily-cloudcode-pa.googleapis.com";
@@ -99,7 +102,7 @@ enum QueryError {
 }
 
 pub(super) async fn read_usage(client: &Client) -> Result<AntigravityUsage, String> {
-    let credential = tauri::async_runtime::spawn_blocking(read_saved_credential)
+    let credential = crate::runtime::async_runtime::spawn_blocking(read_saved_credential)
         .await
         .map_err(|error| format!("读取 Antigravity 登录状态失败：{error}"))??;
     let saved_project = credential.project_id.clone();
@@ -225,6 +228,7 @@ fn usage_from_summary(summary: QuotaSummary) -> Result<AntigravityUsage, String>
 }
 
 fn read_saved_credential() -> Result<SavedCredential, String> {
+    #[cfg(feature = "desktop")]
     let keyring_result =
         keyring::Entry::new_with_target(CREDENTIAL_TARGET, CREDENTIAL_SERVICE, CREDENTIAL_USER)
             .map_err(|error| format!("打开 Antigravity 登录凭据失败：{error}"))
@@ -237,6 +241,9 @@ fn read_saved_credential() -> Result<SavedCredential, String> {
                 })
             });
 
+    #[cfg(not(feature = "desktop"))]
+    let keyring_result: Result<Vec<u8>, String> =
+        Err("未找到 Antigravity 登录文件，请先在 agy 中登录".into());
     match keyring_result {
         Ok(secret) => parse_saved_credential(&secret, CredentialSource::Keyring),
         Err(keyring_error) => {
@@ -299,9 +306,10 @@ async fn refresh_access_token(
     let executable = AntigravityAdapter::new()
         .executable_path()
         .ok_or_else(|| "Antigravity 登录已过期，未找到 agy 客户端以刷新登录状态".to_owned())?;
-    let metadata = tauri::async_runtime::spawn_blocking(move || oauth_metadata(&executable))
-        .await
-        .map_err(|error| format!("读取 agy 登录配置失败：{error}"))??;
+    let metadata =
+        crate::runtime::async_runtime::spawn_blocking(move || oauth_metadata(&executable))
+            .await
+            .map_err(|error| format!("读取 agy 登录配置失败：{error}"))??;
     let candidates = candidate_oauth_clients(
         token_client_id.as_deref(),
         credential.auth_method.as_deref(),
@@ -334,9 +342,11 @@ async fn refresh_access_token(
     let refreshed =
         refreshed.ok_or_else(|| "Antigravity 登录已失效，请在 agy 中重新登录".to_owned())?;
     let token = refreshed.access_token.clone();
-    tauri::async_runtime::spawn_blocking(move || save_refreshed_credential(credential, refreshed))
-        .await
-        .map_err(|error| format!("保存 Antigravity 登录状态失败：{error}"))??;
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        save_refreshed_credential(credential, refreshed)
+    })
+    .await
+    .map_err(|error| format!("保存 Antigravity 登录状态失败：{error}"))??;
     Ok(token)
 }
 
@@ -517,11 +527,14 @@ fn save_refreshed_credential(
     let password = serde_json::to_vec(&raw)
         .map_err(|error| format!("保存 Antigravity 登录状态失败：{error}"))?;
     match current.source {
+        #[cfg(feature = "desktop")]
         CredentialSource::Keyring => {
             keyring::Entry::new_with_target(CREDENTIAL_TARGET, CREDENTIAL_SERVICE, CREDENTIAL_USER)
                 .and_then(|entry| entry.set_secret(&password))
                 .map_err(|error| format!("保存 Antigravity 登录状态失败：{error}"))
         }
+        #[cfg(not(feature = "desktop"))]
+        CredentialSource::Keyring => Err("后台服务不访问桌面钥匙串".into()),
         CredentialSource::File(path) => std::fs::write(path, &password)
             .map_err(|error| format!("保存 Antigravity 登录状态失败：{error}")),
     }

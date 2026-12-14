@@ -21,6 +21,7 @@ export interface RemoteHost {
   sortOrder: number;
   createdAt: number;
   lastConnectedAt: number | null;
+  certificateFingerprint?: string | null;
 }
 
 export interface RemoteHostStatus {
@@ -30,6 +31,7 @@ export interface RemoteHostStatus {
   latencyMs: number | null;
   checkedAt: number | null;
   error: string | null;
+  presentedFingerprint?: string | null;
   open: boolean;
 }
 
@@ -60,6 +62,54 @@ export interface ProbeOutcome {
   latencyMs: number | null;
   readOnly: boolean | null;
   error: string | null;
+  presentedFingerprint?: string | null;
+}
+
+export type RemoteAgent = 'codex' | 'claude';
+export interface RemotePlatform {
+  os: 'linux' | 'macos' | 'windows';
+  arch: 'aarch64' | 'x86_64';
+  libc: 'gnu' | 'musl' | 'native';
+}
+
+export interface RemoteAgentTarget {
+  target: RemotePlatform;
+  installed: RemoteAgent[];
+  availableBytes?: number | null;
+}
+
+export interface RemoteAgentProgress {
+  hostId: string;
+  agent: RemoteAgent;
+  phase: 'connect' | 'download' | 'verify' | 'transfer' | 'install';
+  bytes: number;
+  total: number;
+}
+
+export interface RemoteAgentReceipt {
+  agent: RemoteAgent;
+  version: string;
+  path: string;
+  sha256: string;
+}
+
+export interface RemoteInstallState {
+  agent: RemoteAgent;
+  /** Session only. Reopening a failed offline job must not switch to a network download. */
+  file: string | null;
+  progress?: RemoteAgentProgress;
+  receipt?: RemoteAgentReceipt;
+  error?: string;
+}
+
+export function formatFingerprint(value: string): string {
+  return (
+    value
+      .replace(/:/g, '')
+      .toUpperCase()
+      .match(/.{1,2}/g)
+      ?.join(':') ?? ''
+  );
 }
 
 export interface ParsedRemoteAccessLink {
@@ -82,11 +132,16 @@ export function parseRemoteAccessLink(raw: string): ParsedRemoteAccessLink | nul
   }
   let parsed: URL;
   try {
-    parsed = new URL(trimmed);
+    // A bare host:port in the address field defaults to HTTPS, including bracketed IPv6.
+    const bare = /^(?:[a-z0-9.-]+|\[[a-f0-9:]+\]):\d{1,5}(?:[/?#]|$)/i.test(trimmed);
+    parsed = new URL(bare ? 'https://' + trimmed : trimmed);
   } catch {
     return null;
   }
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return null;
+  }
+  if (parsed.username || parsed.password) {
     return null;
   }
   const fragmentParams = new URLSearchParams(parsed.hash.replace(/^#/, ''));
@@ -94,6 +149,9 @@ export function parseRemoteAccessLink(raw: string): ParsedRemoteAccessLink | nul
   const rawToken = fragmentParams.get('token')?.trim() || queryParams.get('token')?.trim() || null;
 
   const relayMatch = RELAY_PATH_PATTERN.exec(parsed.pathname);
+  if (!relayMatch && parsed.pathname !== '/') {
+    return null;
+  }
   const kind: RemoteHostKind = relayMatch ? 'relay' : 'lan';
   const normalizedPath = relayMatch ? `/d/${relayMatch[1]}/` : '/';
   const baseUrl = `${parsed.origin}${normalizedPath}`;

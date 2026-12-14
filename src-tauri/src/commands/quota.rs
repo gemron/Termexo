@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use tauri::State;
+use crate::runtime::State;
 
 use crate::agent::{AgentAdapter, AntigravityUsage, GrokBuildAdapter};
 use crate::commands::agent::network_environment;
@@ -74,7 +74,7 @@ enum QuotaParser {
     Grok,
 }
 
-#[tauri::command]
+#[crate::runtime::command]
 pub async fn get_provider_quotas(
     workspace_id: Option<String>,
     force: bool,
@@ -168,12 +168,12 @@ pub async fn get_provider_quotas(
             resolved.push(cached);
             None
         } else {
-            Some(tauri::async_runtime::spawn(async move {
+            Some(crate::runtime::async_runtime::spawn(async move {
                 resolve_antigravity(now, antigravity_proxy).await
             }))
         }
     } else {
-        Some(tauri::async_runtime::spawn(async move {
+        Some(crate::runtime::async_runtime::spawn(async move {
             resolve_antigravity(now, antigravity_proxy).await
         }))
     };
@@ -185,7 +185,7 @@ pub async fn get_provider_quotas(
             .into_iter()
             .map(|query| {
                 let client = client.clone();
-                tauri::async_runtime::spawn(async move { execute(client, query).await })
+                crate::runtime::async_runtime::spawn(async move { execute(client, query).await })
             })
             .collect::<Vec<_>>();
         for handle in handles {
@@ -280,9 +280,8 @@ fn claude_status_quota(
     data_directory: &std::path::Path,
 ) -> ProviderQuota {
     let provider = quota::agent_display_name(&account.agent_type);
-    let unavailable = |reason: &str| {
-        ProviderQuota::unavailable(cache_key, &account.name, provider, now, reason)
-    };
+    let unavailable =
+        |reason: &str| ProviderQuota::unavailable(cache_key, &account.name, provider, now, reason);
     if crate::claude_status::user_has_status_line() {
         return unavailable(
             "Claude Code is using your own status line, so Termexo cannot read the allowance from it.",

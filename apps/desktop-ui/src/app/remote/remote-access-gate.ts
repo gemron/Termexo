@@ -5,6 +5,7 @@ import { I18nService } from '../core/i18n/i18n.service';
 import { registerRemoteTranslations } from '../core/i18n/remote.i18n';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
+import { remoteRuntimeInfo } from '../core/services/tauri-runtime';
 import { IconComponent } from '../shared/icon/icon';
 
 registerRemoteTranslations();
@@ -41,12 +42,12 @@ registerRemoteTranslations();
                   type="password"
                   autocomplete="off"
                   spellcheck="false"
-                  [placeholder]="'remote.gateTokenPlaceholder' | t"
+                  [placeholder]="(headless ? 'remote.gateTokenLabel' : 'remote.gateTokenPlaceholder') | t"
                   [ngModel]="token()"
                   (ngModelChange)="token.set($event)"
                 />
               </label>
-              <small>{{ 'remote.gateTokenHint' | t }}</small>
+              <small>{{ (headless ? 'remote.gateServerHint' : 'remote.gateTokenHint') | t }}</small>
               <div class="remote-gate-actions">
                 <span></span>
                 <button type="submit" class="remote-gate-submit" [disabled]="!token().trim()">
@@ -70,6 +71,7 @@ registerRemoteTranslations();
   styleUrl: './remote-access-gate.scss',
 })
 export class RemoteAccessGateComponent {
+  protected readonly headless = remoteRuntimeInfo()?.headless === true;
   protected readonly connection = inject(RemoteConnectionService);
   private readonly i18n = inject(I18nService);
   private readonly tokenField = viewChild<ElementRef<HTMLInputElement>>('tokenField');

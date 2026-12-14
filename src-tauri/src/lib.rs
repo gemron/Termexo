@@ -1,37 +1,54 @@
 mod account;
 mod agent;
+mod agent_transfer;
 mod claude_status;
 mod cli;
 mod commands;
 mod config;
 mod database;
+#[cfg(feature = "desktop")]
 mod floating_widget;
 mod fonts;
 mod git;
+#[cfg(not(feature = "desktop"))]
+mod headless;
 mod hooks;
+#[cfg(feature = "desktop")]
 mod mcp;
 mod network;
+#[cfg(feature = "desktop")]
 mod notification;
 mod platform;
 mod process;
 mod pty;
 mod quota;
 mod remote;
+#[cfg(feature = "desktop")]
 mod remote_hosts;
+mod runtime;
+#[cfg(not(feature = "desktop"))]
+pub use headless::run;
 mod session_context;
 mod storage;
 mod system_proxy;
+#[cfg(feature = "desktop")]
 mod third_party_notifications;
 mod token_usage;
 mod update;
+#[cfg(feature = "desktop")]
 mod webview;
+#[cfg(feature = "desktop")]
 mod wechat;
+#[cfg(feature = "desktop")]
 #[cfg(desktop)]
 mod window_tray;
 
+#[cfg(feature = "desktop")]
 use std::fs;
 use std::sync::Arc;
 
+use crate::runtime::AppHandle;
+#[cfg(feature = "desktop")]
 use tauri::Manager;
 
 use crate::cli::CliOperationManager;
@@ -42,7 +59,10 @@ use crate::git::watch::RepositoryWatcher;
 use crate::git::RepositoryManager;
 use crate::hooks::HookEventStore;
 use crate::pty::PtyManager;
-use crate::remote::{RemoteAccessManager, RemoteEventHub};
+#[cfg(feature = "desktop")]
+use crate::remote::RemoteAccessManager;
+use crate::remote::RemoteEventHub;
+#[cfg(feature = "desktop")]
 use crate::remote_hosts::RemoteHostManager;
 
 pub fn capture_hook_event_from_cli() -> Result<(), String> {
@@ -75,10 +95,12 @@ pub fn capture_kimi_hook_event_from_cli() -> Result<(), String> {
     hooks::capture_kimi_hook_event_from_cli().map_err(|error| error.to_string())
 }
 
+#[cfg(feature = "desktop")]
 pub fn run_mcp_proxy_from_cli() -> Result<(), String> {
     mcp::run_proxy_from_cli()
 }
 
+#[cfg(feature = "desktop")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // The library compiles as `termexo_lib`, so a `termexo=info` filter alone would drop every
@@ -178,28 +200,9 @@ pub fn run() {
                 }
             }
 
-            let database = WorkspaceDatabase::open(app_data_dir.join("agentdock.db"))?;
-            if let Some(node) = std::env::var_os("TERMEXO_NODE_PATH") {
-                process::configure_node_runtime(std::path::Path::new(&node));
-            }
-            let hooks = HookEventStore::new(&app_data_dir)?;
-            app.manage(database);
-            app.manage(CredentialStore);
+            let events = initialize_workspace(app.handle(), &app_data_dir, CredentialStore)?;
             app.manage(commands::update::UpdateStore::default());
-            app.manage(CliOperationManager::default());
-            app.manage(LaunchEnvironmentStore::default());
-            app.manage(hooks);
-
-            // One hub is shared by the PTY reader threads, the command helpers and the remote
-            // server, so events reach remote clients in the order their producer created them.
-            let events = Arc::new(RemoteEventHub::new());
-            app.manage(events.clone());
-            app.manage(PtyManager::new(events.clone()));
-            app.manage(RepositoryManager::default());
-            app.manage(RepositoryWatcher::new(app.handle().clone(), events.clone()));
-            app.manage(QuotaCache::default());
             app.manage(floating_widget::FloatingWidgetState::default());
-            app.manage(token_usage::TokenUsageTracker::default());
             #[cfg(desktop)]
             {
                 app.manage(window_tray::CloseState::default());
@@ -404,6 +407,10 @@ pub fn run() {
             commands::remote_hosts::reorder_remote_hosts,
             commands::remote_hosts::probe_remote_host,
             commands::remote_hosts::refresh_remote_hosts,
+            commands::remote_hosts::remote_agent_target,
+            commands::remote_hosts::install_remote_agent,
+            commands::remote_hosts::cancel_remote_agent_install,
+            commands::remote_hosts::trust_remote_host_certificate,
             commands::remote_hosts::open_remote_host,
             commands::remote_hosts::close_remote_host,
         ])
@@ -416,4 +423,34 @@ pub fn run() {
             tauri::RunEvent::Reopen { .. } => window_tray::reopen_from_dock(_app),
             _ => {}
         });
+}
+
+/// Identical workspace services and event stream for both hosts.
+fn initialize_workspace(
+    app: &AppHandle,
+    app_data_dir: &std::path::Path,
+    credentials: CredentialStore,
+) -> Result<Arc<RemoteEventHub>, Box<dyn std::error::Error>> {
+    agent_transfer::register(app_data_dir);
+    let database = WorkspaceDatabase::open(app_data_dir.join("agentdock.db"))?;
+    if let Some(node) = std::env::var_os("TERMEXO_NODE_PATH") {
+        process::configure_node_runtime(std::path::Path::new(&node));
+    }
+    let hooks = HookEventStore::new(app_data_dir)?;
+    app.manage(database);
+    app.manage(credentials);
+    app.manage(CliOperationManager::default());
+    app.manage(LaunchEnvironmentStore::default());
+    app.manage(hooks);
+
+    // One hub is shared by the PTY reader threads, the command helpers and the remote
+    // server, so events reach remote clients in the order their producer created them.
+    let events = Arc::new(RemoteEventHub::new());
+    app.manage(events.clone());
+    app.manage(PtyManager::new(events.clone()));
+    app.manage(RepositoryManager::default());
+    app.manage(RepositoryWatcher::new(app.clone(), events.clone()));
+    app.manage(QuotaCache::default());
+    app.manage(token_usage::TokenUsageTracker::default());
+    Ok(events)
 }

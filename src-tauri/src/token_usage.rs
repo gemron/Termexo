@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::runtime::State;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::State;
 
 use crate::database::WorkspaceDatabase;
 use crate::platform::paths_equal;
@@ -1063,9 +1063,11 @@ fn read_grok_tokens(
         .get(&query.terminal_id)
         .map(|entry| entry.path.clone())
         .filter(|dir| {
-            query.native_session_id.as_deref().is_none_or(|id| {
-                dir.file_name().and_then(|n| n.to_str()) == Some(id)
-            }) && dir.is_dir()
+            query
+                .native_session_id
+                .as_deref()
+                .is_none_or(|id| dir.file_name().and_then(|n| n.to_str()) == Some(id))
+                && dir.is_dir()
                 && has_grok_telemetry_file(dir)
         })
         .or_else(|| {
@@ -1297,7 +1299,7 @@ fn now_millis() -> u64 {
         .unwrap_or(0)
 }
 
-#[tauri::command(async)]
+#[crate::runtime::command(async)]
 pub fn read_live_token_usage(
     terminals: Vec<LiveTerminalQuery>,
     database: State<'_, WorkspaceDatabase>,

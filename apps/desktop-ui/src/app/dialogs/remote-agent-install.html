@@ -1,0 +1,153 @@
+@let current = job();
+@let busy = !!current?.progress || picking() || loading();
+<div class="panel-title">
+  <strong>{{ 'remoteHosts.installAgent' | t }}</strong>
+  @if (platform()) {
+    <div class="row">
+      <code data-testid="remote-platform">{{ platform() }}</code>
+      @if (freeMiB() !== null) {
+        <span>· {{ 'remoteHosts.freeSpace' | t: { space: freeMiB() ?? 0 } }}</span>
+      }
+    </div>
+  }
+</div>
+@if (loading() && !current?.progress) {
+  <p role="status">{{ 'remoteHosts.detecting' | t }}</p>
+}
+@if (error(); as message) {
+  <div class="row">
+    <p class="error" role="alert">{{ message }}</p>
+    @if (!detail() && !loading()) {
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        data-testid="remote-agent-retry"
+        (click)="loadTarget()"
+      >
+        <app-icon name="refresh" [size]="13" />{{ 'remoteHosts.retry' | t }}
+      </button>
+    }
+  </div>
+}
+@if (detail()) {
+  <div class="options">
+    <div class="row" role="group" aria-label="Agent">
+      @for (key of agents; track key) {
+        <button
+          type="button"
+          class="choice"
+          [attr.aria-pressed]="key === agent()"
+          [attr.data-testid]="'remote-agent-' + key"
+          [disabled]="busy"
+          (click)="select(key, offline())"
+        >
+          {{ labels[key] }}
+          @if (installed(key)) {
+            <span class="installed"
+              ><app-icon name="check" [size]="12" />{{ 'remoteHosts.installed' | t }}</span
+            >
+          }
+        </button>
+      }
+    </div>
+    <div class="row" role="group" [attr.aria-label]="'remoteHosts.source' | t">
+      <button
+        type="button"
+        class="choice"
+        data-testid="remote-source-download"
+        [disabled]="busy"
+        [attr.aria-pressed]="!offline()"
+        (click)="select(agent(), false)"
+      >
+        <app-icon name="download" [size]="13" />{{ 'remoteHosts.localDownload' | t }}
+      </button>
+      <button
+        type="button"
+        class="choice"
+        data-testid="remote-source-file"
+        [disabled]="busy"
+        [attr.aria-pressed]="offline()"
+        (click)="select(agent(), true)"
+      >
+        <app-icon name="upload" [size]="13" />{{ 'remoteHosts.offline' | t }}
+      </button>
+    </div>
+  </div>
+  @if (!current?.progress) {
+    @if (offline()) {
+      <div class="row file">
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          data-testid="remote-choose-package"
+          [disabled]="picking()"
+          (click)="choose()"
+        >
+          {{ 'remoteHosts.pickPackage' | t }}
+        </button>
+        <code>{{ file() || ('remoteHosts.fileHint' | t) }}</code>
+      </div>
+    } @else {
+      <p>{{ 'remoteHosts.downloadHint' | t }}</p>
+    }
+  }
+}
+@if (current?.progress; as progress) {
+  <div class="row">
+    <div class="meter">
+      <div class="panel-title">
+        <span role="status"
+          >{{ labels[progress.agent] }} · {{ 'remoteHosts.phase.' + progress.phase | t }}</span
+        >
+        <span>{{ amount(progress) }}</span>
+      </div>
+      <progress
+        [attr.aria-label]="'remoteHosts.phase.' + progress.phase | t"
+        [attr.value]="progress.total ? progress.bytes : null"
+        [max]="progress.total || 1"
+      ></progress>
+    </div>
+    @if (progress.phase !== 'install') {
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        data-testid="remote-cancel-install"
+        [disabled]="cancelling()"
+        (click)="cancel()"
+      >
+        {{ 'common.cancel' | t }}
+      </button>
+    }
+  </div>
+} @else {
+  @if (current?.error; as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+  @if (current?.receipt; as receipt) {
+    <div class="receipt" role="status" data-testid="remote-install-success">
+      <strong
+        ><app-icon name="check" [size]="14" /> {{ 'remoteHosts.installed' | t }} ·
+        {{ receipt.version }}</strong
+      >
+      <code>{{ receipt.path }}</code>
+    </div>
+  }
+  @if (detail()) {
+    <div class="row submit">
+      <p>{{ 'remoteHosts.installHint' | t }}</p>
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        data-testid="remote-install-confirm"
+        [disabled]="busy || (offline() && !file()) || host().readOnly"
+        (click)="start()"
+      >
+        <app-icon name="upload" [size]="14" />
+        {{
+          (installed(agent()) ? 'remoteHosts.replace' : 'remoteHosts.send')
+            | t: { agent: labels[agent()] }
+        }}
+      </button>
+    </div>
+  }
+}

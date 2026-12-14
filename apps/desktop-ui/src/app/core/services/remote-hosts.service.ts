@@ -1,6 +1,14 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 
+import { open } from '@tauri-apps/plugin-dialog';
+import { I18nService } from '../i18n/i18n.service';
 import {
+  RemoteAgent,
+  RemoteAgentProgress,
+  RemoteAgentReceipt,
+  RemoteAgentTarget,
+  RemoteInstallState,
+  RemotePlatform,
   parseRemoteAccessLink,
   ProbeOutcome,
   ProbeRemoteHostRequest,
@@ -22,6 +30,9 @@ export class RemoteHostsService {
   private readonly statusesSignal = signal<RemoteHostStatus[]>([]);
   private readonly loadingSignal = signal(false);
   private initialized = false;
+  private readonly i18n = inject(I18nService);
+  private readonly installStates = signal<ReadonlyMap<string, RemoteInstallState>>(new Map());
+  readonly installs = this.installStates.asReadonly();
 
   readonly hosts = this.hostsSignal.asReadonly();
   readonly statuses = this.statusesSignal.asReadonly();
@@ -39,14 +50,18 @@ export class RemoteHostsService {
     () => this.statusesSignal().filter((status) => status.health === 'online').length,
   );
 
-  readonly openCount = computed(
-    () => this.statusesSignal().filter((status) => status.open).length,
-  );
+  readonly openCount = computed(() => this.statusesSignal().filter((status) => status.open).length);
 
   constructor() {
     if (isTauriRuntime()) {
       void listen<RemoteHostsSnapshot>(REMOTE_HOSTS_CHANGED_EVENT, (event) => {
         this.applySnapshot(event.payload);
+      });
+      void listen<RemoteAgentProgress>('remote-agent-progress', ({ payload }) => {
+        const job = this.installStates().get(payload.hostId);
+        if (job?.progress && job.agent === payload.agent) {
+          this.setInstall(payload.hostId, { ...job, progress: payload });
+        }
       });
     }
   }
@@ -54,7 +69,12 @@ export class RemoteHostsService {
   async ensureLoaded(): Promise<RemoteHostsSnapshot> {
     if (!this.initialized) {
       this.initialized = true;
-      return this.load();
+      try {
+        return await this.load();
+      } catch (error) {
+        this.initialized = false;
+        throw error;
+      }
     }
     return {
       hosts: this.hostsSignal(),
@@ -138,6 +158,89 @@ export class RemoteHostsService {
     return invoke<ProbeOutcome>('probe_remote_host', { request });
   }
 
+  async trustCertificate(host: RemoteHost, fingerprint: string): Promise<RemoteHostsSnapshot> {
+    this.requireDesktop();
+    const snapshot = await invoke<RemoteHostsSnapshot>('trust_remote_host_certificate', {
+      hostId: host.id,
+      url: host.url,
+      fingerprint,
+    });
+    this.applySnapshot(snapshot);
+    return snapshot;
+  }
+
+  async agentTarget(hostId: string): Promise<RemoteAgentTarget> {
+    this.requireDesktop();
+    return invoke<RemoteAgentTarget>('remote_agent_target', { hostId });
+  }
+
+  async choosePackage(): Promise<string | null> {
+    this.requireDesktop();
+    return open({
+      directory: false,
+      multiple: false,
+      title: this.i18n.t('remoteHosts.pickPackage'),
+    });
+  }
+
+  // The service owns progress so dismissing the dialog doesn't orphan a transfer.
+  async installAgent(
+    host: RemoteHost,
+    agent: RemoteAgent,
+    target: RemotePlatform,
+    file: string | null,
+  ): Promise<void> {
+    const hostId = host.id;
+    if (this.installStates().get(hostId)?.progress) {
+      return;
+    }
+    this.setInstall(hostId, {
+      agent,
+      file,
+      progress: { hostId, agent, phase: 'connect', bytes: 0, total: 0 },
+    });
+    try {
+      this.requireDesktop();
+      const receipt = await invoke<RemoteAgentReceipt>('install_remote_agent', {
+        request: { hostId, url: host.url, agent, target, file, confirmed: true },
+      });
+      this.setInstall(hostId, { agent, file, receipt });
+    } catch (error) {
+      this.setInstall(hostId, {
+        agent,
+        file,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  async cancelInstall(hostId: string): Promise<void> {
+    const job = this.installStates().get(hostId);
+    if (job?.progress && job.progress.phase !== 'install') {
+      await invoke<void>('cancel_remote_agent_install', { hostId });
+    }
+  }
+
+  clearInstall(hostId: string): void {
+    if (!this.installStates().get(hostId)?.progress) {
+      this.installStates.update((items) => {
+        const next = new Map(items);
+        next.delete(hostId);
+        return next;
+      });
+    }
+  }
+
+  private setInstall(hostId: string, state: RemoteInstallState): void {
+    this.installStates.update((items) => new Map(items).set(hostId, state));
+  }
+
+  private requireDesktop(): void {
+    if (!isTauriRuntime()) {
+      throw new Error(this.i18n.t('remoteHosts.desktopRequired'));
+    }
+  }
+
   async openHost(hostId: string): Promise<RemoteHostsSnapshot> {
     if (!isTauriRuntime()) {
       const host = this.hostsSignal().find((item) => item.id === hostId);
@@ -161,13 +264,27 @@ export class RemoteHostsService {
   }
 
   private applySnapshot(snapshot: RemoteHostsSnapshot): void {
+    for (const old of this.hostsSignal()) {
+      if (
+        this.installStates().has(old.id) &&
+        !snapshot.hosts.some(
+          (host) =>
+            host.id === old.id &&
+            host.url === old.url &&
+            host.certificateFingerprint === old.certificateFingerprint,
+        )
+      ) {
+        this.clearInstall(old.id);
+      }
+    }
     this.hostsSignal.set(snapshot.hosts);
     this.statusesSignal.set(snapshot.statuses);
   }
 
   private loadPreviewSnapshot(): RemoteHostsSnapshot {
     try {
-      const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(PREVIEW_STORAGE_KEY);
+      const raw =
+        typeof localStorage === 'undefined' ? null : localStorage.getItem(PREVIEW_STORAGE_KEY);
       const hosts: RemoteHost[] = raw ? (JSON.parse(raw) as RemoteHost[]) : [];
       const statuses: RemoteHostStatus[] = hosts.map((host) => ({
         hostId: host.id,

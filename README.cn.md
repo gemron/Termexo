@@ -137,6 +137,12 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 上图展示手机界面，完整设置步骤见 **[手机连接指南](https://www.termexo.com/guide.html#remote)**。
 远程访问默认关闭。中继浏览器入口需使用 HTTPS；桌面直连默认使用自签名 HTTPS。请保管好令牌和二维码；关闭 Termexo 或停止电脑会结束运行中的进程。
 
+### 无图形界面的服务器
+
+运行 `npm run build:server` 可构建内置浏览器工作台的独立进程。它支持局域网 HTTPS 直连、自建中继和只读访问。浏览器断开时，终端会继续在服务账号下运行。详见[无界面部署指南](docs/headless.md)，包含 Linux systemd、OpenWrt / iStoreOS 和跨平台启动方式。
+
+在桌面端「更多工具 → 远程主机」中核对自签名证书指纹后可直接打开工作台。远端无法访问软件仓库时，使用「安装 Agent」从本机下载匹配远端平台的 Codex CLI 或 Claude Code 官方包，也可选择可信的本地离线包，通过 HTTPS 传输并安装。远端需自行配置登录凭据和 API 访问。
+
 ## 最新版本
 
 **[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.21.9 发布说明](docs/releases/v0.21.9.md)

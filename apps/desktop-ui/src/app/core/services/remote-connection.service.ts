@@ -38,6 +38,20 @@ export class RemoteConnectionService {
     void this.client();
   }
 
+  /** Resolve once after authentication, including manual entry and rejected-token retries. */
+  async whenReady(): Promise<void> {
+    if (this.mode !== 'remote') return;
+    const client = await this.client();
+    if (client.state === 'ready') return;
+    await new Promise<void>((resolve) => {
+      const stop = client.onStateChange((state) => {
+        if (state !== 'ready') return;
+        stop();
+        resolve();
+      });
+    });
+  }
+
   /** Stores a token the user typed and reconnects with it. */
   submitToken(token: string): void {
     const normalized = token.trim();

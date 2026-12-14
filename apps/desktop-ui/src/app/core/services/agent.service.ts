@@ -996,6 +996,12 @@ export class AgentService {
    */
   private async watchEvents(): Promise<void> {
     await listen<AgentEvent[]>('agent-events', (event) => this.applyEvents(event.payload));
+    await listen<string>('agent-installed', async ({ payload }) => {
+      if (payload !== 'codex' && payload !== 'claude') return;
+      // A probe that began before the package was replaced may still report the old version.
+      await this.pendingDetections.get(payload)?.catch(() => undefined);
+      await this.detectAgent(payload).catch(() => undefined);
+    });
   }
 
   private applyEvents(events: AgentEvent[]): void {

@@ -1,0 +1,27 @@
+[Unit]
+Description=Termexo remote workbench
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=termexo
+Group=termexo
+StateDirectory=termexo
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/termexo
+Environment=HOME=/var/lib/termexo
+Environment=SHELL=/bin/sh
+Environment=TERMEXO_BIND=127.0.0.1
+Environment=TERMEXO_PORT=7420
+EnvironmentFile=-/etc/default/termexo-server
+ExecStart=/usr/local/bin/termexo-server serve --bind ${TERMEXO_BIND} --port ${TERMEXO_PORT}
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+KillMode=mixed
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

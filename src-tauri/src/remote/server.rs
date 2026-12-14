@@ -2,6 +2,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::runtime::AppHandle;
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, FromRequestParts, State};
 use axum::http::request::Parts;
@@ -10,11 +11,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use data_encoding::BASE64URL_NOPAD;
+use futures_util::future::BoxFuture;
 use futures_util::stream::{SplitSink, SplitStream, StreamExt};
 use futures_util::SinkExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Manager};
+#[cfg(feature = "desktop")]
+use tauri::Manager;
 use termexo_relay_protocol::tunnel::{
     HEADER_FORWARDED_FOR, HEADER_FORWARDED_HOST, HEADER_FORWARDED_PROTO, HEADER_TERMEXO_BASE,
 };
@@ -156,6 +159,7 @@ async fn health(State(context): State<Arc<ServerContext>>) -> Json<HealthRespons
 struct DocumentContext {
     base: String,
     secure: bool,
+    headless: bool,
 }
 
 impl DocumentContext {
@@ -164,10 +168,12 @@ impl DocumentContext {
             return Self {
                 base: DEFAULT_BASE_HREF.to_string(),
                 secure: context.secure,
+                headless: cfg!(not(feature = "desktop")),
             };
         }
         Self {
             base: sanitized_base(header_str(headers, HEADER_TERMEXO_BASE)),
+            headless: cfg!(not(feature = "desktop")),
             secure: header_str(headers, HEADER_FORWARDED_PROTO) == Some(SECURE_FORWARDED_PROTO),
         }
     }
@@ -205,6 +211,28 @@ async fn static_asset(
 }
 
 fn serve_asset(context: &ServerContext, headers: &HeaderMap, request_path: &str) -> Response {
+    let page = DocumentContext::resolve(context, headers);
+    workbench_asset(&context.app, &context.version, headers, request_path, page)
+}
+
+/// A pinned desktop window uses our own workbench and an isolated loopback origin.
+/// Never load remote scripts into a local WebView origin.
+#[cfg(feature = "desktop")]
+pub(crate) fn desktop_asset(
+    app: &AppHandle,
+    headers: &HeaderMap,
+    path: &str,
+    base: &str,
+    headless: bool,
+) -> Response {
+    workbench_asset(app, &crate::runtime::version(app), headers, path, DocumentContext {
+        base: sanitized_base(Some(base)),
+        secure: true,
+        headless,
+    })
+}
+
+fn workbench_asset(app: &AppHandle, version: &str, headers: &HeaderMap, request_path: &str, page: DocumentContext) -> Response {
     let requested = request_path.trim_start_matches('/');
     // A path without a file extension is a client-side route, so it gets the shell document.
     let target = match asset_extension(requested) {
@@ -212,22 +240,17 @@ fn serve_asset(context: &ServerContext, headers: &HeaderMap, request_path: &str)
         None => INDEX_ASSET.to_string(),
     };
 
-    let Some(asset) = context.app.asset_resolver().get(format!("/{target}")) else {
+    let Some(asset) = crate::runtime::asset(app, &target) else {
         // A resolvable shell document proves the bundle is there, so the miss is this file alone.
-        let shell_available = target == INDEX_ASSET
-            || context
-                .app
-                .asset_resolver()
-                .get(format!("/{INDEX_ASSET}"))
-                .is_some();
+        let shell_available =
+            target == INDEX_ASSET || crate::runtime::asset(app, INDEX_ASSET).is_some();
         return missing_asset_response(shell_available);
     };
     if is_production_html_fallback(&target, &asset.mime_type) {
         return (StatusCode::NOT_FOUND, "资源不存在。").into_response();
     }
 
-    let page = DocumentContext::resolve(context, headers);
-    let etag = asset_etag(&context.version, &target, &page.base);
+    let etag = asset_etag(version, &target, &page.base);
     if matches_if_none_match(headers, &etag) {
         return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
     }
@@ -239,7 +262,7 @@ fn serve_asset(context: &ServerContext, headers: &HeaderMap, request_path: &str)
     if target == INDEX_ASSET {
         let document = render_shell_document(
             &String::from_utf8_lossy(&asset.bytes),
-            &context.version,
+            version,
             &page,
         );
         return (response_headers, document).into_response();
@@ -265,7 +288,7 @@ fn matches_if_none_match(headers: &HeaderMap, etag: &str) -> bool {
 /// can mean either that the Angular bundle was never built or that this one file is absent. Only
 /// the first is worth a 503 telling the user to build; a single missing file is an ordinary 404.
 fn missing_asset_response(shell_available: bool) -> Response {
-    match missing_asset_status(tauri::is_dev(), shell_available) {
+    match missing_asset_status(crate::runtime::is_dev(), shell_available) {
         StatusCode::SERVICE_UNAVAILABLE => (
             StatusCode::SERVICE_UNAVAILABLE,
             "尚未构建前端产物，请先运行 npm run build。",
@@ -305,13 +328,18 @@ fn is_production_html_fallback(target: &str, mime_type: &str) -> bool {
 /// Renders `index.html` for one request: the descriptor the bundle reads, and — behind a relay —
 /// the base path the browser resolves every asset and the WebSocket address against.
 fn render_shell_document(document: &str, version: &str, page: &DocumentContext) -> String {
-    let injected = inject_runtime_meta(document, &runtime_meta(version, page.secure));
+    let injected = inject_runtime_meta(document, &runtime_meta(version, page.secure, page.headless));
     rewrite_base_href(&injected, &page.base)
 }
 
 /// The descriptor that tells the Angular bundle it is running remotely.
-fn runtime_meta(version: &str, secure: bool) -> String {
-    let descriptor = serde_json::json!({ "version": version, "secure": secure }).to_string();
+fn runtime_meta(version: &str, secure: bool, headless: bool) -> String {
+    let descriptor = serde_json::json!({
+        "version": version,
+        "secure": secure,
+        "headless": headless,
+    })
+    .to_string();
     // The attribute is single-quoted so the JSON's own double quotes survive untouched.
     format!(
         "<meta name=\"termexo-remote\" content='{}'>",
@@ -544,6 +572,8 @@ enum ServerFrame {
         server_version: String,
         #[serde(rename = "readOnly")]
         read_only: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        headless: bool,
     },
     AuthFailed {
         reason: String,
@@ -632,7 +662,7 @@ async fn handle_connection(
     let (outbound, mut outbound_rx) = mpsc::channel::<Message>(OUTBOUND_CAPACITY);
     // Command results arrive from spawned tasks, so exactly one task owns the sink — which is also
     // what keeps the seal counters in step with the order the frames actually leave.
-    let writer = tauri::async_runtime::spawn(async move {
+    let writer = crate::runtime::async_runtime::spawn(async move {
         while let Some(message) = outbound_rx.recv().await {
             let message = match sealer.as_mut() {
                 Some(sealer) => seal_message(message, sealer),
@@ -645,6 +675,11 @@ async fn handle_connection(
         let _ = sink.close().await;
     });
 
+    let inputs = terminal_input_queue();
+    // A transfer is scoped to this authenticated connection. No desktop IPC
+    // command exposes the receiver, and another client cannot append to its file.
+    let mut transfer = crate::agent_transfer::Transfer::default();
+    let agent_root = context.app.state::<crate::storage::DataDirectories>().active.join("agents");
     let mut events = context.hub.subscribe();
     let mut commands = context.commands.clone();
     let mut idle_deadline = Instant::now() + IDLE_TIMEOUT;
@@ -693,8 +728,31 @@ async fn handle_connection(
                         send_close(&outbound, CLOSE_PROTOCOL_ERROR, reason).await;
                         break;
                     }
+                    Incoming::Frame(ClientFrame::Invoke { id, command, args }) if command == crate::agent_transfer::COMMAND => {
+                        let root = agent_root.clone();
+                        let sealed = opener.is_some();
+                        let handled = tokio::task::spawn_blocking(move || {
+                            let result = transfer.handle(&root, sealed, read_only, args.unwrap_or(Value::Null));
+                            (transfer, result)
+                        }).await;
+                        let Ok((returned, result)) = handled else { break };
+                        transfer = returned;
+                        // Only a successful finish returns an agent. Keep file paths and
+                        // digests private to the requesting connection.
+                        if let Ok(receipt) = &result {
+                            if let Some(agent) = receipt.get("agent").and_then(Value::as_str) {
+                                bridge::broadcast_event(&context.app, &context.hub, bridge::EVENT_AGENT_INSTALLED, &agent);
+                            }
+                        }
+                        idle_deadline = Instant::now() + IDLE_TIMEOUT;
+                        let frame = match result {
+                            Ok(value) => ServerFrame::Result {id,ok:true,value:Some(value),error:None},
+                            Err(message) => ServerFrame::Result {id,ok:false,value:None,error:Some(Value::String(message))},
+                        };
+                        if outbound.send(frame.into_message()).await.is_err() { break; }
+                    }
                     Incoming::Frame(frame) => {
-                        if !handle_client_frame(frame, &context, &outbound, peer, read_only).await {
+                        if !handle_client_frame(frame, &context, &outbound, &inputs, peer, read_only).await {
                             break;
                         }
                     }
@@ -703,6 +761,7 @@ async fn handle_connection(
         }
     }
 
+    drop(inputs);
     drop(outbound);
     let _ = writer.await;
 }
@@ -785,11 +844,27 @@ fn seal_message(message: Message, sealer: &mut FrameSealer) -> Message {
     }
 }
 
+// A browser sends individual keystrokes without waiting for a round trip. A separate
+// bounded FIFO per connection keeps Enter behind the characters it submits, even
+// when the PTY is slow. Receiving output, pings and unrelated commands stays concurrent.
+type InputQueue = mpsc::Sender<BoxFuture<'static, ()>>;
+
+fn terminal_input_queue() -> InputQueue {
+    let (sender, mut receiver) = mpsc::channel::<BoxFuture<'static, ()>>(32);
+    crate::runtime::async_runtime::spawn(async move {
+        while let Some(write) = receiver.recv().await {
+            write.await;
+        }
+    });
+    sender
+}
+
 /// Returns `false` when the connection should end.
 async fn handle_client_frame(
     frame: ClientFrame,
     context: &Arc<ServerContext>,
     outbound: &mpsc::Sender<Message>,
+    inputs: &InputQueue,
     peer: IpAddr,
     read_only: bool,
 ) -> bool {
@@ -802,7 +877,8 @@ async fn handle_client_frame(
         // An envelope never reaches here — `decode_incoming` unwrapped it.
         ClientFrame::Auth(_) | ClientFrame::Pong | ClientFrame::Sealed(_) => true,
         ClientFrame::Invoke { id, command, args } => {
-            spawn_invoke(
+            let ordered = matches!(command.as_str(), "write_terminal" | "paste_terminal_image");
+            let task = run_invoke(
                 context.app.clone(),
                 outbound.clone(),
                 peer,
@@ -811,13 +887,17 @@ async fn handle_client_frame(
                 args,
                 read_only,
             );
-            true
+            if ordered {
+                inputs.send(Box::pin(task)).await.is_ok()
+            } else {
+                crate::runtime::async_runtime::spawn(task);
+                true
+            }
         }
     }
 }
 
-/// Runs one command off the read loop so a slow command cannot stall terminal input.
-fn spawn_invoke(
+async fn run_invoke(
     app: AppHandle,
     outbound: mpsc::Sender<Message>,
     peer: IpAddr,
@@ -826,33 +906,31 @@ fn spawn_invoke(
     args: Option<Value>,
     read_only: bool,
 ) {
-    tauri::async_runtime::spawn(async move {
-        let started = std::time::Instant::now();
-        let args = args.unwrap_or_else(|| Value::Object(Default::default()));
-        let outcome = bridge::dispatch(&app, command.clone(), args, read_only).await;
-        tracing::debug!(
-            %peer,
-            %command,
-            elapsed_ms = started.elapsed().as_millis() as u64,
-            ok = outcome.is_ok(),
-            "远程命令已处理"
-        );
-        let frame = match outcome {
-            Ok(value) => ServerFrame::Result {
-                id,
-                ok: true,
-                value: Some(value),
-                error: None,
-            },
-            Err(error) => ServerFrame::Result {
-                id,
-                ok: false,
-                value: None,
-                error: Some(error),
-            },
-        };
-        let _ = outbound.send(frame.into_message()).await;
-    });
+    let started = std::time::Instant::now();
+    let args = args.unwrap_or_else(|| Value::Object(Default::default()));
+    let outcome = bridge::dispatch(&app, command.clone(), args, read_only).await;
+    tracing::debug!(
+        %peer,
+        %command,
+        elapsed_ms = started.elapsed().as_millis() as u64,
+        ok = outcome.is_ok(),
+        "远程命令已处理"
+    );
+    let frame = match outcome {
+        Ok(value) => ServerFrame::Result {
+            id,
+            ok: true,
+            value: Some(value),
+            error: None,
+        },
+        Err(error) => ServerFrame::Result {
+            id,
+            ok: false,
+            value: None,
+            error: Some(error),
+        },
+    };
+    let _ = outbound.send(frame.into_message()).await;
 }
 
 /// Runs the handshake: the server speaks first with its nonce, the client answers with a proof.
@@ -1004,6 +1082,7 @@ async fn send_ready(
     let ready = ServerFrame::Ready {
         server_version: context.version.clone(),
         read_only,
+        headless: cfg!(not(feature = "desktop")),
     }
     .into_message();
     let ready = match sealer {
@@ -1129,7 +1208,7 @@ mod tests {
 
     #[test]
     fn the_runtime_descriptor_carries_the_version_and_the_security_flag() {
-        let meta = runtime_meta("0.7.0", true);
+        let meta = runtime_meta("0.7.0", true, false);
 
         assert!(meta.starts_with("<meta name=\"termexo-remote\" content='"));
         assert!(meta.contains("\"version\":\"0.7.0\""));
@@ -1139,7 +1218,7 @@ mod tests {
 
     #[test]
     fn single_quotes_in_the_descriptor_cannot_close_the_attribute() {
-        let meta = runtime_meta("0.7.0'\"><script>", true);
+        let meta = runtime_meta("0.7.0'\"><script>", true, false);
 
         assert!(
             !meta[meta.find("content='").unwrap() + "content='".len()..meta.len() - 2]
@@ -1297,6 +1376,7 @@ mod tests {
         let page = DocumentContext {
             base: RELAY_BASE.to_string(),
             secure: true,
+            headless: true,
         };
 
         let rendered = render_shell_document(SHELL_DOCUMENT, "0.9.0", &page);
@@ -1304,6 +1384,7 @@ mod tests {
         assert!(rendered.contains(&format!("<base href=\"{RELAY_BASE}\">")));
         assert!(rendered.contains("\"secure\":true"));
         assert!(rendered.contains("termexo-remote"));
+        assert!(rendered.contains("\"headless\":true"));
     }
 
     /// The same path is a different document behind a relay, so the tag has to say so; otherwise
@@ -1340,6 +1421,39 @@ mod tests {
             &etag
         ));
         assert!(!matches_if_none_match(&HeaderMap::new(), &etag));
+    }
+
+    #[cfg(not(feature = "desktop"))]
+    #[tokio::test]
+    async fn terminal_input_keeps_wire_order_even_when_a_previous_write_is_slow() {
+        let queue = terminal_input_queue();
+        let (tx, mut rx) = mpsc::channel(4);
+        let (resume, blocked) = tokio::sync::oneshot::channel();
+        queue
+            .send(Box::pin(async move {
+                blocked.await.unwrap();
+            }))
+            .await
+            .unwrap();
+        for ch in ['a', 'b', 'c', '\r'] {
+            let tx = tx.clone();
+            queue
+                .send(Box::pin(async move {
+                    tx.send(ch).await.unwrap();
+                }))
+                .await
+                .unwrap();
+        }
+        tokio::task::yield_now().await;
+        assert!(rx.try_recv().is_err());
+        resume.send(()).unwrap();
+        drop(queue);
+        drop(tx);
+        let mut received = String::new();
+        while let Some(ch) = rx.recv().await {
+            received.push(ch);
+        }
+        assert_eq!(received, "abc\r");
     }
 
     #[test]
@@ -1390,6 +1504,7 @@ mod tests {
         let ready = serde_json::to_string(&ServerFrame::Ready {
             server_version: "0.7.0".into(),
             read_only: false,
+            headless: false,
         })
         .expect("the frame should serialize");
         assert_eq!(

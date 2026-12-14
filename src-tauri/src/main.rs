@@ -1,4 +1,7 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![cfg_attr(
+    all(feature = "desktop", not(debug_assertions)),
+    windows_subsystem = "windows"
+)]
 
 fn main() {
     match std::env::args().nth(1).as_deref() {
@@ -6,6 +9,7 @@ fn main() {
             println!("{}", env!("CARGO_PKG_VERSION"));
             return;
         }
+        #[cfg(feature = "desktop")]
         Some("mcp-proxy") => {
             if let Err(error) = termexo_lib::run_mcp_proxy_from_cli() {
                 eprintln!("{error}");
