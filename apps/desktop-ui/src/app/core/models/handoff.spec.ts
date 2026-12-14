@@ -227,6 +227,37 @@ describe('handoff package', () => {
       expect(overflow.estimatedTokens).toBeLessThanOrEqual(512);
     });
 
+    it.each(['task', 'nextAction'] as const)(
+      'can still shorten the other instruction when escaped %s reaches the minimum',
+      (key) => {
+        const other = key === 'task' ? 'nextAction' : 'task';
+        const protectedText = '确认"'.repeat(21) + '。';
+        const longText = '继续检查'.repeat(20);
+        const target = {
+          ...build(),
+          projectPath: '',
+          summary: '',
+          sources: [],
+          truncated: true,
+          [key]: protectedText,
+          [other]: longText.slice(0, 56) + '\n[truncated]',
+        };
+        const remaining = target.tokenBudget * 4 - Array.from(JSON.stringify(target)).length;
+        const original = parseHandoffDocument(
+          JSON.stringify({ ...target, projectPath: 'p'.repeat(remaining), [other]: 'OK' }),
+        );
+        const edited = updateHandoffInstructions(
+          original,
+          key === 'task' ? protectedText : longText,
+          key === 'nextAction' ? protectedText : longText,
+        );
+        expect(edited[key]).toBe(protectedText);
+        expect(edited[other]).toMatch(/^继续检查/);
+        expect(edited.estimatedTokens).toBe(estimateTokens(JSON.stringify(edited)));
+        expect(edited.estimatedTokens).toBeLessThanOrEqual(512);
+      },
+    );
+
     it('rejects an impossible budget instead of corrupting workspace identity', () => {
       const oversized = { ...build(), projectPath: '/repo'.repeat(500) };
       expect(() => parseHandoffDocument(JSON.stringify(oversized))).toThrow(/metadata/);

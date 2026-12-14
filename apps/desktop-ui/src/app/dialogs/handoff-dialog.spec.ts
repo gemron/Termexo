@@ -71,6 +71,36 @@ describe('handoff editing', () => {
     fixture.detectChanges();
   }
 
+  it('keeps an over-budget draft editable without exporting or sending the old preview', async () => {
+    const original = {
+      ...PACKAGE,
+      projectPath: '',
+      tokenBudget: 512,
+      estimatedTokens: 512,
+      summary: '',
+      truncated: true,
+    };
+    original.projectPath = 'p'.repeat(512 * 4 - Array.from(JSON.stringify(original)).length);
+    fixture.componentRef.setInput('preview', original);
+    fixture.componentRef.setInput('availableAgents', ['codex']);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const draft = 'Review '.repeat(6);
+    await edit(draft);
+    expect(root.querySelector('.handoff-error')?.textContent).toContain('over budget');
+    expect(root.querySelector('textarea')!.value).toBe(draft);
+    const actions = root.querySelectorAll<HTMLButtonElement>('.preview-actions button, .send-bar button');
+    expect(actions.length).toBe(4);
+    expect(Array.from(actions).every((button) => button.disabled)).toBe(true);
+    await edit('Review');
+    expect(root.querySelector('.handoff-error')).toBeNull();
+    expect(Array.from(actions).every((button) => !button.disabled)).toBe(true);
+    const saved = vi.fn();
+    fixture.componentInstance.saved.subscribe(saved);
+    click('.save-changes');
+    expect(saved).toHaveBeenCalledWith(expect.objectContaining({ task: 'Review' }));
+  });
+
   it('protects edits on close and only discards after confirmation', async () => {
     const cancelled = vi.fn();
     fixture.componentInstance.cancelled.subscribe(cancelled);

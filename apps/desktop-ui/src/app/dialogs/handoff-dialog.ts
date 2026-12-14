@@ -3,7 +3,11 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, effect, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
-import { hasSubstantiveContext, updateHandoffInstructions } from '../core/models/handoff';
+import {
+  HandoffBudgetError,
+  hasSubstantiveContext,
+  updateHandoffInstructions,
+} from '../core/models/handoff';
 import type { NativeAgentType } from '../core/models/agent.models';
 import type { HandoffPackage, HandoffRecord } from '../core/models/handoff';
 import type { TerminalSession } from '../core/models/workspace.models';
@@ -69,7 +73,7 @@ export class HandoffDialogComponent {
    * nothing to act on — the user is told before spending a turn on it.
    */
   protected readonly previewIsThin = computed(() => {
-    const handoff = this.preview();
+    const handoff = this.editedPreview();
     return !!handoff && !hasSubstantiveContext(handoff);
   });
 
@@ -86,10 +90,15 @@ export class HandoffDialogComponent {
   private pendingAction: (() => void) | null = null;
   protected readonly editedPreview = computed(() => {
     const original = this.preview();
-    return original
-      ? updateHandoffInstructions(original, this.taskDraft(), this.nextDraft())
-      : null;
+    if (!original) return null;
+    try {
+      return updateHandoffInstructions(original, this.taskDraft(), this.nextDraft());
+    } catch (error) {
+      if (error instanceof HandoffBudgetError) return null;
+      throw error;
+    }
   });
+  protected readonly editOverBudget = computed(() => !!this.preview() && !this.editedPreview());
 
   protected readonly scope = signal<'terminal' | 'workspace'>('terminal');
   protected readonly tokenBudget = signal(8_000);
@@ -141,6 +150,7 @@ export class HandoffDialogComponent {
   }
 
   protected emitSend(handoff: HandoffPackage): void {
+    if (this.editOverBudget()) return;
     const selection = this.targetSelection();
     if (selection.startsWith('new:')) {
       const agentType = selection.slice(4) as NativeAgentType;

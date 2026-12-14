@@ -335,6 +335,12 @@ export function estimateTokens(value: string): number {
   return Math.ceil(Array.from(value).length / CHARACTERS_PER_TOKEN);
 }
 
+export class HandoffBudgetError extends Error {
+  constructor() {
+    super('The handoff metadata exceeds the token budget. Increase the budget and retry.');
+  }
+}
+
 function enforceTokenBudget(handoff: HandoffPackage): void {
   // The estimate is itself part of the JSON. Reserve the budget's digits during
   // trimming, then reconcile the count if the actual estimate has fewer digits.
@@ -348,9 +354,7 @@ function enforceTokenBudget(handoff: HandoffPackage): void {
     length = serializedSize(handoff);
   }
   if (length > capacity) {
-    throw new Error(
-      'The handoff metadata exceeds the token budget. Increase the budget and retry.',
-    );
+    throw new HandoffBudgetError();
   }
   const contentLength = length - String(limit).length;
   let digits: number;
@@ -418,11 +422,15 @@ function trimContext(handoff: HandoffPackage, excess: number): void {
   for (const key of ['gitStatus', 'summary'] as const) {
     while (excess > 0 && handoff[key]) handoff[key] = shorten(handoff[key]);
   }
-  // Balance the two instructions, keeping a prefix of each even for long drafts.
+  // Escaping can make a short instruction larger in JSON than a longer one.
+  // Compare only the instructions that still have room to shrink.
+  const trimmableSize = (value: string) =>
+    Array.from(value).length > MIN_INSTRUCTION_LENGTH ? serializedSize(value) : 0;
   while (excess > 0) {
-    const key =
-      serializedSize(handoff.task) >= serializedSize(handoff.nextAction) ? 'task' : 'nextAction';
-    if (Array.from(handoff[key]).length <= MIN_INSTRUCTION_LENGTH) break;
+    const taskSize = trimmableSize(handoff.task);
+    const nextSize = trimmableSize(handoff.nextAction);
+    if (!taskSize && !nextSize) break;
+    const key = taskSize >= nextSize ? 'task' : 'nextAction';
     handoff[key] = shorten(handoff[key], MIN_INSTRUCTION_LENGTH);
   }
   trimList(handoff.recentPrompts, 0);

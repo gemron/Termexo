@@ -144,7 +144,13 @@
           </div>
         }
 
-        @if (editedPreview(); as handoff) {
+        @if (editOverBudget()) {
+          <div class="handoff-error" role="alert">
+            <app-icon name="triangle-alert" [size]="14" />
+            {{ 'handoff.editOverBudget' | t }}
+          </div>
+        }
+        @if (editedPreview() ?? preview(); as handoff) {
           <div class="preview-heading">
             <div>
               <h3>{{ handoff.title }}</h3>
@@ -157,10 +163,9 @@
                 @if (handoff.sources.length !== 1) {
                   {{ handoff.sources.length }} Agent ·
                 }
-                {{ handoff.estimatedTokens }}/{{
-                  handoff.tokenBudget
-                }}
-                tokens
+                @if (!editOverBudget()) {
+                  {{ handoff.estimatedTokens }}/{{ handoff.tokenBudget }} tokens
+                }
                 @if (dirty()) {
                   · {{ 'settings.unsaved' | t }}
                 }
@@ -173,7 +178,9 @@
               <button
                 type="button"
                 class="save-changes"
-                [disabled]="busy() || !dirty() || !taskDraft().trim() || !nextDraft().trim()"
+                [disabled]="
+                  busy() || editOverBudget() || !dirty() || !taskDraft().trim() || !nextDraft().trim()
+                "
                 (click)="saveChanges()"
               >
                 {{ 'handoff.saveChanges' | t }}
@@ -181,7 +188,7 @@
               <button
                 type="button"
                 [title]="'handoff.exportMarkdown' | t"
-                [disabled]="busy()"
+                [disabled]="busy() || editOverBudget()"
                 (click)="exported.emit({ handoff, format: 'md' })"
               >
                 <app-icon name="download" [size]="13" /> MD
@@ -189,7 +196,7 @@
               <button
                 type="button"
                 [title]="'handoff.exportJson' | t"
-                [disabled]="busy()"
+                [disabled]="busy() || editOverBudget()"
                 (click)="exported.emit({ handoff, format: 'json' })"
               >
                 <app-icon name="download" [size]="13" /> JSON
@@ -292,7 +299,11 @@
               type="button"
               class="btn btn-primary btn-sm"
               [disabled]="
-                busy() || !targetSelection() || !taskDraft().trim() || !nextDraft().trim()
+                busy() ||
+                editOverBudget() ||
+                !targetSelection() ||
+                !taskDraft().trim() ||
+                !nextDraft().trim()
               "
               (click)="emitSend(handoff)"
             >

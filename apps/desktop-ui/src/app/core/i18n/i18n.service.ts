@@ -89,6 +89,8 @@ const EN: TranslationTable = {
   'preview.tours': 'Feature demos',
   'preview.notice': 'Browser preview · sample data; local agents are not connected',
   'preview.desktopOnly': 'Open the desktop app to use this feature.',
+  'handoff.editOverBudget':
+    'Your draft is over budget. Shorten the task or next action, or regenerate the handoff with a larger budget.',
   'handoff.saveChanges': 'Save changes',
   'dialog.workspaceDefaultDirectory': 'Default terminal directory',
   'dialog.workspaceDirectoryHelp':
@@ -1110,6 +1112,8 @@ const ZH_CN: TranslationTable = {
   'preview.tours': '亮点演示',
   'preview.notice': '浏览器预览 · 使用演示数据，未连接本机 Agent',
   'preview.desktopOnly': '请在桌面应用中使用此功能。',
+  'handoff.editOverBudget':
+    '草稿超出预算。请缩短任务或下一步，或调高预算后重新生成交接。',
   'handoff.saveChanges': '保存修改',
   'dialog.workspaceDefaultDirectory': '默认终端目录',
   'dialog.workspaceDirectoryHelp': '新终端默认从此目录启动；工作区中的任务项目可使用其他目录。',
@@ -2238,6 +2242,8 @@ const ES: TranslationTable = {
   'preview.notice':
     'Vista previa en el navegador · datos de ejemplo; sin conexión a los Agents locales',
   'preview.desktopOnly': 'Abre la aplicación de escritorio para usar esta función.',
+  'handoff.editOverBudget':
+    'El borrador supera el límite. Acorta la tarea o el siguiente paso, o vuelve a generar el traspaso con un límite mayor.',
   'handoff.saveChanges': 'Guardar cambios',
   'dialog.workspaceDefaultDirectory': 'Directorio predeterminado del terminal',
   'dialog.workspaceDirectoryHelp':
@@ -2453,6 +2459,8 @@ const FR: TranslationTable = {
   'preview.notice':
     'Aperçu dans le navigateur · données d’exemple ; les Agents locaux ne sont pas connectés',
   'preview.desktopOnly': 'Ouvrez l’application de bureau pour utiliser cette fonction.',
+  'handoff.editOverBudget':
+    'Le brouillon dépasse le budget. Raccourcissez la tâche ou la prochaine étape, ou augmentez le budget et régénérez le relais.',
   'handoff.saveChanges': 'Enregistrer les modifications',
   'dialog.workspaceDefaultDirectory': 'Dossier par défaut des terminaux',
   'dialog.workspaceDirectoryHelp':
@@ -2668,6 +2676,8 @@ const DE: TranslationTable = {
   'preview.tours': 'Funktionsdemos',
   'preview.notice': 'Browser-Vorschau · Beispieldaten; lokale Agents sind nicht verbunden',
   'preview.desktopOnly': 'Öffne die Desktop-App, um diese Funktion zu nutzen.',
+  'handoff.editOverBudget':
+    'Der Entwurf überschreitet das Budget. Kürze die Aufgabe oder den nächsten Schritt oder erstelle die Übergabe mit einem höheren Budget neu.',
   'handoff.saveChanges': 'Änderungen speichern',
   'dialog.workspaceDefaultDirectory': 'Standardverzeichnis für Terminals',
   'dialog.workspaceDirectoryHelp':
@@ -2883,6 +2893,8 @@ const JA: TranslationTable = {
   'preview.tours': '機能デモ',
   'preview.notice': 'ブラウザープレビュー · サンプルデータ。ローカルの Agent には接続していません',
   'preview.desktopOnly': 'この機能はデスクトップアプリで使用してください。',
+  'handoff.editOverBudget':
+    '下書きが上限を超えています。タスクか次の手順を短くするか、上限を増やして引き継ぎを再生成してください。',
   'handoff.saveChanges': '変更を保存',
   'dialog.workspaceDefaultDirectory': 'ターミナルの既定ディレクトリ',
   'dialog.workspaceDirectoryHelp':
@@ -3096,6 +3108,8 @@ const KO: TranslationTable = {
   'preview.tours': '기능 데모',
   'preview.notice': '브라우저 미리보기 · 샘플 데이터이며 로컬 Agent에 연결되어 있지 않습니다',
   'preview.desktopOnly': '이 기능은 데스크톱 앱에서 사용하세요.',
+  'handoff.editOverBudget':
+    '초안이 예산을 초과했습니다. 작업이나 다음 단계를 줄이거나 예산을 늘려 인계 내용을 다시 생성하세요.',
   'handoff.saveChanges': '변경 사항 저장',
   'dialog.workspaceDefaultDirectory': '기본 터미널 디렉터리',
   'dialog.workspaceDirectoryHelp':
