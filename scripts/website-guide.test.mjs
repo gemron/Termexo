@@ -121,9 +121,11 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 54);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 56);
   assert.equal(chinese.at(-1)[0], 'v' + version);
   for (const guide of Object.values(guides)) {
+    assert.ok(guide.includes('id="email"'));
+    assert.ok(guide.includes('SMTP'));
     assert.ok(guide.includes('id="headless"'));
     assert.ok(guide.includes('termexo-server serve'));
     assert.ok(guide.includes('termexo-server token'));

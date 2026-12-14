@@ -41,7 +41,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For v0.22.0, run `npx termexo@0.22.0`.
+For v0.23.0, run `npx termexo@0.23.0`.
 
 ### GitHub Packages
 
@@ -95,6 +95,12 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.23.0
+
+- Get email alerts for input requests, approvals and errors. Open **More tools → Email notifications** to connect a mailbox using SMTP.
+- Enable LAN HTTPS or a self-hosted HTTPS relay to reply in the running terminal. Anyone with the single-use link can use that terminal for up to 15 minutes from issue. Keep it private.
+- Preserve the task and next action when long prompts fill the handoff budget. An over-budget draft stays editable.
 
 ## Version 0.22.0
 
@@ -219,7 +225,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.22.0)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.23.0)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

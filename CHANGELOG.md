@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.23.0
+
+- **Email alerts**. Open **More tools → Email notifications**, enter an email address and app password, then choose **Test and enable**. Desktop and headless hosts send mail over SMTP with presets for common providers. Input requests, approvals, errors and rate limits are on by default. Task completion is optional.
+- **Reply from your inbox**. With LAN HTTPS or a connected self-hosted HTTPS relay, choose **Open terminal and reply** to see the running terminal and respond. The single-use link grants access for up to 15 minutes from issue. Opening the page never approves a request. Anyone who redeems the link can read and type in that terminal. Keep it private.
+- **Session handoff**. Long drafts, prompt history and large file lists now leave room for the task and next action. Generation, edits and imports use the same estimate for the serialized JSON. If an edit cannot fit, the draft stays editable. Thanks to [@Galaxy-ht](https://github.com/Galaxy-ht) for [#61](https://github.com/gemron/Termexo/pull/61).
+
 ## V0.22.0
 
 - **Headless server**. Run `termexo-server` under an unprivileged account and open the same workspaces and terminals from a phone or computer. Use LAN HTTPS, a self-hosted relay, or both. Read-only access is available. Closing the browser leaves tasks running. Restarting the server ends its terminals.
