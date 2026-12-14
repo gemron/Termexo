@@ -217,13 +217,11 @@ export function buildHandoffPackage(input: HandoffBuildInput): HandoffPackage {
     })),
     tokenBudget: budget,
     estimatedTokens: 0,
-    redactions: 0,
+    redactions,
     truncated: input.git.truncated,
   };
 
   enforceTokenBudget(handoff);
-  handoff.redactions = redactions;
-  handoff.estimatedTokens = estimateTokens(JSON.stringify(handoff));
   return handoff;
 }
 
@@ -324,38 +322,69 @@ export function hasSubstantiveContext(handoff: HandoffPackage): boolean {
   );
 }
 
+const CHARACTERS_PER_TOKEN = 4;
+const MIN_CONTEXT_LENGTH = 256;
+const MIN_INSTRUCTION_LENGTH = 64;
+const TRUNCATION_MARKER = '\n[truncated]';
+
+function serializedSize(value: unknown): number {
+  return Array.from(JSON.stringify(value)).length;
+}
+
 export function estimateTokens(value: string): number {
-  return Math.ceil(Array.from(value).length / 4);
+  return Math.ceil(Array.from(value).length / CHARACTERS_PER_TOKEN);
 }
 
 function enforceTokenBudget(handoff: HandoffPackage): void {
-  const withinBudget = (): boolean =>
-    estimateTokens(JSON.stringify(handoff)) <= handoff.tokenBudget;
-  const shrink = (value: string): string => {
-    const characters = Array.from(value);
-    if (characters.length <= 256) {
-      return '';
-    }
+  // The estimate is itself part of the JSON. Reserve the budget's digits during
+  // trimming, then reconcile the count if the actual estimate has fewer digits.
+  const limit = Math.floor(handoff.tokenBudget);
+  handoff.estimatedTokens = limit;
+  const capacity = limit * CHARACTERS_PER_TOKEN;
+  let length = serializedSize(handoff);
+  if (length > capacity) {
     handoff.truncated = true;
-    return `${characters.slice(0, Math.max(128, Math.floor(characters.length * 0.7))).join('')}\n[truncated]`;
+    trimContext(handoff, serializedSize(handoff) - capacity);
+    length = serializedSize(handoff);
+  }
+  if (length > capacity) {
+    throw new Error(
+      'The handoff metadata exceeds the token budget. Increase the budget and retry.',
+    );
+  }
+  const contentLength = length - String(limit).length;
+  let digits: number;
+  do {
+    digits = String(handoff.estimatedTokens).length;
+    handoff.estimatedTokens = Math.ceil((contentLength + digits) / CHARACTERS_PER_TOKEN);
+  } while (String(handoff.estimatedTokens).length !== digits);
+}
+
+function trimContext(handoff: HandoffPackage, excess: number): void {
+  // Removing a tail item also removes a comma unless it was the only item.
+  const trimList = (items: unknown[], keep: number) => {
+    while (excess > 0 && items.length > keep) {
+      excess -= serializedSize(items.pop()) + (items.length ? 1 : 0);
+    }
+  };
+  const shorten = (value: string, minimum = MIN_CONTEXT_LENGTH): string => {
+    const characters = Array.from(value);
+    const shortened =
+      characters.length > minimum
+        ? characters.slice(0, Math.floor(characters.length * 0.7)).join('') + TRUNCATION_MARKER
+        : '';
+    excess -= serializedSize(value) - serializedSize(shortened);
+    return shortened;
   };
 
-  while (!withinBudget() && (handoff.gitDiff || handoff.terminalOutput)) {
-    if (handoff.gitDiff.length >= handoff.terminalOutput.length) {
-      handoff.gitDiff = shrink(handoff.gitDiff);
-    } else {
-      handoff.terminalOutput = shrink(handoff.terminalOutput);
-    }
+  while (excess > 0 && (handoff.gitDiff || handoff.terminalOutput)) {
+    const key =
+      handoff.gitDiff.length >= handoff.terminalOutput.length ? 'gitDiff' : 'terminalOutput';
+    handoff[key] = shorten(handoff[key]);
   }
-  while (!withinBudget() && handoff.recentPrompts.length > 2) {
-    handoff.recentPrompts.pop();
-    handoff.truncated = true;
-  }
-  while (!withinBudget() && handoff.pending.length > 3) {
-    handoff.pending.pop();
-    handoff.truncated = true;
-  }
-  for (const values of [
+  trimList(handoff.recentPrompts, 2);
+  trimList(handoff.pending, 3);
+  const evidence = [
     handoff.completed,
     handoff.pending,
     handoff.decisions,
@@ -364,28 +393,41 @@ function enforceTokenBudget(handoff: HandoffPackage): void {
     handoff.validation,
     handoff.risks,
     handoff.recentPrompts,
-  ]) {
-    while (!withinBudget() && values.length > 1) {
-      values.pop();
-      handoff.truncated = true;
-    }
-  }
+  ];
+  for (const items of evidence) trimList(items, 1);
   for (const source of handoff.sources) {
-    if (!withinBudget() && source.sessionSummary) {
+    if (excess <= 0) return;
+    if (source.sessionSummary) {
+      excess -= serializedSize(source.sessionSummary) - serializedSize('');
       source.sessionSummary = '';
-      handoff.truncated = true;
     }
   }
-  while (!withinBudget() && handoff.sources.length > 1) {
-    handoff.sources.pop();
-    handoff.truncated = true;
-  }
-  for (const field of ['gitStatus', 'summary', 'task', 'nextAction'] as const) {
-    while (!withinBudget() && handoff[field].length > 128) {
-      handoff[field] = shrink(handoff[field]);
+  trimList(handoff.sources, 1);
+  if (excess <= 0) return;
+  // A single draft or history item can duplicate the entire task. Keep a
+  // small excerpt so the preview still recognizes substantive context.
+  for (const items of [handoff.pending, handoff.recentPrompts]) {
+    while (excess > 0 && items.length && Array.from(items[0]).length > MIN_CONTEXT_LENGTH) {
+      items[0] = shorten(items[0]);
     }
   }
-  handoff.estimatedTokens = estimateTokens(JSON.stringify(handoff));
+  // Drop whole references rather than sending partial paths or commit IDs.
+  for (const items of evidence) {
+    if (items !== handoff.pending && items !== handoff.recentPrompts) trimList(items, 0);
+  }
+  for (const key of ['gitStatus', 'summary'] as const) {
+    while (excess > 0 && handoff[key]) handoff[key] = shorten(handoff[key]);
+  }
+  // Balance the two instructions, keeping a prefix of each even for long drafts.
+  while (excess > 0) {
+    const key =
+      serializedSize(handoff.task) >= serializedSize(handoff.nextAction) ? 'task' : 'nextAction';
+    if (Array.from(handoff[key]).length <= MIN_INSTRUCTION_LENGTH) break;
+    handoff[key] = shorten(handoff[key], MIN_INSTRUCTION_LENGTH);
+  }
+  trimList(handoff.recentPrompts, 0);
+  trimList(handoff.pending, 0);
+  trimList(handoff.sources, 0);
 }
 
 function extractEvidence(value: string, pattern: RegExp): string[] {
@@ -480,6 +522,5 @@ function sanitizeImportedHandoff(handoff: HandoffPackage): HandoffPackage {
   const sanitized = sanitize(handoff) as HandoffPackage;
   sanitized.redactions = Math.max(0, handoff.redactions || 0) + redactions;
   enforceTokenBudget(sanitized);
-  sanitized.estimatedTokens = estimateTokens(JSON.stringify(sanitized));
   return sanitized;
 }

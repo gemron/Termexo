@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PromptAsset } from './prompt-assets';
 import {
   buildHandoffPackage,
+  estimateTokens,
   handoffToMarkdown,
   hasSubstantiveContext,
   parseHandoffDocument,
@@ -148,6 +149,88 @@ describe('handoff package', () => {
 
     expect(handoff.truncated).toBe(true);
     expect(handoff.estimatedTokens).toBeLessThanOrEqual(512);
+  });
+
+  describe('serialized token budget', () => {
+    function build(assets: PromptAsset[] = []) {
+      return buildHandoffPackage({
+        workspace,
+        terminals: [terminal],
+        scope: 'workspace',
+        promptAssets: assets,
+        agentSessions: [],
+        outputByTerminal: new Map(),
+        git: {
+          available: false,
+          branch: '',
+          status: '',
+          changedFiles: [],
+          diff: '',
+          recentCommits: [],
+          truncated: false,
+          diagnostic: '',
+        },
+        tokenBudget: 512,
+        now: 1_700_000_000_000,
+        id: 'budget',
+      });
+    }
+
+    it.each(['history', 'draft'] as const)('keeps instructions from one oversized %s', (kind) => {
+      const content = '继续排查 ' + '🧪"\n'.repeat(2_000);
+      const handoff = build([{ ...prompt, kind, content }]);
+      const actual = estimateTokens(JSON.stringify(handoff));
+      expect(actual).toBeLessThanOrEqual(512);
+      expect(handoff.estimatedTokens).toBe(actual);
+      expect(handoff.truncated).toBe(true);
+      expect(hasSubstantiveContext(handoff)).toBe(true);
+      expect(handoff.task).toMatch(/^继续排查 /);
+      expect(handoff.nextAction).toMatch(/^继续排查 /);
+      expect(JSON.stringify(handoff)).not.toMatch(/\\u[dD][89a-fA-F][0-9a-fA-F]{2}/);
+      expect(parseHandoffDocument(handoffToMarkdown(handoff))).toEqual(handoff);
+    });
+
+    it('keeps short instructions ahead of oversized evidence on import and edit', () => {
+      const imported = parseHandoffDocument(
+        JSON.stringify({
+          ...build(),
+          task: 'Review',
+          nextAction: 'Run tests',
+          changedFiles: ['long/path/'.repeat(500) + 'file.ts'],
+          recentPrompts: ['earlier prompt '.repeat(500)],
+          estimatedTokens: 1,
+        }),
+      );
+      expect(imported.task).toBe('Review');
+      expect(imported.nextAction).toBe('Run tests');
+      expect(imported.truncated).toBe(true);
+      expect(estimateTokens(JSON.stringify(imported))).toBeLessThanOrEqual(512);
+      const edited = updateHandoffInstructions(imported, 'Check '.repeat(500), 'Build');
+      expect(edited.task).toMatch(/^Check /);
+      expect(edited.nextAction).toBe('Build');
+      expect(edited.estimatedTokens).toBe(estimateTokens(JSON.stringify(edited)));
+      expect(edited.estimatedTokens).toBeLessThanOrEqual(512);
+    });
+
+    it('marks a one-character overflow but leaves an exact fit untouched', () => {
+      const base = build();
+      const remaining = base.tokenBudget * 4 - Array.from(JSON.stringify(base)).length;
+      const exact = { ...base, gitDiff: 'x'.repeat(remaining) };
+      const parsed = parseHandoffDocument(JSON.stringify(exact));
+      expect(parsed.estimatedTokens).toBe(512);
+      expect(parsed.truncated).toBe(false);
+      const overflow = parseHandoffDocument(
+        JSON.stringify({ ...exact, gitDiff: exact.gitDiff + 'x' }),
+      );
+      expect(overflow.truncated).toBe(true);
+      expect(overflow.estimatedTokens).toBe(estimateTokens(JSON.stringify(overflow)));
+      expect(overflow.estimatedTokens).toBeLessThanOrEqual(512);
+    });
+
+    it('rejects an impossible budget instead of corrupting workspace identity', () => {
+      const oversized = { ...build(), projectPath: '/repo'.repeat(500) };
+      expect(() => parseHandoffDocument(JSON.stringify(oversized))).toThrow(/metadata/);
+    });
   });
 
   it('round-trips through the readable Markdown document', () => {
