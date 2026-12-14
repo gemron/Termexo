@@ -51,7 +51,7 @@
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
     <link rel="stylesheet" href="home.css?v=b349dfc0275b" />
     <link rel="stylesheet" href="workshop.css?v=0d76ffe5fbe6" />
-    <link rel="stylesheet" href="install.css?v=4b31648f6980" />
+    <link rel="stylesheet" href="install.css?v=379112a033b9" />
     <noscript
       ><style>
         .header-actions,
@@ -79,7 +79,7 @@
         }
       </style></noscript
     >
-    <script src="app.js?v=6ba3f568f719" defer></script>
+    <script src="app.js?v=fbd5c9e1ab24" defer></script>
     <script src="signals.js?v=c7f80aba90ca" defer></script>
     <script src="workshop.js?v=da777f3b7999" defer></script>
     <script src="install.js?v=5936e467ac42" defer></script>
@@ -571,8 +571,8 @@
               <div class="stage-text">
                 <h3 data-i18n="remoteTitle">Reply from your phone.</h3>
                 <p data-i18n="remoteIntro">
-                  Keep Termexo open on your computer. Use a control link to reply in the same terminal, or a
-                  read-only link to follow along.
+                  Connect to a desktop or headless server over HTTPS or your own relay. Reply in the same
+                  terminal or follow the output with read-only access.
                 </p>
                 <a href="guide.en.html#remote" data-i18n="relaySetup">Read the connection guide ↗</a>
               </div>
@@ -1076,6 +1076,27 @@
         </div>
 
         <div class="install-help">
+          <details id="server-download">
+            <summary>
+              <span data-i18n="serverDownload">Download a headless server</span>
+              <small>v0.22.0</small>
+            </summary>
+            <p data-i18n="serverDescription">
+              Choose the host’s platform. Each archive includes the browser workbench.
+              Linux builds include systemd and OpenWrt templates.
+            </p>
+            <div class="server-archives">
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.22.0/Termexo-server_0.22.0_linux_x64_musl.tar.gz">Linux x64</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.22.0/Termexo-server_0.22.0_linux_arm64_musl.tar.gz">Linux ARM64</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.22.0/Termexo-server_0.22.0_windows_x64.zip">Windows x64</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.22.0/Termexo-server_0.22.0_macos_arm64.tar.gz">macOS ARM64</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.22.0/Termexo-server_0.22.0_macos_x64.tar.gz">macOS Intel</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.22.0/SHA256SUMS.txt" data-i18n="serverHashes">Checksums</a>
+            </div>
+            <div class="server-links">
+              <a data-guide-chapter="headless" href="guide.en.html#headless"><span data-i18n="serverGuide">Setup and remote Agent installation</span> ↗</a>
+            </div>
+          </details>
           <details>
             <summary data-i18n="installAccountQ">Do I need a Termexo account?</summary>
             <p data-i18n="installAccountA">
