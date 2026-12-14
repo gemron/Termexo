@@ -240,6 +240,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   private replayChunksActive = false;
   private pendingLiveAfterReplay: string[] = [];
   private compositionAnchor?: TerminalCompositionAnchor;
+  private readonly windowsDesktop = runtimeMode() === 'desktop' && /\bWindows\b/.test(navigator.userAgent);
+  private compositionActive = false;
   private readonly runtimeReadyState = signal(false);
   private get runtimeReady(): boolean {
     return this.runtimeReadyState();
@@ -1503,6 +1505,16 @@ export class TerminalPanelComponent implements AfterViewInit {
    */
   private readonly handleCustomKey = (event: KeyboardEvent): boolean => {
     if (this.readOnly()) return false;
+    // Windows speech IMEs can emit a virtual key while revising the sentence (xterm.js #6398).
+    // Let the IME continue without xterm committing the draft ahead of compositionend.
+    if (
+      this.windowsDesktop &&
+      event.type === 'keydown' &&
+      (this.compositionActive || event.isComposing) &&
+      (event.keyCode === 252 || event.key === 'Unidentified')
+    ) {
+      return false;
+    }
     // Tab shortcuts belong to the workbench. Declining them here keeps xterm from writing an
     // escape sequence to the PTY; the event still bubbles to the shell, which acts on it.
     const restoreLayout = event.shiftKey && event.key === 'Escape' && this.layoutExpanded();
@@ -1530,7 +1542,10 @@ export class TerminalPanelComponent implements AfterViewInit {
 
   private readonly prepareComposition = (): void => this.compositionAnchor?.prepare();
 
-  private readonly beginComposition = (): void => this.compositionAnchor?.begin();
+  private readonly beginComposition = (): void => {
+    this.compositionActive = true;
+    this.compositionAnchor?.begin();
+  };
 
   private readonly restoreCompositionAfterUpdate = (): void =>
     this.compositionAnchor?.restoreAfterBrowserUpdate();
@@ -1538,7 +1553,10 @@ export class TerminalPanelComponent implements AfterViewInit {
   private readonly syncCompositionAfterRender = (): void =>
     this.compositionAnchor?.syncAfterRender();
 
-  private readonly endComposition = (): void => this.compositionAnchor?.end();
+  private readonly endComposition = (): void => {
+    this.compositionActive = false;
+    this.compositionAnchor?.end();
+  };
 
   /**
    * Keeps the right button away from xterm so this component alone acts on it.

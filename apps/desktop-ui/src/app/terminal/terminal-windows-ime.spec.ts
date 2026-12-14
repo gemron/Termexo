@@ -1,0 +1,221 @@
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import type { TerminalSession } from '../core/models/workspace.models';
+import { PtyBackendService } from '../core/services/pty-backend.service';
+import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
+import { TerminalPanelComponent } from './terminal-panel';
+
+describe('Windows terminal IME', () => {
+  let fixture: ComponentFixture<TerminalPanelComponent>;
+  let textarea: HTMLTextAreaElement;
+  const write = vi.fn();
+  const session: TerminalSession = {
+    id: 'ime-test',
+    name: 'Claude Code',
+    agentType: 'claude',
+    status: 'IDLE',
+    shell: 'powershell.exe',
+    workingDirectory: 'C:\\',
+    model: '',
+    branch: '',
+  };
+
+  beforeEach(async () => {
+    write.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: TerminalGatewayService,
+          useValue: { write, setPalette: vi.fn(), onReconnected: () => () => undefined },
+        },
+        { provide: PtyBackendService, useValue: { backend: signal(null) } },
+      ],
+    });
+    // Use xterm's actual textarea and onData path without starting a native process.
+    TestBed.overrideComponent(TerminalPanelComponent, {
+      set: { template: '<div #terminal></div>' },
+    });
+    await TestBed.compileComponents();
+  });
+
+  function openPanel(platform = 'Windows NT 10.0; Win64; x64'): void {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(`Mozilla/5.0 (${platform})`);
+    fixture = TestBed.createComponent(TerminalPanelComponent);
+    fixture.componentRef.setInput('session', session);
+    fixture.componentRef.setInput('visible', false);
+    vi.spyOn(
+      fixture.componentInstance as unknown as { initializeRuntime(): Promise<void> },
+      'initializeRuntime',
+    ).mockResolvedValue(undefined);
+    fixture.detectChanges();
+    textarea = fixture.nativeElement.querySelector('textarea.xterm-helper-textarea');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  }
+
+  afterEach(() => {
+    fixture?.destroy();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  function composition(type: string, data = ''): void {
+    textarea.dispatchEvent(new CompositionEvent(type, { bubbles: true, data }));
+  }
+
+  function update(text: string, prefix = ''): void {
+    composition('compositionupdate', text);
+    textarea.value = prefix + text;
+    textarea.dispatchEvent(
+      new InputEvent('input', {
+        inputType: 'insertCompositionText',
+        data: text,
+        isComposing: true,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    // xterm measures the updated composition span after the browser changes the textarea.
+    vi.advanceTimersByTime(1);
+  }
+
+  function keydown(key: string, keyCode: number, isComposing = true): boolean {
+    return textarea.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key,
+        keyCode,
+        isComposing,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }
+
+  it.each([
+    ['H', 'Hello World.'],
+    ['例如 Hello World。', '例如 Hello World。'],
+    ['明天下午三点，改成四点去图书馆', '明天下午四点去图书馆看书。'],
+  ])('sends only the final dictation after a virtual key interrupts "%s"', (draft, final) => {
+    openPanel();
+    composition('compositionstart');
+    update(draft);
+    expect(keydown('Unidentified', 252)).toBe(true);
+    vi.advanceTimersByTime(600);
+    expect(write).not.toHaveBeenCalled();
+    update(final);
+    composition('compositionend', final);
+    vi.advanceTimersByTime(1);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, final);
+  });
+
+  it('does not flush intermediate revisions of one long dictation', () => {
+    openPanel();
+    composition('compositionstart');
+    for (const revision of ['明天下午', '明天下午3点', '明天下午3点，不对，改成4点']) {
+      update(revision);
+      keydown('Unidentified', 252, false);
+      vi.advanceTimersByTime(600);
+    }
+    const final = '明天下午4点，我们一起去图书馆看书。';
+    update(final);
+    composition('compositionend', final);
+    vi.advanceTimersByTime(1);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, final);
+  });
+
+  it('discards a canceled draft even when WebView reports only the key name or number', () => {
+    openPanel();
+    composition('compositionstart');
+    update('取消这句话');
+    keydown('Unidentified', 0, false);
+    keydown('Process', 252, false);
+    update('');
+    composition('compositionend');
+    vi.advanceTimersByTime(1);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('keeps two deliberate identical commits and a following Enter', () => {
+    openPanel();
+    for (let i = 0; i < 2; i++) {
+      const prefix = textarea.value;
+      composition('compositionstart');
+      update('nihao', prefix);
+      keydown('Process', 229);
+      update('你好', prefix);
+      composition('compositionend', '你好');
+      vi.advanceTimersByTime(1);
+    }
+    keydown('Enter', 13, false);
+    expect(write.mock.calls.map(([, data]) => data)).toEqual(['你好', '你好', '\r']);
+  });
+
+  it('stops filtering on focus loss, including a missing compositionend', () => {
+    openPanel();
+    const key = new KeyboardEvent('keydown', { key: 'Unidentified', keyCode: 252 });
+    const handler = fixture.componentInstance['handleCustomKey'];
+    expect(handler(key)).toBe(true);
+    composition('compositionstart');
+    expect(handler(key)).toBe(false);
+    textarea.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    expect(handler(key)).toBe(true);
+  });
+
+  it('honors the native composing flag and leaves regular keys alone', () => {
+    openPanel();
+    const handler = fixture.componentInstance['handleCustomKey'];
+    const virtual = { key: 'Unidentified', keyCode: 252, isComposing: true };
+    expect(handler(new KeyboardEvent('keydown', virtual))).toBe(false);
+    expect(handler(new KeyboardEvent('keyup', virtual))).toBe(true);
+    composition('compositionstart');
+    expect(handler(new KeyboardEvent('keydown', { key: 'ArrowLeft', keyCode: 37 }))).toBe(true);
+    composition('compositionend');
+    expect(handler(new KeyboardEvent('keydown', { ...virtual, isComposing: false }))).toBe(true);
+  });
+
+  it('leaves the Windows remote workbench unchanged', () => {
+    const marker = document.createElement('meta');
+    marker.name = 'termexo-remote';
+    marker.content = JSON.stringify({ version: 'test', secure: true });
+    document.head.appendChild(marker);
+    try {
+      openPanel();
+      composition('compositionstart');
+      const key = new KeyboardEvent('keydown', {
+        key: 'Unidentified',
+        keyCode: 252,
+        isComposing: true,
+      });
+      expect(fixture.componentInstance['handleCustomKey'](key)).toBe(true);
+    } finally {
+      marker.remove();
+    }
+  });
+
+  it('leaves other desktop platforms to their existing IME handlers', () => {
+    openPanel('X11; Linux x86_64');
+    composition('compositionstart');
+    const key = new KeyboardEvent('keydown', {
+      key: 'Unidentified',
+      keyCode: 252,
+      isComposing: true,
+    });
+    expect(fixture.componentInstance['handleCustomKey'](key)).toBe(true);
+  });
+});
