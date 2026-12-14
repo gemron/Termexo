@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.22.0
+
+- **Headless server**. Run `termexo-server` under an unprivileged account and open the same workspaces and terminals from a phone or computer. Use LAN HTTPS, a self-hosted relay, or both. Read-only access is available. Closing the browser leaves tasks running. Restarting the server ends its terminals.
+- **Remote hosts**. Paste `host:port` in the desktop app to connect over HTTPS. For a self-signed certificate, verify its SHA-256 fingerprint through a trusted channel before accepting. Trust applies to that host only. A changed certificate needs a new check.
+- **Install an Agent from your computer**. If the remote host cannot reach the package registry, have the desktop app fetch the matching official Codex CLI or Claude Code package, or select a trusted offline package. The host verifies the file and checks the CLI version before replacement. Installation requires control access. Sign-in and model API access still belong on the remote host.
+- **Remote typing**. Rapid input, pastes and the Enter key now reach the terminal in order.
+
 ## V0.21.9
 
 - **Live terminal handoff**. Choose **Hand off to another Agent** from the terminal menu and select the model and account. The new terminal picks up the context while the original stays open.

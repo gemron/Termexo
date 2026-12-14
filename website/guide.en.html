@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="Guide navigation">
           <a href="./">Home</a>
-          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.21.9-en.pdf">Download PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.22.0-en.pdf">Download PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="Guide language">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English" aria-current="page" class="active">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　Data &amp; security</a>
           <a href="#versions">Feature version reference</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux desktop edition<br />V0.21.9 · English</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.22.0 · English</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="en">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>User guide</h1>
           <p class="guide-lead">Start with your first workspace. Keep your terminals, Agents and project progress together.</p>
-          <p class="guide-meta">For V0.21.9 · Updated 2026-12-13 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
+          <p class="guide-meta">For V0.22.0 · Updated 2026-12-14 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.21.9-en.pdf">Download English guide · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.22.0-en.pdf">Download English guide · PDF</a>
             <a class="button secondary" href="#quick-start">Start reading ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>The English PDF matches this page and works offline. Labels and button locations may vary by app language or version. The workbench screenshot shows the Chinese interface.</p>
@@ -270,7 +270,7 @@
             <li>Reconnect or restart that AI app, then send the example above. Copied configuration includes your access token; keep it private. After changing the port or regenerating the token, copy again and update manual configuration.</li>
           </ol>
           <p>AI control (MCP) lets AI operate Termexo; MCP profiles connect AI to other external tools. They are separate. Automatic connection for Grok and Antigravity adds a user-level entry; disabling automatic connection or the server and applying removes Termexo-owned entries.</p>
-          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.21.9/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
+          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.22.0/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -294,6 +294,18 @@
             <li>Connect your phone to the same LAN or a VPN that can reach the computer. Open the link in a browser and use the access token as prompted. Any working folder you enter refers to a path on the computer running the desktop app.</li>
           </ol>
           <p>HTTPS uses a self-signed certificate by default, so the browser may warn that it is not trusted on first access. Confirm that this is your own computer, the correct address and a trusted network before handling the warning according to your browser's rules. Do not ignore certificate warnings on unrelated websites.</p>
+          <h3 id="headless">Run Termexo on a headless server</h3>
+          <ol>
+            <li>Choose the standalone archive for your host in <a href="https://www.termexo.com/#download">Downloads</a>. Extract it, open <code>artifacts/server</code> and run <code>./termexo-server serve</code> as an unprivileged user. On Windows use <code>.\termexo-server.exe</code>.</li>
+            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.22.0/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
+            <li>Closing the browser leaves terminals running. Restarting the service stops them, so save your work before upgrading.</li>
+          </ol>
+          <h3>Install an Agent on a remote host</h3>
+          <ol>
+            <li>Update both ends to v0.22.0 or later. In More tools → Remote Hosts, paste a host and port or an HTTPS relay link. For a self-signed certificate, verify the SHA-256 fingerprint through a trusted channel before accepting. Repeat the check if the certificate changes.</li>
+            <li>Connect with control access and choose Install Agent. Check the detected OS and architecture. Select Codex CLI or Claude Code. Let your computer fetch the official package or select a trusted offline file.</li>
+            <li>Choose Send and install. The host checks the file and CLI version before replacement. Credentials stay separate. Sign in on the host and make sure it can reach the model provider.</li>
+          </ol>
           <h3>Saved remote hosts and phone controls</h3>
           <ul>
             <li>Save a remote host, check its connection and open it in a separate window (v0.13.0+). Narrow layouts show connection status as an icon (v0.15.0+).</li>
@@ -355,7 +367,7 @@
           <p>Latest online guide: <a href="https://www.termexo.com/guide.en.html">https://www.termexo.com/guide.en.html</a><br />Release history: <a href="https://github.com/gemron/Termexo/releases">GitHub Releases</a></p>
         </section>
 
-        <section id="versions" class="guide-section">
+        <section id="versions" class="guide-section" data-pdf-page="">
           <h2>Feature version reference</h2>
           <p>These versions indicate when each feature or fix shipped. See the <a href="https://github.com/gemron/Termexo/releases">release notes</a> for upgrade details. The index is based on <a href="https://github.com/gemron/Termexo/pull/55">jombLiu’s Chinese guide revision</a>.</p>
           <h3>v0.13.0</h3>
@@ -486,11 +498,15 @@
           <ul>
             <li>Active-terminal handoff, cross-workspace search, prompt favorites and model switching across terminals</li>
           </ul>
+          <h3>v0.22.0</h3>
+          <ul>
+            <li>Headless servers, per-host certificate trust and remote Agent installation</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.21.9</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.21.9-en.pdf">Download PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.22.0</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.22.0-en.pdf">Download PDF</a></div>
       <div class="shell site-counter">
         <p>Website visits (PV): <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>Third-party website statistics only; “-” means unavailable.</p>

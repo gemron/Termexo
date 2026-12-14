@@ -140,7 +140,8 @@ Keep the token private. Closing Termexo or stopping the PC ends the running proc
 
 ### Headless servers
 
-Build the standalone host with `npm --prefix apps/desktop-ui ci` and `npm run build:server`.
+Extract the matching `Termexo-server_*` archive from [Releases](https://github.com/gemron/Termexo/releases/latest)
+or build the standalone host with `npm --prefix apps/desktop-ui ci` and `npm run build:server`.
 Run `artifacts/server/termexo-server serve` as an unprivileged user, then run
 `artifacts/server/termexo-server token` as the same user to sign in at `https://127.0.0.1:7420/`.
 Use `--bind` with the server's LAN IPv4 address for direct access, or enroll a self-hosted relay.
@@ -154,11 +155,12 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.21.9](docs/releases/v0.21.9.md)
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.22.0](docs/releases/v0.22.0.md)
 
-- Press `Ctrl+Shift+H` to search Session Center with multiple keywords. Use the arrow keys to select a conversation and Enter to open its resume settings.
-- Press `Ctrl+Shift+P` to find a prompt, edit a copy, and fill the target terminal when ready. You can also save it as a favorite. You choose when to send it.
-- Press `Ctrl+Shift+Space` and choose all workspaces to find a terminal by name. To change models in bulk, choose an agent and the terminals to restart. Running terminals and those waiting for approval are skipped by default.
+- **Headless servers**. Keep terminals running on Linux, macOS or Windows when you close the browser. Reconnect from a phone or another computer.
+- **Self-signed HTTPS**. In Remote Hosts, paste the host and port, verify the SHA-256 fingerprint and save it. A changed certificate requires confirmation again.
+- **Install an Agent remotely**. Let the desktop app download the appropriate official Codex CLI or Claude Code package, or transfer a trusted offline package to a private host.
+
 [Full changelog](CHANGELOG.md).
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
@@ -517,6 +519,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.20.1 | Proxy-auth test & npm-proxy updater fixes, fractional-DPI floating HUD fix, and docked fused tabs & sidebars | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.3 | Persistent tray, visible floating widget in the background, and configurable close behavior | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.9 | Session and prompt search, cross-workspace terminal switching, batch model changes, and handoff from the current terminal | [Release notes](docs/releases/v0.21.9.md) |
+| V0.22.0 | Headless servers, self-signed HTTPS hosts and remote Agent installation | [Release notes](docs/releases/v0.22.0.md) |
 | V0.21.8 | Codex main session recovery and a choice of stacked or split terminal switcher views | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.7 | Layered terminal switcher animation, cyclic full-content hover previews, and updater proxy retry fallback | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.6 | Vertical terminal switcher, keyboard navigation and ordering, tab pins, and Windows background window restore | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |

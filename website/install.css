@@ -142,6 +142,32 @@
 .install-help summary:hover, .install-help details[open] summary { color: var(--accent); }
 .install .install-help p { font-size: 14px; padding: 0 20px 16px 0; }
 .install-help .text-link { margin-top: 20px; }
+#server-download summary small {
+  margin-inline-end: auto;
+  color: var(--accent);
+  font: 12px var(--mono);
+}
+#server-download { container-type: inline-size; }
+.server-archives { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@container (max-width: 390px) {
+  .server-archives { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.server-archives a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  text-align: center;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font: 13px var(--mono);
+}
+.server-archives a:is(:hover, :focus-visible) { border-color: var(--accent); color: var(--accent); }
+.server-archives [data-i18n="serverHashes"] { border-style: dashed; color: var(--accent); }
+.server-links { display: flex; margin: 9px 0; }
+.server-links a { padding: 10px 0; color: var(--accent); font-size: 14px; }
+.server-links a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 4px; }
 @media (prefers-reduced-motion: no-preference) {
   .install-platforms[role]::before { transition: transform .36s var(--ease); }
   .install-platforms a, .install-platforms svg { transition: color .22s; }

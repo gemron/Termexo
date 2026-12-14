@@ -9,9 +9,23 @@
 
 浏览器关闭或网络断开后，服务仍保留运行中的终端。**停止或重启服务会结束它管理的终端进程**，工作区记录、凭据和证书保留在磁盘上。服务账号能做的事，控制令牌持有人通常都能通过终端完成。建议使用独立的普通账号，仅授予所需项目目录的权限。
 
-## 构建
+## 下载
 
-如果已取得对应架构的服务压缩包，解压后即可跳到运行或安装步骤。Linux 包内的程序位于 `artifacts/server/termexo-server`。OpenWrt 安装时，将该程序与 `deploy/openwrt/` 中的两个文件放在设备的同一临时目录。
+在 [GitHub Releases](https://github.com/gemron/Termexo/releases/latest) 的 Assets 中选择以 `Termexo-server_` 开头的压缩包。下载同一版本的 `SHA256SUMS.txt`，核对校验和后解压。
+
+| 目标主机 | 压缩包后缀 |
+| --- | --- |
+| Linux x86_64 | `linux_x64_musl.tar.gz` |
+| Linux ARM64 | `linux_arm64_musl.tar.gz` |
+| Windows x64 | `windows_x64.zip` |
+| macOS Apple Silicon | `macos_arm64.tar.gz` |
+| macOS Intel | `macos_x64.tar.gz` |
+
+Linux 服务为静态 musl 构建，可在匹配架构的 glibc 或 musl 系统上运行。安装 Agent 时仍需匹配主机实际的运行库。桌面安装程序和 npm 包用于启动桌面版。
+
+取得服务压缩包后，解压即可跳到运行或安装步骤。Linux 包内的程序位于 `artifacts/server/termexo-server`。OpenWrt 安装时，将该程序与 `deploy/openwrt/` 中的两个文件放在设备的同一临时目录。
+
+## 构建
 
 在仓库根目录执行。构建机需要项目支持的 Node.js 版本（例如 24.15+）、npm、Rust stable（至少 1.88）及原生 C/C++ 工具链。Linux 构建可预装 `build-essential`、`cmake` 和 `pkg-config`。
 

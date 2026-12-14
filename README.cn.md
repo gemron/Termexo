@@ -139,17 +139,18 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ### 无图形界面的服务器
 
-运行 `npm run build:server` 可构建内置浏览器工作台的独立进程。它支持局域网 HTTPS 直连、自建中继和只读访问。浏览器断开时，终端会继续在服务账号下运行。详见[无界面部署指南](docs/headless.md)，包含 Linux systemd、OpenWrt / iStoreOS 和跨平台启动方式。
+在 [Releases](https://github.com/gemron/Termexo/releases/latest) 下载并解压对应平台的 `Termexo-server_*` 压缩包，或用 `npm run build:server` 构建。独立进程内置浏览器工作台。它支持局域网 HTTPS 直连、自建中继和只读访问。浏览器断开时，终端会继续在服务账号下运行。详见[无界面部署指南](docs/headless.md)，包含 Linux systemd、OpenWrt / iStoreOS 和跨平台启动方式。
 
 在桌面端「更多工具 → 远程主机」中核对自签名证书指纹后可直接打开工作台。远端无法访问软件仓库时，使用「安装 Agent」从本机下载匹配远端平台的 Codex CLI 或 Claude Code 官方包，也可选择可信的本地离线包，通过 HTTPS 传输并安装。远端需自行配置登录凭据和 API 访问。
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.21.9 发布说明](docs/releases/v0.21.9.md)
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.22.0 发布说明](docs/releases/v0.22.0.md)
 
-- 按 `Ctrl+Shift+H` 打开会话中心，用多个关键词查找旧对话。用方向键选中结果，按回车打开恢复配置。
-- 按 `Ctrl+Shift+P` 打开提示词库，编辑副本后可存为收藏，也可直接填入目标终端，确认内容后自行发送。
-- 按 `Ctrl+Shift+Space` 打开终端切换器，选择「全部工作区」即可按名称查找终端。批量换模型时，先选 Agent，再勾选要重启的终端。运行中和等待确认的终端默认跳过。
+- **无界面服务**。在 Linux、macOS 或 Windows 后台运行 Termexo。关闭浏览器后终端继续工作，手机或电脑可随时重新连接。
+- **自签名 HTTPS**。在「远程主机」粘贴主机和端口，核对 SHA-256 证书指纹后保存。证书变更时需要重新确认。
+- **从本机安装 Agent**。由桌面端下载匹配远端的 Codex CLI 或 Claude Code 官方包，或选择可信的离线包传输到内网主机。
+
 [完整更新记录](CHANGELOG.cn.md)。
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
@@ -488,6 +489,7 @@ flowchart LR
 | V0.20.1 | 代理鉴权与 npm 代理更新修复、悬浮窗分数 DPI 残影修复，以及融合式选中页签与左右侧栏美化 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.3 | 常驻托盘、后台悬浮窗和可配置的关闭窗口行为 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.9 | 会话与提示词检索、跨工作区终端切换、批量切换模型，以及从当前终端交接给其他 Agent | [发布说明](docs/releases/v0.21.9.md) |
+| V0.22.0 | 无界面服务、自签名 HTTPS 主机和远程安装 Agent | [发布说明](docs/releases/v0.22.0.md) |
 | V0.21.8 | Codex 主会话恢复与终端切换器双视图 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.7 | 层叠终端切换动画、跟手循环完整预览，以及更新下载代理容错 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.6 | 竖排终端切换、键盘操作、标签排序与置顶、Windows 后台窗口恢复 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |

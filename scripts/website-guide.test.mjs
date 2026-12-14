@@ -104,14 +104,31 @@ test('English is a complete translated article, not just translated menus', () =
   assert.match(guides.en, /Automatic redaction cannot guarantee removal of every secret/);
 });
 
+test('the download page links to every server archive and checksum for this version', async () => {
+  const { serverTargets } = await import('./server-release.mjs');
+  const home = readFileSync(new URL('index.html', site), 'utf8');
+  const base = 'https://github.com/gemron/Termexo/releases/download/v' + version + '/';
+  for (const suffix of Object.values(serverTargets)) {
+    assert.ok(home.includes('href="' + base + 'Termexo-server_' + version + '_' + suffix + '"'), suffix);
+  }
+  assert.ok(home.includes('href="' + base + 'SHA256SUMS.txt"'));
+  assert.ok(home.includes('data-guide-chapter="headless" href="guide.en.html#headless"'));
+});
+
 test('both feature version references cover the same releases', () => {
   const reference = (html) => html.split('id="versions"')[1].split('</section>')[0];
   const entries = (html) => [...reference(html).matchAll(/<h3>(v[\d.]+)<\/h3>\s*<ul>([\s\S]*?)<\/ul>/g)]
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 53);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 54);
   assert.equal(chinese.at(-1)[0], 'v' + version);
+  for (const guide of Object.values(guides)) {
+    assert.ok(guide.includes('id="headless"'));
+    assert.ok(guide.includes('termexo-server serve'));
+    assert.ok(guide.includes('termexo-server token'));
+    assert.ok(guide.includes('/blob/v' + version + '/docs/headless.md'));
+  }
   assert.match(guides.en, /Hand off the active terminal \(v0\.21\.9\)\.<\/strong>[^<]*active terminal menu/);
   assert.match(guides.zh, /从当前终端交接（v0\.21\.9）。<\/strong>[^<]*当前终端菜单/);
   for (const guide of [guides.en, guides.zh]) {

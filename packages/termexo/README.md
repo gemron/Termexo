@@ -41,7 +41,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For v0.21.9, run `npx termexo@0.21.9`.
+For v0.22.0, run `npx termexo@0.22.0`.
 
 ### GitHub Packages
 
@@ -95,6 +95,12 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.22.0
+
+- Open a remote workspace with a self-signed HTTPS certificate after verifying the fingerprint for that host.
+- Install Codex CLI or Claude Code from the desktop app when a remote host cannot reach the package registry. Select a trusted offline package or let Termexo download the correct build.
+- Run a separate headless workspace on Linux, Windows or macOS. The standalone `Termexo-server_*` archives are available on [GitHub Releases](https://github.com/gemron/Termexo/releases/tag/v0.22.0). This npm package launches the desktop app.
 
 ## Version 0.21.9
 
@@ -213,7 +219,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.21.9)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.22.0)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP
