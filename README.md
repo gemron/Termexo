@@ -161,7 +161,7 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.23.0](docs/releases/v0.23.0.md)
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.23.1](docs/releases/v0.23.1.md)
 
 - **Email alerts**. Connect your mailbox under **More tools → Email notifications** on desktop or headless hosts. Get notified when an Agent needs your input or approval, hits an error or reaches a rate limit.
 - **Quick replies**. Enable HTTPS remote access to open the matching terminal from an alert. Keep the single-use link private. It expires 15 minutes after issue.
@@ -525,6 +525,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.20.1 | Proxy-auth test & npm-proxy updater fixes, fractional-DPI floating HUD fix, and docked fused tabs & sidebars | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.3 | Persistent tray, visible floating widget in the background, and configurable close behavior | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.9 | Session and prompt search, cross-workspace terminal switching, batch model changes, and handoff from the current terminal | [Release notes](docs/releases/v0.21.9.md) |
+| V0.23.1 | Fix duplicate Doubao voice input in Windows desktop terminals | [Release notes](docs/releases/v0.23.1.md) |
 | V0.23.0 | Email alerts, quick terminal replies and more reliable handoffs | [Release notes](docs/releases/v0.23.0.md) |
 | V0.22.0 | Headless servers, self-signed HTTPS hosts and remote Agent installation | [Release notes](docs/releases/v0.22.0.md) |
 | V0.21.8 | Codex main session recovery and a choice of stacked or split terminal switcher views | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |

@@ -2,6 +2,10 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.23.1
+
+- **Windows dictation**. Fixed a bug that could insert a sentence twice or leave both the draft and the corrected text in the terminal when using Doubao IME. Each dictation now inserts the final text once. Intentional repeats still work. Thanks to [@jombLiu](https://github.com/jombLiu) for the steps to reproduce [#62](https://github.com/gemron/Termexo/issues/62).
+
 ## V0.23.0
 
 - **Email alerts**. Open **More tools → Email notifications**, enter an email address and app password, then choose **Test and enable**. Desktop and headless hosts send mail over SMTP with presets for common providers. Input requests, approvals, errors and rate limits are on by default. Task completion is optional.
