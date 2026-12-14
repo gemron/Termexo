@@ -93,9 +93,14 @@ jobs:
     with:
       run_frontend_tests: false
 
+  server:
+    name: Build standalone servers
+    needs: validate
+    uses: ./.github/workflows/server-build.yml
+
   publish:
     name: Publish GitHub Release and npm
-    needs: [validate, test-frontend, windows, macos, linux]
+    needs: [validate, test-frontend, windows, macos, linux, server]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: npm
@@ -206,6 +211,8 @@ jobs:
           manifest.termexoReleaseNotes = readFileSync(`docs/releases/v${version}.md`, 'utf8');
           writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
           NODE
+      - name: Verify and collect standalone servers
+        run: node scripts/server-release.mjs collect
       - name: Test and pack the complete multiplatform npm distribution
         run: |
           npm --prefix packages/termexo test
@@ -218,6 +225,7 @@ jobs:
           import { createHash } from 'node:crypto';
           import { execFileSync } from 'node:child_process';
           import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+          import { serverTargets } from './scripts/server-release.mjs';
           import { LINUX_ARCHITECTURES } from './packages/termexo/lib/linux.js';
           import { validateWindowsPayloadInventory, WINDOWS_PAYLOAD_FILES } from './packages/termexo/lib/windows-payload.js';
           const { VERSION: version, GITHUB_SHA: commit } = process.env;
@@ -250,7 +258,8 @@ jobs:
           const platforms = ['win32-x64', 'darwin-arm64', 'darwin-x64', ...LINUX_ARCHITECTURES.map(arch => `linux-${arch}`)];
           writeFileSync('release-assets/build-info-npm.json', JSON.stringify({ version, commit, platforms, packageSha256: sha256(readFileSync(archive)) }, null, 2) + '\n');
           const files = readdirSync('release-assets').sort();
-          assert.equal(files.length, 2 + 3 * platforms.length, 'Expected two assets and a build record per platform, plus the npm archive and build record');
+          const servers = Object.keys(serverTargets).length;
+          assert.equal(files.length, 2 + 3 * platforms.length + 2 * servers, 'Unexpected number of release assets');
           writeFileSync('release-assets/SHA256SUMS.txt', files.map(name => `${sha256(readFileSync(`release-assets/${name}`))}  ${name}\n`).join(''));
           NODE
       - name: Prepare draft release

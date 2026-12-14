@@ -1,0 +1,66 @@
+name: Build standalone servers
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - runner: windows-2022
+            target: x86_64-pc-windows-msvc
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: macos-15
+            target: x86_64-apple-darwin
+    env:
+      TERMEXO_SERVER_TARGET: ${{ matrix.target }}
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+      CARGO_INCREMENTAL: "0"
+      COPYFILE_DISABLE: "1"
+      LC_ALL: C
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/desktop-ui/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - name: Install native musl compiler
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+          target="${TERMEXO_SERVER_TARGET//-/_}"
+          echo "CC_$target=musl-gcc" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_${target^^}_LINKER=musl-gcc" >> "$GITHUB_ENV"
+      - run: npm --prefix apps/desktop-ui ci
+      - name: Embed the workbench and build the standalone binary
+        run: npm run build:server
+      - name: Package the server and smoke test the extracted archive
+        run: node scripts/server-release.mjs pack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Termexo-server-${{ matrix.target }}
+          path: artifacts/server-release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

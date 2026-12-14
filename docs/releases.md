@@ -9,6 +9,7 @@
 - Windows x64：NSIS EXE、MSI。
 - macOS：Apple Silicon、Intel 的 DMG 与 `.app.tar.gz`。
 - Linux x64 和 ARM64（glibc）：`.deb` 与保留完整应用目录的 `.tar.gz`，两个架构均运行原生桌面和 npm 安装测试。
+- 独立服务：Windows x64、macOS Apple Silicon / Intel、Linux x64 / ARM64（静态 musl）。在 `.github/workflows/server-build.yml` 中构建并检查架构，解压后测试 HTTPS、工作台、令牌和重启。每个服务压缩包和构建记录单独发布到 GitHub，使用方法见[部署指南](headless.md)。
 - npm：`termexo`，内含同一次构建的 Windows 主程序及 ConPTY 组件，以及 macOS 和 Linux 各两种架构的完整应用压缩包。
 - GitHub Release：以上文件、各平台构建记录和统一的 `SHA256SUMS.txt`。
 - GitHub Packages：`@gemron/termexo`，包含同一版的五种平台载荷。

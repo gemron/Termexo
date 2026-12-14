@@ -11,7 +11,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const windows = process.platform === 'win32';
-const bin = resolve('artifacts/server', windows ? 'termexo-server.exe' : 'termexo-server');
+const bin = process.env.TERMEXO_SERVER_BIN || resolve('artifacts/server', windows ? 'termexo-server.exe' : 'termexo-server');
 
 async function availablePort() {
   const probe = createServer();
