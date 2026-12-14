@@ -35,6 +35,15 @@ records can disclose project or account information; review the chosen files fir
   messages to the selected destination. These can contain project/task/session names,
   agent and model names, branch information, event type, and time. The global switch
   and channel settings control these notifications.
+- **Email notifications** are opt-in. Your host contacts your SMTP server to send
+  a test message and selected alerts. It stores the SMTP credential in the host
+  credential store. Messages can include workspace, terminal or task names, an
+  agent identifier and the event type. They omit prompt bodies and terminal output.
+  When quick links are enabled and available, the email provider and recipient
+  also receive a single-use credential. Anyone who redeems it can read and type
+  in the running terminal for up to 15 minutes from issuance. The browser can
+  keep a replacement credential in that tab's session storage for reconnection.
+  Disconnecting the mailbox or disabling links revokes existing quick access.
 - **Installations and updates of tools:** requesting CLI installation or updates can
   contact package registries and vendor download services.
 

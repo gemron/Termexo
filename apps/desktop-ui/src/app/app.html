@@ -229,6 +229,7 @@
         (settingsOpened)="openSettings()"
         (remoteHostsOpened)="remoteHostsOpen.set(true)"
         (remoteAccessOpened)="openSettings('remote')"
+        (emailNotificationsOpened)="openSettings('email')"
         (modelUpdatesOpened)="openSettings('models', modelCatalog.upgrades().at(0)?.profileId)"
         (operationFailed)="reportFailure($event)"
       />

@@ -41,6 +41,9 @@ hmac = "0.12"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["server", "service", "tokio"] }
 if-addrs = "0.15"
+lettre = { version = "0.11.22", default-features = false, features = [
+    "builder", "smtp-transport", "tokio1-rustls", "aws-lc-rs", "webpki-roots",
+] }
 notify = "8"
 portable-pty = "0.9.0"
 qrcode = { version = "0.14", default-features = false }

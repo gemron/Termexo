@@ -1,4 +1,5 @@
 pub mod bridge;
+pub(crate) mod mail_links;
 pub mod qr;
 pub mod relay;
 pub mod server;
@@ -210,6 +211,8 @@ impl RemoteAccessManager {
 
     #[cfg(not(feature = "desktop"))]
     pub async fn stop_service(&self) {
+        self.hub.email.stop();
+        self.revoke_mail_links();
         self.relay.stop().await;
         Self::shutdown(&mut *self.state.lock().await).await;
     }
@@ -256,6 +259,9 @@ impl RemoteAccessManager {
         let mut state = self.state.lock().await;
         let restart_listener = listener_changed(&state.settings, &settings);
         self.persist_settings(&settings)?;
+        if restart_listener || state.settings.relay != settings.relay {
+            self.revoke_mail_links();
+        }
         state.settings = settings;
 
         if restart_listener {
@@ -318,6 +324,7 @@ impl RemoteAccessManager {
         };
         self.persist_settings(&settings)?;
         settings::store_relay_device_name(&self.app.state::<WorkspaceDatabase>(), &device_name)?;
+        self.revoke_mail_links();
         state.settings = settings;
 
         tracing::info!(
@@ -345,6 +352,7 @@ impl RemoteAccessManager {
         let mut state = self.state.lock().await;
         let mut settings = state.settings.clone();
         settings.relay.enabled = false;
+        self.revoke_mail_links();
         self.persist_settings(&settings)?;
         state.settings = settings;
         Ok(self.snapshot(&state))
@@ -364,6 +372,7 @@ impl RemoteAccessManager {
             return;
         }
         state.settings.relay.enabled = false;
+        self.revoke_mail_links();
         if let Err(error) = self.persist_settings(&state.settings) {
             tracing::warn!(%error, "无法保存中继撤销后的设置");
         }
@@ -491,7 +500,11 @@ impl RemoteAccessManager {
             hub: self.hub.clone(),
             auth: self.auth.clone(),
             commands,
-            secure: settings.tls,
+            secure: if via_relay {
+                settings.relay.url.starts_with("https://")
+            } else {
+                settings.tls
+            },
             port: settings.port,
             version: crate::runtime::version(&self.app),
             via_relay,

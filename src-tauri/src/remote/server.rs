@@ -104,7 +104,7 @@ pub struct ServerContext {
     pub hub: Arc<RemoteEventHub>,
     pub auth: Arc<RemoteAuth>,
     pub commands: watch::Receiver<ConnectionCommand>,
-    /// LAN listener only: whether it terminates TLS itself.
+    /// TLS on the LAN listener or HTTPS on the configured relay endpoint.
     pub secure: bool,
     /// LAN listener only: the port a request's `Host` has to name.
     pub port: u16,
@@ -510,6 +510,8 @@ fn host_port(host: &str, secure: bool) -> Option<u16> {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AuthFrame {
+    #[serde(default)]
+    mail_id: Option<String>,
     /// Absent on a v1 frame, which is exactly how the two are told apart.
     #[serde(default = "legacy_protocol")]
     protocol: u8,
@@ -568,6 +570,8 @@ enum ServerFrame {
     /// Every frame of a sealed session travels inside this one.
     Sealed(SealedFrame),
     Ready {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        mail: Option<super::mail_links::Ready>,
         #[serde(rename = "serverVersion")]
         server_version: String,
         #[serde(rename = "readOnly")]
@@ -626,6 +630,7 @@ impl Drop for ViewportGuard {
 /// What one handshake produced: who the viewer is, and — on a v2 session — the envelope layer
 /// every later frame passes through.
 struct Session {
+    mail: Option<super::mail_links::Session>,
     client_id: String,
     read_only: bool,
     sealer: Option<FrameSealer>,
@@ -644,11 +649,19 @@ async fn handle_connection(
         return;
     };
     let Session {
+        mail,
         client_id,
         read_only,
         mut sealer,
         mut opener,
     } = session;
+
+    if let Some(link) = mail {
+        if let (Some(opener), Some(sealer)) = (opener, sealer) {
+            mail_connection(&context, peer, link, sink, stream, opener, sealer).await;
+        }
+        return;
+    }
 
     // Counted only once authenticated, so a probe cannot inflate the client count shown in the
     // settings panel.
@@ -728,6 +741,14 @@ async fn handle_connection(
                         send_close(&outbound, CLOSE_PROTOCOL_ERROR, reason).await;
                         break;
                     }
+                    Incoming::Frame(ClientFrame::Invoke { id, command, .. })
+                        if command == "email_notifications" && (opener.is_none() || !context.secure) => {
+                        let frame = ServerFrame::Result {
+                            id, ok: false, value: None,
+                            error: Some(Value::String("secure_connection_required".into())),
+                        };
+                        if outbound.send(frame.into_message()).await.is_err() { break; }
+                    }
                     Incoming::Frame(ClientFrame::Invoke { id, command, args }) if command == crate::agent_transfer::COMMAND => {
                         let root = agent_root.clone();
                         let sealed = opener.is_some();
@@ -764,6 +785,66 @@ async fn handle_connection(
     drop(inputs);
     drop(outbound);
     let _ = writer.await;
+}
+
+/// A short-lived link has a separate, sequential command loop. It never
+/// subscribes to the application event stream or enters the normal dispatcher.
+async fn mail_connection(
+    context: &ServerContext,
+    peer: IpAddr,
+    mut session: super::mail_links::Session,
+    mut sink: SocketSink,
+    mut stream: SocketStream,
+    mut opener: FrameOpener,
+    mut sealer: FrameSealer,
+) {
+    let _client = context.hub.register_client();
+    let mut commands = context.commands.clone();
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    let mut idle = Instant::now() + IDLE_TIMEOUT;
+    while session.valid() {
+        let frame = tokio::select! {
+            _ = tick.tick() => continue,
+            _ = tokio::time::sleep_until(idle) => break,
+            changed = commands.changed() => {
+                if changed.is_err() || commands.borrow_and_update().close_frame().is_some() { break; }
+                continue;
+            }
+            incoming = stream.next() => {
+                let Some(Ok(message)) = incoming else {break};
+                idle = Instant::now()+IDLE_TIMEOUT;
+                match decode_incoming(message, Some(&mut opener),peer) {
+                    Incoming::Frame(ClientFrame::Ping) => ServerFrame::Pong,
+                    Incoming::Frame(ClientFrame::Invoke{id,command,args}) => {
+                        let result = tokio::task::spawn_blocking(move||{
+                            let result=session.invoke(&command,args.unwrap_or(Value::Null));
+                            (session,result)
+                        }).await;
+                        let Ok((returned, result))=result else {break;};
+                        session=returned;
+                        if !session.valid(){break;}
+                        match result {
+                            Ok(value)=>ServerFrame::Result{id,ok:true,value:Some(value),error:None},
+                            Err(e)=>ServerFrame::Result{id,ok:false,value:None,error:Some(Value::String(e.into()))},
+                        }
+                    }
+                    Incoming::Frame(ClientFrame::Pong) | Incoming::Skip => continue,
+                    _ => break,
+                }
+            }
+        };
+        if !matches!(
+            timeout(
+                AUTH_TIMEOUT,
+                sink.send(seal_message(frame.into_message(), &mut sealer))
+            )
+            .await,
+            Ok(Ok(()))
+        ) {
+            break;
+        }
+    }
+    let _ = timeout(AUTH_TIMEOUT, sink.close()).await;
 }
 
 /// What one incoming message means to the read loop.
@@ -977,6 +1058,10 @@ async fn authenticate(
             Err(())
         }
         HandshakeChoice::Plain => {
+            if auth.mail_id.is_some() {
+                reject(sink, SEALED_REQUIRED_MESSAGE).await;
+                return Err(());
+            }
             let (_, read_only) = accept_or_reject(
                 sink,
                 peer,
@@ -985,8 +1070,9 @@ async fn authenticate(
                 }),
             )
             .await?;
-            send_ready(sink, context, None, read_only).await?;
+            send_ready(sink, context, None, read_only, None).await?;
             Ok(Session {
+                mail: None,
                 client_id: auth.client_id,
                 read_only,
                 sealer: None,
@@ -1033,22 +1119,35 @@ async fn seal_session(
         return Err(());
     };
 
-    // The proof is checked against the live token inside the lockout gate, exactly where a
-    // plaintext token comparison used to happen, so failed guesses still lock the source address.
-    let outcome = context.auth.authorize_access_with(peer, |token| {
+    let proof_for = |token: &str| {
         let secrets = SessionSecrets::derive(token, &challenge.bytes, &client_nonce);
         secrets
             .proof_matches(&challenge.bytes, &client_nonce, &proof)
             .then_some(secrets)
-    });
-    let (secrets, read_only) = accept_or_reject(sink, peer, outcome).await?;
+    };
+    let (secrets, read_only, mail, ready) = if let Some(id) = auth.mail_id.as_deref() {
+        let accepted = context
+            .secure
+            .then(|| context.auth.mail.authenticate(id, proof_for))
+            .flatten();
+        let Some((secrets, session, ready)) = accepted else {
+            reject(sink, "link_expired").await;
+            return Err(());
+        };
+        (secrets, false, Some(session), Some(ready))
+    } else {
+        let outcome = context.auth.authorize_access_with(peer, proof_for);
+        let (secrets, read_only) = accept_or_reject(sink, peer, outcome).await?;
+        (secrets, read_only, None, None)
+    };
 
     let mut sealer = secrets.sealer(Direction::ServerToClient);
     let opener = secrets.opener(Direction::ClientToServer);
     // The ready frame is the first sealed one, so opening it is how the client learns the keys
     // really do match.
-    send_ready(sink, context, Some(&mut sealer), read_only).await?;
+    send_ready(sink, context, Some(&mut sealer), read_only, ready).await?;
     Ok(Session {
+        mail,
         client_id: auth.client_id,
         read_only,
         sealer: Some(sealer),
@@ -1078,8 +1177,10 @@ async fn send_ready(
     context: &Arc<ServerContext>,
     sealer: Option<&mut FrameSealer>,
     read_only: bool,
+    mail: Option<super::mail_links::Ready>,
 ) -> Result<(), ()> {
     let ready = ServerFrame::Ready {
+        mail,
         server_version: context.version.clone(),
         read_only,
         headless: cfg!(not(feature = "desktop")),
@@ -1502,6 +1603,7 @@ mod tests {
     #[test]
     fn server_frames_use_the_documented_wire_shape() {
         let ready = serde_json::to_string(&ServerFrame::Ready {
+            mail: None,
             server_version: "0.7.0".into(),
             read_only: false,
             headless: false,

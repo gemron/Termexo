@@ -1,0 +1,422 @@
+<section class="mail-panel" [attr.aria-busy]="!!busy()" data-testid="email-settings">
+  <header>
+    <div class="mark"><app-icon name="mail" [size]="20" /></div>
+    <div class="grow">
+      <h3>{{ t('邮箱通知', 'Email notifications') }}</h3>
+      <p>
+        {{
+          t(
+            '由运行终端的主机直接发信。',
+            'Email is sent directly by the host running your terminal.'
+          )
+        }}
+      </p>
+    </div>
+    @if (status(); as saved) {
+      @if (saved.profile) {
+        <span class="badge-state" [class.active]="active()">{{
+          active() ? t('已启用', 'On') : t('已暂停', 'Paused')
+        }}</span>
+      }
+      <button
+        type="button"
+        class="refresh"
+        [disabled]="!!busy()"
+        (click)="reload()"
+        [attr.aria-label]="t('刷新状态', 'Refresh status')"
+        [title]="t('刷新状态', 'Refresh status')"
+      >
+        <app-icon name="refresh" [size]="14" />
+      </button>
+    }
+  </header>
+
+  @if (mode === 'preview') {
+    <p class="feedback">
+      {{
+        t(
+          '请在桌面应用或已连接的远程主机上绑定邮箱。',
+          'Connect your mailbox in the desktop app or on a remote host.'
+        )
+      }}
+    </p>
+  } @else if (viewOnly()) {
+    <p class="feedback">
+      {{
+        t('只读连接无法查看或修改邮箱设置。', 'Email settings are hidden on read-only connections.')
+      }}
+    </p>
+  } @else if (status(); as saved) {
+    @if (!saved.masterEnabled) {
+      <div class="feedback warning">
+        <span class="grow">{{
+          t(
+            '第三方通知已暂停，邮箱不会发送提醒。',
+            'External notifications are paused. Email delivery is off.'
+          )
+        }}</span>
+        @if (mode === 'desktop') {
+          <button type="button" [disabled]="!!busy()" (click)="resume()">
+            {{ t('恢复总开关', 'Resume all') }}
+          </button>
+        } @else {
+          <span>{{ t('请在主机上恢复总开关。', 'Resume notifications on the host.') }}</span>
+        }
+      </div>
+    }
+    @if (!saved.profile || editing()) {
+      <form ngNativeValidate (ngSubmit)="bind(credential)" class="card-mail" autocomplete="off">
+        <fieldset [disabled]="!!busy()">
+          <legend>
+            {{ editing() ? t('重新绑定', 'Reconnect mailbox') : t('绑定邮箱', 'Connect mailbox') }}
+          </legend>
+          <div class="fields">
+            <label
+              >{{ t('邮箱地址', 'Email address') }}
+              <input
+                name="email"
+                type="email"
+                maxlength="254"
+                required
+                autocomplete="off"
+                autocapitalize="off"
+                [ngModel]="draft().email"
+                (ngModelChange)="changeEmail($event)"
+                placeholder="name@qq.com"
+              />
+            </label>
+            <label
+              >{{ t('授权码或应用专用密码', 'App password or authorization code') }}
+              <input
+                #credential
+                type="password"
+                required
+                autocomplete="new-password"
+                maxlength="1024"
+                (input)="secretChanged()"
+                [placeholder]="t('输入邮箱授权码', 'Enter app password')"
+              />
+            </label>
+          </div>
+          <div class="helper">
+            @if (recognized()) {
+              <span class="valid"
+                ><app-icon name="check" [size]="13" /> {{ preset()?.name }} · {{ draft().host }} ·
+                {{ draft().port }} {{ draft().security.toUpperCase() }}</span
+              >
+            } @else if (needServer()) {
+              <span>{{
+                t('请确认下方的 SMTP 服务器设置。', 'Check your SMTP server details below.')
+              }}</span>
+            } @else {
+              <span>{{
+                t(
+                  '自动识别 QQ、网易、Gmail、iCloud 等邮箱。',
+                  'Automatic setup for QQ, NetEase, Gmail and iCloud.'
+                )
+              }}</span>
+            }
+            <details class="guide">
+              <summary>{{ t('如何获取授权码？', 'Where do I find it?') }}</summary>
+              <p>
+                @switch (preset()?.name) {
+                  @case ('Gmail') {
+                    {{
+                      t(
+                        '在 Google 账号中开启两步验证，再生成应用专用密码。如果账号由组织管理，请确认管理员允许使用。',
+                        'Enable two-step verification in your Google Account and create an app password, if permitted.'
+                      )
+                    }}
+                  }
+                  @case ('iCloud') {
+                    {{
+                      t(
+                        '在 Apple 账户的「登录与安全」中生成 App 专用密码。',
+                        'Generate an app-specific password under Sign-In and Security in your Apple Account.'
+                      )
+                    }}
+                  }
+                  @default {
+                    {{
+                      t(
+                        '登录网页版邮箱，在设置中找到 POP3/IMAP/SMTP 服务，开启 SMTP，按提示生成客户端授权码。请勿填写网页登录密码。',
+                        'In webmail settings, enable SMTP and generate an app password for email clients. Keep your web login password private.'
+                      )
+                    }}
+                  }
+                }
+              </p>
+            </details>
+          </div>
+
+          <button
+            class="text-action"
+            type="button"
+            [attr.aria-expanded]="advanced() || needServer()"
+            (click)="advanced.set(!advanced())"
+            [hidden]="needServer()"
+          >
+            <app-icon [name]="advanced() ? 'chevron-up' : 'chevron-down'" [size]="13" />
+            {{ t('高级设置', 'Advanced settings') }}
+            <span>· {{ t('收件邮箱与 SMTP', 'Recipient and SMTP') }}</span>
+          </button>
+          @if (advanced() || needServer()) {
+            <div class="advanced">
+              <div class="fields">
+                <label
+                  >{{ t('收件邮箱', 'Send notifications to') }}
+                  <input
+                    name="recipient"
+                    type="email"
+                    [ngModel]="draft().recipient"
+                    maxlength="254"
+                    (ngModelChange)="editProfile({ recipient: $event })"
+                    [placeholder]="draft().email || t('默认发给自己', 'Defaults to sender')"
+                  />
+                </label>
+                <label
+                  >{{ t('SMTP 用户名', 'SMTP username') }}
+                  <input
+                    name="username"
+                    [ngModel]="draft().username"
+                    (ngModelChange)="editProfile({ username: $event })"
+                    maxlength="254"
+                    [placeholder]="draft().email || t('默认使用邮箱地址', 'Defaults to email')"
+                  />
+                </label>
+              </div>
+              <div class="fields smtp">
+                <label
+                  >{{ t('SMTP 服务器', 'SMTP server') }}
+                  <input
+                    name="host"
+                    required
+                    [ngModel]="draft().host"
+                    (ngModelChange)="editProfile({ host: $event })"
+                    placeholder="smtp.example.com"
+                    maxlength="253"
+                  />
+                </label>
+                <label
+                  >{{ t('加密方式', 'Encryption') }}
+                  <select
+                    name="security"
+                    [ngModel]="draft().security"
+                    (ngModelChange)="
+                      editProfile({ security: $event, port: $event === 'tls' ? 465 : 587 })
+                    "
+                  >
+                    <option value="tls">SSL/TLS</option>
+                    <option value="starttls">STARTTLS</option>
+                  </select>
+                </label>
+                <label
+                  >{{ t('端口', 'Port') }}
+                  <input
+                    name="port"
+                    type="number"
+                    min="1"
+                    max="65535"
+                    required
+                    inputmode="numeric"
+                    [ngModel]="draft().port"
+                    (ngModelChange)="editProfile({ port: $event })"
+                  />
+                </label>
+              </div>
+            </div>
+          }
+          <div class="actions">
+            <p class="grow">
+              @if (draft().recipient.trim()) {
+                {{ t('提醒将发至 ', 'Notifications go to ') }}{{ draft().recipient }}
+              } @else {
+                {{
+                  t(
+                    '默认发给自己，授权码仅保存在主机上。',
+                    'Sends to yourself by default. Credentials stay on the host.'
+                  )
+                }}
+              }
+            </p>
+            @if (editing()) {
+              <button type="button" (click)="edit(false)">{{ t('取消', 'Cancel') }}</button>
+            }
+            <button class="primary-action" type="submit" [disabled]="!saved.masterEnabled">
+              <app-icon name="mail" [size]="15" />
+              {{
+                busy() === 'bind' ? t('正在测试…', 'Testing…') : t('测试并启用', 'Test and enable')
+              }}
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    } @else {
+      <section class="card-mail">
+        <div class="row">
+          <div class="grow">
+            <strong>{{ saved.profile.recipient }}</strong>
+            <p>
+              {{ saved.profile.email !== saved.profile.recipient ? saved.profile.email + ' · ' : ''
+              }}{{ saved.profile.host }} · {{ saved.profile.port }}
+              {{ saved.profile.security.toUpperCase() }}
+            </p>
+          </div>
+          <button
+            class="switch"
+            type="button"
+            role="switch"
+            [attr.aria-label]="t('启用邮箱通知', 'Enable email notifications')"
+            [attr.aria-checked]="saved.preferences.enabled"
+            [disabled]="!!busy()"
+            (click)="change({ enabled: !saved.preferences.enabled })"
+          >
+            <i></i>
+          </button>
+        </div>
+        @if (saved.last; as last) {
+          <p [class.warning]="last.error">
+            {{ time(last.at) }} ·
+            {{
+              last.error
+                ? errorText(last.error)
+                : last.test
+                  ? t('已发送测试邮件', 'Test sent')
+                  : last.linked
+                    ? t('已发送带终端链接的提醒', 'Notification sent with a terminal link')
+                    : t('已发送提醒', 'Notification sent')
+            }}
+          </p>
+        }
+        <div class="actions bound-actions">
+          <button
+            type="button"
+            [disabled]="!!busy() || !saved.masterEnabled"
+            (click)="request({ action: 'test' })"
+          >
+            {{
+              busy() === 'test' ? t('发送中…', 'Sending…') : t('发送测试邮件', 'Send test email')
+            }}
+          </button>
+          <button type="button" [disabled]="!!busy()" (click)="edit(true)">
+            {{ t('重新绑定', 'Reconnect') }}
+          </button>
+          <button
+            type="button"
+            class="remove"
+            [disabled]="!!busy()"
+            (click)="confirmRemoval.set(true)"
+          >
+            {{ t('解除绑定', 'Disconnect') }}
+          </button>
+        </div>
+        @if (confirmRemoval()) {
+          <div class="feedback warning" role="alert">
+            <span class="grow">{{
+              t(
+                '将删除授权码并使快捷链接失效。',
+                'This removes the credential and revokes quick links.'
+              )
+            }}</span>
+            <button type="button" [disabled]="!!busy()" (click)="confirmRemoval.set(false)">
+              {{ t('取消', 'Cancel') }}
+            </button>
+            <button
+              type="button"
+              class="remove"
+              [disabled]="!!busy()"
+              (click)="request({ action: 'unbind' })"
+            >
+              {{ t('确认解除', 'Disconnect now') }}
+            </button>
+          </div>
+        }
+      </section>
+    }
+    @if (error() || message()) {
+      <div class="feedback" [class.failure]="!!error()" [attr.role]="error() ? 'alert' : 'status'">
+        <app-icon [name]="error() ? 'triangle-alert' : 'check'" [size]="15" />
+        {{ error() || message() }}
+      </div>
+    }
+    @if (!editing()) {
+      <section class="card-mail options">
+        <strong>{{ t('提醒事件', 'Notify me about') }}</strong>
+        <div class="events">
+          @for (event of events; track event.key) {
+            <button
+              type="button"
+              class="option"
+              role="checkbox"
+              [attr.aria-checked]="saved.preferences[event.key]"
+              [disabled]="!!busy()"
+              (click)="toggle(event.key)"
+            >
+              <i>
+                @if (saved.preferences[event.key]) {
+                  <app-icon name="check" [size]="13" />
+                }</i
+              >{{ t(event.zh, event.en) }}
+            </button>
+          }
+        </div>
+        <div class="row link-row">
+          <div class="grow">
+            <strong>{{ t('附上「查看并回复」链接', 'Include a quick reply link') }}</strong>
+            <p>
+              {{
+                t(
+                  '一次性链接，15 分钟内有效。持有者可操作该终端，请勿转发。',
+                  'Anyone with this single-use link can operate the terminal for up to 15 minutes. Do not forward it.'
+                )
+              }}
+            </p>
+          </div>
+          <button
+            class="switch"
+            type="button"
+            role="switch"
+            [attr.aria-label]="t('附上终端链接', 'Include terminal link')"
+            [attr.aria-checked]="saved.preferences.includeLink"
+            [disabled]="!!busy()"
+            (click)="change({ includeLink: !saved.preferences.includeLink })"
+          >
+            <i></i>
+          </button>
+        </div>
+        @if (saved.preferences.includeLink) {
+          <p class="link-note">
+            <app-icon name="link" [size]="14" />
+            @if (saved.origin) {
+              {{ t('终端运行时使用 ', 'Active terminals use ') }}{{ saved.origin }}
+            } @else {
+              {{
+                t(
+                  '当前只发提醒。开启局域网 HTTPS 或连接安全中继后，运行中的终端会自动附上链接。',
+                  'Notifications only for now. Enable LAN HTTPS or a secure relay to include links to running terminals.'
+                )
+              }}
+            }
+          </p>
+          @if (!saved.origin && saved.profile && mode === 'desktop') {
+            <button
+              type="button"
+              class="text-action"
+              [disabled]="!!busy()"
+              (click)="remoteRequested.emit()"
+            >
+              <app-icon name="devices" [size]="14" />
+              {{ t('设置远程访问', 'Set up remote access') }}
+            </button>
+          }
+        }
+      </section>
+    }
+  } @else if (error()) {
+    <div class="feedback failure" role="alert">
+      {{ error() }} <button type="button" (click)="reload()">{{ t('重试', 'Retry') }}</button>
+    </div>
+  } @else {
+    <p role="status">{{ t('正在读取邮箱设置…', 'Loading email settings…') }}</p>
+  }
+</section>

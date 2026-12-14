@@ -169,6 +169,72 @@ describe('RemoteBridgeClient', () => {
     await expect(pending).resolves.toEqual([1, 2]);
   });
 
+  it('never sends an SMTP credential or queued mailbox request over a legacy connection', async () => {
+    client.setToken('secret');
+    const request = { action: 'bind', secret: 'never-cross-the-wire' };
+    const queued = client.invoke('email_notifications', { request });
+    const socket = handshakeV1();
+
+    await expect(queued).rejects.toBe('secure_connection_required');
+    await expect(client.invoke('email_notifications', { request })).rejects.toBe(
+      'secure_connection_required',
+    );
+    expect(socket.sent).toHaveLength(1);
+    expect(socket.sent[0]).not.toContain(request.secret);
+    expect(socket.sent[0]).not.toContain('email_notifications');
+  });
+
+  it('keeps an email link on v2 and sends only its public id and the session proof', async () => {
+    vi.spyOn(crypto, 'getRandomValues').mockImplementation(
+      (target) => pinnedClientNonce(target as Uint8Array) as typeof target,
+    );
+    const ready = vi.fn();
+    const socket = new FakeSocket();
+    const mail = new RemoteBridgeClient(
+      () => socket,
+      () => true,
+      { id: 'mail-id', ready },
+    );
+    const desktop = await desktopSession();
+    mail.setToken(SESSION_VECTOR.token);
+    socket.open();
+    socket.receive({ type: 'challenge', protocol: 2, nonceS: SESSION_VECTOR.nonceS });
+    await waitFor(() => socket.sent.length === 1, 'email auth');
+    expect(socket.frames()[0]).toMatchObject({ mailId: 'mail-id', proof: SESSION_VECTOR.proof });
+    expect(socket.sent[0]).not.toContain(SESSION_VECTOR.token);
+    const payload = {
+      resume: 'replacement',
+      remainingMs: 80000,
+      workspace: 'demo',
+      terminal: 'build',
+      agent: 'codex',
+    };
+    await sealTo(socket, desktop, { type: 'ready', serverVersion: 'test', mail: payload });
+    await waitFor(() => mail.state === 'ready', 'mail client');
+    expect(ready).toHaveBeenCalledWith(payload);
+    mail.forget();
+  });
+
+  it('never downgrades mail to v1 or accepts an unsealed ready', () => {
+    for (const frame of [
+      { type: 'challenge', protocol: 1, nonceS: '' },
+      { type: 'ready', serverVersion: 'test' },
+    ]) {
+      const socket = new FakeSocket();
+      const mail = new RemoteBridgeClient(
+        () => socket,
+        () => false,
+        { id: 'mail-id', ready: vi.fn() },
+      );
+      mail.setToken('should-remain-secret');
+      socket.open();
+      socket.receive(frame);
+      expect(socket.sent).toHaveLength(0);
+      expect(mail.state).toBe('unauthorized');
+      mail.forget();
+    }
+  });
+
   it('proves it holds the token and carries calls inside the envelope', async () => {
     vi.spyOn(crypto, 'getRandomValues').mockImplementation(
       (target) => pinnedClientNonce(target as Uint8Array) as typeof target,

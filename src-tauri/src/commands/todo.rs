@@ -83,6 +83,9 @@ pub fn save_todo_snapshot(
     database
         .save_todo_snapshot(workspace_id, &snapshot)
         .map_err(|error| error.to_string())?;
+    events
+        .email
+        .observe(Some(&app), |tracker| tracker.tasks(&snapshot));
     broadcast_event(
         &app,
         &events,

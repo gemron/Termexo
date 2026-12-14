@@ -6,6 +6,7 @@ mod cli;
 mod commands;
 mod config;
 mod database;
+mod email;
 #[cfg(feature = "desktop")]
 mod floating_widget;
 mod fonts;
@@ -31,7 +32,6 @@ pub use headless::run;
 mod session_context;
 mod storage;
 mod system_proxy;
-#[cfg(feature = "desktop")]
 mod third_party_notifications;
 mod token_usage;
 mod update;
@@ -212,6 +212,7 @@ pub fn run() {
 
             let remote = RemoteAccessManager::new(app.handle().clone(), events);
             app.manage(remote.clone());
+            email::refresh(app.handle());
             tauri::async_runtime::spawn(async move { remote.start_if_enabled().await });
             let remote_hosts = RemoteHostManager::new(app.handle().clone());
             app.manage(remote_hosts);
@@ -339,6 +340,7 @@ pub fn run() {
             commands::config::delete_account_profile,
             commands::config::validate_claude_profile,
             commands::notification::show_desktop_notification,
+            email::email_notifications,
             wechat::read_wechat_notifications,
             wechat::update_wechat_notifications,
             wechat::probe_wechat_notification_target,

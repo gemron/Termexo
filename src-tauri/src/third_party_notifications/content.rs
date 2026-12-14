@@ -1,7 +1,7 @@
 //! Channel-independent, bounded plain-text notifications.
 use time::{format_description, OffsetDateTime, UtcOffset};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotificationKind {
     Completed,
     Error,

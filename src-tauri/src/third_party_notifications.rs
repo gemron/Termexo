@@ -3,7 +3,8 @@
 pub mod content;
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+#[cfg(feature = "desktop")]
+use tauri::{AppHandle, State};
 
 use crate::database::WorkspaceDatabase;
 
@@ -43,6 +44,7 @@ pub fn ensure_enabled(database: &WorkspaceDatabase) -> Result<(), String> {
     }
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command(async)]
 pub fn read_third_party_notifications(
     database: State<'_, WorkspaceDatabase>,
@@ -50,8 +52,10 @@ pub fn read_third_party_notifications(
     settings(&database)
 }
 
+#[cfg(feature = "desktop")]
 #[tauri::command(async)]
 pub fn set_third_party_notifications_enabled(
+    app: AppHandle,
     enabled: bool,
     database: State<'_, WorkspaceDatabase>,
 ) -> Result<ThirdPartyNotificationsSettings, String> {
@@ -62,6 +66,7 @@ pub fn set_third_party_notifications_enabled(
             &serde_json::to_string(&value).map_err(|error| error.to_string())?,
         )
         .map_err(|error| error.to_string())?;
+    crate::email::refresh(&app);
     Ok(value)
 }
 

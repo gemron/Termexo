@@ -1,0 +1,126 @@
+<main class="mail-window">
+  <header>
+    <div class="brand"><app-icon name="terminal" [size]="18" /> Termexo</div>
+    @if (state() !== 'ended') {
+      <span class="state" [class.connected]="ready()" role="status"
+        ><i></i>
+        {{
+          ready()
+            ? t('已连接', 'Connected')
+            : state() === 'reconnecting'
+              ? t('正在重连', 'Reconnecting')
+              : t('正在连接', 'Connecting')
+        }}
+      </span>
+      @if (minutes()) {
+        <span class="time" [class.warning]="expiring()">
+          {{ t('剩余 ' + minutes() + ' 分钟', minutes() + ' min left') }}
+        </span>
+      }
+    }
+  </header>
+  @if (state() === 'ended') {
+    <section class="empty">
+      <app-icon name="shield" [size]="30" />
+      <h1>{{ t('快捷访问已结束', 'Quick access ended') }}</h1>
+      <p>
+        {{
+          t(
+            '链接已使用、已过期，或终端已关闭。需要继续时，请打开最新提醒，或登录工作台。',
+            'This link was used, expired or the terminal closed. Open the latest notification or sign in to the workbench.'
+          )
+        }}
+      </p>
+      <a class="primary" [href]="base"
+        >{{ t('打开工作台', 'Open workbench') }} <app-icon name="external" [size]="15"
+      /></a>
+    </section>
+  } @else if (!terminal() && !workspace()) {
+    <section class="empty">
+      <app-icon name="refresh" [size]="24" />
+      <h1>{{ t('正在连接终端…', 'Connecting to the terminal…') }}</h1>
+      <p>
+        {{
+          t(
+            '如果使用的是局域网链接，请确认设备能访问这台主机。',
+            'For a LAN link, make sure this device can reach the host.'
+          )
+        }}
+      </p>
+    </section>
+  } @else {
+    <section class="heading">
+      <div>
+        <span>{{ workspace() }} · {{ agent() }}</span>
+        <h1>{{ terminal() }}</h1>
+      </div>
+      <button type="button" (click)="end()">{{ t('结束访问', 'Disconnect') }}</button>
+    </section>
+    <section
+      class="screen"
+      #output
+      tabindex="0"
+      [attr.aria-label]="t('终端最近输出', 'Recent terminal output')"
+    >
+      @if (text()) {
+        <pre>{{ text() }}</pre>
+      } @else {
+        <span>{{ t('等待终端输出…', 'Waiting for terminal output…') }}</span>
+      }
+    </section>
+    <footer>
+      <div class="keys" role="group" [attr.aria-label]="t('终端快捷键', 'Terminal keys')">
+        @for (key of keys; track key.action) {
+          <button
+            type="button"
+            [disabled]="!ready() || sending()"
+            (click)="send(key.action)"
+            [attr.aria-label]="t(key.zh, key.en)"
+            [title]="t(key.zh, key.en)"
+          >
+            {{ key.label }}
+          </button>
+        }
+      </div>
+      <div class="compose">
+        <textarea
+          rows="2"
+          [placeholder]="t('输入回复…', 'Type a reply…')"
+          [attr.aria-label]="t('回复终端', 'Reply to terminal')"
+          [ngModel]="draft()"
+          (ngModelChange)="draft.set($event); delivered.set(false)"
+          (keydown)="submitKey($event)"
+          maxlength="4096"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        ></textarea>
+        <button
+          class="primary"
+          type="button"
+          [disabled]="sending() || !ready() || !draft().trim()"
+          (click)="send('text')"
+        >
+          {{ sending() ? t('发送中', 'Sending') : t('发送', 'Send') }}
+          <app-icon name="upload" [size]="15" />
+        </button>
+      </div>
+      <div class="hint" role="status" [class.warning]="error() || !ready()">
+        @if (error()) {
+          {{ error() }}
+        } @else if (!ready()) {
+          {{ t('正在恢复连接，草稿已保留。', 'Reconnecting. Your draft is safe.') }}
+        } @else if (delivered()) {
+          <app-icon name="check" [size]="13" /> {{ t('已发送到终端', 'Sent to terminal') }}
+        } @else {
+          {{
+            t(
+              '快捷键直接生效。发送回复时会自动按回车。',
+              'Keys act immediately. Sending a reply also presses Enter.'
+            )
+          }}
+        }
+      </div>
+    </footer>
+  }
+</main>

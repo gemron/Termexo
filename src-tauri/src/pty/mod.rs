@@ -1,6 +1,7 @@
 pub mod backend;
 mod clipboard_image;
 mod colour_query;
+pub(crate) mod mail;
 #[cfg(unix)]
 mod unix_lifecycle;
 #[cfg(windows)]
@@ -1112,8 +1113,13 @@ fn spawn_exit_watcher(
             runtime_revision,
             exit_code,
             success,
-            intentional: stop_requested.load(Ordering::Acquire),
+            intentional: stop_requested.swap(true, Ordering::AcqRel),
         };
+        if !event.intentional {
+            hub.email.observe(None, |tracker| {
+                tracker.exit(&event.terminal_id, event.success)
+            });
+        }
         hub.publish(EVENT_TERMINAL_EXIT, &event);
         crate::runtime::emit_local(&app, EVENT_TERMINAL_EXIT, &event);
     });

@@ -72,7 +72,10 @@ describe('AgentSettingsDialogComponent', () => {
     setQuery('xyzxyzxyz');
     expect(root.querySelector('.settings-navigation [role="status"]')).toBeTruthy();
     const options = Array.from(root.querySelectorAll<HTMLOptionElement>('.settings-category-select option'));
-    expect(options).toHaveLength(12);
+    expect(options).toHaveLength(13);
+    expect(options.map((option) => option.value)).toContain('email');
+    setQuery('SMTP');
+    expect(root.querySelector('.settings-navigation button')?.textContent?.trim()).toBe('邮箱通知');
     expect(options.map((option) => option.value)).toContain('updates');
     setQuery('字体');
     expect(root.querySelector('.settings-navigation button')?.textContent?.trim()).toBe('外观');

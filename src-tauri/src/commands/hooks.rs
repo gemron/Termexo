@@ -44,6 +44,9 @@ pub fn sync_agent_events(
     // is all it is sent, and all this call returns.
     let recent = batch[batch.len().saturating_sub(BROADCAST_LIMIT)..].to_vec();
     if !recent.is_empty() {
+        events
+            .email
+            .observe(Some(&app), |tracker| tracker.hooks(&recent));
         broadcast_event(&app, &events, EVENT_AGENT_EVENTS, &recent);
     }
     Ok(recent)

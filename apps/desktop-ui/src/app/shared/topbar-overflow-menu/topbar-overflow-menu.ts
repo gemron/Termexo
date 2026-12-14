@@ -83,6 +83,12 @@ registerFullscreenTranslations();
           <app-remote-access-button (opened)="close(trigger); remoteAccessOpened.emit()" />
           <app-floating-widget-toggle (failed)="operationFailed.emit($event)" />
           <app-third-party-notifications-toggle (failed)="operationFailed.emit($event)" />
+          @if (!previewMode) {
+            <button type="button" data-testid="email-notifications-open" (click)="close(trigger); emailNotificationsOpened.emit()">
+              <app-icon name="mail" [size]="15" />
+              {{ 'email.tab' | t }}
+            </button>
+          }
           <div class="language-row">
             <span>{{ 'language.label' | t }}</span>
             <app-language-selector />
@@ -226,6 +232,7 @@ export class TopbarOverflowMenuComponent {
   readonly settingsOpened = output<void>();
   readonly remoteAccessOpened = output<void>();
   readonly remoteHostsOpened = output<void>();
+  readonly emailNotificationsOpened = output<void>();
   readonly modelUpdatesOpened = output<void>();
   readonly operationFailed = output<string>();
 

@@ -153,6 +153,7 @@ async fn run_host(host: &runtime::Host, options: Options, store: CredentialStore
         } => {
             let outcome = async {
                 remote.start_service(bind, port, relay_only).await?;
+                crate::email::refresh(&app);
                 if !relay_only {
                     tracing::info!("HTTPS https://{bind}:{port}/");
                 }

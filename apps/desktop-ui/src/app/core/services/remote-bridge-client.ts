@@ -1,4 +1,5 @@
 import {
+  MailSessionReady,
   RemoteConnectionState,
   RemoteSealedEnvelope,
   RemoteServerFrame,
@@ -11,7 +12,7 @@ import {
   webCryptoAvailable,
 } from './remote-session-crypto';
 import { resolveRemoteToken } from './remote-token';
-import { runtimeClientId } from './tauri-runtime';
+import { remoteRuntimeInfo, runtimeClientId } from './tauri-runtime';
 
 /** The slice of `WebSocket` this client uses, so tests can supply a socket that never dials out. */
 export interface RemoteSocket {
@@ -125,6 +126,7 @@ export class RemoteBridgeClient {
     private readonly createSocket: RemoteSocketFactory = defaultSocketFactory,
     /** Whether this page can seal a session; a capability, so it is injected like the socket. */
     private readonly canSeal: () => boolean = webCryptoAvailable,
+    private readonly mail?: { id: string; ready: (value: MailSessionReady) => void },
   ) {}
 
   get state(): RemoteConnectionState {
@@ -262,6 +264,17 @@ export class RemoteBridgeClient {
         this.handleChallenge(frame.protocol, frame.nonceS, frame.sealedRequired ?? false);
         return;
       case 'ready':
+        if (this.mail) {
+          if (!this.sealed || !frame.mail || !frame.mail.resume || frame.mail.remainingMs <= 0) {
+            this.handleAuthFailed('link_expired');
+            return;
+          }
+          this.token = frame.mail.resume;
+          this.mail.ready(frame.mail);
+        } else if (frame.mail) {
+          this.handleAuthFailed('link_forbidden');
+          return;
+        }
         this.readOnly = frame.readOnly === true;
         this.handleReady();
         return;
@@ -299,7 +312,7 @@ export class RemoteBridgeClient {
       return;
     }
     if (protocol < SESSION_PROTOCOL_VERSION || !this.canSeal()) {
-      if (sealedRequired) {
+      if (sealedRequired || this.mail) {
         // Ends the way a rejected token does: reconnecting would fetch the same challenge and stop
         // again forever, and only reopening the page over HTTPS can get past it.
         this.handleAuthFailed(INSECURE_PAGE_ERROR);
@@ -321,6 +334,7 @@ export class RemoteBridgeClient {
           clientId: runtimeClientId(),
           nonceC: handshake.nonceC,
           proof: handshake.proof,
+          ...(this.mail ? { mailId: this.mail.id } : {}),
         });
       },
       (error: unknown) => {
@@ -418,6 +432,15 @@ export class RemoteBridgeClient {
   }
 
   private dispatch(request: QueuedRequest): void {
+    // Recheck after every handshake, including for calls queued during a reconnect.
+    // A server refusal after the SMTP password crossed a v1 socket would be too late.
+    if (
+      request.command === 'email_notifications' &&
+      (!this.sealed || remoteRuntimeInfo()?.secure === false)
+    ) {
+      request.reject('secure_connection_required');
+      return;
+    }
     const id = this.nextRequestId++;
     this.pending.set(id, request);
     this.send({ type: 'invoke', id, command: request.command, args: request.args });

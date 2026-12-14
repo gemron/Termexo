@@ -73,7 +73,7 @@ macro_rules! remote_commands {
         #[cfg(not(feature = "desktop"))]
         async fn invoke_allowed(app: &AppHandle, command: String, args: Value) -> Result<Value, Value> {
             use crate::commands::*;
-            use crate::{session_context, token_usage};
+            use crate::{email,session_context, token_usage};
             match command.as_str() {
                 $(stringify!($name) => $module::$name::invoke(app.clone(), args).await,)+
                 _ => Err(Value::String("该命令不支持远程调用。".into())),
@@ -157,6 +157,7 @@ remote_commands! {
     network_export::export_network_profiles,
     update::check_for_update,
     hooks::prepare_claude_runtime,
+    email::email_notifications,
     hooks::sync_agent_events,
     hooks::list_agent_events,
     quota::get_provider_quotas,
@@ -395,6 +396,7 @@ const EVENT_CHANNEL_CAPACITY: usize = 2048;
 /// reorder — or briefly strand — terminal output. Publishers call [`RemoteEventHub::publish`]
 /// directly instead, inside whatever critical section already orders the data.
 pub struct RemoteEventHub {
+    pub(crate) email: crate::email::Observer,
     sender: broadcast::Sender<Arc<str>>,
     connected_clients: AtomicU32,
 }
@@ -404,6 +406,7 @@ impl RemoteEventHub {
         let (sender, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
         Self {
             sender,
+            email: Default::default(),
             connected_clients: AtomicU32::new(0),
         }
     }
@@ -482,6 +485,7 @@ mod tests {
     fn viewing_links_deny_mutations_and_control_credentials() {
         for command in [
             "create_terminal",
+            "email_notifications",
             "write_terminal",
             "paste_terminal_image",
             "resize_terminal",

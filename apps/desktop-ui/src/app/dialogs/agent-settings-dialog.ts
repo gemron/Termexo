@@ -1,3 +1,4 @@
+import { EmailNotificationsPanelComponent } from './email-notifications-panel';
 import { WechatNotificationsPanelComponent } from './wechat-notifications-panel';
 import { registerTranslations } from '../core/i18n/i18n.service';
 import { ProfileDrafts, type ProfileSaveCompleted } from './profile-drafts';
@@ -71,6 +72,7 @@ export type SettingsTab =
   | 'models'
   | 'mcp'
   | 'mcp-server'
+  | 'email'
   | 'wechat'
   | 'network'
   | 'remote'
@@ -79,10 +81,12 @@ export type SettingsTab =
 registerMcpServerTranslations();
 registerTranslations({
   en: {
+    'email.keywords': 'mail alert SMTP inbox approval waiting input notify',
     'wechat.tab': 'WeChat notifications',
     'settings.hostCredentialStorage': 'Host operating system credential store',
   },
   'zh-CN': {
+    'email.keywords': '邮箱 邮件 绑定 提醒 等待输入 待审批 授权码 SMTP Email',
     'wechat.tab': '微信通知',
     'settings.hostCredentialStorage': '宿主操作系统凭据存储',
   },
@@ -112,6 +116,7 @@ const DEFAULT_ALERT_THRESHOLD = 80;
 @Component({
   selector: 'app-agent-settings-dialog',
   imports: [
+    EmailNotificationsPanelComponent,
     WechatNotificationsPanelComponent,
     ModalFocusDirective,
     FormsModule,
@@ -1340,6 +1345,11 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                 <section class="profile-editor"></section>
               }
             }
+            @case ('email') {
+              @defer (on immediate) {
+                <app-email-notifications-panel (remoteRequested)="selectTab('remote')" />
+              }
+            }
             @case ('wechat') {
               @defer (on immediate) {
                 <app-wechat-notifications-panel />
@@ -1461,6 +1471,7 @@ export class AgentSettingsDialogComponent {
       tabs: [
         { id: 'remote', label: 'settings.tabRemote', icon: 'devices', keywords: 'settings.remoteSearchTerms' },
         { id: 'network', label: 'settings.tabNetwork', icon: 'wifi', keywords: 'settings.networkSearchTerms' },
+        { id: 'email', label: 'email.tab', icon: 'mail', keywords: 'email.keywords' },
         { id: 'wechat', label: 'wechat.tab', icon: 'message', keywords: 'wechat.tab' },
       ],
     },

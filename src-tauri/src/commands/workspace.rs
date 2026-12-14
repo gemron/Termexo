@@ -42,6 +42,9 @@ pub fn save_workspace(
     database
         .save(&workspace)
         .map_err(|error| error.to_string())?;
+    events
+        .email
+        .observe(Some(&app), |tracker| tracker.workspace(&workspace));
     broadcast_event(
         &app,
         &events,
@@ -65,6 +68,10 @@ pub fn delete_workspace(
     database
         .delete_workspace(&workspace_id)
         .map_err(|error| error.to_string())?;
+    events.email.observe(None, |tracker| {
+        tracker.remove(&workspace_id);
+        vec![]
+    });
     broadcast_event(
         &app,
         &events,

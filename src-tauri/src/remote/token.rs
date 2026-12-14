@@ -34,6 +34,7 @@ impl AuthRejection {
 /// The token lives here rather than in the manager's state so the running server keeps seeing the
 /// current value after a regeneration without being restarted.
 pub struct RemoteAuth {
+    pub(super) mail: super::mail_links::Registry,
     token: RwLock<String>,
     failures: FailureThrottle<IpAddr>,
 }
@@ -42,6 +43,7 @@ impl RemoteAuth {
     pub fn new(token: String) -> Self {
         Self {
             token: RwLock::new(token),
+            mail: Default::default(),
             failures: FailureThrottle::new(),
         }
     }
@@ -74,6 +76,7 @@ impl RemoteAuth {
         if let Ok(mut current) = self.token.write() {
             *current = token;
         }
+        self.mail.clear();
         self.failures.reset();
     }
 

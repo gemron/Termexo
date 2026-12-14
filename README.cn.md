@@ -137,6 +137,10 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 上图展示手机界面，完整设置步骤见 **[手机连接指南](https://www.termexo.com/guide.html#remote)**。
 远程访问默认关闭。中继浏览器入口需使用 HTTPS；桌面直连默认使用自签名 HTTPS。请保管好令牌和二维码；关闭 Termexo 或停止电脑会结束运行中的进程。
 
+### 收到邮件后直接回复终端
+
+在 **更多工具 → 邮箱通知** 中填入邮箱和客户端授权码，点 **测试并启用**。默认提醒等待输入、待审批和错误，可选任务完成。主机有可用的局域网 HTTPS 或安全中继时，点邮件中的 **查看并回复** 可直接进入对应的运行中终端。一次性链接自签发起 15 分钟内有效，持有者可操作终端，请勿转发。[绑定与安全说明](docs/email-notifications.md)
+
 ### 无图形界面的服务器
 
 在 [Releases](https://github.com/gemron/Termexo/releases/latest) 下载并解压对应平台的 `Termexo-server_*` 压缩包，或用 `npm run build:server` 构建。独立进程内置浏览器工作台。它支持局域网 HTTPS 直连、自建中继和只读访问。浏览器断开时，终端会继续在服务账号下运行。详见[无界面部署指南](docs/headless.md)，包含 Linux systemd、OpenWrt / iStoreOS 和跨平台启动方式。
@@ -280,7 +284,7 @@ Termexo 将扩展写入自己的运行时目录，以 `--extension` 注入每个
 | 多终端工作台       | 不限终端数量、指定窗口显示、1–6 行列网格、终端/工作区最大化；桌面端启动真实 PTY   |
 | 内容预览 | 多个文件、图片或网站标签，宽度可调；代码高亮保留原始行与空格，支持 MCP 打开 |
 | 常用操作 | 同一窗口识别、全选、逐项编辑、自动去重，并从固定底部入口确认 |
-| 第三方通知 | 顶部总开关与带时间、会话信息的消息；桌面微信通知仅限 Windows |
+| 第三方通知 | 桌面端和无界面服务支持[邮箱通知与快捷回复](docs/email-notifications.md)，Windows 桌面端另支持微信通知 |
 | Agent 检测         | 在 Windows / macOS 上检测 Claude Code、Codex、OpenCode、Pi Agent、Antigravity、Grok Build 与 Kimi Code CLI 的可执行文件、版本与健康状态 |
 | 新建 Agent 会话    | 按目录启动 Claude/Codex/OpenCode/Pi/Antigravity/Grok Build/Kimi，并选择对应 CLI 可用的账号、模型和确认选项 |
 | Agent 会话中心     | 只读发现 Claude/Codex/OpenCode/Pi/Antigravity/Grok Build/Kimi 会话，支持搜索、Workspace 过滤、原生恢复，以及接管 CLI 仍持有的 Claude 后台会话 |
