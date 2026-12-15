@@ -508,6 +508,7 @@ summary { cursor: pointer; font-weight: 620; font-size: 14px; }
 .agent-strip li:nth-child(5) { --order: 4; }
 .agent-strip li:nth-child(6) { --order: 5; }
 .agent-strip li:nth-child(7) { --order: 6; }
+.agent-strip li:nth-child(8) { --order: 7; }
 .signal { position: relative; }
 .signal::after, .film-action::after {
   content: "";

@@ -35,7 +35,7 @@
         "@type": "SoftwareApplication",
         "name": "Termexo",
         "url": "https://www.termexo.com/",
-        "description": "A local-first Windows, macOS and Linux workbench whose MCP server lets a connected AI read and operate Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity and Kimi Code CLI terminals and manage tasks. The workbench also offers native session recovery and optional remote access.",
+        "description": "A local-first Windows, macOS and Linux workbench whose MCP server lets a connected AI read and operate Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI and Amp CLI terminals and manage tasks. The workbench also offers native session recovery and optional remote access.",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows 10/11 x64, macOS 12+ (Apple Silicon and Intel), Linux x64 and ARM64 (glibc)",
         "license": "https://github.com/gemron/Termexo/blob/main/LICENSE",
@@ -49,7 +49,7 @@
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
-    <link rel="stylesheet" href="home.css?v=b349dfc0275b" />
+    <link rel="stylesheet" href="home.css?v=39751f940384" />
     <link rel="stylesheet" href="workshop.css?v=0d76ffe5fbe6" />
     <link rel="stylesheet" href="install.css?v=379112a033b9" />
     <noscript
@@ -304,6 +304,7 @@
             <li><img src="assets/agent-pi.svg" width="19" height="19" alt="" />Pi Agent</li>
             <li><img src="assets/agent-grok.svg" width="19" height="19" alt="" />Grok Build</li>
             <li><b aria-hidden="true">K</b>Kimi Code CLI</li>
+            <li><b aria-hidden="true">A</b>Amp CLI</li>
           </ul>
         </div>
       </section>
@@ -1079,19 +1080,19 @@
           <details id="server-download">
             <summary>
               <span data-i18n="serverDownload">Download a headless server</span>
-              <small>v0.23.1</small>
+              <small>v0.24.0</small>
             </summary>
             <p data-i18n="serverDescription">
               Choose the host’s platform. Each archive includes the browser workbench.
               Linux builds include systemd and OpenWrt templates.
             </p>
             <div class="server-archives">
-              <a href="https://github.com/gemron/Termexo/releases/download/v0.23.1/Termexo-server_0.23.1_linux_x64_musl.tar.gz">Linux x64</a>
-              <a href="https://github.com/gemron/Termexo/releases/download/v0.23.1/Termexo-server_0.23.1_linux_arm64_musl.tar.gz">Linux ARM64</a>
-              <a href="https://github.com/gemron/Termexo/releases/download/v0.23.1/Termexo-server_0.23.1_windows_x64.zip">Windows x64</a>
-              <a href="https://github.com/gemron/Termexo/releases/download/v0.23.1/Termexo-server_0.23.1_macos_arm64.tar.gz">macOS ARM64</a>
-              <a href="https://github.com/gemron/Termexo/releases/download/v0.23.1/Termexo-server_0.23.1_macos_x64.tar.gz">macOS Intel</a>
-              <a href="https://github.com/gemron/Termexo/releases/download/v0.23.1/SHA256SUMS.txt" data-i18n="serverHashes">Checksums</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.24.0/Termexo-server_0.24.0_linux_x64_musl.tar.gz">Linux x64</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.24.0/Termexo-server_0.24.0_linux_arm64_musl.tar.gz">Linux ARM64</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.24.0/Termexo-server_0.24.0_windows_x64.zip">Windows x64</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.24.0/Termexo-server_0.24.0_macos_arm64.tar.gz">macOS ARM64</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.24.0/Termexo-server_0.24.0_macos_x64.tar.gz">macOS Intel</a>
+              <a href="https://github.com/gemron/Termexo/releases/download/v0.24.0/SHA256SUMS.txt" data-i18n="serverHashes">Checksums</a>
             </div>
             <div class="server-links">
               <a data-guide-chapter="headless" href="guide.en.html#headless"><span data-i18n="serverGuide">Setup and remote Agent installation</span> ↗</a>

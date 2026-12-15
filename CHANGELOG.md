@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.24.0
+
+- **Amp CLI**. Open **New → Amp CLI** to start a thread with an optional mode or model, continue the latest thread in the current directory or pick one in Amp. Termexo can detect, install and update the CLI. Amp handles sign-in and approvals.
+- **Tasks and handoff**. Run, monitor and interrupt Amp tasks from the Task Board. Resume locally recorded Amp threads in Session Center, connect to MCP automatically, hand off context to another agent and use shortcuts on mobile.
+
 ## V0.23.1
 
 - **Windows dictation**. Fixed a bug that could insert a sentence twice or leave both the draft and the corrected text in the terminal when using Doubao IME. Each dictation now inserts the final text once. Intentional repeats still work. Thanks to [@jombLiu](https://github.com/jombLiu) for the steps to reproduce [#62](https://github.com/gemron/Termexo/issues/62).
