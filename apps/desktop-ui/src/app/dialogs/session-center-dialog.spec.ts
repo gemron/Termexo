@@ -183,6 +183,12 @@ describe('SessionCenterDialogComponent', () => {
       ...GROK_INSTALLATION,
       agentType: 'kimi',
     });
+    fixture.componentRef.setInput('ampInstallation', {
+      ...GROK_INSTALLATION,
+      agentType: 'amp',
+      executablePath: 'amp',
+      diagnostic: 'Amp CLI is available',
+    });
     fixture.componentRef.setInput('sessions', SESSIONS);
     fixture.componentRef.setInput('profiles', [DEFAULT_PROFILE, THIRD_PARTY_PROFILE]);
     fixture.componentRef.setInput('accountProfiles', ACCOUNTS);
@@ -378,7 +384,7 @@ describe('SessionCenterDialogComponent', () => {
   });
 
   it('shows Agent health, counts, and filters the session list by Agent', () => {
-    expect(root.querySelectorAll('.agent-health')).toHaveLength(7);
+    expect(root.querySelectorAll('.agent-health')).toHaveLength(8);
     expect(root.querySelectorAll('.session-row')).toHaveLength(3);
 
     clickButton('Codex');
@@ -387,6 +393,26 @@ describe('SessionCenterDialogComponent', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].textContent).toContain('Codex adapter');
     expect(rows[0].textContent).not.toContain('完善会话中心');
+  });
+
+  it('filters indexed Amp threads and keeps native thread settings on resume', async () => {
+    const amp = {
+      ...SESSIONS[0], agentType: 'amp', id: 'amp:T-abc', nativeSessionId: 'T-abc',
+      accountProfileId: undefined, title: 'Review from Amp', modelName: 'vendor/model',
+      transcriptPath: 'amp://threads/T-abc',
+    };
+    fixture.componentRef.setInput('sessions', [amp, SESSIONS[1]]);
+    fixture.detectChanges();
+    clickButton('Amp');
+    const rows = root.querySelectorAll<HTMLElement>('.session-row');
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('Review from Amp');
+    rows[0].querySelector<HTMLButtonElement>('button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector('app-session-resume-dialog')).toBeTruthy();
+    expect(root.querySelector('[data-testid="resume-model-input"]')).toBeNull();
+    expect(root.querySelector('[data-testid="resume-auto-confirm"]')).toBeNull();
   });
 
   it('resumes the main Codex session from a nested subagent row', async () => {

@@ -258,6 +258,33 @@ describe('batch model switching across workspaces', () => {
     },
   );
 
+  it('switches the Amp model on a new thread and hands off the previous context', async () => {
+    const from = state.createTerminal({
+      agentType: 'amp', model: 'high', nativeSessionId: 'T-original',
+    })!;
+    state.updateTerminalStatus(from.id, 'IDLE');
+    const handoff = vi.spyOn(agents, 'prepareSessionContextHandoff').mockResolvedValue({
+      documentPath: '/demo/context.md',
+      messageCount: 2,
+      hasTranscript: false,
+      hasScrollback: true,
+      prompt: 'Read the previous context',
+    });
+    const prepare = vi.spyOn(agents, 'prepareAmpLaunch');
+    const startup = vi.spyOn(app['agentStartup'], 'arm');
+    app['openBatchModelSwitch']('amp');
+    await app['switchBatchModels']({
+      agent: 'amp', model: 'vendor/model', targets: batchTargets(state.workspaces()),
+    });
+    expect(handoff).toHaveBeenCalledWith(expect.objectContaining({ nativeSessionId: 'T-original' }));
+    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({
+      terminalId: from.id, model: 'vendor/model', sessionId: undefined,
+    }));
+    expect(terminal(from.id).nativeSessionId).toBeUndefined();
+    expect(terminal(from.id).command).toContain('--model');
+    expect(startup).toHaveBeenCalledOnce();
+  });
+
   it('hands off Claude context across providers without resuming a foreign session', async () => {
     const original = state.createTerminal({
       agentType: 'claude',

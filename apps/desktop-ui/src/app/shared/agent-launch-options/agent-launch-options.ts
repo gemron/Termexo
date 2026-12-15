@@ -192,6 +192,7 @@ export class AgentLaunchOptionsComponent {
       grok: this.agents.grokInstallation(),
       antigravity: this.agents.antigravityInstallation(),
       kimi: this.agents.kimiInstallation(),
+      amp: this.agents.ampInstallation(),
     };
     const tones: Record<ManagedAgentType, string> = {
       claude: 'green',
@@ -201,6 +202,7 @@ export class AgentLaunchOptionsComponent {
       grok: 'blue',
       antigravity: 'purple',
       kimi: 'blue',
+      amp: 'green',
     };
     const agents = (Object.keys(installations) as ManagedAgentType[])
       .map((type) => {

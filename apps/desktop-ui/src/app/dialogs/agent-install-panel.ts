@@ -32,7 +32,7 @@ import { IconComponent } from '../shared/icon/icon';
 
 registerAgentInstallTranslations();
 
-const AGENTS = (['claude', 'codex', 'opencode', 'pi', 'grok', 'antigravity', 'kimi'] as const).map(
+const AGENTS = (['claude', 'codex', 'opencode', 'pi', 'grok', 'antigravity', 'kimi', 'amp'] as const).map(
   (type) => ({ type, name: AGENT_LABELS[type] }),
 );
 
@@ -70,6 +70,7 @@ export class AgentInstallPanelComponent {
       grok: this.agents.grokInstallation(),
       antigravity: this.agents.antigravityInstallation(),
       kimi: this.agents.kimiInstallation(),
+      amp: this.agents.ampInstallation(),
     }),
   );
   protected readonly installation = computed(() => this.installations()[this.selected()]);

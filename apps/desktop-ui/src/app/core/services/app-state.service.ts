@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { isFinishedCommonAction } from '../models/common-action';
 
-import { AgentEvent, EVENT_STATUS, TOOL_STARTED_EVENT_TYPE } from '../models/agent.models';
+import { AgentEvent, EVENT_STATUS, matchesAgentRuntime, TOOL_STARTED_EVENT_TYPE } from '../models/agent.models';
 import { createId } from '../models/identifiers';
 import {
   AGENT_LABELS,
@@ -827,7 +827,8 @@ export class AppStateService {
     }
     return (
       terminal !== undefined &&
-      (this.isExitedLaunch(terminal) ||
+      (!matchesAgentRuntime(event, terminal.runtimeRevision) ||
+        this.isExitedLaunch(terminal) ||
         // A delayed startup hook is not evidence that a submitted turn, approval or error ended.
         (event.agentType === 'codex' &&
           event.eventType === 'session.ready' &&
@@ -1104,7 +1105,9 @@ export class AppStateService {
                   ? ANTIGRAVITY_DEFAULT_MODEL
                   : agentType === 'kimi'
                     ? KIMI_DEFAULT_MODEL
-                    : 'Local'),
+                    : agentType === 'amp'
+                      ? AGENT_LABELS.amp
+                      : 'Local'),
       branch: workspace.activeBranch,
       command: input.command ?? this.defaultCommand(agentType),
       accountLogin: input.accountLogin,

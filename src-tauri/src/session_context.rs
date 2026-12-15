@@ -276,6 +276,7 @@ fn agent_display_name(agent_type: &str) -> &str {
         "grok" => "Grok Build",
         "antigravity" => "Antigravity",
         "kimi" => "Kimi Code",
+        "amp" => "Amp CLI",
         other => other,
     }
 }
@@ -534,11 +535,18 @@ fn extract_agent_turns(
     let session_id = native_session_id.map(str::trim).filter(|s| !s.is_empty());
     let explicit_path = transcript_path
         .map(str::trim)
-        .filter(|s| !s.is_empty() && !s.starts_with("opencode://"))
+        .filter(|s| !s.is_empty() && !s.starts_with("opencode://") && !s.starts_with("amp://"))
         .map(PathBuf::from)
         .filter(|p| p.is_file());
 
     match agent_type {
+        "amp" => {
+            let turns = session_id
+                .and_then(|id| crate::agent::AmpAdapter::new().export_thread(id))
+                .map(|thread| parse_amp_turns(&thread))
+                .unwrap_or_default();
+            (turns, None)
+        }
         "claude" => {
             let path = explicit_path.or_else(|| {
                 session_id.and_then(|id| locate_claude_transcript(id, source_config_dir))
@@ -1219,6 +1227,25 @@ fn parse_opencode_turns(db_path: &Path, session_id: &str) -> Vec<ConversationTur
     merge_adjacent_same_role(turns)
 }
 
+/// Amp and Pi both represent messages as role + content blocks. Only public text and
+/// tool names go into the handoff, never thinking blocks, tool arguments or tool results.
+fn message_turn(message: &Value) -> Option<ConversationTurn> {
+    let role = match message.get("role").and_then(Value::as_str) {
+        Some("user") => "user",
+        Some("assistant") => "assistant",
+        _ => return None,
+    };
+    let (text, tools) = extract_anthropic_content(message.get("content"));
+    (!text.trim().is_empty() || !tools.is_empty()).then_some(ConversationTurn { role, text, tools })
+}
+
+fn parse_amp_turns(thread: &Value) -> Vec<ConversationTurn> {
+    let Some(messages) = thread.get("messages").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    merge_adjacent_same_role(messages.iter().filter_map(message_turn).collect())
+}
+
 fn parse_pi_turns(path: &Path) -> Vec<ConversationTurn> {
     let Ok(file) = File::open(path) else {
         return Vec::new();
@@ -1234,14 +1261,8 @@ fn parse_pi_turns(path: &Path) -> Vec<ConversationTurn> {
         let Some(message) = value.get("message") else {
             continue;
         };
-        let role = match message.get("role").and_then(Value::as_str) {
-            Some("user") => "user",
-            Some("assistant") => "assistant",
-            _ => continue,
-        };
-        let (text, tools) = extract_anthropic_content(message.get("content"));
-        if !text.trim().is_empty() || !tools.is_empty() {
-            turns.push(ConversationTurn { role, text, tools });
+        if let Some(turn) = message_turn(message) {
+            turns.push(turn);
         }
     }
     merge_adjacent_same_role(turns)
@@ -1514,6 +1535,27 @@ mod tests {
         assert!(written.contains("Implement floating HUD notifications"));
         assert!(written.contains("finished wiring notifications."));
         assert!(written.contains("edit_file"));
+    }
+
+    #[test]
+    fn amp_handoff_uses_only_the_visible_messages_and_tool_names() {
+        let turns = parse_amp_turns(&serde_json::json!({
+            "messages": [
+                {"role":"system","content":"internal"},
+                {"role":"user","content":[{"type":"text","text":"Review this"}]},
+                {"role":"assistant","content":[
+                    {"type":"thinking","thinking":"internal"},
+                    {"type":"tool_use","name":"Read","input":{"path":"private"}},
+                    {"type":"text","text":"Reviewed"}
+                ]},
+                {"role":"user","content":[{"type":"tool_result","content":"private"}]}
+            ]
+        }));
+        assert_eq!(turns.len(), 2);
+        assert_eq!(turns[0].text, "Review this");
+        assert_eq!(turns[1].text, "Reviewed");
+        assert_eq!(turns[1].tools, vec!["Read"]);
+        assert!(parse_amp_turns(&Value::Null).is_empty());
     }
 
     #[test]

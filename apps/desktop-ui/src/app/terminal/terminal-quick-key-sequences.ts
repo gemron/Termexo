@@ -1,5 +1,6 @@
 import {
   AGENT_INTERRUPT_SEQUENCE,
+  AMP_INTERRUPT_SEQUENCE,
   REVERSE_TAB_SEQUENCE,
   cursorKeySequences,
   type CursorDirection,
@@ -11,6 +12,7 @@ const FIXED_QUICK_KEY_SEQUENCES: Readonly<
   Record<Exclude<QuickKey, CursorDirection | 'shiftLeft'>, string>
 > = {
   escape: AGENT_INTERRUPT_SEQUENCE,
+  doubleEscape: AMP_INTERRUPT_SEQUENCE,
   tab: '\t',
   shiftTab: REVERSE_TAB_SEQUENCE,
   backspace: '\x7f',
@@ -19,6 +21,7 @@ const FIXED_QUICK_KEY_SEQUENCES: Readonly<
   ctrlC: '\x03',
   ctrlO: '\x0f',
   ctrlR: '\x12',
+  ctrlS: '\x13',
   ctrlT: '\x14',
   ctrlP: '\x10',
   ctrlL: '\x0c',

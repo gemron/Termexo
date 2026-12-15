@@ -1,3 +1,4 @@
+mod amp;
 mod antigravity;
 pub mod antigravity_settings;
 mod claude;
@@ -10,6 +11,7 @@ mod pi;
 
 use serde::{Deserialize, Serialize};
 
+pub use amp::{AmpAdapter, AmpLaunchOptions};
 pub use antigravity::{AntigravityAdapter, AntigravityModel, AntigravityUsage};
 pub(crate) use antigravity::{AntigravityUsageBucket, AntigravityUsageGroup};
 pub use claude::{ClaudeBackgroundSession, ClaudeCodeAdapter};

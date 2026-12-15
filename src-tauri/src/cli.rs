@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 
 use crate::agent::{
-    AgentAdapter, AgentInstallation, AntigravityAdapter, ClaudeCodeAdapter, CodexCliAdapter,
+    AgentAdapter, AgentInstallation, AmpAdapter, AntigravityAdapter, ClaudeCodeAdapter, CodexCliAdapter,
     GrokBuildAdapter, KimiAdapter, OpenCodeAdapter, PiAdapter,
 };
 use crate::config::NetworkProfile;
@@ -1706,6 +1706,7 @@ fn failed_result(
 
 fn detect_agent(agent_type: &str) -> Result<AgentInstallation, String> {
     match agent_type {
+        "amp" => AmpAdapter::new().detect().map_err(|error| error.to_string()),
         "claude" => ClaudeCodeAdapter::new()
             .detect()
             .map_err(|error| error.to_string()),
@@ -2009,11 +2010,11 @@ fn npm_install_arguments(package: &str, spec: &str) -> Vec<String> {
         "--no-fund".into(),
         "--no-audit".into(),
     ];
-    // OpenCode ships a placeholder until its package-specific postinstall copies the native binary.
+    // These packages ship a placeholder until their postinstall copies the native binary.
     // Recent npm versions otherwise report success while skipping that script.
-    if package == "@opencode/cli" {
+    if matches!(package, "@opencode/cli" | "@ampcode/cli") {
         args.push("--ignore-scripts=false".into());
-        args.push("--allow-scripts=@opencode/cli".into());
+        args.push(format!("--allow-scripts={package}"));
     }
     args
 }
@@ -2243,6 +2244,12 @@ fn definition(agent_type: &str) -> Result<CliDefinition, String> {
             package_name: Some("@xai-official/grok"),
             script: None,
         }),
+        "amp" => Ok(CliDefinition {
+            agent_type: "amp",
+            display_name: "Amp CLI",
+            package_name: Some("@ampcode/cli"),
+            script: None,
+        }),
         "kimi" => Ok(CliDefinition {
             agent_type: "kimi",
             display_name: "Kimi Code",
@@ -2325,10 +2332,14 @@ mod tests {
     }
 
     #[test]
-    fn opencode_install_and_rollback_allow_only_the_required_package_script() {
-        let args = npm_install_arguments("@opencode/cli", "@opencode/cli@2.1.4");
-        assert!(args.contains(&"--allow-scripts=@opencode/cli".into()));
-        assert!(args.contains(&"--ignore-scripts=false".into()));
+    fn native_cli_install_and_rollback_allow_only_the_required_package_script() {
+        for agent in ["opencode", "amp"] {
+            let package = definition(agent).unwrap().package_name.unwrap();
+            let args = npm_install_arguments(package, &format!("{package}@latest"));
+            assert!(args.contains(&format!("--allow-scripts={package}")));
+            assert!(args.contains(&"--ignore-scripts=false".into()));
+        }
+        assert_eq!(definition("amp").unwrap().package_name, Some("@ampcode/cli"));
         assert!(
             !npm_install_arguments("@openai/codex", "@openai/codex@latest")
                 .iter()
@@ -2355,6 +2366,7 @@ mod tests {
         assert_eq!(extract_version("  1.2.3  "), "1.2.3");
         assert_eq!(extract_version("v2.0.1"), "2.0.1");
         assert_eq!(extract_version("1.0.0-beta.1"), "1.0.0-beta.1");
+        assert_eq!(extract_version("0.0.1797350443-g96fc4e"), "0.0.1797350443-g96fc4e");
     }
 
     #[test]

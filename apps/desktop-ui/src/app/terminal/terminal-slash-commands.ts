@@ -82,6 +82,8 @@ export const AGENT_SLASH_COMMANDS: Readonly<Record<AgentType, readonly TerminalS
     { command: '/help', descriptionZh: '显示命令帮助', descriptionEn: 'Show command help' },
     { command: '/exit', descriptionZh: '退出 Pi Agent', descriptionEn: 'Exit Pi Agent' },
   ],
+  // Amp exposes its commands through the Ctrl+O palette.
+  amp: [],
   kimi: [
     { command: '/login', descriptionZh: '登录 Kimi Code 账号或配置 API Key', descriptionEn: 'Sign in to Kimi Code or set API key' },
     { command: '/model', descriptionZh: '切换 Kimi 模型', descriptionEn: 'Switch Kimi model', acceptsArgs: true },

@@ -138,6 +138,41 @@ describe('TodoBoardComponent verification', () => {
     ]);
   });
 
+  it('creates an Amp task with a CLI mode and clears models from the previous agent', async () => {
+    await render([]);
+    fixture.componentRef.setInput('ampAvailable', true);
+    fixture.componentRef.setInput('piAvailable', true);
+    fixture.detectChanges();
+    click('[data-testid="task-create-button"]');
+    click('.settings-toggle');
+
+    const title = root.querySelector<HTMLInputElement>('[data-testid="task-title-input"]')!;
+    title.value = 'Review with Amp';
+    title.dispatchEvent(new Event('input'));
+    const selection = root.querySelector<HTMLSelectElement>('[data-testid="task-model-select"]')!;
+    const select = (agent: string) => {
+      selection.value = agent + '|';
+      selection.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      return root.querySelector<HTMLInputElement>(`[data-testid="task-${agent}-model"]`)!;
+    };
+    const pi = select('pi');
+    pi.value = 'provider/pi-model';
+    pi.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const model = select('amp');
+    await fixture.whenStable();
+    expect(model.value).toBe('');
+    model.value = '  high  ';
+    model.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    click('[data-testid="task-save-button"]');
+    expect(todos.tasksFor(WORKSPACE.id)).toEqual([
+      expect.objectContaining({ agentType: 'amp', profileId: '', modelName: 'high' }),
+    ]);
+  });
+
   it('creates a Pi task without a Termexo model profile', async () => {
     await render([]);
     fixture.componentRef.setInput('piAvailable', true);

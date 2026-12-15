@@ -66,6 +66,14 @@ export const AGENT_QUICK_KEY_LAYOUTS: Readonly<Record<AgentType, readonly QuickK
     key('tab', 'Tab', 'tab'),
     cancel,
   ],
+  amp: [
+    key('ctrlO', 'Ctrl+O', 'palette'),
+    key('ctrlS', 'Ctrl+S', 'model'),
+    history,
+    complete,
+    newline,
+    { ...key('doubleEscape', 'Esc ×2', 'interrupt'), destructive: true },
+  ],
   kimi: [
     key('shiftTab', '⇧Tab', 'plan'),
     complete,
@@ -87,7 +95,11 @@ export const AGENT_QUICK_KEY_LAYOUTS: Readonly<Record<AgentType, readonly QuickK
 export function navigationKeys(agent: AgentType): readonly QuickKeyButton[] {
   return [
     // Grok uses Ctrl+C to interrupt a turn; Esc only backs out of an overlay.
-    key('escape', 'Esc', agent === 'grok' || agent === 'shell' ? 'back' : 'interrupt'),
+    key(
+      'escape',
+      'Esc',
+      agent === 'grok' || agent === 'amp' || agent === 'shell' ? 'back' : 'interrupt',
+    ),
     { key: 'up', icon: 'arrow-up', caption: 'quickKeys.up' },
     key('enter', 'Enter', 'confirm'),
     { key: 'left', icon: 'arrow-left', caption: 'quickKeys.left' },

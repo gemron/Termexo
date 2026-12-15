@@ -13,6 +13,8 @@ import {
 } from '../models/agent-startup';
 
 export interface AgentStartupRequest {
+  /** A blocking screen must cancel both the normal delivery and the deadline fallback. */
+  startupError?: (frame: string) => string | undefined;
   /** Answers a startup dialog by sending the keys that select and accept the option to proceed. */
   confirm: (writes: readonly string[]) => Promise<void>;
   /** Hands the task prompt to the agent once its input is ready to receive one. */
@@ -97,6 +99,12 @@ export class AgentStartupService {
     entry.frame = normalizeStartupFrame(entry.frame, data);
     if (entry.submitted) {
       entry.postSubmitFrame = normalizeStartupFrame(entry.postSubmitFrame, data);
+      return;
+    }
+    const error = !entry.submitting && entry.startupError?.(entry.frame);
+    if (error) {
+      this.cancel(terminalId);
+      entry.onFailed(error);
       return;
     }
     // Before the PTY reports started there is no deadline to race, so the frame is only collected.

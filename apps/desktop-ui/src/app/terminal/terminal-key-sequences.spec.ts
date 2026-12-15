@@ -99,6 +99,8 @@ describe('terminalPasteShortcut', () => {
 
   it('encodes agent shortcuts and leader combinations without inserting a submission', () => {
     const shortcuts: Partial<Record<QuickKey, string>> = {
+      doubleEscape: '\x1b\x1b',
+      ctrlS: '\x13',
       ctrlO: '\x0f',
       ctrlR: '\x12',
       ctrlT: '\x14',

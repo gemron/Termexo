@@ -689,7 +689,7 @@
                 <select
                   data-testid="task-model-select"
                   [ngModel]="taskModelKey()"
-                  (ngModelChange)="taskModelKey.set($event)"
+                  (ngModelChange)="changeTaskModel($event)"
                 >
                   @for (option of modelOptions(); track option.key) {
                     <option [value]="option.key">{{ option.label }}</option>
@@ -701,49 +701,17 @@
                   }}</small>
                 }
               </label>
-              @if (
-                selectedTaskAgentType() === 'opencode' ||
-                selectedTaskAgentType() === 'grok' ||
-                selectedTaskAgentType() === 'pi' ||
-                selectedTaskAgentType() === 'kimi'
-              ) {
+              @if (cliModelKey(); as key) {
                 <label>
-                  <span>{{
-                    (selectedTaskAgentType() === 'pi'
-                      ? 'taskBoard.taskDialog.piModelLabel'
-                      : selectedTaskAgentType() === 'grok'
-                        ? 'taskBoard.taskDialog.grokModelLabel'
-                        : selectedTaskAgentType() === 'kimi'
-                          ? 'taskBoard.taskDialog.kimiModelLabel'
-                          : 'taskBoard.taskDialog.openCodeModelLabel'
-                    ) | t
-                  }}</span>
+                  <span>{{ ('taskBoard.taskDialog.' + key + 'ModelLabel') | t }}</span>
                   <input
                     type="text"
                     [attr.data-testid]="'task-' + selectedTaskAgentType() + '-model'"
-                    [placeholder]="
-                      (selectedTaskAgentType() === 'pi'
-                        ? 'taskBoard.taskDialog.piModelPlaceholder'
-                        : selectedTaskAgentType() === 'grok'
-                          ? 'taskBoard.taskDialog.grokModelPlaceholder'
-                          : selectedTaskAgentType() === 'kimi'
-                            ? 'taskBoard.taskDialog.kimiModelPlaceholder'
-                            : 'taskBoard.taskDialog.openCodeModelPlaceholder'
-                      ) | t
-                    "
+                    [placeholder]="('taskBoard.taskDialog.' + key + 'ModelPlaceholder') | t"
                     [ngModel]="taskCliModel()"
                     (ngModelChange)="taskCliModel.set($event)"
                   />
-                  <small>{{
-                    (selectedTaskAgentType() === 'pi'
-                      ? 'taskBoard.taskDialog.piModelHint'
-                      : selectedTaskAgentType() === 'grok'
-                        ? 'taskBoard.taskDialog.grokModelHint'
-                        : selectedTaskAgentType() === 'kimi'
-                          ? 'taskBoard.taskDialog.kimiModelHint'
-                          : 'taskBoard.taskDialog.openCodeModelHint'
-                    ) | t
-                  }}</small>
+                  <small>{{ ('taskBoard.taskDialog.' + key + 'ModelHint') | t }}</small>
                 </label>
               }
             }

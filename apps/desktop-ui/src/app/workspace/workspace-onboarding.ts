@@ -41,6 +41,7 @@ export class WorkspaceOnboardingComponent {
       pi: this.agents.piInstallation(),
       antigravity: this.agents.antigravityInstallation(),
       kimi: this.agents.kimiInstallation(),
+      amp: this.agents.ampInstallation(),
     };
     return (Object.keys(installations) as ManagedAgentType[])
       .map((type) => {

@@ -351,6 +351,23 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                   </div>
                   <code>{{ kimiInstallation()?.version ?? ('common.notDetected' | t) }}</code>
                 </div>
+                <div
+                  class="diagnostic-status alert"
+                  [class.unavailable]="!ampInstallation()?.healthy"
+                >
+                  <span><app-icon [name]="agentIcons.amp" [size]="18" /></span>
+                  <div>
+                    <strong>{{
+                      ampInstallation()?.healthy
+                        ? ('settings.available' | t: { name: 'Amp CLI' })
+                        : ('settings.unavailable' | t: { name: 'Amp CLI' })
+                    }}</strong>
+                    <small>{{
+                      ampInstallation()?.diagnostic ?? ('settings.awaitingDetection' | t)
+                    }}</small>
+                  </div>
+                  <code>{{ ampInstallation()?.version ?? ('common.notDetected' | t) }}</code>
+                </div>
                 <details class="diagnostic-details">
                   <summary>{{ 'settings.diagnosticDetails' | t }}</summary>
                   <dl>
@@ -381,6 +398,10 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                     <div>
                       <dt>Kimi Code</dt>
                       <dd>{{ kimiInstallation()?.executablePath ?? ('settings.notFound' | t) }}</dd>
+                    </div>
+                    <div>
+                      <dt>Amp CLI</dt>
+                      <dd>{{ ampInstallation()?.executablePath ?? ('settings.notFound' | t) }}</dd>
                     </div>
                     <div>
                       <dt>{{ 'settings.credentialStorage' | t }}</dt>
@@ -1400,6 +1421,7 @@ export class AgentSettingsDialogComponent {
   readonly piInstallation = input<AgentInstallation | null>(null);
   readonly antigravityInstallation = input<AgentInstallation | null>(null);
   readonly kimiInstallation = input<AgentInstallation | null>(null);
+  readonly ampInstallation = input<AgentInstallation | null>(null);
   /** The agents' own marks, for the template. */
   protected readonly agentIcons = AGENT_ICONS;
   readonly modelProfiles = input<ModelProfile[]>([]);

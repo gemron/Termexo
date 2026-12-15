@@ -63,6 +63,15 @@ const OPENCODE_OPTION_KEY = 'opencode|';
 const GROK_OPTION_KEY = 'grok|';
 const PI_OPTION_KEY = 'pi|';
 const KIMI_OPTION_KEY = 'kimi|';
+const AMP_OPTION_KEY = 'amp|';
+
+const CLI_MODEL_KEYS: Partial<Record<TodoTask['agentType'], string>> = {
+  opencode: 'openCode',
+  grok: 'grok',
+  pi: 'pi',
+  kimi: 'kimi',
+  amp: 'amp',
+};
 
 /** The terminal dropdown value that stands for "create one when the task starts". */
 const NEW_TERMINAL_OPTION = 'new';
@@ -184,6 +193,7 @@ export class TodoBoardComponent {
   readonly grokAvailable = input(false);
   readonly piAvailable = input(false);
   readonly kimiAvailable = input(false);
+  readonly ampAvailable = input(false);
   readonly busyTaskId = input<string | null>(null);
   /** Terminals whose startup dialogs are still being answered before the prompt is sent. */
   readonly awaitingTerminalIds = input<readonly string[]>([]);
@@ -513,6 +523,15 @@ export class TodoBoardComponent {
         label: this.i18n.t('taskBoard.taskDialog.kimiModelOption'),
       });
     }
+    if (this.ampAvailable()) {
+      profileOptions.push({
+        key: AMP_OPTION_KEY,
+        agentType: 'amp',
+        profileId: '',
+        modelName: '',
+        label: this.i18n.t('taskBoard.taskDialog.ampModelOption'),
+      });
+    }
     return profileOptions;
   });
 
@@ -521,6 +540,10 @@ export class TodoBoardComponent {
     () =>
       this.modelOptions().find((option) => option.key === this.taskModelKey())?.agentType ?? null,
   );
+  protected readonly cliModelKey = computed(() => {
+    const agent = this.selectedTaskAgentType();
+    return agent && CLI_MODEL_KEYS[agent];
+  });
   protected readonly editingTask = computed(() => {
     const taskId = this.editingTaskId();
     return taskId ? this.todos.task(taskId) : null;
@@ -681,14 +704,7 @@ export class TodoBoardComponent {
     this.taskProjectId.set(task.projectId);
     this.taskWorkingDirectory.set(task.workingDirectory ?? this.projectDirectory(task.projectId));
     this.taskModelKey.set(`${task.agentType}|${task.profileId}`);
-    this.taskCliModel.set(
-      task.agentType === 'opencode' ||
-      task.agentType === 'grok' ||
-      task.agentType === 'pi' ||
-      task.agentType === 'kimi'
-        ? task.modelName
-        : '',
-    );
+    this.taskCliModel.set(CLI_MODEL_KEYS[task.agentType] ? task.modelName : '');
     this.taskTerminalId.set(task.preferredTerminalId ?? task.terminalId ?? NEW_TERMINAL_OPTION);
     this.taskRecurring.set(task.recurring);
     this.openTaskDialog(task.id);
@@ -741,6 +757,12 @@ export class TodoBoardComponent {
     }
   }
 
+  protected changeTaskModel(key: string): void {
+    const previous = this.selectedTaskAgentType();
+    this.taskModelKey.set(key);
+    if (previous !== this.selectedTaskAgentType()) this.taskCliModel.set('');
+  }
+
   protected changeTaskTerminal(terminalId: string): void {
     if (this.taskExecutionLocked()) return;
     this.taskTerminalId.set(terminalId);
@@ -755,7 +777,7 @@ export class TodoBoardComponent {
     if (!terminal) return;
     this.taskWorkingDirectory.set(terminal.workingDirectory);
     const option = this.modelOptionForTerminal(terminal);
-    this.taskModelKey.set(option?.key ?? '');
+    this.changeTaskModel(option?.key ?? '');
   }
 
   protected async browseTaskDirectory(): Promise<void> {
@@ -866,10 +888,7 @@ export class TodoBoardComponent {
         profileId: terminal?.profileId ?? option?.profileId ?? '',
         modelName:
           terminal?.model ??
-          (option?.agentType === 'opencode' ||
-          option?.agentType === 'grok' ||
-          option?.agentType === 'pi' ||
-          option?.agentType === 'kimi'
+          (option && CLI_MODEL_KEYS[option.agentType]
             ? this.taskCliModel().trim()
             : option?.modelName) ??
           '',

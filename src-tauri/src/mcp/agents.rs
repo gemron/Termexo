@@ -53,6 +53,18 @@ pub(super) fn inject(
         .ok_or("MCP database has no parent")?
         .join("runtime");
     match request.agent_type.as_deref() {
+        Some("amp") => {
+            // Amp expects a map of server names, without Claude's mcpServers wrapper.
+            fs::create_dir_all(&runtime).map_err(|e| e.to_string())?;
+            let path = runtime.join("termexo-amp-mcp.json");
+            let servers = json!({ SERVER: stdio_entry(executable, database) });
+            write_atomic(
+                &path,
+                &serde_json::to_vec_pretty(&servers).map_err(|e| e.to_string())?,
+            )?;
+            let argument = crate::platform::shell_quote(&path.to_string_lossy());
+            command.push_str(&format!(" --mcp-config {argument}"));
+        }
         Some("claude") => {
             // `attach` joins an existing Claude process, whose MCP catalog is already loaded.
             if command.contains(" attach ") {
@@ -549,6 +561,34 @@ mod tests {
         assert!(merged.contains(
             "--mcp-config 'C:/my ''MCP'' config.json' 'C:/Termexo/runtime/self.json' --resume"
         ));
+    }
+
+    #[test]
+    fn amp_merges_a_bare_server_map_without_embedding_credentials_in_the_command() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("Termexo data/agentdock.db");
+        let mut request: TerminalStartRequest = serde_json::from_value(json!({
+            "terminalId":"test", "shell":"powershell", "workingDirectory":"C:/",
+            "command":"amp threads continue 'T-123'", "cols":120, "rows":40, "agentType":"amp"
+        }))
+        .unwrap();
+        let mut environment = HashMap::new();
+        inject(&mut request, &mut environment, &executable(), &database).unwrap();
+        let config = database
+            .parent()
+            .unwrap()
+            .join("runtime")
+            .join("termexo-amp-mcp.json");
+        let servers: Value = serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+        assert_eq!(servers, json!({SERVER: stdio_entry(&executable(), &database)}));
+        assert_eq!(
+            request.command.unwrap(),
+            format!(
+                "amp threads continue 'T-123' --mcp-config {}",
+                crate::platform::shell_quote(&config.to_string_lossy())
+            ),
+        );
+        assert!(environment.is_empty());
     }
 
     #[test]

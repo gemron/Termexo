@@ -24,6 +24,7 @@ import {
   FetchProviderModelsRequest,
   GrokLaunchRequest,
   KimiLaunchRequest,
+  AmpLaunchRequest,
   PiLaunchRequest,
   ImportSummary,
   ManagedAgentType,
@@ -80,6 +81,7 @@ const CLI_PREVIEWS: Record<
     package: '@moonshot-ai/kimi-code',
     script: 'https://code.kimi.com/kimi-code/install.ps1',
   },
+  amp: { displayName: 'Amp CLI', package: '@ampcode/cli' },
 };
 
 const EVENT_POLL_INTERVAL_MS = 1_000;
@@ -103,6 +105,7 @@ const DETECTION_COMMANDS: Record<ManagedAgentType, string> = {
   pi: 'detect_pi',
   antigravity: 'detect_antigravity',
   kimi: 'detect_kimi',
+  amp: 'detect_amp',
 };
 
 @Injectable({ providedIn: 'root' })
@@ -115,6 +118,7 @@ export class AgentService {
   private readonly piInstallationState = signal<AgentInstallation | null>(null);
   private readonly antigravityInstallationState = signal<AgentInstallation | null>(null);
   private readonly kimiInstallationState = signal<AgentInstallation | null>(null);
+  private readonly ampInstallationState = signal<AgentInstallation | null>(null);
   private readonly sessionItems = signal<AgentSession[]>([]);
   private sessionScanGeneration = 0;
   private sessionScanPath: string | undefined;
@@ -142,6 +146,7 @@ export class AgentService {
   readonly piInstallation = this.piInstallationState.asReadonly();
   readonly antigravityInstallation = this.antigravityInstallationState.asReadonly();
   readonly kimiInstallation = this.kimiInstallationState.asReadonly();
+  readonly ampInstallation = this.ampInstallationState.asReadonly();
   readonly sessions = this.sessionItems.asReadonly();
   readonly events = this.eventItems.asReadonly();
   readonly modelProfiles = this.modelProfileItems.asReadonly();
@@ -209,6 +214,7 @@ export class AgentService {
       this.detectPi(),
       this.detectAntigravity(),
       this.detectKimi(),
+      this.detectAmp(),
       this.loadProfiles(),
       this.loadSessions(),
     ]);
@@ -247,6 +253,10 @@ export class AgentService {
 
   detectKimi(): Promise<void> {
     return this.detectAgent('kimi');
+  }
+
+  detectAmp(): Promise<void> {
+    return this.detectAgent('amp');
   }
 
   /** Independent results keep one failed CLI probe from hiding the agents that are ready. */
@@ -323,6 +333,7 @@ export class AgentService {
         invoke<AgentSession[]>('scan_kimi_sessions', {
           projectPath: projectPath || null,
         }),
+        invoke<AgentSession[]>('scan_amp_sessions', { projectPath: projectPath || null }),
       ]);
 
       if (generation !== this.sessionScanGeneration) return;
@@ -466,6 +477,20 @@ export class AgentService {
       };
     }
     return invoke<AgentLaunchSpec>('prepare_kimi_launch', { request });
+  }
+
+  async prepareAmpLaunch(request: AmpLaunchRequest): Promise<AgentLaunchSpec> {
+    if (hasBackend()) return invoke<AgentLaunchSpec>('prepare_amp_launch', { request });
+    const id = request.sessionId?.trim();
+    const model = request.model?.trim();
+    let command = 'amp';
+    if (id) command += ' threads continue ' + shellQuote(id);
+    else if (request.continueLast) command += ' threads continue --last';
+    else if (request.pickThread) command += ' threads continue';
+    else if (model) {
+      command += (model.includes('/') ? ' --model ' : ' --mode ') + shellQuote(model);
+    }
+    return { command, executablePath: 'amp' };
   }
 
   /**
@@ -841,6 +866,7 @@ export class AgentService {
       pi: this.piInstallationState,
       antigravity: this.antigravityInstallationState,
       kimi: this.kimiInstallationState,
+      amp: this.ampInstallationState,
     };
   }
 

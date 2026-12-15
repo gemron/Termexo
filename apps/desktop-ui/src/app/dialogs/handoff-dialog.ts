@@ -21,6 +21,7 @@ const AGENT_DISPLAY_NAMES: Record<NativeAgentType, string> = {
   opencode: 'OpenCode',
   antigravity: 'Antigravity',
   kimi: 'Kimi Code',
+  amp: 'Amp CLI',
   pi: 'Pi Agent',
   grok: 'Grok Build',
 };

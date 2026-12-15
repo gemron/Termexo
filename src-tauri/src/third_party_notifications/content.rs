@@ -104,6 +104,7 @@ fn format_at(
         "grok" => "Grok Build",
         "antigravity" => "Antigravity",
         "kimi" => "Kimi Code",
+        "amp" => "Amp CLI",
         other => other,
     });
     for (label, value) in [

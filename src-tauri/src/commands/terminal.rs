@@ -204,6 +204,17 @@ pub fn create_terminal(
         }
     }
     crate::process::apply_node_runtime(&mut environment);
+    if request.agent_type.as_deref() == Some("amp") && !request.account_login {
+        // A plugin host can have a different working directory than the terminal it serves.
+        environment.insert(
+            "TERMEXO_AMP_WORKING_DIRECTORY".into(),
+            request.working_directory.clone(),
+        );
+        environment.insert(
+            "TERMEXO_AMP_RUNTIME_REVISION".into(),
+            request.runtime_revision.to_string(),
+        );
+    }
     if request.agent_type.as_deref() == Some("antigravity")
         && !request.account_login
         && !from_prepared_launch

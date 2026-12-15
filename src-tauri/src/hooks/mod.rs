@@ -15,6 +15,7 @@ use url::Url;
 
 use crate::process::hidden_command;
 
+mod amp;
 mod codex_rollout;
 use codex_rollout::CodexRolloutWatch;
 
@@ -175,7 +176,8 @@ const SPOOL_COMPACT_THRESHOLD_BYTES: u64 = 4 * 1024 * 1024;
 /// written, the prompt — which averaged 6 KB per event and made the spool, the database and every
 /// IPC batch haul data that nothing displays. The inspector reads a handful of short fields, so an
 /// event keeps only those and stays well under a kilobyte.
-const DETAIL_FIELDS: [&str; 12] = [
+const DETAIL_FIELDS: [&str; 13] = [
+    "runtime_revision",
     "tool_name",
     "notification_type",
     "error_details",
@@ -1335,7 +1337,7 @@ fn map_hook_event(stored: StoredHookEvent) -> AgentEvent {
     if stored.agent_type.as_deref() == Some("antigravity") {
         return map_antigravity_event(stored);
     }
-    if matches!(stored.agent_type.as_deref(), Some("opencode" | "pi")) {
+    if matches!(stored.agent_type.as_deref(), Some("opencode" | "pi" | "amp")) {
         return map_normalized_event(stored);
     }
     if stored.agent_type.as_deref() == Some("grok") {
@@ -1958,6 +1960,25 @@ mod tests {
             .join("bin")
             .join(if cfg!(windows) { "node.exe" } else { "node" });
         node.is_file().then_some(node)
+    }
+
+    #[test]
+    fn amp_status_tracks_only_the_foreground_thread() {
+        let Some(node) = pinned_node() else {
+            eprintln!("跳过 Amp 插件回放：未找到仓库固定的 Node，请先安装前端依赖。");
+            return;
+        };
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/hooks/amp-status.replay.mjs");
+        let output = std::process::Command::new(node)
+            .arg(script)
+            .output()
+            .expect("无法运行 Amp 插件回放");
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
     }
 
     /// The plugin decides what an OpenCode terminal's status says, and the reading that matters

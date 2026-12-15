@@ -88,6 +88,27 @@ export function normalizeStartupFrame(previousFrame: string, data: string): stri
   return stripTerminalControl(`${previousFrame}${data}`).slice(-AGENT_STARTUP_TAIL_LIMIT);
 }
 
+/** Amp starts an interactive login when credentials are missing. Never paste a task into it. */
+export function ampStartupError(frame: string): string | undefined {
+  if (
+    /no api key found\.\s*starting login flow|would you like to log in to amp\?|login cancelled/i.test(
+      frame,
+    )
+  ) {
+    return 'launch.ampLoginRequired';
+  }
+  if (
+    /^\s*error:\s*(?:failed to (?:load|resolve|continue) thread|thread .*not found|unknown (?:mode|model)|invalid (?:mode|model))/im.test(
+      frame,
+    )
+  ) {
+    return 'launch.ampStartFailed';
+  }
+  // A numbered picker in Amp can select a thread or grant access. Leave that decision to the user.
+  if (isStartupConfirmation(frame)) return 'launch.ampWaiting';
+  return undefined;
+}
+
 /** True when a settled frame is a confirmation dialog rather than a prompt ready for input. */
 export function isStartupConfirmation(frame: string): boolean {
   return (

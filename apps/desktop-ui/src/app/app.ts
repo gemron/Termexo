@@ -7,7 +7,7 @@ import { ProjectPreviewPanelComponent } from './preview/project-preview-panel';
 import { ProjectPreviewService, type ProjectPreviewSession } from './core/services/project-preview.service';
 import { CommonActionsDialogComponent } from './dialogs/common-actions-dialog';
 import { CommonActionsService } from './core/services/common-actions.service';
-import { isOpenCodeComposerIdle } from './core/models/agent-startup';
+import { ampStartupError, isOpenCodeComposerIdle, normalizeStartupFrame } from './core/models/agent-startup';
 import { terminalCommonAction, type CommonActionTerminalRequest } from './core/models/common-action';
 import type { ProfileSaveCompleted, SettingsProfileKind } from './dialogs/profile-drafts';
 import { ModelCatalogService } from './core/services/model-catalog.service';
@@ -39,6 +39,7 @@ import {
   ClaudeBackgroundSession,
   compatibleNativeSessionId,
   isAccountAgentType,
+  matchesAgentRuntime,
   type ManagedAgentType,
   McpProfileInput,
   type ModelProfile,
@@ -159,6 +160,8 @@ import {
   KimiLaunchDialogComponent,
   type KimiLaunchDialogValue,
 } from './dialogs/kimi-launch-dialog';
+import { AmpLaunchDialogComponent, type AmpLaunchDialogValue } from './dialogs/amp-launch-dialog';
+import './core/i18n/amp.i18n';
 import { CreateWorkspaceDialogComponent } from './dialogs/create-workspace-dialog';
 import { DirectoryPromptDialogComponent } from './dialogs/directory-prompt-dialog';
 import { WebviewUpgradeDialogComponent } from './dialogs/webview-upgrade-dialog';
@@ -207,7 +210,7 @@ import {
   TERMINAL_FONT_NAME_STORAGE_KEY,
 } from './terminal/terminal-font';
 import { TerminalInputStatusTracker } from './terminal/terminal-input-status';
-import { AGENT_INTERRUPT_SEQUENCE, workbenchShortcut } from './terminal/terminal-key-sequences';
+import { AGENT_INTERRUPT_SEQUENCE, AMP_INTERRUPT_SEQUENCE, workbenchShortcut } from './terminal/terminal-key-sequences';
 import { quickKeySequence } from './terminal/terminal-quick-key-sequences';
 import {
   layoutTerminalCapacity,
@@ -374,6 +377,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     OpenCodeLaunchDialogComponent,
     GrokLaunchDialogComponent,
     KimiLaunchDialogComponent,
+    AmpLaunchDialogComponent,
     PiLaunchDialogComponent,
     CreateWorkspaceDialogComponent,
     DirectoryPromptDialogComponent,
@@ -811,6 +815,8 @@ export class App {
   protected readonly launchingAntigravity = signal(false);
   protected readonly kimiLaunchOpen = signal(false);
   protected readonly launchingKimi = signal(false);
+  protected readonly ampLaunchOpen = signal(false);
+  protected readonly launchingAmp = signal(false);
   protected readonly remoteHostsOpen = signal(false);
   // Pin the library to what the user opened. A background switch must never retarget a paste.
   protected readonly promptLibraryOpen = signal<{
@@ -1046,6 +1052,7 @@ export class App {
     opencode: this.agents.openCodeInstallation(),
     antigravity: this.agents.antigravityInstallation(),
     kimi: this.agents.kimiInstallation(),
+    amp: this.agents.ampInstallation(),
     pi: this.agents.piInstallation(),
     grok: this.agents.grokInstallation(),
   }));
@@ -1672,6 +1679,9 @@ export class App {
       case 'kimi':
         this.openKimiLaunch();
         break;
+      case 'amp':
+        this.openAmpLaunch();
+        break;
       case 'shell':
         await this.createTerminal('shell');
         break;
@@ -2025,6 +2035,57 @@ export class App {
     this.selectedTerminalDirectory.set(null);
   }
 
+  protected openAmpLaunch(): void {
+    this.agentMenuOpen.set(false);
+    const workingDirectory = this.state.activeWorkspace()?.projectPath;
+    if (!workingDirectory) return;
+    this.selectedTerminalDirectory.set(workingDirectory);
+    this.ampLaunchOpen.set(true);
+    if (!this.agents.ampInstallation()?.healthy) void this.agents.detectAmp();
+  }
+
+  protected async launchAmp(value: AmpLaunchDialogValue): Promise<void> {
+    const workspace = this.state.activeWorkspace();
+    const workingDirectory = this.selectedTerminalDirectory();
+    if (!workspace || !workingDirectory || this.launchingAmp()) return;
+
+    const terminalId = createId();
+    this.launchingAmp.set(true);
+    try {
+      await this.assertAgentAvailable('amp');
+      const { name, ...options } = value;
+      const launch = await this.agents.prepareAmpLaunch({
+        ...options,
+        terminalId,
+        workspaceId: workspace.id,
+      });
+      const terminal = this.state.createTerminal(
+        {
+          id: terminalId,
+          agentType: 'amp',
+          name: name || undefined,
+          command: launch.command,
+          model: value.model || AGENT_LABELS.amp,
+          workingDirectory,
+        },
+        workspace.id,
+      );
+      if (!terminal) throw new Error(this.i18n.t('taskFlow.error.workspaceClosed'));
+      this.closeAmpLaunch();
+      this.revealCreatedTerminal(terminal.id);
+      this.showToast(this.i18n.t('terminal.started', { name: terminal.name }));
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'attention');
+    } finally {
+      this.launchingAmp.set(false);
+    }
+  }
+
+  protected closeAmpLaunch(): void {
+    this.ampLaunchOpen.set(false);
+    this.selectedTerminalDirectory.set(null);
+  }
+
   protected openKimiLaunch(): void {
     this.agentMenuOpen.set(false);
     const workingDirectory = this.state.activeWorkspace()?.projectPath;
@@ -2304,6 +2365,19 @@ export class App {
     }
   }
 
+  private launchingFor(agent: NativeAgentType) {
+    return {
+      claude: this.launchingClaude,
+      codex: this.launchingCodex,
+      opencode: this.launchingOpenCode,
+      pi: this.launchingPi,
+      grok: this.launchingGrok,
+      antigravity: this.launchingAntigravity,
+      kimi: this.launchingKimi,
+      amp: this.launchingAmp,
+    }[agent];
+  }
+
   protected readonly resumeFromCenter = (value: ResumeSessionValue) => this.resumeAgent(value);
 
   protected async resumeAgent(value: ResumeSessionValue): Promise<boolean> {
@@ -2311,20 +2385,7 @@ export class App {
     const { session } = value;
     const sourceAgent = session.agentType;
     const targetAgent = value.targetAgentType ?? sourceAgent;
-    const launching =
-      targetAgent === 'claude'
-        ? this.launchingClaude
-        : targetAgent === 'codex'
-          ? this.launchingCodex
-          : targetAgent === 'pi'
-            ? this.launchingPi
-            : targetAgent === 'grok'
-              ? this.launchingGrok
-              : targetAgent === 'antigravity'
-                ? this.launchingAntigravity
-                : targetAgent === 'kimi'
-                  ? this.launchingKimi
-                  : this.launchingOpenCode;
+    const launching = this.launchingFor(targetAgent);
     if (!workspace || launching()) {
       return false;
     }
@@ -2390,6 +2451,9 @@ export class App {
           reason: source ? 'terminal_handoff' : isCrossAgent ? 'cross_agent' : 'account_switch',
           language: this.i18n.activeLanguage(),
         });
+        if (history && sourceAgent === 'amp' && !handoff.hasTranscript && !handoff.hasScrollback) {
+          throw new Error(this.i18n.t('launch.ampExportFailed'));
+        }
       }
 
       const nativeResumeSessionId = usesContextHandoff ? undefined : history?.nativeSessionId;
@@ -2461,24 +2525,31 @@ export class App {
                       autoConfirm: value.autoConfirm,
                       initialPrompt,
                     })
-                  : targetAgent === 'kimi'
-                    ? await this.agents.prepareKimiLaunch({
+                  : targetAgent === 'amp'
+                    ? await this.agents.prepareAmpLaunch({
                         terminalId,
                         workspaceId: workspace.id,
                         sessionId: nativeResumeSessionId,
                         model: value.model,
-                        accountProfileId: targetAccountId,
-                        autoConfirm: value.autoConfirm,
                       })
-                    : await this.agents.prepareOpenCodeLaunch({
-                      terminalId,
-                      workspaceId: workspace.id,
-                      sessionId: nativeResumeSessionId,
-                      model: value.model,
-                      accountProfileId: targetAccountId,
-                      autoConfirm: value.autoConfirm,
-                      initialPrompt,
-                    });
+                    : targetAgent === 'kimi'
+                      ? await this.agents.prepareKimiLaunch({
+                          terminalId,
+                          workspaceId: workspace.id,
+                          sessionId: nativeResumeSessionId,
+                          model: value.model,
+                          accountProfileId: targetAccountId,
+                          autoConfirm: value.autoConfirm,
+                        })
+                      : await this.agents.prepareOpenCodeLaunch({
+                          terminalId,
+                          workspaceId: workspace.id,
+                          sessionId: nativeResumeSessionId,
+                          model: value.model,
+                          accountProfileId: targetAccountId,
+                          autoConfirm: value.autoConfirm,
+                          initialPrompt,
+                        });
 
       const resolvedModelLabel =
         value.model ||
@@ -2488,17 +2559,7 @@ export class App {
         (!isCrossAgent ? value.session.modelName : undefined) ||
         (targetAgent === 'claude'
           ? 'Claude Sonnet'
-          : targetAgent === 'codex'
-            ? this.i18n.t('terminal.defaultCodexModel')
-            : targetAgent === 'pi'
-              ? 'Pi Agent'
-              : targetAgent === 'grok'
-                ? 'Grok Build'
-                : targetAgent === 'antigravity'
-                  ? ANTIGRAVITY_DEFAULT_MODEL
-                  : targetAgent === 'kimi'
-                    ? KIMI_DEFAULT_MODEL
-                    : OPENCODE_DEFAULT_MODEL);
+          : defaultModelLabel(targetAgent, (key) => this.i18n.t(key)));
 
       const terminal = this.state.createTerminal(
         {
@@ -2522,7 +2583,7 @@ export class App {
             sourceLabel: AGENT_LABELS[sourceAgent] ?? sourceAgent,
             targetLabel: AGENT_LABELS[targetAgent] ?? targetAgent,
           });
-        } else if (targetAgent !== 'grok' && targetAgent !== 'pi') {
+        } else if (targetAgent !== 'grok' && targetAgent !== 'pi' && targetAgent !== 'amp') {
           this.armStartupDialogs(terminal.id);
         }
         this.revealCreatedTerminal(terminal.id);
@@ -2824,8 +2885,10 @@ export class App {
     if (!this.todos.stopExecution(taskId) || !task) return;
     if (terminalId) {
       this.agentStartup.cancel(terminalId);
-      await this.writeToTerminal(terminalId, AGENT_INTERRUPT_SEQUENCE);
-      this.recordInterruptStatus(terminalId);
+      const interrupt =
+        task.agentType === 'amp' ? AMP_INTERRUPT_SEQUENCE : AGENT_INTERRUPT_SEQUENCE;
+      await this.writeToTerminal(terminalId, interrupt);
+      this.recordInterruptStatus(terminalId, interrupt);
     }
     this.showToast(this.i18n.t('taskFlow.toast.stopped', { title: task.title }));
   }
@@ -2837,10 +2900,10 @@ export class App {
    * instead — but only for keys typed into it, which this one was not. The panel's own rule is
    * applied here, so both ways of interrupting end in the same status.
    */
-  private recordInterruptStatus(terminalId: string): void {
+  private recordInterruptStatus(terminalId: string, interrupt: string): void {
     const terminal = this.findTerminal(terminalId)?.terminal;
     if (!terminal) return;
-    const status = new TerminalInputStatusTracker().statusAfterInput(AGENT_INTERRUPT_SEQUENCE, {
+    const status = new TerminalInputStatusTracker().statusAfterInput(interrupt, {
       agentType: terminal.agentType,
       status: terminal.status,
       // Esc is never read as an answer to a dialog, so the screen does not need reading.
@@ -3211,17 +3274,19 @@ export class App {
                       workspaceId: workspace.id,
                       accountProfileId,
                     })
-                  : agentType === 'kimi'
-                    ? await this.agents.prepareKimiLaunch({
-                        terminalId,
-                        workspaceId: workspace.id,
-                        accountProfileId,
-                      })
-                    : await this.agents.prepareGrokLaunch({
-                        terminalId,
-                        workspaceId: workspace.id,
-                        accountProfileId,
-                      });
+                  : agentType === 'amp'
+                    ? await this.agents.prepareAmpLaunch({ terminalId, workspaceId: workspace.id })
+                    : agentType === 'kimi'
+                      ? await this.agents.prepareKimiLaunch({
+                          terminalId,
+                          workspaceId: workspace.id,
+                          accountProfileId,
+                        })
+                      : await this.agents.prepareGrokLaunch({
+                          terminalId,
+                          workspaceId: workspace.id,
+                          accountProfileId,
+                        });
 
       const modelLabel =
         (defaultProfile
@@ -3229,17 +3294,7 @@ export class App {
           : undefined) ||
         (agentType === 'claude'
           ? 'Claude Sonnet'
-          : agentType === 'codex'
-            ? this.i18n.t('terminal.defaultCodexModel')
-            : agentType === 'pi'
-              ? 'Pi Agent'
-              : agentType === 'grok'
-                ? 'Grok Build'
-                : agentType === 'antigravity'
-                  ? ANTIGRAVITY_DEFAULT_MODEL
-                  : agentType === 'kimi'
-                    ? KIMI_DEFAULT_MODEL
-                    : OPENCODE_DEFAULT_MODEL);
+          : defaultModelLabel(agentType, (key) => this.i18n.t(key)));
 
       const agentLabel = AGENT_LABELS[agentType] ?? agentType;
       const terminal = this.state.createTerminal({
@@ -4618,15 +4673,7 @@ export class App {
   /** Opens the switcher scoped to one terminal, preselecting its agent type. */
   protected openSingleModelSwitch(terminalId: string): void {
     const terminal = this.state.activeWorkspace()?.terminals.find((item) => item.id === terminalId);
-    if (
-      !terminal ||
-      terminal.agentType === 'shell' ||
-      terminal.agentType === 'opencode' ||
-      terminal.agentType === 'grok' ||
-      terminal.agentType === 'pi' ||
-      terminal.agentType === 'antigravity' ||
-      terminal.agentType === 'kimi'
-    ) {
+    if (!terminal || (terminal.agentType !== 'claude' && terminal.agentType !== 'codex')) {
       return;
     }
     this.modelSwitchTerminalId.set(terminalId);
@@ -4671,18 +4718,7 @@ export class App {
       return;
     }
     const agentType = terminal.agentType;
-    const agentLaunching =
-      agentType === 'claude'
-        ? this.launchingClaude
-        : agentType === 'codex'
-          ? this.launchingCodex
-          : agentType === 'opencode'
-            ? this.launchingOpenCode
-            : agentType === 'pi'
-              ? this.launchingPi
-              : agentType === 'kimi'
-                ? this.launchingKimi
-                : this.launchingGrok;
+    const agentLaunching = this.launchingFor(agentType);
     if (agentLaunching()) {
       return;
     }
@@ -4874,15 +4910,7 @@ export class App {
   protected async switchBatchModels(request: BatchRequest): Promise<void> {
     if (!this.batchModelAgent() || this.batchProgress() || this.remoteConnection.readOnly()) return;
     const { agent, model, profileId } = request;
-    const launching = {
-      claude: this.launchingClaude,
-      codex: this.launchingCodex,
-      opencode: this.launchingOpenCode,
-      pi: this.launchingPi,
-      grok: this.launchingGrok,
-      antigravity: this.launchingAntigravity,
-      kimi: this.launchingKimi,
-    }[agent];
+    const launching = this.launchingFor(agent);
     if (!launching || launching()) return;
     const profile =
       profileId && profileId !== CLI_NATIVE_PROFILE_ID
@@ -4977,9 +5005,11 @@ export class App {
     const oldProfile = runningProfile(terminal, profiles);
     const missingProfile =
       terminal.profileId && terminal.profileId !== CLI_NATIVE_PROFILE_ID && !oldProfile;
+    // Amp's --model argument is only supported when starting a new thread.
     const resume =
-      (agent === 'claude' || agent === 'codex') &&
-      (missingProfile || !this.sameModelBackend(agent, oldProfile, profile))
+      agent === 'amp' ||
+      ((agent === 'claude' || agent === 'codex') &&
+        (missingProfile || !this.sameModelBackend(agent, oldProfile, profile)))
         ? undefined
         : sourceSession;
     let prompt: string | undefined;
@@ -5099,7 +5129,7 @@ export class App {
         sourceLabel: AGENT_LABELS[agent],
         targetLabel: AGENT_LABELS[agent],
       });
-    } else if (agent !== 'grok' && agent !== 'pi') {
+    } else if (agent !== 'grok' && agent !== 'pi' && agent !== 'amp') {
       this.armStartupDialogs(id);
     }
     return true;
@@ -5390,6 +5420,7 @@ export class App {
     this.closeGrokLaunch();
     this.closePiLaunch();
     this.closeAntigravityLaunch();
+    this.closeAmpLaunch();
     this.settingsInitialCliAgent.set(agentType);
     this.openSettings('cli');
   }
@@ -5733,6 +5764,7 @@ export class App {
       this.agents.detectPi(),
       this.agents.detectAntigravity(),
       this.agents.detectKimi(),
+      this.agents.detectAmp(),
     ]);
     this.showToast(this.i18n.t('agent.detectionComplete'));
   }
@@ -5852,7 +5884,7 @@ export class App {
     const isPi = task.agentType === 'pi';
     const isAntigravity = task.agentType === 'antigravity';
     const isKimi = task.agentType === 'kimi';
-    const usesOwnModel = isOpenCode || isGrok || isPi || isAntigravity || isKimi;
+    const usesOwnModel = task.agentType !== 'claude' && task.agentType !== 'codex';
     const profile = this.agents.modelProfiles().find((item) => item.id === task.profileId);
     if (!workspace || workspace.id !== task.workspaceId || !workingDirectory) {
       const message = this.i18n.t('taskFlow.error.workingDirectoryMissing');
@@ -5875,19 +5907,15 @@ export class App {
       return;
     }
 
-    const accountProfileId = isAntigravity
-      ? undefined
-      : resolveAccountProfileId(
-          this.agents.accountProfiles(),
-          task.agentType as AccountAgentType,
-          task.accountProfileId,
-        );
+    const accountProfileId = isAccountAgentType(task.agentType)
+      ? resolveAccountProfileId(this.agents.accountProfiles(), task.agentType, task.accountProfileId)
+      : undefined;
 
     this.busyTodoTaskId.set(task.id);
     const terminalId = createId();
     const nativeSessionId = isGrok ? (sessionId ?? createId()) : sessionId;
     try {
-      await this.assertTodoAgentAvailable(task.agentType);
+      await this.assertAgentAvailable(task.agentType);
       const reclaim: BackgroundReclaim =
         task.agentType === 'claude'
           ? await this.reclaimBackgroundSession(sessionId)
@@ -5929,35 +5957,43 @@ export class App {
                   sessionId,
                   model: task.modelName || undefined,
                 })
-              : isKimi
-                ? await this.agents.prepareKimiLaunch({
+              : task.agentType === 'amp'
+                ? await this.agents.prepareAmpLaunch({
                     terminalId,
                     workspaceId: workspace.id,
                     sessionId,
-                    model: task.modelName || undefined,
-                    accountProfileId,
+                    model:
+                      task.modelName === AGENT_LABELS.amp ? undefined : task.modelName || undefined,
                   })
-                : task.agentType === 'codex'
-                ? await this.agents.prepareCodexLaunch({
-                    terminalId,
-                    workspaceId: workspace.id,
-                    sessionId,
-                    model: task.modelName || profileModel(profile!, 'codex'),
-                    profileId: profile!.id,
-                    accountProfileId,
-                    mcpProfileIds: task.mcpProfileIds,
-                  })
-                : await this.agents.prepareLaunch({
-                    terminalId,
-                    workspaceId: workspace.id,
-                    sessionId,
-                    model: task.modelName || undefined,
-                    profileId: profile!.id,
-                    accountProfileId,
-                    mcpProfileIds: task.mcpProfileIds,
-                    forkSession: reclaim.forkSession,
-                    attachShortId: reclaim.attachShortId,
-                  });
+                : isKimi
+                  ? await this.agents.prepareKimiLaunch({
+                      terminalId,
+                      workspaceId: workspace.id,
+                      sessionId,
+                      model: task.modelName || undefined,
+                      accountProfileId,
+                    })
+                  : task.agentType === 'codex'
+                    ? await this.agents.prepareCodexLaunch({
+                        terminalId,
+                        workspaceId: workspace.id,
+                        sessionId,
+                        model: task.modelName || profileModel(profile!, 'codex'),
+                        profileId: profile!.id,
+                        accountProfileId,
+                        mcpProfileIds: task.mcpProfileIds,
+                      })
+                    : await this.agents.prepareLaunch({
+                        terminalId,
+                        workspaceId: workspace.id,
+                        sessionId,
+                        model: task.modelName || undefined,
+                        profileId: profile!.id,
+                        accountProfileId,
+                        mcpProfileIds: task.mcpProfileIds,
+                        forkSession: reclaim.forkSession,
+                        attachShortId: reclaim.attachShortId,
+                      });
       const terminal = this.state.createTerminal(
         {
           id: terminalId,
@@ -5965,16 +6001,7 @@ export class App {
           name: this.i18n.t('taskFlow.terminalName', { title: task.title }),
           command: launch.command,
           model: usesOwnModel
-            ? task.modelName ||
-              (isPi
-                ? 'Pi Agent'
-                : isGrok
-                  ? 'Grok Build'
-                  : isAntigravity
-                    ? ANTIGRAVITY_DEFAULT_MODEL
-                    : isKimi
-                      ? KIMI_DEFAULT_MODEL
-                      : OPENCODE_DEFAULT_MODEL)
+            ? task.modelName || defaultModelLabel(task.agentType, (key) => this.i18n.t(key))
             : task.modelName || profileModel(profile!, task.agentType as AgentProtocol),
           nativeSessionId,
           workingDirectory,
@@ -6069,7 +6096,7 @@ export class App {
     }
   }
 
-  private async assertTodoAgentAvailable(agentType: TodoTask['agentType']): Promise<void> {
+  private async assertAgentAvailable(agentType: TodoTask['agentType']): Promise<void> {
     if (!hasBackend()) return;
     if (agentType === 'claude') {
       if (!this.agents.installation()) await this.agents.detectClaude();
@@ -6107,6 +6134,14 @@ export class App {
       const installation = this.agents.antigravityInstallation();
       if (!installation?.healthy) {
         throw new Error(installation?.diagnostic ?? this.i18n.t('common.antigravityNotDetected'));
+      }
+      return;
+    }
+    if (agentType === 'amp') {
+      if (!this.agents.ampInstallation()) await this.agents.detectAmp();
+      const installation = this.agents.ampInstallation();
+      if (!installation?.healthy) {
+        throw new Error(installation?.diagnostic ?? this.i18n.t('common.ampNotDetected'));
       }
       return;
     }
@@ -6182,6 +6217,7 @@ export class App {
         (event) =>
           event.terminalId === terminal.id &&
           event.agentType === terminal.agentType &&
+          matchesAgentRuntime(event, terminal.runtimeRevision) &&
           Boolean(event.nativeSessionId?.trim()),
       )
       ?.nativeSessionId?.trim();
@@ -6216,7 +6252,7 @@ export class App {
       if (located) {
         this.rememberPromptDraft(located.workspace, located.terminal, prompt);
       }
-      if (targetAgent !== 'grok' && targetAgent !== 'pi') {
+      if (targetAgent !== 'grok' && targetAgent !== 'pi' && targetAgent !== 'amp') {
         this.armStartupDialogs(terminalId);
       }
       return;
@@ -6233,8 +6269,10 @@ export class App {
     prompt: string,
     labels: { sourceLabel: string; targetLabel: string },
   ): void {
-    const isOpenCode = this.findTerminal(terminalId)?.terminal.agentType === 'opencode';
+    const agent = this.findTerminal(terminalId)?.terminal.agentType;
+    const isOpenCode = agent === 'opencode';
     this.agentStartup.arm(terminalId, {
+      startupError: agent === 'amp' ? (frame) => this.ampStartupMessage(frame) : undefined,
       confirm: (writes) => this.writeTerminalSequence(terminalId, writes),
       submit: async () => {
         const located = this.findTerminal(terminalId);
@@ -6269,8 +6307,10 @@ export class App {
   }
 
   private armTodoPrompt(terminalId: string, taskId: string, prompt: string): void {
-    const isOpenCode = this.findTerminal(terminalId)?.terminal.agentType === 'opencode';
+    const agent = this.findTerminal(terminalId)?.terminal.agentType;
+    const isOpenCode = agent === 'opencode';
     this.agentStartup.arm(terminalId, {
+      startupError: agent === 'amp' ? (frame) => this.ampStartupMessage(frame) : undefined,
       confirm: (writes) => this.writeTerminalSequence(terminalId, writes),
       submit: () => this.submitTodoPrompt(taskId, terminalId, prompt),
       shouldRetryAfterSubmit: isOpenCode
@@ -6326,11 +6366,23 @@ export class App {
     void this.promptAssets.setDraft(workspace, terminal, content).catch(() => undefined);
   }
 
-  private deliverTerminalPrompt(
+  private ampStartupMessage(frame: string): string | undefined {
+    const key = ampStartupError(frame);
+    return key && this.i18n.t(key);
+  }
+
+  private async deliverTerminalPrompt(
     terminalId: string,
     content: string,
     submit: boolean,
   ): Promise<void> {
+    // Reused terminals can already be waiting for login before a task is assigned.
+    const terminal = this.findTerminal(terminalId)?.terminal;
+    if (terminal?.agentType === 'amp' && !terminal.nativeSessionId) {
+      const output = await this.terminalGateway.readScreenPreview(terminalId);
+      const message = this.ampStartupMessage(normalizeStartupFrame('', output ?? ''));
+      if (message) throw new Error(message);
+    }
     return this.writeTerminalSequence(terminalId, terminalPromptWrites(content, submit));
   }
 
@@ -6546,6 +6598,7 @@ export class App {
     await this.refreshRestoredNativeModelLaunches('pi');
     await this.refreshRestoredNativeModelLaunches('antigravity');
     await this.refreshRestoredNativeModelLaunches('kimi');
+    await this.refreshRestoredNativeModelLaunches('amp');
     this.mountWorkspace(this.state.activeWorkspace()?.id);
     const recoveredDraft = this.state.activeTerminal()
       ? this.promptAssets.draftForTerminal(this.state.activeTerminal()!.id)
@@ -6953,7 +7006,7 @@ export class App {
   }
 
   private async refreshRestoredNativeModelLaunches(
-    agentType: 'grok' | 'pi' | 'antigravity' | 'kimi',
+    agentType: 'grok' | 'pi' | 'antigravity' | 'kimi' | 'amp',
   ): Promise<void> {
     const agentName = AGENT_LABELS[agentType];
     const restored = this.state.workspaces().flatMap((workspace) =>
@@ -6970,14 +7023,17 @@ export class App {
         const task = this.todos
           .tasksFor(workspaceId)
           .find((item) => item.terminalId === terminal.id);
+        // Restarting a persisted terminal increments its revision before the launch is rebuilt.
+        const previousRevision = Math.max(0, (terminal.runtimeRevision ?? 0) - 1);
         const latestEventSessionId =
-          agentType === 'antigravity'
+          agentType === 'antigravity' || agentType === 'amp'
             ? this.agents
                 .events()
                 .find(
                   (event) =>
                     event.terminalId === terminal.id &&
-                    event.agentType === 'antigravity' &&
+                    event.agentType === agentType &&
+                    matchesAgentRuntime(event, previousRevision) &&
                     event.nativeSessionId?.trim(),
                 )?.nativeSessionId
             : undefined;
@@ -7013,16 +7069,18 @@ export class App {
                   workingDirectory: terminal.workingDirectory,
                   autoConfirm: terminal.autoConfirm,
                 })
-              : agentType === 'kimi'
-                ? await this.agents.prepareKimiLaunch({
-                    ...request,
-                    accountProfileId: terminal.accountProfileId,
-                    autoConfirm: terminal.autoConfirm,
-                  })
-                : await this.agents.prepareGrokLaunch({
-                  ...request,
-                  autoConfirm: terminal.autoConfirm,
-                });
+              : agentType === 'amp'
+                ? await this.agents.prepareAmpLaunch({ ...request, continueLast: false })
+                : agentType === 'kimi'
+                  ? await this.agents.prepareKimiLaunch({
+                      ...request,
+                      accountProfileId: terminal.accountProfileId,
+                      autoConfirm: terminal.autoConfirm,
+                    })
+                  : await this.agents.prepareGrokLaunch({
+                      ...request,
+                      autoConfirm: terminal.autoConfirm,
+                    });
         if (
           !this.state.updateRestoredTerminalLaunch(terminal.id, launch.command, {
             model: terminal.model,

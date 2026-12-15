@@ -28,6 +28,7 @@ class AgentServiceStub {
   });
   readonly antigravityInstallation = signal<AgentInstallation | null>(null);
   readonly kimiInstallation = signal<AgentInstallation | null>(null);
+  readonly ampInstallation = signal<AgentInstallation | null>(null);
   readonly detectionStates = signal<Partial<Record<ManagedAgentType, AgentDetectionState>>>({
     antigravity: { status: 'error', message: 'Probe timed out' },
   });

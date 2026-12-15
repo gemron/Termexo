@@ -61,7 +61,11 @@ import { IconComponent } from '../shared/icon/icon';
 
         <div class="installation-line" [class.unavailable]="!installation()?.healthy">
           <i></i>
-          <span>{{ installation()?.diagnostic ?? detecting() }}</span>
+          <span
+            [attr.id]="blockedByInstallation() ? 'launch-blocked-reason' : null"
+            [attr.role]="blockedByInstallation() ? 'status' : null"
+            >{{ installation()?.diagnostic ?? detecting() }}</span
+          >
           @if (offersInstall()) {
             <button type="button" class="install-link" (click)="installRequested.emit()">
               {{ 'launch.install' | t }}
@@ -99,7 +103,7 @@ import { IconComponent } from '../shared/icon/icon';
         </label>
         <ng-content />
 
-        @if (!canLaunch() && blockedReason()) {
+        @if (!canLaunch() && blockedReason() && !blockedByInstallation()) {
           <p class="launch-blocked-reason" id="launch-blocked-reason" role="status">
             {{ blockedReason() }}
           </p>
@@ -147,6 +151,13 @@ export class LaunchDialogShellComponent {
   readonly launching = input(false);
   /** Visible next to the action as well as on its tooltip, including for touch and keyboard users. */
   readonly blockedReason = input('');
+  /** Use the installation banner itself as the accessible reason when the text is identical. */
+  protected readonly blockedByInstallation = computed(
+    () =>
+      !this.canLaunch() &&
+      !!this.blockedReason() &&
+      this.blockedReason() === (this.installation()?.diagnostic ?? this.detecting()),
+  );
   readonly launched = output<void>();
   readonly cancelled = output<void>();
   /** Asks the workbench for the installer, which is the only way out of a missing CLI. */

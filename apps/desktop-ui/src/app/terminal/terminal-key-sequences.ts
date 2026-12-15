@@ -10,6 +10,7 @@ export const REVERSE_TAB_SEQUENCE = '\x1b[Z';
  * resumable — unlike Ctrl+C, which quits the CLI.
  */
 export const AGENT_INTERRUPT_SEQUENCE = '\x1b';
+export const AMP_INTERRUPT_SEQUENCE = '\x1b\x1b';
 
 /** The four arrow keys in both forms; the application form is the one DECCKM selects. */
 const CURSOR_KEY_SEQUENCES = {
@@ -34,6 +35,7 @@ export function cursorKeySequences(
 /** A key on the touch keypad, which stands in for the keys a phone keyboard does not have. */
 export type QuickKey =
   | 'escape'
+  | 'doubleEscape'
   | 'tab'
   | 'shiftTab'
   | 'backspace'
@@ -41,6 +43,7 @@ export type QuickKey =
   | 'ctrlC'
   | 'ctrlO'
   | 'ctrlR'
+  | 'ctrlS'
   | 'ctrlT'
   | 'ctrlP'
   | 'ctrlL'

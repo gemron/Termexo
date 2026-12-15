@@ -215,7 +215,7 @@
         },
         "agentType": {
           "type": "string",
-          "enum": ["claude", "codex", "opencode", "pi", "grok", "antigravity", "kimi"]
+          "enum": ["claude", "codex", "opencode", "pi", "grok", "antigravity", "kimi", "amp"]
         },
         "profileId": {
           "type": "string"
@@ -293,7 +293,7 @@
         },
         "agentType": {
           "type": "string",
-          "enum": ["claude", "codex", "opencode", "pi", "grok", "antigravity", "kimi"]
+          "enum": ["claude", "codex", "opencode", "pi", "grok", "antigravity", "kimi", "amp"]
         },
         "profileId": {
           "type": "string"

@@ -80,6 +80,7 @@ const AGENT_PRESENTATIONS: readonly AgentPresentation[] = [
     shortName: 'Kimi',
     icon: AGENT_ICONS.kimi,
   },
+  { agentType: 'amp', name: 'Amp CLI', shortName: 'Amp', icon: AGENT_ICONS.amp },
 ];
 
 const AGENT_FILTERS: readonly SessionAgentFilter[] = [
@@ -641,6 +642,7 @@ export class SessionCenterDialogComponent {
   readonly piInstallation = input<AgentInstallation | null>(null);
   readonly antigravityInstallation = input<AgentInstallation | null>(null);
   readonly kimiInstallation = input<AgentInstallation | null>(null);
+  readonly ampInstallation = input<AgentInstallation | null>(null);
   readonly sessions = input<AgentSession[]>([]);
   readonly profiles = input<ModelProfile[]>([]);
   readonly mcpProfiles = input<McpProfile[]>([]);
@@ -685,6 +687,7 @@ export class SessionCenterDialogComponent {
       grok: this.grokInstallation(),
       antigravity: this.antigravityInstallation(),
       kimi: this.kimiInstallation(),
+      amp: this.ampInstallation(),
     }),
   );
   protected readonly hasAnyHealthyAgent = computed(() =>
@@ -1017,6 +1020,8 @@ export class SessionCenterDialogComponent {
         return this.antigravityInstallation();
       case 'kimi':
         return this.kimiInstallation();
+      case 'amp':
+        return this.ampInstallation();
     }
   }
 

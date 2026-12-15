@@ -78,6 +78,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
   'grok',
   'antigravity',
   'kimi',
+  'amp',
 ];
 
 @Component({
@@ -187,7 +188,9 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
           <div class="resume-field">
             <label>
               <span class="field-label">{{ 'sessionResume.modelLabel' | t }}</span>
-              @if (isProfileAgent()) {
+              @if (resumeAmpThread()) {
+                <span class="field-hint">{{ 'launch.ampModelLocked' | t }}</span>
+              } @else if (isProfileAgent()) {
                 <select
                   class="select select-bordered select-sm"
                   data-testid="resume-model-select"
@@ -233,7 +236,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
                   class="input input-bordered input-sm"
                   data-testid="resume-model-input"
                   [disabled]="busy()"
-                  [placeholder]="'sessionResume.modelPlaceholder' | t"
+                  [placeholder]="(targetAgent() === 'amp' ? 'launch.ampModelHelp' : 'sessionResume.modelPlaceholder') | t"
                   [ngModel]="freeformModel()"
                   (ngModelChange)="freeformModel.set($event)"
                 />
@@ -288,22 +291,24 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
             </div>
           }
 
-          <div class="auto-confirm-section">
-            <label class="auto-confirm-card" [class.enabled]="autoConfirm()" [class.disabled]="busy()">
-              <span class="auto-confirm-copy">
-                <strong>{{ 'launch.autoConfirm' | t }}</strong>
-                <small>{{ 'launch.autoConfirmHelp' | t }}</small>
-              </span>
-              <input
-                type="checkbox"
-                class="switch-input"
-                data-testid="resume-auto-confirm"
-                [disabled]="busy()"
-                [ngModel]="autoConfirm()"
-                (ngModelChange)="autoConfirm.set($event)"
-              />
-            </label>
-          </div>
+          @if (targetAgent() !== 'amp') {
+            <div class="auto-confirm-section">
+              <label class="auto-confirm-card" [class.enabled]="autoConfirm()" [class.disabled]="busy()">
+                <span class="auto-confirm-copy">
+                  <strong>{{ 'launch.autoConfirm' | t }}</strong>
+                  <small>{{ 'launch.autoConfirmHelp' | t }}</small>
+                </span>
+                <input
+                  type="checkbox"
+                  class="switch-input"
+                  data-testid="resume-auto-confirm"
+                  [disabled]="busy()"
+                  [ngModel]="autoConfirm()"
+                  (ngModelChange)="autoConfirm.set($event)"
+                />
+              </label>
+            </div>
+          }
 
           <div class="strategy-banner" [attr.data-mode]="resumeStrategy()">
             <span class="strategy-icon">
@@ -1097,6 +1102,10 @@ export class SessionResumeDialogComponent {
     return 'native';
   });
 
+  protected readonly resumeAmpThread = computed(
+    () => this.targetAgent() === 'amp' && this.resumeStrategy() === 'native',
+  );
+
   protected readonly strategyIcon = computed(() => {
     const mode = this.resumeStrategy();
     if (mode === 'cross_agent' || mode === 'terminal_handoff') return 'sparkles';
@@ -1290,7 +1299,7 @@ export class SessionResumeDialogComponent {
     const sess = this.session();
     const target = this.targetAgent();
     const accountId = this.supportsAccounts() ? this.resolvedAccountProfileId() || undefined : undefined;
-    const autoConfirm = this.autoConfirm() || undefined;
+    const autoConfirm = target === 'amp' ? undefined : this.autoConfirm() || undefined;
 
     if (target === 'claude' || target === 'codex') {
       const choice = this.profileChoice();
@@ -1313,7 +1322,7 @@ export class SessionResumeDialogComponent {
       session: sess,
       targetAgentType: target,
       accountProfileId: accountId,
-      model: this.freeformModel().trim() || undefined,
+      model: this.resumeAmpThread() ? undefined : this.freeformModel().trim() || undefined,
       autoConfirm,
     });
   }

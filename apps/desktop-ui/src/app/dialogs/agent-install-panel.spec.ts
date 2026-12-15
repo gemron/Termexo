@@ -61,6 +61,7 @@ describe('AgentInstallPanelComponent', () => {
     grok: signal(installed('grok')),
     antigravity: signal(installed('antigravity')),
     kimi: signal(installed('kimi')),
+    amp: signal(installed('amp')),
   };
   const agents = {
     installation: states.claude,
@@ -70,6 +71,7 @@ describe('AgentInstallPanelComponent', () => {
     grokInstallation: states.grok,
     antigravityInstallation: states.antigravity,
     kimiInstallation: states.kimi,
+    ampInstallation: states.amp,
     detectionStates: () =>
       Object.fromEntries(Object.keys(states).map((type) => [type, { status: 'complete' }])),
     previewCliOperation: vi.fn(),

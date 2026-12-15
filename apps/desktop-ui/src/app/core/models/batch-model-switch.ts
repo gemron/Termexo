@@ -55,6 +55,7 @@ export function defaultModelLabel(agent: NativeAgentType, t: (key: string) => st
       return ANTIGRAVITY_DEFAULT_MODEL;
     case 'kimi':
       return KIMI_DEFAULT_MODEL;
+    case 'amp':
     case 'pi':
     case 'grok':
       return AGENT_LABELS[agent];

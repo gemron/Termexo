@@ -44,6 +44,8 @@ export function prepareModelLaunch(
       return agents.preparePiLaunch(account);
     case 'kimi':
       return agents.prepareKimiLaunch(options);
+    case 'amp':
+      return agents.prepareAmpLaunch(shared);
     case 'grok':
       return agents.prepareGrokLaunch(options);
   }

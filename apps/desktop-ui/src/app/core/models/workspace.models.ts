@@ -6,6 +6,7 @@ export type AgentType =
   | 'grok'
   | 'antigravity'
   | 'kimi'
+  | 'amp'
   | 'shell';
 
 /**
@@ -208,6 +209,7 @@ export const AGENT_ICONS: Record<AgentType, string> = {
   pi: 'brand-pi',
   antigravity: 'brand-antigravity',
   kimi: 'brand-kimi',
+  amp: 'brand-amp',
   /** A plain shell is not a product and has no mark of its own. */
   shell: 'terminal',
 };
@@ -220,5 +222,6 @@ export const AGENT_LABELS: Record<AgentType, string> = {
   pi: 'Pi Agent',
   antigravity: 'Antigravity',
   kimi: 'Kimi Code',
+  amp: 'Amp CLI',
   shell: 'Shell',
 };

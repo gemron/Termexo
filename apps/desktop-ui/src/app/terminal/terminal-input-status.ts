@@ -1,5 +1,5 @@
 import type { AgentType, TerminalStatus } from '../core/models/workspace.models';
-import { AGENT_INTERRUPT_SEQUENCE } from './terminal-key-sequences';
+import { AGENT_INTERRUPT_SEQUENCE, AMP_INTERRUPT_SEQUENCE } from './terminal-key-sequences';
 
 /**
  * The status a keystroke moves a terminal to, for the moments an agent reports nothing itself.
@@ -149,6 +149,9 @@ export class TerminalInputStatusTracker {
 
   private resolveStatus(data: string, context: TerminalInputContext): TerminalStatus | null {
     const { agentType, status } = context;
+    if (agentType === 'amp' && data === AMP_INTERRUPT_SEQUENCE) {
+      return INTERRUPTIBLE_STATUSES.has(status) ? 'IDLE' : null;
+    }
     if (!KEY_TRACKED_AGENTS.has(agentType)) {
       return isSubmission(data) ? submittedStatus(agentType) : null;
     }

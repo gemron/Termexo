@@ -1,12 +1,12 @@
-# 用 MCP 操控六种 Agent：Termexo 使用说明
+# 用 MCP 操控 Termexo 中的 Agent
 
-本说明以 Termexo v0.11.0 为准；本地 MCP 功能从 v0.10.10 开始提供。简明上手步骤也收录在[官网中文使用说明](https://www.termexo.com/guide.html#ai-control)和[英文使用说明](https://www.termexo.com/guide.en.html#ai-control)，两份指南均提供 PDF。
+本地 MCP 功能从 v0.10.10 开始提供。简明上手步骤也收录在[官网中文使用说明](https://www.termexo.com/guide.html#ai-control)和[英文使用说明](https://www.termexo.com/guide.en.html#ai-control)，两份指南均提供 PDF。
 
 **MCP 是 AI 与 Termexo 之间的连接。连好以后，你可以让一个 AI 操作另一个 Agent 的终端：查找终端、发送提示词、提交回车，再读取实际回复。你用日常语言提出要求，不用写代码，也不用记工具名。**
 
 例如，对已经连接 MCP 的 Codex 说「给当前工作区的 OpenCode 发一句 hi，提交回车并读取回复」，它就能通过 Termexo 完成这段终端操作。整个过程仍在你看得见、能随时接手的工作台里。
 
-## 六种 Agent，分别能做什么？
+## 各 Agent 支持的操作
 
 | Agent | 从 Termexo 启动时自动连接 MCP | 操作已运行的终端：发指令、提交、读回复 | 通过任务看板创建并执行 Agent 任务 |
 | --- | --- | --- | --- |
@@ -15,11 +15,12 @@
 | OpenCode | 支持 | 支持 | 支持 |
 | Pi Agent | 支持 | 支持 | 支持 |
 | Grok Build | 支持 | 支持 | 支持 |
+| Amp CLI | 支持 | 支持 | 支持，先在 Amp 中登录 |
 | Antigravity CLI | 支持 | 支持 | 暂不支持；先在工作台中启动终端 |
 
 **发起操作的 AI 要连接 Termexo MCP 并获准使用相应工具；目标 Agent 要运行在 Termexo 的终端中。** 终端交互按实际终端 ID 操作，因此可以让 Codex 给 Claude Code 发任务，也可以让 Claude Code 读取 OpenCode 的回复。普通 Shell 也可以创建、发送命令和读取输出。
 
-自动接入、已有终端交互和任务执行是不同能力。`terminal_create` 创建的是 Shell 终端；要启动由 Termexo 管理账号、模型和提示词的 Agent 任务，使用支持前五种 Agent 的任务工具。已有联调结果与测试范围见[真实联调记录](./mcp-live-test.md)。
+自动接入、已有终端交互和任务执行是不同能力。`terminal_create` 用于创建 Shell 终端。要启动 Agent 任务，请使用任务工具。使用 Amp 时将 `agentType` 设为 `amp`，可在 `modelName` 填写 `high` 等模式或 `provider/model` 格式的模型 ID。登录状态和工具审批由 Amp 管理。已有联调结果与测试范围见[真实联调记录](./mcp-live-test.md)。
 
 项目常用操作的「识别 → 审核 → 确认保存」流程，以及代码、图片、文档和网页的只读预览工具，见[项目工具说明](./project-tools.md)。这些工具使用终端权限，AI 不能确认保存建议或编辑预览文件。
 
@@ -123,7 +124,7 @@ Claude Code、Codex、Grok Build 和 Antigravity 的已有终端可以用同样�
 
 ## 自动连接 Agent
 
-支持 Claude Code、Codex、OpenCode、Pi Agent、Grok Build 和 Antigravity CLI。六种 Agent 的新会话和历史会话重新启动都在实际创建终端进程时接入；前五种 Agent 的任务执行及恢复也使用这一流程。服务未启用或取消自动连接时不会注入。
+新建会话、恢复历史会话以及从任务看板启动 Agent 时，Termexo 都在创建终端进程时接入 MCP。服务未启用或取消自动连接时不会注入。
 
 自动连接的服务名是 `termexo-desktop`，使用 Termexo 自带的 stdio 桥接程序连接本机 HTTP 服务。桥接程序每次请求读取当前端口和系统凭据，因此更新端口或令牌后仍可使用；生成的 Agent 配置和启动命令不包含令牌。访问范围仍由 MCP 设置控制，Agent 自身的工具审批仍生效。
 
@@ -133,6 +134,7 @@ Claude Code、Codex、Grok Build 和 Antigravity 的已有终端可以用同样�
 | Codex | 本次启动追加 `-c mcp_servers.termexo-desktop=…`，保留其他 MCP 和模型配置 |
 | OpenCode | 合并到本次启动的 `OPENCODE_CONFIG_CONTENT`，保留插件及其他 MCP；分别使用 V1 的 `mcp` 和 V2 的 `mcp.servers` 格式 |
 | Grok Build | 合并到当前 `GROK_HOME`（默认 `~/.grok`）的 `config.toml`，保留已有条目和注释 |
+| Amp CLI | 通过本次启动的 `--mcp-config` 传入 Termexo 服务配置，由 Amp 与已有 MCP 服务合并 |
 | Antigravity CLI | 合并到 `~/.gemini/config/mcp_config.json`，保留其他服务 |
 
 Grok 和 Antigravity 没有适用的单次启动 MCP 覆盖选项，因此在首次启动时写入用户配置；同一配置下在 Termexo 外启动的客户端也能看到该条目。关闭自动连接或关闭服务并应用后，Termexo 移除自己添加的条目。已经存在的同名自定义条目及无效配置不会被覆盖，启动时会提示错误。[Grok MCP 配置文档](https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/07-mcp-servers.md)和 [Antigravity MCP 文档](https://antigravity.google/docs/mcp)说明了它们的配置格式和位置。

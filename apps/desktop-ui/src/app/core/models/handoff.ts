@@ -12,6 +12,7 @@ const NATIVE_AGENT_TYPES: readonly NativeAgentType[] = [
   'grok',
   'antigravity',
   'kimi',
+  'amp',
 ];
 
 export interface GitContext {

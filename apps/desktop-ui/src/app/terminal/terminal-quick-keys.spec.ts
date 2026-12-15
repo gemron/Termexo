@@ -59,6 +59,16 @@ describe('TerminalQuickKeysComponent', () => {
     expect(button('escape')?.textContent).toContain('Interrupt / back');
   });
 
+  it('keeps navigation and Amp interruption separate on touch devices', () => {
+    const received: QuickKey[] = [];
+    fixture.componentInstance.keyPressed.subscribe((key) => received.push(key));
+    selectAgent('amp');
+    open();
+    for (const key of ['ctrlO', 'ctrlS', 'escape', 'doubleEscape'] as const) button(key)!.click();
+    expect(received).toEqual(['ctrlO', 'ctrlS', 'escape', 'doubleEscape']);
+    expect(button('ctrlC')).toBeNull();
+  });
+
   it('provides OpenCode leader keys and emits each press once without closing the pad', () => {
     const received: QuickKey[] = [];
     fixture.componentInstance.keyPressed.subscribe((key) => received.push(key));

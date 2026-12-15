@@ -94,6 +94,7 @@ describe('matchesBatchChoice', () => {
     grok: AGENT_LABELS.grok,
     antigravity: ANTIGRAVITY_DEFAULT_MODEL,
     kimi: KIMI_DEFAULT_MODEL,
+    amp: 'Amp CLI',
   };
   const translations: Record<string, string> = {
     'terminal.defaultClaudeModel': labels.claude,

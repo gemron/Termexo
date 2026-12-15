@@ -8,7 +8,8 @@ export type NativeAgentType =
   | 'pi'
   | 'grok'
   | 'antigravity'
-  | 'kimi';
+  | 'kimi'
+  | 'amp';
 
 /**
  * The agents Termexo can install and upgrade itself.
@@ -23,7 +24,8 @@ export type ManagedAgentType =
   | 'pi'
   | 'grok'
   | 'antigravity'
-  | 'kimi';
+  | 'kimi'
+  | 'amp';
 
 export type CliInstaller = 'npm' | 'script';
 
@@ -45,6 +47,7 @@ export const MANAGED_AGENT_INSTALLERS: Record<ManagedAgentType, readonly CliInst
   pi: ['npm'],
   antigravity: ['script'],
   kimi: ['npm', 'script'],
+  amp: ['npm'],
 };
 export type AccountAgentType = 'claude' | 'codex' | 'opencode' | 'pi' | 'grok' | 'kimi';
 
@@ -105,6 +108,11 @@ export interface AgentEvent {
   eventType: string;
   detail: Record<string, unknown>;
   createdAt: number;
+}
+
+/** Amp can launch a fresh thread in the same terminal when the model changes. */
+export function matchesAgentRuntime(event: AgentEvent, revision = 0): boolean {
+  return event.agentType !== 'amp' || (event.detail?.['runtime_revision'] ?? 0) === revision;
 }
 
 /**
@@ -333,6 +341,15 @@ export interface GrokLaunchRequest {
   accountProfileId?: string;
   continueLast?: boolean;
   autoConfirm?: boolean;
+}
+
+export interface AmpLaunchRequest {
+  terminalId: string;
+  workspaceId?: string;
+  sessionId?: string;
+  model?: string;
+  continueLast?: boolean;
+  pickThread?: boolean;
 }
 
 export interface KimiLaunchRequest {

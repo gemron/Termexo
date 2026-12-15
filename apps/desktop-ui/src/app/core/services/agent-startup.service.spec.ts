@@ -6,6 +6,7 @@ import {
   AGENT_STARTUP_SETTLE_FLOOR_MS,
   AGENT_STARTUP_TIMEOUT_MS,
   OPENCODE_FOCUS_RETRY_DELAY_MS,
+  ampStartupError,
   isOpenCodeComposerIdle,
 } from '../models/agent-startup';
 import { AgentStartupService } from './agent-startup.service';
@@ -49,6 +50,30 @@ function trace() {
 describe('AgentStartupService', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it('does not automatically accept an Amp picker or paste into a failed thread', () => {
+    expect(ampStartupError(UNKNOWN_PICKER)).toBe('launch.ampWaiting');
+    expect(ampStartupError('Error: thread T-unknown not found')).toBe('launch.ampStartFailed');
+    expect(ampStartupError('No API key found. Starting login flow...')).toBe('launch.ampLoginRequired');
+  });
+
+  it('cancels an Amp delivery when login appears across PTY chunks, including the deadline', async () => {
+    const service = new AgentStartupService();
+    const handlers = trace();
+    service.arm('amp', { ...handlers, startupError: ampStartupError });
+    service.ingest('amp', 'Would you like to log ');
+    service.markRuntimeStarted('amp');
+    service.ingest('amp', 'in to ' + ESCAPE + '[1mAmp' + ESCAPE + '[0m? [(y)es, (n)o]: ');
+    await vi.advanceTimersByTimeAsync(AGENT_STARTUP_TIMEOUT_MS + 1);
+    expect(handlers.onFailed).toHaveBeenCalledWith('launch.ampLoginRequired');
+    expect(handlers.calls).toEqual([]);
+    expect(service.awaitingTerminalIds()).toEqual([]);
+    service.arm('amp', { ...handlers, startupError: ampStartupError });
+    service.markRuntimeStarted('amp');
+    service.ingest('amp', READY_PROMPT);
+    await vi.advanceTimersByTimeAsync(AGENT_STARTUP_QUIET_MS);
+    expect(handlers.calls).toEqual(['submit']);
+  });
 
   it('answers the folder trust dialog before handing over the prompt', async () => {
     const service = new AgentStartupService();

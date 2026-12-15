@@ -1062,6 +1062,7 @@
                     [grokAvailable]="agents.grokInstallation()?.healthy ?? false"
                     [piAvailable]="agents.piInstallation()?.healthy ?? false"
                     [kimiAvailable]="agents.kimiInstallation()?.healthy ?? false"
+                    [ampAvailable]="agents.ampInstallation()?.healthy ?? false"
                     [busyTaskId]="busyTodoTaskId()"
                     [awaitingTerminalIds]="agentStartup.awaitingTerminalIds()"
                     (executionRequested)="executeTodoTask($event)"
@@ -1113,6 +1114,7 @@
                   [piInstallation]="agents.piInstallation()"
                   [antigravityInstallation]="agents.antigravityInstallation()"
                   [kimiInstallation]="agents.kimiInstallation()"
+                  [ampInstallation]="agents.ampInstallation()"
                   [sessions]="agents.sessions()"
                   [profiles]="agents.modelProfiles()"
                   [mcpProfiles]="agents.mcpProfiles()"
@@ -1120,7 +1122,7 @@
                   [projectPath]="state.activeWorkspace()?.projectPath ?? ''"
                   [busy]="
                     agents.busy() || launchingClaude() || launchingCodex() || launchingOpenCode() || launchingPi() ||
-                    launchingAntigravity() || launchingGrok() || launchingKimi()
+                    launchingAntigravity() || launchingGrok() || launchingKimi() || launchingAmp()
                   "
                   [error]="agents.error()"
                   [sessionLaunchProfiles]="sessionLaunchProfiles"
@@ -1643,6 +1645,21 @@
   }
 }
 
+@defer (when ampLaunchOpen()) {
+  @if (ampLaunchOpen()) {
+    <app-amp-launch-dialog
+      [installation]="agents.ampInstallation()"
+      [workingDirectory]="selectedTerminalDirectory() ?? ''"
+      [launching]="launchingAmp()"
+      (launched)="launchAmp($event)"
+      (cancelled)="closeAmpLaunch()"
+      (installRequested)="installAgent('amp')"
+      (directoryEdited)="selectedTerminalDirectory.set($event)"
+      (directoryChangeRequested)="changeLaunchDirectory()"
+    />
+  }
+}
+
 @defer (when remoteHostsOpen()) {
   @if (remoteHostsOpen()) {
     <app-remote-hosts-dialog (cancelled)="remoteHostsOpen.set(false)" />
@@ -1733,6 +1750,7 @@
       [piInstallation]="agents.piInstallation()"
       [antigravityInstallation]="agents.antigravityInstallation()"
       [kimiInstallation]="agents.kimiInstallation()"
+      [ampInstallation]="agents.ampInstallation()"
       [modelProfiles]="agents.modelProfiles()"
       [mcpProfiles]="agents.mcpProfiles()"
       [networkProfiles]="agents.networkProfiles()"

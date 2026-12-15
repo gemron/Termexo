@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use crate::account;
 use crate::agent::{
     antigravity_settings, AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession,
-    AntigravityAdapter, AntigravityLaunchOptions, AntigravityModel,
+    AmpAdapter, AmpLaunchOptions, AntigravityAdapter, AntigravityLaunchOptions, AntigravityModel,
     ClaudeBackgroundSession, ClaudeCodeAdapter, ClaudeLaunchOptions, CodexCliAdapter,
     CodexLaunchOptions, GrokBuildAdapter, GrokLaunchOptions, KimiAdapter, KimiLaunchOptions,
     OpenCodeAdapter, OpenCodeLaunchOptions, PiAdapter, PiLaunchOptions,
@@ -107,6 +107,15 @@ pub async fn detect_grok() -> Result<AgentInstallation, String> {
         GrokBuildAdapter::new()
             .detect()
             .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[crate::runtime::command]
+pub async fn detect_amp() -> Result<AgentInstallation, String> {
+    crate::runtime::async_runtime::spawn_blocking(|| {
+        AmpAdapter::new().detect().map_err(|error| error.to_string())
     })
     .await
     .map_err(|error| error.to_string())?
@@ -321,6 +330,21 @@ pub async fn scan_kimi_sessions(
 }
 
 #[crate::runtime::command(async)]
+pub fn scan_amp_sessions(
+    project_path: Option<String>,
+    database: State<'_, WorkspaceDatabase>,
+    hooks: State<'_, HookEventStore>,
+) -> Result<Vec<AgentSession>, String> {
+    let sessions = AmpAdapter::with_session_directory(hooks.amp_session_directory())
+        .list_sessions(project_path.as_deref())
+        .map_err(|error| error.to_string())?;
+    database
+        .save_agent_sessions(&sessions)
+        .map_err(|error| error.to_string())?;
+    Ok(sessions)
+}
+
+#[crate::runtime::command(async)]
 pub fn list_agent_sessions(
     database: State<'_, WorkspaceDatabase>,
 ) -> Result<Vec<AgentSession>, String> {
@@ -465,6 +489,15 @@ pub struct PrepareGrokLaunchRequest {
     pub continue_last: bool,
     #[serde(default)]
     pub auto_confirm: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrepareAmpLaunchRequest {
+    pub terminal_id: String,
+    pub workspace_id: Option<String>,
+    #[serde(flatten)]
+    pub options: AmpLaunchOptions,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1134,6 +1167,45 @@ pub fn prepare_grok_launch(
 }
 
 #[crate::runtime::command(async)]
+pub fn prepare_amp_launch(
+    request: PrepareAmpLaunchRequest,
+    database: State<'_, WorkspaceDatabase>,
+    credentials: State<'_, CredentialStore>,
+    launch_environment: State<'_, LaunchEnvironmentStore>,
+    hooks: State<'_, HookEventStore>,
+) -> Result<AgentLaunchSpec, String> {
+    let launch = AmpAdapter::new()
+        .build_launch_command(&request.options)
+        .map_err(|error| error.to_string())?;
+    let environment = amp_launch_environment(
+        &database,
+        &credentials,
+        &hooks,
+        &request.terminal_id,
+        request.workspace_id.as_deref(),
+    )?;
+    launch_environment
+        .put(request.terminal_id, environment)
+        .map_err(|error| error.to_string())?;
+    Ok(launch)
+}
+
+fn amp_launch_environment(
+    database: &WorkspaceDatabase,
+    credentials: &CredentialStore,
+    hooks: &HookEventStore,
+    terminal_id: &str,
+    workspace_id: Option<&str>,
+) -> Result<HashMap<String, String>, String> {
+    let mut environment = network_environment(database, credentials, workspace_id)?;
+    match hooks.prepare_amp_runtime(terminal_id) {
+        Ok(hook_env) => environment.extend(hook_env),
+        Err(error) => tracing::warn!(terminal_id, %error, "Amp status integration unavailable"),
+    }
+    Ok(environment)
+}
+
+#[crate::runtime::command(async)]
 pub fn prepare_kimi_launch(
     request: PrepareKimiLaunchRequest,
     database: State<'_, WorkspaceDatabase>,
@@ -1671,6 +1743,13 @@ fn relaunch_environment_with_opencode_adapter(
             );
             Ok(environment)
         }
+        "amp" => amp_launch_environment(
+            database,
+            credentials,
+            hooks,
+            request.terminal_id,
+            request.workspace_id,
+        ),
         "antigravity" => antigravity_launch_environment(
             database,
             credentials,

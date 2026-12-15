@@ -484,7 +484,8 @@ export class McpDesktopService {
       agentType === 'grok' ||
       agentType === 'pi' ||
       agentType === 'antigravity' ||
-      agentType === 'kimi';
+      agentType === 'kimi' ||
+      agentType === 'amp';
     const retainedProfile = existing?.agentType === agentType ? existing.profileId : undefined;
     const profiles = ownsModel
       ? []
