@@ -431,6 +431,7 @@ describe('TerminalGatewayService attachment', () => {
       shell: 'powershell.exe', status: 'RUNNING', model: '', branch: '', workingDirectory: 'C:/project' };
     expect(await service.start(session, 80, 24)).toMatchObject({ attached: true, cols: 100, rows: 30 });
     await service.write(session, 'command\r');
+    await expect(service.pasteImage({ ...session, agentType: 'codex' }, 0, 'png')).rejects.toThrow();
     await service.resize(session.id, 80, 24, true);
     await service.setPalette(session.id, { foreground: '#ffffff', background: '#000000' });
     await service.close(session.id);
@@ -459,6 +460,15 @@ describe('TerminalGatewayService attachment', () => {
       runtimeRevision: 3,
       agentType: 'claude',
     }) as TerminalSession;
+
+  it('routes desktop Codex images to the attached PTY without shell quoting', async () => {
+    commandHandler = vi.fn().mockResolvedValue(undefined);
+    const session = { ...startableSession(), agentType: 'codex' as const };
+    await service.pasteImage(session, 3, 'iVBORw0KGgo=');
+    expect(commandHandler).toHaveBeenCalledExactlyOnceWith('paste_terminal_image', {
+      terminalId: session.id, runtimeRevision: 3, imageBase64: 'iVBORw0KGgo=', shellArgument: false,
+    });
+  });
 
   it('reports whether the backend adopted a PTY that was already running', async () => {
     commandHandler = () => Promise.resolve({ attached: true, cols: 120, rows: 30 });

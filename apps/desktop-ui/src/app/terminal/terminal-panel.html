@@ -277,7 +277,7 @@
       [disabled]="mobileInputDisabled()"
       [sendText]="sendMobileText"
       [sendRaw]="sendMobileRaw"
-      [pasteImage]="remoteOutput ? pasteRemoteImage : null"
+      [pasteImage]="remoteOutput ? pasteTerminalImage : null"
       (focusout)="refitAfterMobileInputBlur()"
       (quickKey)="sendQuickKey($event)"
     />

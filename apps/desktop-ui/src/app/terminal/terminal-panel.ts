@@ -240,7 +240,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   private replayChunksActive = false;
   private pendingLiveAfterReplay: string[] = [];
   private compositionAnchor?: TerminalCompositionAnchor;
-  private readonly windowsDesktop = runtimeMode() === 'desktop' && /\bWindows\b/.test(navigator.userAgent);
+  private readonly desktop = runtimeMode() === 'desktop';
+  private readonly windowsDesktop = this.desktop && /\bWindows\b/.test(navigator.userAgent);
   private compositionActive = false;
   private readonly runtimeReadyState = signal(false);
   private get runtimeReady(): boolean {
@@ -594,7 +595,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     this.zone.runOutsideAngular(() => {
       this.terminal.open(terminalContainer);
       const textarea = this.terminal.textarea;
-      if (textarea && runtimeMode() === 'desktop' && /\bLinux\b/.test(navigator.userAgent)) {
+      if (textarea && this.desktop && /\bLinux\b/.test(navigator.userAgent)) {
         this.destroyRef.onDestroy(installWebKitIme(textarea, (text) => this.terminal.input(text)));
       }
     });
@@ -631,10 +632,8 @@ export class TerminalPanelComponent implements AfterViewInit {
     terminalContainer.addEventListener('compositionend', this.endComposition);
     terminalContainer.addEventListener('focusin', this.prepareComposition);
     terminalContainer.addEventListener('focusin', this.claimOnFocus);
-    if (this.remoteOutput) {
-      // Observe the browser paste before xterm consumes its plain text representation.
-      terminalContainer.addEventListener('paste', this.handleBrowserPaste, true);
-    }
+    // Capture images before xterm consumes the clipboard's plain text representation.
+    terminalContainer.addEventListener('paste', this.handleBrowserPaste, true);
     // Focus alone misses the case where this view never lost it — returning to a window that was
     // already focused fires nothing — so any desktop press in the terminal claims it too. Touch
     // views skip raw pointerdown claiming so scrolling to read never triggers a resize fight.
@@ -1522,12 +1521,13 @@ export class TerminalPanelComponent implements AfterViewInit {
       return false;
     }
     if (terminalPasteShortcut(event, this.remoteOutput)) {
-      // Native paste supplies the clipboard payload even on remote pages using HTTP.
-      if (this.remoteOutput && !event.repeat) return false;
+      // Let the WebView deliver both image and text formats in a single paste event.
+      // macOS binds native paste to Cmd+V, so Ctrl+V there needs an explicit clipboard read.
+      const codexPaste = this.isDesktopCodex() && event.ctrlKey && !event.shiftKey;
+      const nativePaste = this.remoteOutput || (codexPaste && !/Macintosh/.test(navigator.userAgent));
+      if (nativePaste && !event.repeat) return false;
       event.preventDefault();
-      if (!event.repeat) {
-        void this.pasteFromClipboard();
-      }
+      if (!event.repeat) void this.pasteFromClipboard(codexPaste);
       return false;
     }
     const sequence = terminalKeySequence(event);
@@ -1782,7 +1782,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     }
   }
 
-  protected readonly canOpenDirectory = runtimeMode() === 'desktop';
+  protected readonly canOpenDirectory = this.desktop;
 
   /**
    * Handles right-click as copy-or-paste, the convention terminals on Windows follow.
@@ -1800,10 +1800,12 @@ export class TerminalPanelComponent implements AfterViewInit {
     void this.pasteFromClipboard();
   };
 
-  /**
-   * A remote keyboard or browser menu paste exposes the image and text in the same event.
-   */
+  private isDesktopCodex(): boolean {
+    return this.desktop && this.session().agentType === 'codex' && !this.session().accountLogin;
+  }
+
   private readonly handleBrowserPaste = (event: ClipboardEvent): void => {
+    if (!this.remoteOutput && !this.isDesktopCodex()) return;
     if (!event.clipboardData || event.defaultPrevented) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -1811,11 +1813,13 @@ export class TerminalPanelComponent implements AfterViewInit {
 
     const image = clipboardImage(event.clipboardData);
     const text = event.clipboardData.getData('text/plain');
-    const paste = image ? this.pasteRemoteImage(image) : text ? this.gateway.write(this.session(), text) : null;
+    const paste = image
+      ? this.pasteTerminalImage(image)
+      : text ? this.gateway.write(this.session(), text) : null;
     void paste?.catch((error) => this.reportClipboardFailure('paste', error));
   };
 
-  protected readonly pasteRemoteImage = async (image: Blob): Promise<void> => {
+  protected readonly pasteTerminalImage = async (image: Blob): Promise<void> => {
     const revision = this.attachedRevision;
     if (
       !this.runtimeReady || revision === null || this.readOnly() ||
@@ -1831,8 +1835,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       const encoded = await encodeClipboardImage(image, (percent) =>
         this.imageUpload.set({ phase: 'reading', percent }),
       );
-      // The host acknowledges the WebSocket command after receiving and inserting the image.
-      // It reports no intermediate byte counts, so this phase is indeterminate.
+      // Neither transport reports progress while the host stages and inserts the image.
       this.imageUpload.set({ phase: 'sending', percent: null });
       await this.gateway.pasteImage(session, revision, encoded);
     } finally {
@@ -1840,14 +1843,14 @@ export class TerminalPanelComponent implements AfterViewInit {
     }
   };
 
-  /** Desktop shortcuts and the terminal's quick right-click paste use clipboard APIs directly. */
-  private async pasteFromClipboard(): Promise<void> {
+  /** Shortcuts without a native paste event and right-click paste read the clipboard directly. */
+  private async pasteFromClipboard(readImage = this.remoteOutput): Promise<void> {
     if (this.readOnly() || isFinishedCommonAction(this.session())) return;
     try {
-      if (this.remoteOutput) {
+      if (readImage) {
         const image = await readBrowserClipboardImage();
         if (image) {
-          await this.pasteRemoteImage(image);
+          await this.pasteTerminalImage(image);
           return;
         }
       }

@@ -15,10 +15,11 @@ const writeText = vi.fn();
 interface ClipboardHandlers {
   terminal: Terminal;
   replayGate: TerminalReplayGate;
+  initializeRuntime(): Promise<void>;
   runtimeReady: boolean;
   attachedRevision: number | null;
   imageUpload(): { phase: string; percent: number | null } | null;
-  pasteRemoteImage(image: Blob): Promise<void>;
+  pasteTerminalImage(image: Blob): Promise<void>;
   handleCustomKey(event: KeyboardEvent): boolean;
   handleBrowserPaste(event: ClipboardEvent): void;
   handleContextMenu(event: MouseEvent): void;
@@ -35,6 +36,7 @@ describe('terminal clipboard interactions', () => {
     id: 'paste-terminal',
     name: 'PowerShell',
     agentType: 'shell',
+    runtimeRevision: 5,
     status: 'IDLE',
     shell: 'powershell.exe',
     workingDirectory: 'C:\\',
@@ -63,49 +65,108 @@ describe('terminal clipboard interactions', () => {
         { provide: PtyBackendService, useValue: { backend: signal(null) } },
       ],
     });
-    // Exercise the actual handlers without opening a GPU-backed terminal or starting a PTY.
-    TestBed.overrideComponent(TerminalPanelComponent, { set: { template: '' } });
-    vi.spyOn(TerminalPanelComponent.prototype, 'ngAfterViewInit').mockImplementation(
-      () => undefined,
-    );
+    // Open xterm so the capture listener competes with its real textarea paste handler.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addListener() {},
+      removeListener() {},
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    vi.stubGlobal('ResizeObserver', class {
+      observe() {}
+      disconnect() {}
+    });
+    TestBed.overrideComponent(TerminalPanelComponent, {
+      set: { template: '<div #terminal></div>' },
+    });
     await TestBed.compileComponents();
     TestBed.inject(I18nService).setPreference('en');
-    fixture = TestBed.createComponent(TerminalPanelComponent);
-    fixture.componentRef.setInput('session', session);
-    handlers = fixture.componentInstance as unknown as ClipboardHandlers;
-    fixture.detectChanges();
+    openPanel(session);
   });
 
   afterEach(() => {
     fixture?.destroy();
-    handlers?.terminal.dispose();
+    vi.unstubAllGlobals();
     delete (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];
     document.querySelectorAll('meta[name="termexo-remote"]').forEach((element) => element.remove());
     vi.restoreAllMocks();
   });
 
+  function openPanel(input: TerminalSession) {
+    fixture?.destroy();
+    fixture = TestBed.createComponent(TerminalPanelComponent);
+    fixture.componentRef.setInput('session', input);
+    fixture.componentRef.setInput('visible', false);
+    handlers = fixture.componentInstance as unknown as ClipboardHandlers;
+    vi.spyOn(handlers, 'initializeRuntime').mockResolvedValue(undefined);
+    fixture.detectChanges();
+    handlers.attachedRevision = input.runtimeRevision ?? 0;
+    handlers.runtimeReady = true;
+  }
+
   function openRemoteTerminal() {
-    fixture.destroy();
-    handlers.terminal.dispose();
     const marker = document.createElement('meta');
     marker.name = 'termexo-remote';
     marker.content = JSON.stringify({ version: '0.21.3', secure: false });
     document.head.append(marker);
-    fixture = TestBed.createComponent(TerminalPanelComponent);
-    fixture.componentRef.setInput('session', session);
-    handlers = fixture.componentInstance as unknown as ClipboardHandlers;
-    fixture.detectChanges();
-    handlers.attachedRevision = 5;
-    handlers.runtimeReady = true;
+    openPanel(session);
   }
 
   function browserPaste(text: string, files: File[] = []): ClipboardEvent {
-    const event = new Event('paste', { cancelable: true }) as ClipboardEvent;
+    const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
     Object.defineProperty(event, 'clipboardData', {
       value: { files, items: [], getData: () => text },
     });
     return event;
   }
+
+  const codex: TerminalSession = { ...session, agentType: 'codex', runtimeRevision: 3 };
+
+  it('pastes the desktop Codex image once without also sending its text or Enter', async () => {
+    openPanel(codex);
+    const textarea = handlers.terminal.textarea!;
+    const key = { key: 'v', ctrlKey: true, bubbles: true, cancelable: true };
+    expect(textarea.dispatchEvent(new KeyboardEvent('keydown', key))).toBe(true);
+    expect(textarea.dispatchEvent(new KeyboardEvent('keydown', { ...key, repeat: true }))).toBe(false);
+    const image = new File(['fixture'], 'image.png', { type: 'image/png' });
+    expect(textarea.dispatchEvent(browserPaste('fallback text', [image]))).toBe(false);
+    await vi.waitFor(() => expect(pasteImage).toHaveBeenCalledExactlyOnceWith(codex, 3, btoa('fixture')));
+    expect(readText).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('keeps desktop Codex text paste intact and consumes it before xterm', () => {
+    openPanel(codex);
+    const text = '  first\r\nsecond\t ';
+    expect(handlers.terminal.textarea!.dispatchEvent(browserPaste(text))).toBe(false);
+    expect(write).toHaveBeenCalledExactlyOnceWith(codex, text);
+    expect(pasteImage).not.toHaveBeenCalled();
+  });
+
+  it('reads the Codex image explicitly when Ctrl+V is not the system paste shortcut', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh');
+    const image = new Blob(['fixture'], { type: 'image/png' });
+    const read = vi.fn().mockResolvedValue([{ types: [image.type], getType: async () => image }]);
+    vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { read } } }));
+    openPanel(codex);
+    const key = new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, cancelable: true });
+    expect(handlers.terminal.textarea!.dispatchEvent(key)).toBe(false);
+    await vi.waitFor(() => expect(pasteImage).toHaveBeenCalledExactlyOnceWith(codex, 3, btoa('fixture')));
+    expect(readText).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('keeps the native text shortcut for desktop Codex account login', async () => {
+    const login = { ...codex, accountLogin: true };
+    openPanel(login);
+    const key = new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, cancelable: true });
+    expect(handlers.terminal.textarea!.dispatchEvent(key)).toBe(false);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    expect(readText).toHaveBeenCalledOnce();
+    expect(pasteImage).not.toHaveBeenCalled();
+  });
 
   it('lets the browser supply a remote Ctrl+V or Cmd+V paste and sends only the image', async () => {
     openRemoteTerminal();
@@ -131,7 +192,7 @@ describe('terminal clipboard interactions', () => {
   it('clears the image upload progress when the host rejects the image', async () => {
     openRemoteTerminal();
     pasteImage.mockRejectedValueOnce(new Error('connection closed'));
-    await expect(handlers.pasteRemoteImage(new Blob(['fixture']))).rejects.toThrow('connection closed');
+    await expect(handlers.pasteTerminalImage(new Blob(['fixture']))).rejects.toThrow('connection closed');
     expect(handlers.imageUpload()).toBeNull();
   });
 

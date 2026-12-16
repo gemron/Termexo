@@ -434,8 +434,10 @@ export class TerminalGatewayService {
   }
 
   async pasteImage(session: TerminalSession, runtimeRevision: number, imageBase64: string): Promise<void> {
-    if (runtimeMode() !== 'remote' || this.remoteConnection.readOnly()) {
-      throw new Error('Image paste requires a remote control session');
+    const mode = runtimeMode();
+    const supported = mode === 'remote' || (mode === 'desktop' && session.agentType === 'codex');
+    if (!supported || this.remoteConnection.readOnly() || session.accountLogin) {
+      throw new Error('Image paste is unavailable in this terminal');
     }
     await invoke('paste_terminal_image', {
       terminalId: session.id,
