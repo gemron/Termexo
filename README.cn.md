@@ -157,7 +157,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.24.0 发布说明](docs/releases/v0.24.0.md)
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.24.1 发布说明](docs/releases/v0.24.1.md)
 
 - **邮箱提醒**。桌面端和无界面服务均可在「更多工具 → 邮箱通知」绑定邮箱。默认提醒等待输入、待审批、出错和限流，任务完成可选。
 - **手机快捷回复**。开启 HTTPS 远程访问后，点邮件中的「查看并回复」直达对应终端。一次性链接自签发起 15 分钟内有效，请勿转发。
@@ -501,6 +501,7 @@ flowchart LR
 | V0.20.1 | 代理鉴权与 npm 代理更新修复、悬浮窗分数 DPI 残影修复，以及融合式选中页签与左右侧栏美化 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.3 | 常驻托盘、后台悬浮窗和可配置的关闭窗口行为 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.9 | 会话与提示词检索、跨工作区终端切换、批量切换模型，以及从当前终端交接给其他 Agent | [发布说明](docs/releases/v0.21.9.md) |
+| V0.24.1 | 桌面端 Codex 终端支持 Ctrl+V 粘贴图片 | [发布说明](docs/releases/v0.24.1.md) |
 | V0.24.0 | Amp CLI 启动与续聊、任务看板、MCP 自动连接和跨 Agent 交接 | [发布说明](docs/releases/v0.24.0.md) |
 | V0.23.1 | 修复 Windows 桌面端豆包语音输入重复上屏 | [发布说明](docs/releases/v0.23.1.md) |
 | V0.23.0 | 邮箱通知、终端快捷回复和长提示词交接修复 | [发布说明](docs/releases/v0.23.0.md) |

@@ -2,6 +2,10 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.24.1
+
+- Press Ctrl+V in a desktop Codex terminal to paste a screenshot. If the clipboard contains both an image and text, only the image is pasted. Press Enter to send it.
+
 ## V0.24.0
 
 - **Amp CLI**. Open **New → Amp CLI** to start a thread with an optional mode or model, continue the latest thread in the current directory or pick one in Amp. Termexo can detect, install and update the CLI. Amp handles sign-in and approvals.

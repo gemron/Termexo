@@ -121,11 +121,12 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 58);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 59);
   assert.equal(chinese.at(-1)[0], 'v' + version);
   for (const guide of Object.values(guides)) {
     assert.ok(guide.includes('Amp CLI'));
     assert.ok(reference(guide).includes('Amp CLI'));
+    assert.ok(reference(guide).includes('Ctrl+V'));
     assert.ok(guide.includes('id="email"'));
     assert.ok(guide.includes('SMTP'));
     assert.ok(guide.includes('id="headless"'));
