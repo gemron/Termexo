@@ -1,31 +1,36 @@
 <section class="git-workbench">
   <header class="git-header">
-    <div class="git-title">
-      <span class="git-mark"><app-icon name="git-branch" [size]="17" /></span>
-      <div>
-        <h1>{{ 'git.title' | t }}</h1>
-        <p>{{ overview()?.root || ('git.detecting' | t) }}</p>
-      </div>
-    </div>
+    <app-git-directory
+      #locations
+      [workspaceId]="workspaceId()"
+      [projectPath]="workspace()?.projectPath ?? ''"
+      [sessionPath]="sessionPath()"
+      [root]="overview()?.available ? overview()!.root : ''"
+      [directory]="directory()"
+      [enabled]="canChoose()"
+    />
     <div class="git-header-actions">
-      <!-- The view follows the active terminal, and each terminal carries its own baseline. -->
-      @if (terminalName()) {
+      @if (terminalName() && !directory()) {
         <span class="branch-chip session-chip" [title]="'git.sessionTerminal' | t">
           <app-icon name="terminal" [size]="12" />
-          {{ terminalName() }}
+          <span>{{ terminalName() }}</span>
         </span>
       }
-      @if (overview(); as repository) {
-        <span class="branch-chip" [class.detached]="repository.detached">
+      @if (overview()?.branch) {
+        <span class="branch-chip" [class.detached]="overview()?.detached" [title]="overview()!.branch">
           <app-icon name="git-branch" [size]="12" />
-          {{ repository.branch }}
+          <span>{{ overview()!.branch }}</span>
         </span>
+      }
+      @if (active() && canChoose() && workspace() && overview()?.available && sendGitTask()) {
+        <app-git-agent [workspace]="workspace()!" [repository]="overview()!"
+          [activeTerminal]="sessionTarget()?.terminalId ?? ''" [send]="sendGitTask()!" />
       }
       <button
         type="button"
         class="refresh-button"
         [class.spinning]="refreshSpinning()"
-        [disabled]="refreshSpinning()"
+        [disabled]="refreshSpinning() || !target()"
         [title]="'git.refresh' | t"
         [attr.aria-label]="'git.refresh' | t"
         (click)="refresh()"
@@ -47,25 +52,30 @@
       <nav class="sidebar-tabs" role="group" [attr.aria-label]="'git.ui.views' | t">
         <button type="button" [class.active]="sidebarTab() === 'changes'"
           [attr.aria-pressed]="sidebarTab() === 'changes'" (click)="sidebarTab.set('changes')">
-          {{ 'git.sessionChanges' | t }}<span>{{ repository.changes.length }}</span>
+          <app-icon name="rows" [size]="14" />
+          {{ (directory() ? 'git.ui.worktree' : 'git.sessionChanges') | t }}<span>{{ repository.changes.length }}</span>
         </button>
         <button type="button" [class.active]="sidebarTab() === 'history'"
           [attr.aria-pressed]="sidebarTab() === 'history'" (click)="sidebarTab.set('history')">
-          {{ 'git.graph' | t }}
+          <app-icon name="history" [size]="14" />{{ 'git.graph' | t }}
         </button>
         <button type="button" [class.active]="sidebarTab() === 'compare'"
           [attr.aria-pressed]="sidebarTab() === 'compare'" (click)="sidebarTab.set('compare')">
-          {{ 'git.ui.compareBranches' | t }}
+          <app-icon name="git-compare" [size]="14" />{{ 'git.ui.compareBranches' | t }}
         </button>
       </nav>
     </div>
 
     <div class="git-content" [class.focused]="focusDiff()" [hidden]="sidebarTab() !== 'changes'">
+      @if (compact() && !focusDiff()) {
+        <button class="sidebar-mask" type="button" [attr.aria-label]="'git.ui.focusDiff' | t" (click)="toggleFocusDiff()"></button>
+      }
       <aside class="git-sidebar" [hidden]="focusDiff()">
         <section class="changes-panel">
           <div class="baseline-strip">
             <p class="baseline-note">
-              {{ (repository.baselineCaptured ? 'git.baselineCaptured' : 'git.noBaseline') | t }}
+              <app-icon name="git-compare" [size]="13" />
+              {{ (directory() ? 'git.ui.againstHead' : repository.baselineCaptured ? 'git.baselineCaptured' : 'git.noBaseline') | t }}
             </p>
             <button type="button" class="sidebar-close" [title]="'git.ui.focusDiff' | t"
               [attr.aria-label]="'git.ui.focusDiff' | t" (click)="toggleFocusDiff()">
@@ -76,7 +86,9 @@
             <label class="file-filter">
               <app-icon name="search" [size]="12" />
               <input
+                #fileSearch
                 type="search"
+                (keydown)="$event.key === 'Enter' && !$event.isComposing && selectFirstMatch()"
                 [value]="fileFilter()"
                 [placeholder]="'git.filterFiles' | t"
                 [attr.aria-label]="'git.filterFiles' | t"
@@ -102,8 +114,22 @@
               <app-icon [name]="treeView() ? 'rows' : 'folder'" [size]="13" />
             </button>
           </div>
+          <div class="status-filters" role="group" [attr.aria-label]="'git.ui.filterStatus' | t">
+            @for (status of statusCounts(); track status.key) {
+              <button type="button" [attr.aria-pressed]="statusFilter() === status.key"
+                [title]="('git.status' + status.key) | t"
+                [attr.aria-label]="(('git.status' + status.key) | t) + ' ' + status.count"
+                (click)="filterStatus(status.key)">
+                <b class="status-code" [attr.data-status]="status.key">{{ status.key }}</b>{{ status.count }}
+              </button>
+            }
+            @if (statusFilter()) {
+              <button type="button" class="reset-status" [title]="'git.ui.clearFilter' | t"
+                [attr.aria-label]="'git.ui.clearFilter' | t" (click)="clearFilters()"><app-icon name="x" [size]="12" /></button>
+            }
+          </div>
           <div #changeList class="change-list">
-            @if (fileFilter()) {
+            @if (fileFilter() || statusFilter()) {
               <p class="filter-results" role="status">{{ 'git.ui.matches' | t: { count: filteredChanges().length, total: repository.changes.length } }}</p>
             }
             <ng-template #fileRow let-change let-nested="nested">
@@ -112,6 +138,7 @@
                 class="change-file"
                 [class.nested]="nested"
                 [class.active]="change.path === selectedPath()"
+                [attr.aria-current]="change.path === selectedPath() ? 'true' : null"
                 [title]="changeLabel(change) + ' · ' + change.path"
                 (click)="selectFile(change)"
               >
@@ -121,7 +148,7 @@
                 <span class="file-copy">
                   <strong>{{ fileName(change.path) }}</strong>
                   @if (!nested) {
-                    <small>{{
+                    <small [title]="change.oldPath || change.path">{{ change.oldPath ? '← ' + change.oldPath :
                       change.path.includes('/')
                         ? change.path.slice(0, change.path.lastIndexOf('/'))
                         : '.'
@@ -171,10 +198,10 @@
               <div class="empty-state compact">
                 @if (repository.changes.length === 0) {
                   <app-icon name="check" [size]="20" />
-                  <strong>{{ 'git.clean' | t }}</strong>
-                  <span>{{ 'git.cleanHelp' | t }}</span>
+                  <strong>{{ (directory() ? 'git.ui.cleanTree' : 'git.clean') | t }}</strong>
                 } @else {
                   <strong>{{ 'git.noMatch' | t }}</strong>
+                  <button class="retry-button" type="button" (click)="clearFilters()">{{ 'git.ui.clearFilter' | t }}</button>
                 }
               </div>
             }
@@ -183,7 +210,7 @@
 
       </aside>
 
-      <section class="diff-panel">
+      <section class="diff-panel" [attr.inert]="compact() && !focusDiff() ? '' : null">
         <header class="diff-toolbar">
           <div class="diff-file">
             <button type="button" class="diff-option focus-toggle"
@@ -208,12 +235,12 @@
             </div>
           </div>
           <div class="diff-nav file-nav" role="group" [attr.aria-label]="'git.ui.files' | t">
-            <button type="button" [disabled]="filteredChanges().length < 2"
+            <button type="button" [disabled]="!canStepFile()"
               [title]="'git.ui.previousFile' | t" [attr.aria-label]="'git.ui.previousFile' | t" (click)="stepFile(-1)">
               <app-icon name="arrow-left" [size]="13" />
             </button>
             <span>{{ filePosition() }}</span>
-            <button type="button" [disabled]="filteredChanges().length < 2"
+            <button type="button" [disabled]="!canStepFile()"
               [title]="'git.ui.nextFile' | t" [attr.aria-label]="'git.ui.nextFile' | t" (click)="stepFile(1)">
               <app-icon name="arrow-right" [size]="13" />
             </button>
@@ -263,7 +290,7 @@
           </div>
         </header>
 
-        <div #diffViewport class="diff-viewport" [class.split]="layout() === 'split'" [class.wrap-lines]="wrapLines()">
+        <div #diffViewport class="diff-viewport" tabindex="0" [attr.aria-label]="'git.ui.fileDiff' | t" [class.split]="layout() === 'split'" [class.wrap-lines]="wrapLines()">
           @if (diffLoading()) {
             <div class="empty-state">
               <span class="loading loading-spinner loading-sm"></span>{{ 'git.loadingDiff' | t }}
@@ -283,7 +310,10 @@
             </div>
           } @else if (!selectedPath()) {
             <div class="empty-state">
-              <app-icon name="git-compare" [size]="26" /><strong>{{ 'git.selectFile' | t }}</strong>
+              <app-icon name="check" [size]="25" />
+              <strong>{{ (directory() ? 'git.ui.cleanTree' : 'git.clean') | t }}</strong>
+              <span>{{ 'git.cleanHelp' | t }}</span>
+              <button class="retry-button" type="button" (click)="sidebarTab.set('history')">{{ 'git.graph' | t }}</button>
             </div>
           } @else if (rows().length === 0) {
             <div class="empty-state">
@@ -291,7 +321,7 @@
             </div>
           } @else if (layout() === 'split') {
             <div class="split-grid">
-              <span class="split-head">{{ 'git.before' | t }}</span>
+              <span class="split-head">{{ repository.baselineCaptured ? ('git.before' | t) : 'HEAD' }}</span>
               <span class="split-head">{{ 'git.after' | t }}</span>
               @for (row of rows(); track $index) {
                 @if (row.kind === 'collapsed') {
@@ -323,7 +353,7 @@
                     [attr.data-kind]="
                       row.oldLine === undefined
                         ? 'blank'
-                        : row.oldText !== row.newText
+                        : row.kind !== 'equal'
                           ? 'removed'
                           : 'equal'
                     "
@@ -338,7 +368,7 @@
                     [attr.data-kind]="
                       row.newLine === undefined
                         ? 'blank'
-                        : row.oldText !== row.newText
+                        : row.kind !== 'equal'
                           ? 'added'
                           : 'equal'
                     "
@@ -426,6 +456,16 @@
             }
           </select>
         </label>
+        <label class="file-filter history-search">
+          <app-icon name="search" [size]="14" />
+          <input #historySearch type="search" [placeholder]="'git.ui.searchHistory' | t"
+            [attr.aria-label]="'git.ui.searchHistory' | t" [value]="historyQuery()"
+            (input)="historyQuery.set(historySearch.value)" (keydown.escape)="historyQuery.set(''); $event.stopPropagation()" />
+          @if (historyQuery()) {
+            <button type="button" class="clear-filter" [attr.aria-label]="'git.ui.clearSearch' | t"
+              (click)="historyQuery.set(''); historySearch.focus()"><app-icon name="x" [size]="12" /></button>
+          }
+        </label>
         @if (graphRows().length) {
           <small>{{ 'git.ui.loadedCommits' | t: { count: graphRows().length } }}</small>
         }
@@ -449,12 +489,12 @@
                 <span>{{ 'git.ui.commitDate' | t }}</span>
                 <span>{{ 'git.ui.commitHash' | t }}</span>
               </div>
-              @for (row of graphRows(); track row.commit.oid) {
+              @for (row of visibleCommits(); track row.commit.oid) {
                 <article class="commit-row" [class.in-session]="row.commit.inSession"
                   [class.selected]="selectedCommit()?.oid === row.commit.oid">
                   <div class="commit-rails" aria-hidden="true">
                     <svg class="commit-graph" [attr.width]="graphWidth()" [attr.height]="graphRowHeight">
-                      @for (edge of row.edges; track $index) {
+                      @for (edge of historyQuery().trim() ? [] : row.edges; track $index) {
                         <path [attr.d]="edge.path" [attr.stroke]="edge.color" />
                       }
                       <circle [attr.cx]="row.nodeX" [attr.cy]="graphNodeCenter"
@@ -483,6 +523,8 @@
                     <code>{{ copiedValue() === row.commit.oid ? '✓' : row.commit.shortOid }}</code>
                   </button>
                 </article>
+              } @empty {
+                <div class="empty-state compact" role="status">{{ 'git.ui.noHistoryMatch' | t }}</div>
               }
               @if (historyPageError()) {
                 <div class="history-pagination error" role="alert">
@@ -607,6 +649,9 @@
         <app-icon name="git-branch" [size]="26" />
         <strong>{{ 'git.ui.noRepository' | t }}</strong>
         <span>{{ repository.diagnostic }}</span>
+        @if (canChoose()) {
+          <button type="button" class="retry-button" (click)="locations.choose()">{{ 'git.ui.chooseDirectory' | t }}</button>
+        }
         <button type="button" class="retry-button" [disabled]="refreshing()" (click)="refresh()">{{ 'common.retry' | t }}</button>
       </div>
     }
@@ -616,7 +661,16 @@
       in this state and the workspace went blank.
     -->
     <div class="empty-state" [class.error]="overviewError().length > 0">
-      @if (overviewError()) {
+      @if (workspace() && !target()) {
+        <app-icon name="folder" [size]="26" />
+        <strong>{{ 'git.ui.openRepo' | t }}</strong>
+        @if (canChoose()) {
+          <div class="choose-buttons">
+            <button type="button" class="retry-button" (click)="locations.open(workspace()!.projectPath)">{{ 'git.ui.projectRoot' | t }}</button>
+            <button type="button" class="retry-button" (click)="locations.choose()">{{ 'git.ui.chooseDirectory' | t }}</button>
+          </div>
+        }
+      } @else if (overviewError()) {
         <app-icon name="triangle-alert" [size]="24" />
         <strong>{{ 'git.overviewFailed' | t }}</strong>
         <span>{{ overviewError() }}</span>

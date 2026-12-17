@@ -33,12 +33,18 @@ import {
   RepositoryOverview,
   RepositoryTarget,
   repositoryChangeStatus,
+  repositoryTargetKey,
 } from '../core/models/git.models';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { GitService } from '../core/services/git.service';
 import { writeClipboardText } from '../core/services/clipboard-text';
 import { IconComponent } from '../shared/icon/icon';
+import type { Workspace } from '../core/models/workspace.models';
+import { hasBackend } from '../core/services/tauri-runtime';
+import type { GitTask } from '../core/models/git-agent';
+import { GitAgentComponent } from './git-agent';
+import { GitDirectoryComponent } from './git-directory';
 import { GitRevisionFilesComponent } from './git-revision-files';
 
 /**
@@ -49,6 +55,7 @@ import { GitRevisionFilesComponent } from './git-revision-files';
  */
 const CHANGE_SCROLL_HEADROOM = 0.3;
 const CLIPBOARD_FEEDBACK_MS = 1500;
+const DIRECTORY_REFRESH_MS = 6_000;
 const COMPACT_GIT_WIDTH = 680;
 const GRAPH_LANE_WIDTH = 12;
 const GRAPH_CENTER = 16;
@@ -69,7 +76,7 @@ interface CommitGraphRow {
 
 @Component({
   selector: 'app-git-workbench',
-  imports: [IconComponent, GitRevisionFilesComponent, NgTemplateOutlet, TranslatePipe],
+  imports: [GitAgentComponent, GitDirectoryComponent, IconComponent, GitRevisionFilesComponent, NgTemplateOutlet, TranslatePipe],
   templateUrl: './git-workbench.html',
   styleUrl: './git-workbench.scss',
 })
@@ -80,19 +87,50 @@ export class GitWorkbenchComponent {
   private clipboardTimer?: ReturnType<typeof setTimeout>;
   private diffRequestRevision = 0;
   private loadedDiffKey = '';
+  private loadedDiffVersion?: string;
   protected readonly i18n = inject(I18nService);
 
   /** Null while the repository is being read, or while the read is reporting why it failed. */
-  readonly overview = input<RepositoryOverview | null>(null);
-  readonly target = input<RepositoryTarget | null>(null);
+  readonly sessionOverview = input<RepositoryOverview | null>(null, { alias: 'overview' });
+  readonly sessionTarget = input<RepositoryTarget | null>(null, { alias: 'target' });
+  readonly workspace = input<Workspace | null>(null);
+  readonly readOnly = input(false);
+  readonly active = input(true);
+  readonly sendGitTask = input<(task: GitTask) => Promise<void>>();
   /** Names the terminal whose start the changes are measured against. */
   readonly terminalName = input('');
-  readonly overviewError = input('');
-  readonly refreshing = input(false);
+  readonly sessionError = input('', { alias: 'overviewError' });
+  readonly sessionRefreshing = input(false, { alias: 'refreshing' });
   readonly refreshRequested = output<void>();
 
-  /** Both outlive this component, which is destroyed whenever another view is opened. */
-  protected readonly selectedPath = this.git.selectedPath;
+  protected readonly workspaceId = computed(() => this.workspace()?.id ?? this.sessionTarget()?.workspaceId ?? '');
+  protected readonly canChoose = computed(() => !!this.workspaceId() && !this.readOnly() && hasBackend());
+  protected readonly directory = computed(() => this.canChoose() ? this.git.directoryFor(this.workspaceId()) : null);
+  protected readonly sessionPath = computed(() => {
+    const terminal = this.sessionTarget()?.terminalId;
+    return this.sessionOverview()?.root ||
+      this.workspace()?.terminals.find((item) => item.id === terminal)?.workingDirectory || '';
+  });
+  protected readonly target = computed<RepositoryTarget | null>(() => {
+    const directory = this.directory();
+    return directory ? { workspaceId: this.workspaceId(), directory } : this.sessionTarget();
+  });
+  private readonly sourceKey = computed(() =>
+    repositoryTargetKey(this.target()) + ':' + this.git.sessionNavigationRevision(),
+  );
+  // An independent reader prevents late results from one folder replacing the next folder,
+  // and keeps the terminal's current file and status panel intact.
+  private readonly reader = computed(() => this.directory() ? this.git.readerFor(this.workspaceId()) : this.git);
+  protected readonly overview = computed(() =>
+    this.directory() ? this.reader().overview() : this.sessionOverview(),
+  );
+  protected readonly overviewError = computed(() =>
+    this.directory() ? this.reader().error() : this.sessionError(),
+  );
+  protected readonly refreshing = computed(() =>
+    this.directory() ? this.reader().loading() : this.sessionRefreshing(),
+  );
+  protected readonly selectedPath = computed(() => this.reader().selectedPath());
   protected readonly layout = this.git.diffLayout;
   protected readonly diff = signal<RepositoryDiff | null>(null);
   protected readonly diffLoading = signal(false);
@@ -131,25 +169,55 @@ export class GitWorkbenchComponent {
     return { added, removed };
   });
   /** Narrows the change list by path; the diff of a filtered-out selection stays open. */
-  protected readonly fileFilter = signal('');
+  protected readonly fileFilter = linkedSignal({ source: this.sourceKey, computation: () => '' });
+  protected readonly statusFilter = linkedSignal({
+    source: this.sourceKey,
+    computation: (): string => '',
+  });
+  protected readonly statusCounts = computed(() => {
+    const counts = new Map<string, number>();
+    for (const change of this.overview()?.changes ?? []) {
+      const key = repositoryChangeStatus(change);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const keys = ['M', 'A', 'D', 'R', 'U'].filter((key) => counts.has(key) || this.statusFilter() === key);
+    return keys.map((key) => ({ key, count: counts.get(key) ?? 0 }));
+  });
+  private readonly fileSearch = viewChild<ElementRef<HTMLInputElement>>('fileSearch');
   protected readonly treeView = signal(false);
-  private readonly collapsedDirs = signal<ReadonlySet<string>>(new Set());
+  private readonly collapsedDirs = linkedSignal({
+    source: this.sourceKey,
+    computation: (): ReadonlySet<string> => new Set(),
+  });
   protected readonly copiedValue = signal('');
   protected readonly copyError = signal('');
-  protected readonly sidebarTab = signal<'changes' | 'history' | 'compare'>('changes');
+  protected readonly sidebarTab = linkedSignal({
+    source: this.git.sessionNavigationRevision,
+    computation: (): 'changes' | 'history' | 'compare' => 'changes',
+  });
   private readonly historyVisible = computed(() => this.sidebarTab() !== 'changes');
-  private readonly compact = signal(false);
-  private readonly focusPreference = signal<boolean | null>(null);
+  protected readonly compact = signal(false);
+  private readonly focusPreference = linkedSignal({
+    source: () => [this.compact(), this.git.sessionNavigationRevision()], computation: (): boolean | null => null,
+  });
   protected readonly focusDiff = computed(() => this.focusPreference() ?? this.compact());
-  protected readonly wrapLines = signal(false);
+  protected readonly wrapLines = linkedSignal(() => this.compact());
   private readonly changeList = viewChild<ElementRef<HTMLElement>>('changeList');
 
   protected readonly filteredChanges = computed(() => {
     const query = this.fileFilter().trim().toLowerCase();
     const changes = this.overview()?.changes ?? [];
-    return query ? changes.filter((change) => change.path.toLowerCase().includes(query)) : changes;
+    const status = this.statusFilter();
+    return changes.filter((change) =>
+      (!status || repositoryChangeStatus(change) === status) &&
+      (!query || change.path.toLowerCase().includes(query) || change.oldPath?.toLowerCase().includes(query)),
+    );
   });
 
+  protected readonly canStepFile = computed(() => {
+    const files = this.filteredChanges();
+    return files.length > 1 || (files.length === 1 && files[0].path !== this.selectedPath());
+  });
   protected readonly filePosition = computed(() => {
     const files = this.filteredChanges();
     const index = files.findIndex((change) => change.path === this.selectedPath());
@@ -162,7 +230,9 @@ export class GitWorkbenchComponent {
     for (const change of this.filteredChanges()) {
       const slash = change.path.lastIndexOf('/');
       const dir = slash < 0 ? '' : change.path.slice(0, slash);
-      groups.set(dir, [...(groups.get(dir) ?? []), change]);
+      const group = groups.get(dir);
+      if (group) group.push(change);
+      else groups.set(dir, [change]);
     }
     const collapsed = this.collapsedDirs();
     return [...groups.entries()]
@@ -174,7 +244,7 @@ export class GitWorkbenchComponent {
     const overview = this.overview();
     const target = this.target();
     return overview?.available && target
-      ? `${overview.root}:${target.workspaceId}:${target.terminalId}:${target.runtimeRevision}`
+      ? `${overview.root}:${repositoryTargetKey(target)}`
       : null;
   });
   private readonly historyHead = computed(() => this.overview()?.head);
@@ -195,7 +265,16 @@ export class GitWorkbenchComponent {
   });
   protected readonly hasOlderCommits = computed(() => !!this.currentHistory()?.next);
   protected readonly historyBranches = computed(() => this.currentHistory()?.branches ?? []);
+  protected readonly historyQuery = linkedSignal({ source: this.historyScope, computation: () => '' });
   protected readonly graphRows = computed(() => buildCommitGraph(this.currentHistory()?.commits ?? []));
+  protected readonly visibleCommits = computed(() => {
+    const words = this.historyQuery().trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return this.graphRows();
+    return this.graphRows().filter(({ commit }) => {
+      const text = [commit.summary, commit.author, commit.oid, ...commit.decorations].join(' ').toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+  });
   protected readonly graphRowHeight = GRAPH_CENTER * 2;
   protected readonly graphNodeCenter = GRAPH_CENTER;
   protected readonly graphWidth = computed(
@@ -249,10 +328,23 @@ export class GitWorkbenchComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => clearTimeout(this.clipboardTimer));
+    effect((onCleanup) => {
+      const target = this.target();
+      // Workspace tools stay mounted when hidden. Resume on activation with a fresh read.
+      if (!target?.directory || !this.active()) return;
+      const reader = this.reader();
+      if (!reader.selectTarget(target)) void reader.refresh();
+      const timer = window.setInterval(() => {
+        if (!document.hidden && reader.overview()?.available) void reader.refresh();
+      }, DIRECTORY_REFRESH_MS);
+      onCleanup(() => window.clearInterval(timer));
+    });
     afterNextRender(() => {
       if (typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver(([entry]) => {
-        if (!this.destroyRef.destroyed) this.compact.set(entry.contentRect.width <= COMPACT_GIT_WIDTH);
+        if (!this.destroyRef.destroyed && entry.contentRect.width > 0) {
+          this.compact.set(entry.contentRect.width <= COMPACT_GIT_WIDTH);
+        }
       });
       observer.observe(this.host.nativeElement);
       this.destroyRef.onDestroy(() => observer.disconnect());
@@ -268,19 +360,23 @@ export class GitWorkbenchComponent {
       }
       const changes = overview.changes;
       const current = this.selectedPath();
-      const path = changes.some((change) => change.path === current) ? current : changes[0]?.path;
+      const selected = changes.find((change) => change.path === current) ?? changes[0];
+      const path = selected?.path;
       if (!path) {
-        this.git.selectPath('');
+        this.reader().selectPath('');
         this.resetDiff();
         return;
       }
       if (path !== current) {
-        this.git.selectPath(path);
+        this.reader().selectPath(path);
       }
-      const diffKey = this.diffKey(path, target);
-      if (diffKey === this.loadedDiffKey) return;
+      const diffKey = this.diffKey(selected, target, overview);
+      const sameFile = this.loadedDiffKey === diffKey;
+      if (sameFile && this.loadedDiffVersion === selected.worktreeVersion) return;
+      const keepVisible = sameFile && untracked(this.diff) !== null;
       this.loadedDiffKey = diffKey;
-      void this.loadDiff(path, target);
+      this.loadedDiffVersion = selected.worktreeVersion;
+      void this.loadDiff(path, target, keepVisible);
     });
     effect((onCleanup) => {
       const scope = this.historyScope();
@@ -379,7 +475,18 @@ export class GitWorkbenchComponent {
   /** Alt with an arrow key, which nothing in the diff consumes. */
   @HostListener('keydown', ['$event'])
   protected onKeyDown(event: KeyboardEvent): void {
-    if (this.sidebarTab() !== 'changes' || !event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.isComposing || event.defaultPrevented || this.sidebarTab() !== 'changes') return;
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f' && this.fileSearch()) {
+      event.preventDefault();
+      this.focusPreference.set(false);
+      requestAnimationFrame(() => this.fileSearch()?.nativeElement.select());
+      return;
+    }
+    if (event.key === 'Escape' && this.compact() && !this.focusDiff()) {
+      this.focusPreference.set(true);
+      return;
+    }
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.target instanceof HTMLSelectElement) return;
     if (event.key === 'ArrowDown') {
       this.stepToChange(1);
     } else if (event.key === 'ArrowUp') {
@@ -401,7 +508,7 @@ export class GitWorkbenchComponent {
   }
 
   protected selectFile(change: RepositoryChange): void {
-    this.git.selectPath(change.path);
+    this.reader().selectPath(change.path);
     if (this.compact()) this.focusPreference.set(true);
   }
 
@@ -419,9 +526,28 @@ export class GitWorkbenchComponent {
     const directory = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
     this.collapsedDirs.update((items) => new Set([...items].filter((item) => item !== directory)));
     this.sidebarTab.set('changes');
-    this.git.selectPath(path);
+    this.reader().selectPath(path);
     queueMicrotask(() => this.changeList()?.nativeElement
       .querySelector<HTMLElement>('.change-file.active')?.scrollIntoView?.({ block: 'nearest' }));
+  }
+
+  protected filterStatus(status: string): void {
+    this.statusFilter.set(this.statusFilter() === status ? '' : status);
+  }
+
+  protected clearFilters(): void {
+    this.fileFilter.set('');
+    this.statusFilter.set('');
+    this.fileSearch()?.nativeElement.focus();
+  }
+
+  protected selectFirstMatch(): void {
+    const first = this.filteredChanges()[0];
+    if (!first) return;
+    this.selectFile(first);
+    const dir = first.path.slice(0, Math.max(0, first.path.lastIndexOf('/')));
+    if (this.collapsedDirs().has(dir)) this.toggleDir(dir);
+    requestAnimationFrame(() => this.diffViewport()?.nativeElement.focus());
   }
 
   protected onFilterInput(event: Event): void {
@@ -523,15 +649,15 @@ export class GitWorkbenchComponent {
   protected refresh(): void {
     if (this.historyVisible()) this.historyRefresh.update((version) => version + 1);
     this.manualRefreshing.set(true);
-    this.refreshRequested.emit();
+    if (this.directory()) void this.reader().refresh();
+    else this.refreshRequested.emit();
     const path = this.selectedPath();
     const target = this.target();
-    if (!path || !target) return;
-    this.loadedDiffKey = this.diffKey(path, target);
-    void this.loadDiff(path, target);
+    if (path && target) void this.loadDiff(path, target);
   }
 
   private resetDiff(): void {
+    this.diffRequestRevision++;
     this.loadedDiffKey = '';
     this.diff.set(null);
     this.expandedRows.set(new Set());
@@ -539,18 +665,28 @@ export class GitWorkbenchComponent {
     this.diffLoading.set(false);
   }
 
-  private diffKey(path: string, target: RepositoryTarget): string {
-    return `${target.workspaceId}:${target.terminalId}:${target.runtimeRevision}:${path}`;
+  private diffKey(file: RepositoryChange, target: RepositoryTarget, overview: RepositoryOverview): string {
+    return JSON.stringify([
+      repositoryTargetKey(target), overview.root, overview.baselineCaptured ? overview.baselineHead : overview.head,
+      file.path, file.oldPath,
+    ]);
   }
 
-  private async loadDiff(path: string, target: RepositoryTarget): Promise<void> {
+  private async loadDiff(path: string, target: RepositoryTarget, keepVisible = false): Promise<void> {
     const requestRevision = ++this.diffRequestRevision;
-    this.expandedRows.set(new Set());
-    this.diffLoading.set(true);
+    if (!keepVisible) {
+      this.expandedRows.set(new Set());
+      this.diff.set(null);
+      this.diffLoading.set(true);
+    }
     this.diffError.set('');
     try {
       const diff = await this.git.loadDiff(target, path);
       if (requestRevision === this.diffRequestRevision && this.selectedPath() === path) {
+        const current = this.diff();
+        if (keepVisible && current?.oldText === diff.oldText && current.newText === diff.newText &&
+            current.binary === diff.binary && current.truncated === diff.truncated) return;
+        this.expandedRows.set(new Set());
         this.diff.set(diff);
       }
     } catch (error) {

@@ -39,6 +39,7 @@ export interface CodexLaunchDialogValue {
       [detecting]="'launch.detectingCodex' | t"
       [installation]="installation()"
       [workingDirectory]="workingDirectory()"
+      [directoryLocked]="!!gitPrompt()"
       [canLaunch]="canLaunch()"
       [launching]="launching()"
       [blockedReason]="blockedReason()"
@@ -47,6 +48,12 @@ export interface CodexLaunchDialogValue {
       (installRequested)="installRequested.emit()"
       (directoryChangeRequested)="directoryChangeRequested.emit()"
     >
+      @if (gitPrompt()) {
+        <details class="git-prompt">
+          <summary>{{ 'git.ui.launchTask' | t }}</summary>
+          <p>{{ gitPrompt() }}</p>
+        </details>
+      }
       <div class="form-grid">
         <label class="wide session-name-field">
           <span>{{ 'launch.sessionName' | t }}</span>
@@ -158,6 +165,11 @@ export interface CodexLaunchDialogValue {
     </app-launch-dialog-shell>
   `,
   styleUrls: ['./agent-dialog.scss', './launch-dialog.scss'],
+  styles: `
+    .git-prompt { color: var(--text-secondary); font-size: var(--ui-text-12); }
+    .git-prompt summary { cursor: pointer; color: var(--accent); }
+    .git-prompt p { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
+  `,
 })
 export class CodexLaunchDialogComponent {
   /** Passed through to the workbench, which owns the settings window. */
@@ -171,6 +183,7 @@ export class CodexLaunchDialogComponent {
   readonly profiles = input<ModelProfile[]>([]);
   readonly accountProfiles = input<AccountProfile[]>([]);
   readonly workingDirectory = input('');
+  readonly gitPrompt = input('');
   readonly launching = input(false);
   readonly launched = output<CodexLaunchDialogValue>();
   readonly cancelled = output<void>();

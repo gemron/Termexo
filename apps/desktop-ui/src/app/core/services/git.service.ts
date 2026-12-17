@@ -1,5 +1,6 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal, untracked } from '@angular/core';
 
+import { repositoryTargetKey } from '../models/git.models';
 import type {
   BranchComparison,
   CommitDetails,
@@ -33,72 +34,29 @@ function readStoredDiffLayout(): DiffLayout {
   }
 }
 
-function targetKey(target: RepositoryTarget | null): string {
-  return target ? `${target.workspaceId}:${target.terminalId}:${target.runtimeRevision}` : '';
-}
-
-@Injectable({ providedIn: 'root' })
-export class GitService {
+/** Session and directory reads have independent selections and in-flight requests. */
+export class RepositoryReader {
   private target: RepositoryTarget | null = null;
   private requestRevision = 0;
   private refreshInFlight = false;
   private refreshQueued = false;
-  private readonly overviewValue = signal<RepositoryOverview | null>(null);
+  protected readonly overviewValue = signal<RepositoryOverview | null>(null);
   private readonly loadingValue = signal(false);
   private readonly errorValue = signal('');
-  /**
-   * The file being read and the layout it is read in.
-   *
-   * They live here rather than in the view because the view is destroyed whenever the workspace
-   * switches away from it. Keeping them here is what brings the user back to the file they were
-   * reading, instead of to the top of the list in whichever layout is the default.
-   */
+  /** Survives the destruction of the view while a different workspace tool is open. */
   private readonly selectedPathValue = signal('');
-  private readonly diffLayoutValue = signal<DiffLayout>(readStoredDiffLayout());
-
   readonly overview = this.overviewValue.asReadonly();
   /** True while the backend watches the shown repository, which is when polling can back off. */
   readonly watched = computed(() => this.overviewValue()?.watched === true);
   readonly loading = this.loadingValue.asReadonly();
   readonly error = this.errorValue.asReadonly();
   readonly selectedPath = this.selectedPathValue.asReadonly();
-  readonly diffLayout = this.diffLayoutValue.asReadonly();
-
-  constructor() {
-    if (hasBackend()) {
-      void this.followRepositoryChanges();
-    }
-  }
-
-  /**
-   * Refreshes when the backend reports a change to the repository on screen.
-   *
-   * The event names the root it saw change; anything else belongs to a repository another
-   * terminal is showing, or one nobody is, and is not worth a read.
-   */
-  private async followRepositoryChanges(): Promise<void> {
-    await listen<{ root: string }>(REPOSITORY_CHANGED_EVENT, (event) => {
-      if (this.overviewValue()?.root === event.payload.root) {
-        void this.refresh();
-      }
-    });
-  }
-
   selectPath(path: string): void {
     this.selectedPathValue.set(path);
   }
 
-  setDiffLayout(layout: DiffLayout): void {
-    this.diffLayoutValue.set(layout);
-    try {
-      window.localStorage.setItem(DIFF_LAYOUT_STORAGE_KEY, layout);
-    } catch {
-      // Restricted storage costs the preference nothing beyond surviving a restart.
-    }
-  }
-
   selectTarget(target: RepositoryTarget | null): boolean {
-    if (targetKey(target) === targetKey(this.target)) return false;
+    if (repositoryTargetKey(target) === repositoryTargetKey(this.target)) return false;
     this.target = target;
     this.requestRevision += 1;
     this.overviewValue.set(null);
@@ -108,6 +66,12 @@ export class GitService {
     this.selectedPathValue.set('');
     void this.refresh();
     return true;
+  }
+
+  readOverview(target: RepositoryTarget, selectedPath = ''): Promise<RepositoryOverview> {
+    return invoke<RepositoryOverview>('get_repository_overview', {
+      request: { target, commitLimit: COMMIT_LIMIT, ...(selectedPath && { selectedPath }) },
+    });
   }
 
   async refresh(): Promise<void> {
@@ -125,9 +89,7 @@ export class GitService {
     this.refreshInFlight = true;
     this.loadingValue.set(true);
     try {
-      const overview = await invoke<RepositoryOverview>('get_repository_overview', {
-        request: { target, commitLimit: COMMIT_LIMIT },
-      });
+      const overview = await this.readOverview(target, untracked(this.selectedPath));
       if (revision === this.requestRevision) {
         // The poll usually brings back the same picture it did three seconds ago. Publishing an
         // identical object would still run change detection over every reader of the overview.
@@ -148,6 +110,72 @@ export class GitService {
         this.refreshQueued = false;
         void this.refresh();
       }
+    }
+  }
+}
+
+@Injectable({ providedIn: 'root' })
+export class GitService extends RepositoryReader {
+  /** Only the Git tab follows this override. The inspector stays on the current terminal. */
+  private readonly folders = signal(new Map<string, { directory: string; reader: RepositoryReader }>());
+  private readonly sessionNavigation = signal(0);
+  readonly sessionNavigationRevision = this.sessionNavigation.asReadonly();
+
+  /** Inspector links must reveal the selected file even with a history or comparison tab open. */
+  showSessionChanges(workspaceId: string, path?: string): void {
+    this.selectDirectory(workspaceId, null);
+    if (path) this.selectPath(path);
+    this.sessionNavigation.update((revision) => revision + 1);
+  }
+
+  directoryFor(workspaceId: string): string | null {
+    return this.folders().get(workspaceId)?.directory ?? null;
+  }
+
+  /** The tab, its menu badge and its status bar all refer to the same repository. */
+  readerFor(workspaceId: string): RepositoryReader {
+    return this.folders().get(workspaceId)?.reader ?? this;
+  }
+
+  selectDirectory(workspaceId: string, directory: string | null): void {
+    if (!workspaceId || this.directoryFor(workspaceId) === directory) return;
+    const next = new Map(this.folders());
+    if (directory) next.set(workspaceId, { directory, reader: new RepositoryReader() });
+    else next.delete(workspaceId);
+    this.folders.set(next);
+  }
+
+  private readonly diffLayoutValue = signal<DiffLayout>(readStoredDiffLayout());
+
+  readonly diffLayout = this.diffLayoutValue.asReadonly();
+
+  constructor() {
+    super();
+    if (hasBackend()) {
+      void this.followRepositoryChanges();
+    }
+  }
+
+  /**
+   * Refreshes when the backend reports a change to the repository on screen.
+   *
+   * The event names the root it saw change; anything else belongs to a repository another
+   * terminal is showing, or one nobody is, and is not worth a read.
+   */
+  private async followRepositoryChanges(): Promise<void> {
+    await listen<{ root: string }>(REPOSITORY_CHANGED_EVENT, (event) => {
+      if (this.overviewValue()?.root === event.payload.root) {
+        void this.refresh();
+      }
+    });
+  }
+
+  setDiffLayout(layout: DiffLayout): void {
+    this.diffLayoutValue.set(layout);
+    try {
+      window.localStorage.setItem(DIFF_LAYOUT_STORAGE_KEY, layout);
+    } catch {
+      // Restricted storage costs the preference nothing beyond surviving a restart.
     }
   }
 

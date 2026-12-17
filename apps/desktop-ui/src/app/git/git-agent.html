@@ -1,0 +1,62 @@
+<button type="button" class="launch" [title]="'git.ui.ask' | t" [attr.aria-label]="'git.ui.ask' | t"
+  aria-haspopup="dialog" (click)="open()">
+  <app-icon name="sparkles" [size]="15" /><span>{{ 'git.ui.ask' | t }}</span>
+</button>
+<dialog #dialog aria-labelledby="git-agent-title" (cancel)="busy() && $event.preventDefault()"
+  (keydown)="$event.stopPropagation()" (close)="task.set(null)">
+  @if (task(); as target) {
+    <header>
+      <app-icon name="sparkles" [size]="18" />
+      <strong id="git-agent-title">{{ 'git.ui.ask' | t }}</strong>
+      <button type="button" class="dismiss" [disabled]="busy()" [attr.aria-label]="'common.close' | t" (click)="dialog.close()">
+        <app-icon name="x" [size]="16" />
+      </button>
+    </header>
+    <div class="body">
+      <div class="repo">
+        <app-icon name="git-branch" [size]="15" />
+        <strong>{{ target.detached ? 'HEAD' : target.branch }}</strong>
+        <code>{{ target.head?.slice(0, 8) }}</code>
+        <span>{{ target.root }}</span>
+      </div>
+      <div class="templates" role="group" [attr.aria-label]="'git.ui.taskKind' | t">
+        @for (item of tasks; track item.key) {
+          @let blocked = (item.key === 'push' || item.key === 'pull') && (target.detached || !target.head);
+          <button type="button" [disabled]="busy() || blocked" [attr.aria-pressed]="key() === item.key"
+            [title]="(blocked ? 'git.ui.needBranch' : 'git.ui.task.' + item.key) | t" (click)="choose(item.key)">
+            <app-icon [name]="item.icon" [size]="14" />{{ ('git.ui.task.' + item.key) | t }}
+          </button>
+        }
+      </div>
+      <label>
+        {{ 'git.ui.taskInstructions' | t }}
+        <textarea #text rows="4" [placeholder]="'git.ui.taskPlaceholder' | t" [disabled]="busy()"
+          [value]="instructions()" (input)="edit(text.value)"></textarea>
+      </label>
+      <label>
+        {{ 'git.ui.taskAgent' | t }}
+        <select #agent [disabled]="busy()" [value]="target.agent?.id ?? ''" (change)="selectAgent(agent.value)">
+          @if (target.agent && validation()) {
+            <option [value]="target.agent.id" disabled>{{ 'git.ui.agentUnavailable' | t }}</option>
+          }
+          @for (item of agents(); track item.id) {
+            <option [value]="item.id" [selected]="target.agent?.id === item.id">
+              {{ item.name }}{{ item.name === labels[item.agentType] ? '' : ' · ' + labels[item.agentType] }}
+            </option>
+          }
+          <option value="" [selected]="!target.agent">{{ 'git.ui.newAgent' | t }}</option>
+        </select>
+      </label>
+      <small>{{ (target.agent ? 'git.ui.agentHint' : 'git.ui.newAgentHint') | t }}</small>
+      @if (validation() || error()) { <p role="alert">{{ validation() || error() }}</p> }
+    </div>
+    <footer>
+      <button type="button" [disabled]="busy()" (click)="dialog.close()">{{ 'common.cancel' | t }}</button>
+      <button type="button" class="primary" [disabled]="busy() || !!validation() || !instructions().trim()" (click)="submit()">
+        @if (busy()) { <span class="loading loading-spinner loading-xs"></span> }
+        {{ (target.agent ? 'git.ui.sendTask' : 'git.ui.configureTask') | t }}
+        <app-icon name="arrow-right" [size]="14" />
+      </button>
+    </footer>
+  }
+</dialog>

@@ -308,13 +308,27 @@ pub fn is_read_only_command_allowed(command: &str) -> bool {
     )
 }
 
+/// Viewers can inspect existing terminal sessions, but may not choose a host directory.
+fn is_read_only_request_allowed(command: &str, args: &Value) -> bool {
+    if !is_read_only_command_allowed(command) {
+        return false;
+    }
+    if command.starts_with("get_repository_") || command == "compare_repository_branches" {
+        return args
+            .pointer("/request/target")
+            .and_then(Value::as_object)
+            .is_some_and(|target| !target.contains_key("directory"));
+    }
+    true
+}
+
 pub async fn dispatch(
     app: &AppHandle,
     command: String,
     args: Value,
     read_only: bool,
 ) -> Result<Value, Value> {
-    if read_only && !is_read_only_command_allowed(&command) {
+    if read_only && !is_read_only_request_allowed(&command, &args) {
         return Err(Value::String(
             "当前链接为只读模式，不允许执行此操作。".into(),
         ));
@@ -483,6 +497,26 @@ pub fn broadcast_event<T: Serialize + Clone>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn viewing_links_only_accept_session_git_targets() {
+        let session =
+            serde_json::json!({"request":{"target":{"workspaceId":"w","terminalId":"t"}}});
+        let folder =
+            serde_json::json!({"request":{"target":{"workspaceId":"w","directory":"/project"}}});
+        for command in [
+            "get_repository_overview",
+            "get_repository_history",
+            "get_repository_diff",
+            "get_repository_commit",
+            "compare_repository_branches",
+            "get_repository_revision_diff",
+        ] {
+            assert!(is_read_only_request_allowed(command, &session));
+            assert!(!is_read_only_request_allowed(command, &folder));
+            assert!(!is_read_only_request_allowed(command, &Value::Null));
+        }
+    }
 
     #[test]
     fn viewing_links_deny_mutations_and_control_credentials() {

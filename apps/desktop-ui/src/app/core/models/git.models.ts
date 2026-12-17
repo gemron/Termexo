@@ -1,7 +1,11 @@
-export interface RepositoryTarget {
-  workspaceId: string;
-  terminalId: string;
-  runtimeRevision: number;
+export type RepositoryTarget = { workspaceId: string } & (
+  | { terminalId: string; runtimeRevision: number; directory?: never }
+  | { directory: string; terminalId?: never; runtimeRevision?: never }
+);
+
+export function repositoryTargetKey(target: RepositoryTarget | null): string {
+  if (!target) return '';
+  return JSON.stringify([target.workspaceId, target.terminalId, target.runtimeRevision, target.directory]);
 }
 
 export interface RepositoryChange {
@@ -12,6 +16,8 @@ export interface RepositoryChange {
   untracked: boolean;
   committed: boolean;
   preExisting: boolean;
+  /** Polled only for the file currently being read. */
+  worktreeVersion?: string;
 }
 
 export interface RepositoryCommit {

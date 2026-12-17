@@ -14,9 +14,11 @@ use crate::git::{
 #[serde(rename_all = "camelCase")]
 pub struct RepositoryTargetRequest {
     workspace_id: String,
+    #[serde(default)]
     terminal_id: String,
     #[serde(default)]
     runtime_revision: u64,
+    directory: Option<String>,
 }
 
 impl From<RepositoryTargetRequest> for RepositoryTarget {
@@ -25,6 +27,7 @@ impl From<RepositoryTargetRequest> for RepositoryTarget {
             workspace_id: value.workspace_id,
             terminal_id: value.terminal_id,
             runtime_revision: value.runtime_revision,
+            directory: value.directory,
         }
     }
 }
@@ -33,6 +36,7 @@ impl From<RepositoryTargetRequest> for RepositoryTarget {
 #[serde(rename_all = "camelCase")]
 pub struct RepositoryOverviewRequest {
     target: RepositoryTargetRequest,
+    selected_path: Option<String>,
     commit_limit: Option<usize>,
 }
 
@@ -50,13 +54,12 @@ pub fn get_repository_overview(
     database: State<'_, WorkspaceDatabase>,
     watcher: State<'_, RepositoryWatcher>,
 ) -> Result<RepositoryOverview, String> {
-    let terminal_id = request.target.terminal_id.clone();
-    let mut overview =
-        repositories.overview(&request.target.into(), &database, request.commit_limit)?;
-    // From here on the UI is told about changes instead of asking; `watched` says whether that
-    // worked, so it knows whether to keep polling.
-    if overview.available {
-        overview.watched = watcher.watch(Path::new(&overview.root), &terminal_id);
+    let target = request.target.into();
+    let mut overview = repositories.overview(&target, &database, request.commit_limit)?;
+    overview.mark_selected_file(request.selected_path.as_deref());
+    // Only terminal watches have a matching close event. Folder views poll while visible.
+    if overview.available && target.directory.is_none() {
+        overview.watched = watcher.watch(Path::new(&overview.root), &target.terminal_id);
     }
     Ok(overview)
 }

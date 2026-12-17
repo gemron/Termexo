@@ -12,6 +12,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
   buildDiffRows,
   repositoryChangeStatus,
+  repositoryTargetKey,
   withCollapsedEquals,
   type RepositoryChange,
   type RepositoryDiff,
@@ -45,10 +46,7 @@ export class GitRevisionFilesComponent {
       ? withCollapsedEquals(buildDiffRows(diff.oldText, diff.newText), (row) => this.expanded().has(row.firstNewLine))
       : [];
   });
-  private readonly targetKey = computed(() => {
-    const target = this.target();
-    return `${target.workspaceId}:${target.terminalId}:${target.runtimeRevision}`;
-  });
+  private readonly targetKey = computed(() => repositoryTargetKey(this.target()));
   protected readonly status = repositoryChangeStatus;
 
   constructor() {

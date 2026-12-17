@@ -6,7 +6,8 @@ import type {
   RepositoryCommit,
   RepositoryOverview,
 } from '../core/models/git.models';
-import { GitService } from '../core/services/git.service';
+import { GitService, RepositoryReader } from '../core/services/git.service';
+import { DirectoryPickerService } from '../core/services/directory-picker.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import { buildCommitGraph, GitWorkbenchComponent } from './git-workbench';
 
@@ -105,6 +106,7 @@ describe('GitWorkbenchComponent states', () => {
     if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
     else Reflect.deleteProperty(navigator, 'clipboard');
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   async function showRepository(overview = OVERVIEW) {
@@ -131,6 +133,179 @@ describe('GitWorkbenchComponent states', () => {
       expect(root.querySelectorAll('.commit-row')).toHaveLength(count);
     });
   }
+
+  it('opens a folder without a terminal, remembers only a resolved root and restores the session selection', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    fixture.componentRef.setInput('workspace', { id: 'workspace-1', projectPath: 'D:/project', terminals: [] });
+    const picker = vi.spyOn(TestBed.inject(DirectoryPickerService), 'select').mockResolvedValue('D:/tools/sub');
+    const read = vi.spyOn(RepositoryReader.prototype, 'readOverview').mockResolvedValue({
+      ...OVERVIEW, root: 'D:/tools', changes: [change('tools.ts')], baselineCaptured: false,
+    });
+    const diff = vi.spyOn(git, 'loadDiff').mockImplementation(async (_target, path) => ({
+      path, oldText: 'old', newText: path, binary: false, truncated: false,
+    }));
+    git.selectPath(OVERVIEW.changes[1].path);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Open a Git repository');
+    root.querySelector<HTMLButtonElement>('[data-testid="git-choose-directory"]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(picker).toHaveBeenCalledWith('D:/project', 'Open folder');
+    const target = { workspaceId: 'workspace-1', directory: 'D:/tools/sub' };
+    expect(read).toHaveBeenCalledWith(target, '');
+    expect(diff).toHaveBeenCalledWith(target, 'tools.ts');
+    expect(git.selectedPath()).toBe(OVERVIEW.changes[1].path);
+    expect(git.readerFor('workspace-1').overview()?.root).toBe('D:/tools');
+    expect(git.readerFor('workspace-1').overview()?.changes).toHaveLength(1);
+    expect(git.readerFor('workspace-2')).toBe(git);
+    expect(root.textContent).toContain('Working tree vs HEAD');
+    expect(root.querySelector('.back')).toBeNull();
+    fixture.componentRef.setInput('target', { workspaceId: 'workspace-1', terminalId: 't1', runtimeRevision: 1 });
+    fixture.componentRef.setInput('overview', OVERVIEW);
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('.back')!.click();
+    fixture.detectChanges();
+    expect(git.readerFor('workspace-1')).toBe(git);
+    expect(root.querySelector('.change-file.active strong')?.textContent).toBe('git-workbench.ts');
+    root.querySelector<HTMLButtonElement>('[data-testid="git-locations"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.recent')?.textContent).toContain('D:/tools');
+    expect(root.querySelector('.recent')?.textContent).not.toContain('/sub');
+    root.querySelector<HTMLButtonElement>('.recent .entry')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(git.directoryFor('workspace-1')).toBe('D:/tools');
+    root.querySelector<HTMLButtonElement>('[data-testid="git-locations"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.recent')).toHaveLength(1);
+    root.querySelector<HTMLButtonElement>('.forget')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.recent')).toBeNull();
+    expect(git.directoryFor('workspace-1')).toBe('D:/tools');
+    expect(git.directoryFor('workspace-2')).toBeNull();
+  });
+
+  it('ignores a late directory read, retries a failure and never records a failed or unavailable path', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    let resolve!: (result: RepositoryOverview) => void;
+    const first = new Promise<RepositoryOverview>((done) => resolve = done);
+    const read = vi.spyOn(RepositoryReader.prototype, 'readOverview')
+      .mockReturnValueOnce(first)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ...OVERVIEW, available: false, root: '', changes: [], diagnostic: 'not a repository' })
+      .mockResolvedValueOnce({ ...OVERVIEW, root: 'D:/second', changes: [] });
+    fixture.componentRef.setInput('workspace', { id: 'w', projectPath: 'D:/project', terminals: [] });
+    git.selectDirectory('w', 'D:/first');
+    fixture.detectChanges();
+    git.selectDirectory('w', 'D:/second');
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.textContent).toContain('offline');
+    });
+    root.querySelector<HTMLButtonElement>('.retry-button')!.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.textContent).toContain('not a repository');
+    });
+    expect(window.localStorage.getItem('termexo.git.recent.v1.w')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.refresh-button')!.click();
+    await fixture.whenStable();
+    resolve({ ...OVERVIEW, root: 'D:/first' });
+    await first;
+    fixture.detectChanges();
+    expect(root.querySelector('.location')?.textContent).toContain('second');
+    expect(window.localStorage.getItem('termexo.git.recent.v1.w')).toBe('["D:/second"]');
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  it('only polls an explicitly opened folder while the Git tab is active', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    const read = vi.spyOn(RepositoryReader.prototype, 'readOverview').mockResolvedValue({
+      ...OVERVIEW, changes: [], root: 'D:/other',
+    });
+    fixture.componentRef.setInput('workspace', { id: 'w', projectPath: 'D:/project', terminals: [] });
+    fixture.componentRef.setInput('active', false);
+    git.selectDirectory('w', 'D:/other');
+    fixture.detectChanges();
+    expect(read).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('active', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(read).toHaveBeenCalledTimes(1);
+    fixture.componentRef.setInput('active', false);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('active', true);
+    fixture.detectChanges();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('never follows folder overrides or offers AI to read-only viewers', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    git.selectDirectory('workspace-1', 'D:/other');
+    fixture.componentRef.setInput('workspace', { id: 'workspace-1', projectPath: 'D:/project', terminals: [] });
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.componentRef.setInput('sendGitTask', vi.fn());
+    const diff = await showRepository();
+    expect(root.querySelector('.folder-button')).toBeNull();
+    expect(root.querySelector('app-git-agent')).toBeNull();
+    expect(diff.mock.calls[0][0]).toMatchObject({ terminalId: 'terminal-1' });
+  });
+
+  it('combines status and old-name search, opens the match with Enter and searches loaded authors', async () => {
+    const files = [change('before.ts'), { ...change('after.ts'), oldPath: 'previous.ts', indexStatus: 'R' }];
+    const commits = [commit('abc123', []), { ...commit('fed321', []), author: 'Ariel' }];
+    await showRepository({ ...OVERVIEW, changes: files, commits });
+    root.querySelectorAll<HTMLButtonElement>('.status-filters button')[1].click();
+    const filter = root.querySelector<HTMLInputElement>('.file-filter input')!;
+    filter.value = 'previous';
+    filter.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.change-file')).toHaveLength(1);
+    filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(git.selectedPath()).toBe('after.ts');
+    root.querySelectorAll<HTMLButtonElement>('.sidebar-tabs button')[1].click();
+    await waitForCommits(2);
+    const query = root.querySelector<HTMLInputElement>('.history-search input')!;
+    query.value = 'ariel fed';
+    query.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.commit-row')).toHaveLength(1);
+    expect(root.querySelector('.commit-row')?.textContent).toContain('fed321');
+  });
+
+  it('updates a modified file in place when the version changes but its status does not', async () => {
+    const file = { ...change('file.txt'), worktreeVersion: '1' };
+    const diff = await showRepository({ ...OVERVIEW, changes: [file] });
+    fixture.componentRef.setInput('overview', { ...OVERVIEW, changes: [{ ...file }] });
+    fixture.detectChanges();
+    expect(diff).toHaveBeenCalledTimes(1);
+    diff.mockResolvedValueOnce({
+      path: file.path, newText: 'edited twice', oldText: 'old content', binary: false, truncated: false,
+    });
+    fixture.componentRef.setInput('overview', { ...OVERVIEW, changes: [{ ...file, worktreeVersion: '2' }] });
+    fixture.detectChanges();
+    expect(root.querySelector('.diff-viewport')?.textContent).toContain('updated content');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.diff-viewport')?.textContent).toContain('edited twice');
+    expect(diff).toHaveBeenCalledTimes(2);
+  });
+
+  it('reveals an inspector file even when history was open and the old filter excluded it', async () => {
+    await showRepository();
+    const filter = root.querySelector<HTMLInputElement>('.file-filter input')!;
+    filter.value = 'app.ts';
+    filter.dispatchEvent(new Event('input'));
+    root.querySelectorAll<HTMLButtonElement>('.sidebar-tabs button')[1].click();
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLElement>('.git-content')!.hidden).toBe(true);
+    git.showSessionChanges('workspace-1', OVERVIEW.changes[1].path);
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLElement>('.git-content')!.hidden).toBe(false);
+    expect(filter.value).toBe('');
+    expect(root.querySelector('.change-file.active strong')?.textContent).toBe('git-workbench.ts');
+  });
 
   it('gives changes and history separate views while preserving the current diff', async () => {
     await showRepository({ ...OVERVIEW, commits: [commit('abc123', [])] });

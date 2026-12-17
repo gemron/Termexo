@@ -8,7 +8,8 @@ import { ProjectPreviewService, type ProjectPreviewSession } from './core/servic
 import { CommonActionsDialogComponent } from './dialogs/common-actions-dialog';
 import { CommonActionsService } from './core/services/common-actions.service';
 import { ampStartupError, isOpenCodeComposerIdle, normalizeStartupFrame } from './core/models/agent-startup';
-import { terminalCommonAction, type CommonActionTerminalRequest } from './core/models/common-action';
+import { isGitAgent, matchesGitTask, type GitTask } from './core/models/git-agent';
+import { normalizedActionDirectory, terminalCommonAction, type CommonActionTerminalRequest } from './core/models/common-action';
 import type { ProfileSaveCompleted, SettingsProfileKind } from './dialogs/profile-drafts';
 import { ModelCatalogService } from './core/services/model-catalog.service';
 import {
@@ -807,6 +808,7 @@ export class App {
   protected readonly editingWorkspaceId = signal<string | null>(null);
   protected readonly claudeLaunchOpen = signal(false);
   protected readonly codexLaunchOpen = signal(false);
+  protected readonly pendingGitLaunch = signal<GitTask | null>(null);
   protected readonly openCodeLaunchOpen = signal(false);
   protected readonly grokLaunchOpen = signal(false);
   protected readonly piLaunchOpen = signal(false);
@@ -1002,6 +1004,10 @@ export class App {
     }
     if (this.terminalFillsLayout()) return 'restore';
     return workspace.layout === 'single' ? 'split' : 'fill';
+  });
+  protected readonly gitViewReader = computed(() => {
+    const workspaceId = this.workspaceTabScope();
+    return workspaceId && !this.remoteConnection.readOnly() ? this.git.readerFor(workspaceId) : this.git;
   });
   protected readonly gitTarget = computed<RepositoryTarget | null>(
     () => {
@@ -1695,6 +1701,51 @@ export class App {
     await this.preview.browse(workspace.id);
   }
 
+  protected readonly sendGitTask = async (task: GitTask): Promise<void> => {
+    this.checkGitWorkspace(task);
+    if (task.agent) {
+      await this.submitGitTask(task, task.agent.id, task.agent.revision);
+      this.revealCreatedTerminal(task.agent.id);
+    } else {
+      // The ordinary launch dialog remains the final confirmation for a new session.
+      await this.openCodexLaunch(task);
+    }
+  };
+
+  private checkGitWorkspace(task: GitTask): void {
+    if (this.remoteConnection.readOnly() || this.state.activeWorkspace()?.id !== task.workspaceId ||
+        !task.root || !task.prompt.trim()) {
+      throw new Error(this.i18n.t('git.ui.taskChanged'));
+    }
+  }
+
+  private async submitGitTask(task: GitTask, terminalId: string, revision: number): Promise<void> {
+    const checkTarget = () => {
+      this.checkGitWorkspace(task);
+      const located = this.findTerminal(terminalId);
+      const terminal = located?.terminal;
+      if (!terminal || located.workspace.id !== task.workspaceId ||
+          (terminal.runtimeRevision ?? 0) !== revision || this.state.hasTerminalExited(terminalId) ||
+          (task.agent
+            ? !isGitAgent(terminal, task.root) || this.agentStartup.awaitingTerminalIds().includes(terminalId)
+            : terminal.agentType !== 'codex' || !['IDLE', 'RUNNING'].includes(terminal.status) ||
+              normalizedActionDirectory(terminal.workingDirectory) !== normalizedActionDirectory(task.root))) {
+        throw new Error(this.i18n.t('git.ui.agentUnavailable'));
+      }
+      if (this.promptAssets.hasDraft(terminalId)) throw new Error(this.i18n.t('git.ui.agentDraft'));
+      return terminal;
+    };
+    const terminal = checkTarget();
+    const [repository, live] = await Promise.all([
+      this.git.readOverview({ workspaceId: task.workspaceId, directory: task.root }),
+      this.terminalGateway.liveTerminals(),
+    ]);
+    if (!matchesGitTask(task, repository)) throw new Error(this.i18n.t('git.ui.taskChanged'));
+    if (live.get(terminalId) !== revision) throw new Error(this.i18n.t('git.ui.agentUnavailable'));
+    await this.deliverTerminalPrompt(terminalId, task.prompt, true, checkTarget);
+    this.showToast(this.i18n.t('git.ui.taskSent', { name: terminal.name }));
+  }
+
   protected openCommonActionTerminal(terminalId: string): void {
     this.revealCreatedTerminal(terminalId);
   }
@@ -1823,9 +1874,11 @@ export class App {
     }
   }
 
-  protected async openCodexLaunch(): Promise<void> {
+  protected async openCodexLaunch(gitTask: GitTask | null = null): Promise<void> {
     this.agentMenuOpen.set(false);
-    const workingDirectory = this.state.activeWorkspace()?.projectPath;
+    this.pendingGitLaunch.set(gitTask);
+    if (gitTask) this.pendingCommonActionLaunch = null;
+    const workingDirectory = gitTask?.root ?? this.state.activeWorkspace()?.projectPath;
     if (!workingDirectory) {
       return;
     }
@@ -2211,7 +2264,12 @@ export class App {
     if (!workspace || !workingDirectory || this.launchingCodex()) {
       return;
     }
-
+    const gitTask = this.pendingGitLaunch();
+    if (gitTask && (gitTask.root !== workingDirectory || gitTask.workspaceId !== workspace.id ||
+                    this.remoteConnection.readOnly())) {
+      this.showToast(this.i18n.t('git.ui.taskChanged'), 'attention');
+      return;
+    }
 
     if (!this.agents.codexInstallation()) {
       await this.agents.detectCodex();
@@ -2237,6 +2295,10 @@ export class App {
         autoConfirm: value.autoConfirm,
         reasoningEffort: value.reasoningEffort,
       });
+      if (gitTask) {
+        if (gitTask !== this.pendingGitLaunch() || !this.codexLaunchOpen()) return;
+        this.checkGitWorkspace(gitTask);
+      }
       const terminal = this.state.createTerminal({
         id: terminalId,
         agentType: 'codex',
@@ -2252,10 +2314,11 @@ export class App {
         autoConfirm: value.autoConfirm,
       });
       this.codexLaunchOpen.set(false);
+      this.pendingGitLaunch.set(null);
       this.selectedTerminalDirectory.set(null);
       if (terminal) {
         this.revealCreatedTerminal(terminal.id);
-        this.armStartupDialogs(terminal.id);
+        this.armStartupDialogs(terminal.id, gitTask);
         this.showToast(this.i18n.t('terminal.started', { name: terminal.name }));
       }
     } catch (error) {
@@ -2267,6 +2330,7 @@ export class App {
 
   protected closeCodexLaunch(): void {
     this.codexLaunchOpen.set(false);
+    this.pendingGitLaunch.set(null);
     this.selectedTerminalDirectory.set(null);
     this.pendingCommonActionLaunch = null;
   }
@@ -4042,11 +4106,10 @@ export class App {
    * diff to that file. A change-less click still flips the view without a selection.
    */
   protected openGitView(change: { path: string } | null | undefined | void): void {
-    const path = change?.path;
+    const workspace = this.state.activeWorkspace();
+    if (!workspace) return;
+    this.git.showSessionChanges(workspace.id, change?.path);
     this.openWorkspaceTool('git');
-    if (path) {
-      this.git.selectPath(path);
-    }
   }
 
   protected startSidebarResize(target: SidebarResizeTarget, event: PointerEvent): void {
@@ -6175,9 +6238,10 @@ export class App {
    * with the account that was picked. Task dispatch has always answered these; a plain launch
    * needs the same, only without a prompt to submit afterwards.
    */
-  private armStartupDialogs(terminalId: string): void {
+  private armStartupDialogs(terminalId: string, gitTask: GitTask | null = null): void {
     const located = this.findTerminal(terminalId);
-    const resumeRecognition = this.pendingCommonActionLaunch === located?.workspace.id;
+    const revision = located?.terminal.runtimeRevision ?? 0;
+    const resumeRecognition = !gitTask && this.pendingCommonActionLaunch === located?.workspace.id;
     const requestId = resumeRecognition
       ? this.commonActions.beginRecognition(located!.workspace.id, terminalId, 'starting')
       : undefined;
@@ -6188,14 +6252,17 @@ export class App {
     const isOpenCode = located?.terminal.agentType === 'opencode';
     this.agentStartup.arm(terminalId, {
       confirm: (writes) => this.writeTerminalSequence(terminalId, writes),
-      submit: requestId
-        ? () => this.submitCommonActionRecognition(located!.workspace.id, terminalId, requestId)
-        : async () => undefined,
+      submit: gitTask
+        ? () => this.submitGitTask(gitTask, terminalId, revision)
+        : requestId
+          ? () => this.submitCommonActionRecognition(located!.workspace.id, terminalId, requestId)
+          : async () => undefined,
       shouldRetryAfterSubmit:
         requestId && isOpenCode
           ? (frame) => this.shouldRetryOpenCodePrompt(terminalId, frame)
           : undefined,
       onFailed: (message) => {
+        if (gitTask) this.showToast(message, 'attention');
         if (requestId) this.commonActions.updateRecognition(located!.workspace.id, requestId, { waiting: false, error: message });
       },
     });
@@ -6375,6 +6442,7 @@ export class App {
     terminalId: string,
     content: string,
     submit: boolean,
+    beforeWrite?: () => void,
   ): Promise<void> {
     // Reused terminals can already be waiting for login before a task is assigned.
     const terminal = this.findTerminal(terminalId)?.terminal;
@@ -6383,7 +6451,7 @@ export class App {
       const message = this.ampStartupMessage(normalizeStartupFrame('', output ?? ''));
       if (message) throw new Error(message);
     }
-    return this.writeTerminalSequence(terminalId, terminalPromptWrites(content, submit));
+    return this.writeTerminalSequence(terminalId, terminalPromptWrites(content, submit), beforeWrite);
   }
 
   /** @see terminalPromptWrites for why the keys cannot travel in a single write. */
@@ -6535,7 +6603,7 @@ export class App {
 
   private openModelCredentialSettings(profileId: string, profileName: string): void {
     this.claudeLaunchOpen.set(false);
-    this.codexLaunchOpen.set(false);
+    this.closeCodexLaunch();
     this.openCodeLaunchOpen.set(false);
     this.closeModelSwitch();
     this.selectedTerminalDirectory.set(null);

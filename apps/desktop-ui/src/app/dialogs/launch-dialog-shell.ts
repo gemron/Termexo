@@ -82,6 +82,7 @@ import { IconComponent } from '../shared/icon/icon';
               class="launch-directory-input"
               [value]="workingDirectory()"
               [disabled]="launching()"
+              [readonly]="directoryLocked()"
               [attr.tabindex]="directoryTabindex()"
               [title]="'launch.workingDirectoryHint' | t"
               [attr.aria-label]="'launch.workingDirectory' | t"
@@ -92,7 +93,7 @@ import { IconComponent } from '../shared/icon/icon';
             <button
               type="button"
               class="secondary btn btn-sm"
-              [disabled]="launching()"
+              [disabled]="launching() || directoryLocked()"
               (click)="directoryChangeRequested.emit()"
               [title]="'launch.changeDirectory' | t"
             >
@@ -147,6 +148,7 @@ export class LaunchDialogShellComponent {
   readonly detecting = input.required<string>();
   readonly installation = input<AgentInstallation | null>(null);
   readonly workingDirectory = input('');
+  readonly directoryLocked = input(false);
   readonly canLaunch = input(false);
   readonly launching = input(false);
   /** Visible next to the action as well as on its tooltip, including for touch and keyboard users. */

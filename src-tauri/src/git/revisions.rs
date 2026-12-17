@@ -152,8 +152,8 @@ impl RepositoryManager {
         database: &WorkspaceDatabase,
     ) -> Result<PathBuf, String> {
         let (directory, _) = self.resolve_target(target, database)?;
-        self.cached_repository_root(&directory)?
-            .ok_or_else(|| "当前终端目录不是 Git 工作树。".into())
+        self.target_root(target, &directory)?
+            .ok_or_else(|| "当前目录不是 Git 工作树。".into())
     }
 
     pub fn commit_details(

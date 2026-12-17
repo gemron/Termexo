@@ -51,7 +51,7 @@ struct BaselineFile {
     content_fingerprint: Option<u64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct FileStamp {
     len: u64,
     modified: Option<SystemTime>,
@@ -62,6 +62,8 @@ pub struct RepositoryTarget {
     pub workspace_id: String,
     pub terminal_id: String,
     pub runtime_revision: u64,
+    /// A folder explicitly opened in the Git view has no terminal or session baseline.
+    pub directory: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -92,6 +94,25 @@ pub struct RepositoryChange {
     pub untracked: bool,
     pub committed: bool,
     pub pre_existing: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worktree_version: Option<String>,
+}
+
+impl RepositoryOverview {
+    /// A second edit to a modified file does not change its porcelain status. Check only
+    /// the file being viewed, and only after matching it against this repository's changes.
+    pub fn mark_selected_file(&mut self, selected: Option<&str>) {
+        let Some(change) = self
+            .changes
+            .iter_mut()
+            .find(|change| selected.is_none_or(|path| path == change.path))
+        else {
+            return;
+        };
+        let mut version = DefaultHasher::new();
+        worktree_stamp(Path::new(&self.root), &change.path).hash(&mut version);
+        change.worktree_version = Some(format!("{:x}", version.finish()));
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -345,6 +366,19 @@ impl RepositoryManager {
         Ok(value)
     }
 
+    fn target_root(
+        &self,
+        target: &RepositoryTarget,
+        directory: &Path,
+    ) -> Result<Option<PathBuf>, String> {
+        // An explicit folder must never silently pick a neighbouring project under it.
+        // Resolve it again on each request in case it has moved or become a nested repo.
+        if target.directory.is_some() {
+            return Ok(direct_repository_root(directory));
+        }
+        self.cached_repository_root(directory)
+    }
+
     pub fn overview(
         &self,
         target: &RepositoryTarget,
@@ -352,8 +386,12 @@ impl RepositoryManager {
         commit_limit: Option<usize>,
     ) -> Result<RepositoryOverview, String> {
         let (directory, baseline) = self.resolve_target(target, database)?;
-        let Some(root) = self.cached_repository_root(&directory)? else {
-            return Ok(unavailable_overview("当前终端目录不是 Git 工作树。"));
+        let Some(root) = self.target_root(target, &directory)? else {
+            return Ok(unavailable_overview(if target.directory.is_some() {
+                "所选目录不在 Git 工作树中，请选择仓库根目录或其子目录。"
+            } else {
+                "当前终端目录不是 Git 工作树。"
+            }));
         };
         let baseline = baseline.filter(|item| {
             item.root == root || (item.repository_missing_at_start && root.starts_with(&item.root))
@@ -381,17 +419,27 @@ impl RepositoryManager {
         };
         let head = status.head;
         let baseline_head = baseline.as_ref().and_then(|item| item.head.clone());
-        let derived = self.head_derived(
-            SessionKey {
-                terminal_id: target.terminal_id.clone(),
-                runtime_revision: target.runtime_revision,
-            },
-            &root,
-            baseline_head.as_deref(),
-            head.as_deref(),
-            baseline.is_some(),
-            &pre_existing,
-        )?;
+        let derived = if target.directory.is_some() {
+            // The commit graph has its own paged query. Keep folder reads out of both
+            // the terminal's HEAD cache and the inspector's session commit list.
+            HeadDerived {
+                history_rewritten: false,
+                committed_changes: Vec::new(),
+                commits: Vec::new(),
+            }
+        } else {
+            self.head_derived(
+                SessionKey {
+                    terminal_id: target.terminal_id.clone(),
+                    runtime_revision: target.runtime_revision,
+                },
+                &root,
+                baseline_head.as_deref(),
+                head.as_deref(),
+                baseline.is_some(),
+                &pre_existing,
+            )?
+        };
 
         let mut changes = status.changes;
         if let Some(baseline) = baseline.as_ref() {
@@ -407,6 +455,8 @@ impl RepositoryManager {
             "当前 HEAD 已不再包含会话启动时的提交，变更列表仍按两个版本比较。".into()
         } else if baseline.is_some() {
             "显示当前终端会话启动以来的仓库差异。".into()
+        } else if target.directory.is_some() {
+            "显示所选仓库工作树相对 HEAD 的差异。".into()
         } else {
             "未找到当前终端的启动基线，显示工作树相对 HEAD 的差异。".into()
         };
@@ -444,8 +494,8 @@ impl RepositoryManager {
     ) -> Result<RepositoryHistory, String> {
         let (directory, baseline) = self.resolve_target(target, database)?;
         let root = self
-            .cached_repository_root(&directory)?
-            .ok_or_else(|| "当前终端目录不是 Git 工作树。".to_owned())?;
+            .target_root(target, &directory)?
+            .ok_or_else(|| "当前目录不是 Git 工作树。".to_owned())?;
         let head = current_head(&root)?;
         let baseline = baseline.as_ref().filter(|item| {
             item.root == root || (item.repository_missing_at_start && root.starts_with(&item.root))
@@ -548,6 +598,19 @@ impl RepositoryManager {
     ) -> Result<(PathBuf, Option<Arc<SessionBaseline>>), String> {
         if target.workspace_id.trim().is_empty() {
             return Err("缺少 Git 查询所需的工作区标识。".into());
+        }
+        if let Some(directory) = &target.directory {
+            let path = Path::new(directory);
+            if !target.terminal_id.is_empty() || !path.is_absolute() {
+                return Err("请选择独立的 Git 仓库目录并提供绝对路径。".into());
+            }
+            if !path.is_dir() {
+                return Err("所选目录不存在或无法访问。".into());
+            }
+            return Ok((path.to_path_buf(), None));
+        }
+        if target.terminal_id.is_empty() {
+            return Err("缺少 Git 查询所需的终端标识。".into());
         }
         let key = SessionKey {
             terminal_id: target.terminal_id.clone(),
@@ -739,6 +802,7 @@ fn parse_porcelain_v2_status(
             untracked: index_status == '?' && worktree_status == '?',
             committed: false,
             pre_existing: is_pre_existing,
+            worktree_version: None,
         });
     }
     let (branch, detached) = match branch_head.as_deref() {
@@ -821,6 +885,7 @@ fn parse_porcelain_status(
             untracked: index_status == '?' && worktree_status == '?',
             committed: false,
             pre_existing: is_pre_existing,
+            worktree_version: None,
         });
     }
     Ok(changes)
@@ -919,6 +984,7 @@ fn retain_session_worktree_changes(
                 untracked: false,
                 committed: false,
                 pre_existing: true,
+                worktree_version: None,
             });
         }
     }
@@ -936,6 +1002,7 @@ fn retain_session_worktree_changes(
                 untracked: false,
                 committed: false,
                 pre_existing: true,
+                worktree_version: None,
             });
         }
     }
@@ -983,6 +1050,7 @@ fn parse_name_status(
             untracked: false,
             committed: true,
             pre_existing: is_pre_existing,
+            worktree_version: None,
         });
     }
     Ok(changes)
@@ -1418,6 +1486,99 @@ mod tests {
         assert_eq!(changes.len(), 2);
         assert!(changes.iter().any(|change| change.path == "large.bin"));
         fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn explicit_git_folders_use_their_own_head_without_a_terminal_baseline() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("other project");
+        let subdir = root.join("src");
+        fs::create_dir_all(&subdir).unwrap();
+        run_git(&root, &["init", "-b", "main"]).unwrap();
+        run_git(&root, &["config", "user.name", "Termexo Test"]).unwrap();
+        run_git(&root, &["config", "user.email", "test@example.org"]).unwrap();
+        fs::write(root.join("file.txt"), "first\n").unwrap();
+        run_git(&root, &["add", "file.txt"]).unwrap();
+        run_git(&root, &["commit", "-m", "first"]).unwrap();
+        run_git(&root, &["branch", "previous"]).unwrap();
+        fs::write(root.join("file.txt"), "second\n").unwrap();
+        run_git(&root, &["commit", "-am", "second"]).unwrap();
+        fs::write(root.join("file.txt"), "uncommitted\n").unwrap();
+
+        let manager = RepositoryManager::default();
+        let db = WorkspaceDatabase::open(temp.path().join("workspaces.db")).unwrap();
+        manager
+            .capture_baseline(Some("w"), "terminal", 0, &root.to_string_lossy())
+            .unwrap();
+        let folder = RepositoryTarget {
+            workspace_id: "w".into(),
+            terminal_id: String::new(),
+            runtime_revision: 0,
+            directory: Some(subdir.to_string_lossy().into_owned()),
+        };
+        let session = RepositoryTarget {
+            terminal_id: "terminal".into(),
+            directory: None,
+            ..folder.clone()
+        };
+        let original = manager.overview(&session, &db, None).unwrap();
+        assert!(original.baseline_captured && original.changes.is_empty());
+        let result = manager.overview(&folder, &db, None).unwrap();
+        assert_eq!(
+            Path::new(&result.root).canonicalize().unwrap(),
+            root.canonicalize().unwrap()
+        );
+        assert!(!result.baseline_captured && !result.watched);
+        assert_eq!(result.changes.len(), 1);
+        assert_eq!(result.changes[0].path, "file.txt");
+        let diff = manager.diff(&folder, &db, "file.txt").unwrap();
+        assert_eq!(diff.old_text.trim(), "second");
+        assert_eq!(diff.new_text.trim(), "uncommitted");
+        let history = manager.history(&folder, &db, None, None, None).unwrap();
+        assert_eq!(history.commits.len(), 2);
+        assert!(history.commits.iter().all(|commit| !commit.in_session));
+        let oid = &history.commits[0].oid;
+        let detail = manager.commit_details(&folder, &db, oid).unwrap();
+        assert_eq!(detail.summary, "second");
+        let comparison = manager
+            .compare_branches(&folder, &db, "refs/heads/previous", "refs/heads/main")
+            .unwrap();
+        assert_eq!(comparison.head_only, 1);
+        let revision = manager
+            .revision_diff(&folder, &db, &comparison.range, "file.txt", None)
+            .unwrap();
+        assert_eq!(revision.old_text.trim(), "first");
+        assert_eq!(revision.new_text.trim(), "second");
+        assert!(manager
+            .overview(&session, &db, None)
+            .unwrap()
+            .changes
+            .is_empty());
+
+        let mut before = result;
+        before.mark_selected_file(Some("file.txt"));
+        fs::write(root.join("file.txt"), "uncommitted and edited again\n").unwrap();
+        let mut after = manager.overview(&folder, &db, None).unwrap();
+        after.mark_selected_file(Some("not-listed.txt"));
+        assert!(after.changes[0].worktree_version.is_none());
+        after.mark_selected_file(Some("file.txt"));
+        assert_eq!(
+            before.changes[0].worktree_status,
+            after.changes[0].worktree_status
+        );
+        assert_ne!(
+            before.changes[0].worktree_version,
+            after.changes[0].worktree_version
+        );
+
+        let mut invalid = folder;
+        invalid.directory = Some(temp.path().to_string_lossy().into_owned());
+        assert!(!manager.overview(&invalid, &db, None).unwrap().available);
+        invalid.directory = Some("relative".into());
+        assert!(manager.overview(&invalid, &db, None).is_err());
+        invalid.directory = Some(root.to_string_lossy().into_owned());
+        invalid.terminal_id = "terminal".into();
+        assert!(manager.overview(&invalid, &db, None).is_err());
     }
 
     #[test]

@@ -1,0 +1,64 @@
+<div class="directory-heading" (keydown.escape)="close(); $event.stopPropagation()">
+  <button #trigger type="button" class="location" data-testid="git-locations"
+    [disabled]="!enabled()" [attr.aria-expanded]="enabled() ? expanded() : null"
+    [title]="path() || ('git.ui.chooseDirectory' | t)" (click)="expanded.set(!expanded())"
+    (keydown.arrowdown)="showLocations($event)">
+    <span class="mark"><app-icon name="git-branch" [size]="18" /></span>
+    <span class="location-text">
+      <strong><span>{{ path() ? shortName(path()) : ('git.title' | t) }}</span>
+        @if (enabled()) { <app-icon name="chevron-down" [size]="13" /> }
+      </strong>
+      <small>{{ path() || ('git.detecting' | t) }}</small>
+    </span>
+  </button>
+  @if (enabled()) {
+    @if (directory() && sessionPath()) {
+      <button type="button" class="folder-button back" [title]="'git.ui.follow' | t"
+        [attr.aria-label]="'git.ui.follow' | t" (click)="open(null)">
+        <app-icon name="rollback" [size]="14" /><span>{{ 'git.ui.follow' | t }}</span>
+      </button>
+    }
+    <button type="button" class="folder-button" data-testid="git-choose-directory"
+      [disabled]="choosing()" [title]="'git.ui.chooseDirectory' | t"
+      [attr.aria-label]="'git.ui.chooseDirectory' | t" (click)="choose()">
+      <app-icon name="folder" [size]="15" /><span>{{ 'git.ui.chooseDirectory' | t }}</span>
+    </button>
+    @if (expanded()) {
+      <div class="locations" role="group" [attr.aria-label]="'git.ui.locations' | t">
+        @if (error()) { <p role="alert">{{ error() }}</p> }
+        <button #firstEntry type="button" class="entry" (click)="choose()" [disabled]="choosing()">
+          <app-icon name="folder" [size]="15" />{{ 'git.ui.chooseDirectory' | t }}
+        </button>
+        @if (sessionPath()) {
+          <button type="button" class="entry" (click)="open(null)">
+            <app-icon name="terminal" [size]="15" />
+            <span>{{ 'git.ui.currentSession' | t }}<small [title]="sessionPath()">{{ sessionPath() }}</small></span>
+            @if (!directory()) { <app-icon name="check" [size]="14" /> }
+          </button>
+        }
+        @if (projectPath()) {
+          <button type="button" class="entry" (click)="open(projectPath())">
+            <app-icon name="boxes" [size]="15" />
+            <span>{{ 'git.ui.projectRoot' | t }}<small [title]="projectPath()">{{ projectPath() }}</small></span>
+          </button>
+        }
+        <h3><app-icon name="history" [size]="13" />{{ 'git.ui.recent' | t }}</h3>
+        @for (item of recent(); track item) {
+          <div class="recent">
+            <button type="button" class="entry" (click)="open(item)" [title]="item">
+              <app-icon name="git-branch" [size]="15" />
+              <span>{{ shortName(item) }}<small>{{ item }}</small></span>
+              @if (directory() && item === root()) { <app-icon name="check" [size]="14" /> }
+            </button>
+            <button type="button" class="forget" [title]="'git.ui.forget' | t"
+              [attr.aria-label]="('git.ui.forget' | t) + ' ' + item" (click)="forget(item)">
+              <app-icon name="x" [size]="14" />
+            </button>
+          </div>
+        } @empty {
+          <small class="no-recent">{{ 'git.ui.noRecent' | t }}</small>
+        }
+      </div>
+    }
+  }
+</div>

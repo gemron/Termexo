@@ -700,13 +700,13 @@
                   data-testid="git-view-toggle"
                   [attr.aria-checked]="gitOpen"
                   [attr.aria-current]="workspaceView() === 'git' ? 'page' : null"
-                  [disabled]="!gitOpen && !git.overview()?.available"
+                  [disabled]="!state.activeWorkspace() || (!gitOpen && !git.overview()?.available && (previewMode || remoteConnection.readOnly()))"
                   [title]="
                     gitOpen
                       ? ''
                       : previewMode
                         ? ('preview.desktopOnly' | t)
-                        : git.overview()?.available
+                        : git.overview()?.available || !remoteConnection.readOnly()
                           ? ('git.open' | t)
                           : git.error()
                             ? ('git.overviewFailed' | t) + ': ' + git.error()
@@ -718,8 +718,8 @@
                 >
                   <app-icon name="git-branch" [size]="14" />
                   <strong>{{ 'git.button' | t }}</strong>
-                  @if ((git.overview()?.changes?.length ?? 0) > 0) {
-                    <small>{{ git.overview()?.changes?.length }}</small>
+                  @if (gitViewReader().overview()?.changes?.length; as changeCount) {
+                    <small>{{ changeCount }}</small>
                   }
                   <span class="workspace-tool-switch" aria-hidden="true"></span>
                 </button>
@@ -1080,7 +1080,11 @@
             @case ('git') {
               @defer (on immediate) {
                 <app-git-workbench
+                  [active]="workspaceView() === 'git'"
+                  [workspace]="state.activeWorkspace()"
+                  [readOnly]="remoteConnection.readOnly()"
                   [overview]="git.overview()"
+                  [sendGitTask]="sendGitTask"
                   [target]="gitTarget()"
                   [terminalName]="state.activeTerminal()?.name ?? ''"
                   [overviewError]="git.error()"
@@ -1435,12 +1439,14 @@
           workspaceView() === 'tasks'
             ? ('workspace.taskCount' | t: { count: activeTodoCount() })
             : workspaceView() === 'git'
-              ? ('git.changeCount' | t: { count: git.overview()?.changes?.length ?? 0 })
+              ? ('git.changeCount' | t: { count: gitViewReader().overview()?.changes?.length ?? 0 })
               : ('inspector.agentActivity' | t: { count: state.runningAgentCount() })
         }}
       </span>
       <span class="status-spacer"></span>
-      <span>{{ git.overview()?.branch ?? state.activeWorkspace()?.activeBranch ?? '' }}</span>
+      <span>{{ workspaceView() === 'git'
+        ? (gitViewReader().overview()?.branch ?? '')
+        : (git.overview()?.branch ?? state.activeWorkspace()?.activeBranch ?? '') }}</span>
       <span>UTF-8</span>
     </footer>
   </section>
@@ -1580,6 +1586,7 @@
     [accountProfiles]="agents.accountProfiles()"
     [workingDirectory]="selectedTerminalDirectory() ?? ''"
     [launching]="launchingCodex()"
+    [gitPrompt]="pendingGitLaunch()?.prompt ?? ''"
     (launched)="launchCodex($event)"
     (cancelled)="closeCodexLaunch()"
     (installRequested)="installAgent('codex')"
