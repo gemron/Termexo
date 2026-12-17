@@ -121,7 +121,11 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 63);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 65);
+  assert.ok(guides.zh.includes('启动时恢复终端'));
+  assert.ok(guides.en.includes('Restore terminals on startup'));
+  assert.ok(guides.zh.includes('固定到状态栏上方'));
+  assert.ok(guides.en.includes('pin commands above the status bar'));
   assert.ok(guides.zh.includes('「刷新画面」'));
   assert.ok(guides.en.includes('<strong>Refresh screen</strong>'));
   assert.equal(chinese.at(-1)[0], 'v' + version);

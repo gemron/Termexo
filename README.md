@@ -169,12 +169,11 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.25.2](docs/releases/v0.25.2.md)
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.26.0](docs/releases/v0.26.0.md)
 
-- **Git view**. Open another folder, switch between recent repositories or follow the active session. Choose **Ask AI** to review changes, draft a commit message, commit, pull or push. Check the target and edit the instructions before sending.
-- **Saved actions**. The compact view shows names and controls by default. Search, filter and reorder actions by dragging or using the arrow keys. Duplicate entries merge while running terminals and distinct environments are preserved.
-- **Remote terminals**. Phones load the current screen first and fetch history on demand. On reconnect, Termexo catches up with missed output when possible, reducing blank screens and delays over a relay.
-- **Windows screenshots**. Fixed an image conversion error when pressing Ctrl+V in Codex terminals with bitmaps copied by PixPin and similar capture tools.
+- **Pinned actions**. Under **New → Common actions**, use the pin beside a command to keep it above the status bar. Each workspace has its own pins. Click once to start a command or open its running terminal. Use the adjacent menu to restart, stop or unpin it.
+- **Terminal startup**. The desktop app restores visible terminals first and starts the remaining tabs in the current workspace gradually. To start saved terminals only when they become visible, choose **Settings → Window behavior → Restore terminals on startup → On demand**.
+- **Large pastes**. Paste multiple lines into an agent terminal, review or edit the text, then press Enter to send it. Pasting and editing long drafts is faster.
 
 [Full changelog](CHANGELOG.md).
 
@@ -537,6 +536,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.24.1 | Paste images with Ctrl+V in desktop Codex terminals | [Release notes](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git repository switching and AI tasks, sortable actions, faster mobile terminal loading and PixPin paste support | [Release notes](docs/releases/v0.25.0.md) |
 | V0.25.2 | Mobile terminal screen recovery, manual refresh and scrolling to the last terminal | [Release notes](docs/releases/v0.25.2.md) |
+| V0.26.0 | Pinned actions, gradual or on-demand startup and multiline paste without automatic submission | [Release notes](docs/releases/v0.26.0.md) |
 | V0.24.0 | Amp CLI threads, Task Board runs, automatic MCP connection and cross-agent handoff | [Release notes](docs/releases/v0.24.0.md) |
 | V0.23.1 | Fix duplicate Doubao voice input in Windows desktop terminals | [Release notes](docs/releases/v0.23.1.md) |
 | V0.23.0 | Email alerts, quick terminal replies and more reliable handoffs | [Release notes](docs/releases/v0.23.0.md) |

@@ -110,6 +110,8 @@ def build(output, regular_font, bold_font, language="zh"):
         "code": ParagraphStyle("code", parent=base, backColor=colors.HexColor("#f0f5f2"), borderPadding=10, spaceBefore=8, spaceAfter=10),
         "callout": ParagraphStyle("callout", parent=base, backColor=colors.HexColor("#f0f5f2"), borderColor=colors.HexColor("#bfd9cb"), borderWidth=.5, borderPadding=10, spaceBefore=12, spaceAfter=14),
     }
+    # Short version entries need less space between headings than the main chapters.
+    styles["version"] = ParagraphStyle("version", parent=styles["h3"], spaceBefore=5)
     story = []
 
     def emit(node, section_id=None):
@@ -121,7 +123,9 @@ def build(output, regular_font, bold_font, language="zh"):
         if node.tag in {"h1", "h2", "h3", "p", "figcaption", "pre"}:
             css = node.attrs.get("class", "")
             style = node.tag if node.tag in styles else "body"
-            if node.tag == "pre":
+            if node.tag == "h3" and section_id == "versions":
+                style = "version"
+            elif node.tag == "pre":
                 style = "code"
             elif css in {"guide-meta", "guide-label"} or node.tag == "figcaption":
                 style = "meta"
