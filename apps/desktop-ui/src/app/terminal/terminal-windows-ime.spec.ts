@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { TerminalSession } from '../core/models/workspace.models';
 import { PtyBackendService } from '../core/services/pty-backend.service';
+import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
 import { TerminalPanelComponent } from './terminal-panel';
 
@@ -45,6 +46,9 @@ describe('Windows terminal IME', () => {
           useValue: { write, setPalette: vi.fn(), setVisible: vi.fn(), onReconnected: () => () => undefined },
         },
         { provide: PtyBackendService, useValue: { backend: signal(null) } },
+        // The remote marker selects the IME path. Loading the real WebSocket bridge here
+        // can leave a dynamic import running after the test environment is destroyed.
+        { provide: RemoteConnectionService, useValue: { readOnly: signal(false) } },
       ],
     });
     // Use xterm's actual textarea and onData path without starting a native process.
