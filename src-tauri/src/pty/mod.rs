@@ -136,6 +136,9 @@ pub struct TerminalScrollback {
     /// Sequence of the last chunk contained in `data`.
     pub sequence: u64,
     pub runtime_revision: u64,
+    /// The grid that produced this screen or delta. A suspended viewer may have missed a resize.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grid: Option<TerminalViewport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     stream: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -535,6 +538,15 @@ impl OutputHistory {
             }
             return result;
         }
+        // Read dimensions under the same history lock as the cursor, content and sequence.
+        // Plain history and the legacy desktop replay keep their existing wire format.
+        let screen_only = request.is_some();
+        if screen_only {
+            result.grid = Some(TerminalViewport {
+                cols: self.cols,
+                rows: self.rows,
+            });
+        }
         if let (Some(ScrollbackRequest::Resume { stream, sequence }), Some(window)) =
             (&request, &self.resume)
         {
@@ -545,7 +557,6 @@ impl OutputHistory {
                 return result;
             }
         }
-        let screen_only = request.is_some();
         let modes = self.modes.formatted();
         // Reading the screen walks it the same way drawing does, so it is guarded the same way:
         // a redraw that cannot be produced costs this client its history, not the terminal.
@@ -696,7 +707,7 @@ impl PtyProcess {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 struct TerminalViewport {
     cols: u16,
     rows: u16,
@@ -1997,11 +2008,16 @@ mod tests {
         history.push(b"one\r\n\x1b[31mtwo\x1b[0m\r\nthree\r\nfour\r\nfive");
         let screen = history.read(3, Some(ScrollbackRequest::Screen));
         assert_eq!(screen.history_rows, Some(2));
+        assert_eq!(
+            serde_json::to_value(&screen).unwrap()["grid"],
+            serde_json::json!({ "cols": 20, "rows": 3 })
+        );
         assert!(!screen.data.contains("one"));
         let client = replay_into(&screen.data, 20, 3);
         assert_eq!(visible_grid(&client), visible_grid(&history.screen));
         assert_eq!(client.cursor(), history.screen.cursor());
         let text = history.read(3, Some(ScrollbackRequest::History));
+        assert!(text.grid.is_none());
         assert_eq!(text.data, "one\ntwo\nthree\nfour\nfive");
         assert_eq!(text.sequence, screen.sequence);
         let legacy = serde_json::to_value(history.snapshot(3)).unwrap();
@@ -2053,10 +2069,12 @@ mod tests {
         let base = history.read(1, Some(ScrollbackRequest::Screen));
         let unchanged = history.read(1, resume_from(&base));
         assert!(unchanged.delta && unchanged.data.is_empty());
+        assert_eq!(unchanged.grid, base.grid);
         history.push(b" and ");
         history.push("之后".as_bytes());
         let delta = history.read(1, resume_from(&base));
         assert!(delta.delta);
+        assert_eq!(delta.grid, base.grid);
         assert_eq!(delta.data, " and 之后");
         assert_eq!(delta.sequence, 3);
         assert_eq!(delta.stream, base.stream);
@@ -2065,6 +2083,7 @@ mod tests {
         history.resize(32, 4);
         let resized = history.read(1, resume_from(&base));
         assert!(!resized.delta);
+        assert_eq!(resized.grid, Some(TerminalViewport { cols: 32, rows: 4 }));
         assert_ne!(resized.stream, base.stream);
         assert!(resized.data.contains("before"));
         let mut other = OutputHistory::new(32, 4);
@@ -2078,6 +2097,35 @@ mod tests {
             .read(1, Some(ScrollbackRequest::History))
             .data
             .is_empty());
+    }
+
+    #[test]
+    fn a_phone_missing_a_resize_rejoins_at_the_grid_that_encoded_the_screen() {
+        let mut history = OutputHistory::new(49, 36);
+        let phone = history.read(1, Some(ScrollbackRequest::Screen));
+        assert_eq!(phone.grid, Some(TerminalViewport { cols: 49, rows: 36 }));
+        history.resize(120, 24);
+        history.push("\x1b[3;52H从顶部滚到底，成功选中第14个终端。".as_bytes());
+        let resumed = history.read(1, resume_from(&phone));
+        assert!(!resumed.delta);
+        let grid = resumed.grid.unwrap();
+        assert_eq!((grid.cols, grid.rows), (120, 24));
+        let client = replay_into(&resumed.data, grid.cols, grid.rows);
+        assert_eq!(visible_grid(&client), visible_grid(&history.screen));
+        assert_eq!(client.cursor(), history.screen.cursor());
+
+        // A resize may also be the only change since the viewer went to sleep.
+        history.resize(120, 18);
+        let shorter = history.read(1, resume_from(&resumed));
+        assert!(!shorter.delta);
+        assert_eq!(shorter.sequence, resumed.sequence);
+        assert_eq!(
+            shorter.grid,
+            Some(TerminalViewport {
+                cols: 120,
+                rows: 18
+            })
+        );
     }
 
     #[test]

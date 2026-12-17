@@ -222,6 +222,107 @@ describe('TerminalGatewayService attachment', () => {
       }
     });
 
+    it('restores a missed desktop resize before the returning phone paints the screen and live tail', async () => {
+      const phone = { cols: 49, rows: 36 };
+      const desktop = { cols: 120, rows: 24 };
+      let grid = phone;
+      const read = vi.fn().mockResolvedValueOnce({ ...frame, grid: phone })
+        .mockImplementationOnce(() => pendingScrollback());
+      commandHandler = read;
+      await service.connect('terminal-1', 3, (data, replayed) => write(grid, data, replayed), state, {
+        grid: () => grid,
+        prepareSnapshot: (next) => { grid = next!; },
+        refresh: vi.fn(),
+      });
+      await service.replayInitial('terminal-1');
+      window.dispatchEvent(new Event('pagehide'));
+      await service.resize('terminal-1', 2, 1);
+      expect(read).toHaveBeenCalledTimes(1);
+      emitOutput('ignored', 9);
+      window.dispatchEvent(new Event('pageshow'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      emitOutput('already in screen', 10);
+      emitOutput('live', 11);
+      resolveScrollback?.({ ...frame, grid: desktop, stream: 'wide', data: 'desktop', sequence: 10 });
+      await vi.waitFor(() => expect(write.mock.calls).toEqual([
+        [phone, 'screen', true], [desktop, reset + 'desktop', true], [desktop, 'live', false],
+      ]));
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(read.mock.calls[1][1].request).toEqual({ kind: 'resume', stream: 'grid-a', sequence: 8 });
+      await service.resize('terminal-1', 49, 36, true);
+      expect(read).toHaveBeenLastCalledWith('resize_terminal', expect.objectContaining({
+        cols: 49, rows: 36, claim: true,
+      }));
+    });
+
+    it('retains a matching delta but replaces even an empty delta at the wrong grid', async () => {
+      const grid = { cols: 120, rows: 24 };
+      let local = grid;
+      const prepareSnapshot = vi.fn((next) => { local = next; });
+      const refresh = vi.fn();
+      const read = vi.fn()
+        .mockResolvedValueOnce({ ...frame, grid })
+        .mockResolvedValueOnce({ ...frame, grid, delta: true, data: 'suffix', sequence: 9 })
+        .mockResolvedValueOnce({ ...frame, grid, delta: true, data: '', sequence: 9 })
+        .mockResolvedValueOnce({ ...frame, grid, delta: true, data: '', sequence: 9 })
+        .mockResolvedValueOnce({ ...frame, grid, data: 'whole', sequence: 9 });
+      commandHandler = read;
+      await service.connect('terminal-1', 3, write, state, { grid: () => local, prepareSnapshot, refresh });
+      await service.replayInitial('terminal-1');
+      await service.replayAll();
+      expect(refresh).not.toHaveBeenCalled();
+      await service.replayAll();
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(prepareSnapshot).toHaveBeenCalledOnce();
+      local = { cols: 49, rows: 36 };
+      await service.replayAll();
+      expect(read.mock.calls[4][1].request).toEqual({ kind: 'screen' });
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(local).toEqual(grid);
+      expect(write.mock.calls).toEqual([['screen', true], ['suffix', true], [reset + 'whole', true]]);
+    });
+
+    it('retries an invalid grid without touching the view and still accepts a host without grid metadata', async () => {
+      vi.useFakeTimers();
+      const prepareSnapshot = vi.fn();
+      const read = vi.fn()
+        .mockResolvedValueOnce({ ...frame, grid: { cols: 0, rows: 36 } })
+        .mockResolvedValueOnce(frame);
+      commandHandler = read;
+      await service.connect('terminal-1', 3, write, state, {
+        grid: () => ({ cols: 49, rows: 36 }), prepareSnapshot, refresh: vi.fn(),
+      });
+      await service.replayInitial('terminal-1');
+      expect(state).toHaveBeenLastCalledWith('retrying');
+      expect(prepareSnapshot).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(prepareSnapshot).toHaveBeenCalledExactlyOnceWith(undefined);
+      expect(write).toHaveBeenCalledExactlyOnceWith(reset + 'screen', true);
+      expect(state).toHaveBeenLastCalledWith('ready', 600);
+    });
+
+    it('does not roll back a rows-only resize that overtook a screen request', async () => {
+      const before = { cols: 49, rows: 36 };
+      const after = { cols: 49, rows: 18 };
+      let local = before;
+      const prepareSnapshot = vi.fn();
+      commandHandler = vi.fn()
+        .mockResolvedValueOnce({ ...frame, grid: before })
+        .mockImplementationOnce(() => pendingScrollback())
+        .mockResolvedValueOnce({ ...frame, grid: after, data: 'current' });
+      await service.connect('terminal-1', 3, write, state, {
+        grid: () => local, prepareSnapshot, refresh: vi.fn(),
+      });
+      await service.replayInitial('terminal-1');
+      const refresh = service.redraw('terminal-1');
+      local = after;
+      resolveScrollback?.({ ...frame, grid: before, data: 'late' });
+      await refresh;
+      expect(prepareSnapshot.mock.calls).toEqual([[before], [after]]);
+      expect(write.mock.calls).toEqual([['screen', true], [reset + 'current', true]]);
+    });
+
     it('shows an idle screen arriving at 5.5 seconds without another terminal event', async () => {
       vi.useFakeTimers();
       await service.connect('terminal-1', 3, write, state);

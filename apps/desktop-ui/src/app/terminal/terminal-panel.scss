@@ -779,7 +779,8 @@ footer {
     }
   }
 
-  .history-toggle {
+  .history-toggle,
+  .screen-refresh {
     flex: none;
     display: inline-flex;
     align-items: center;
@@ -795,16 +796,24 @@ footer {
     font: 500 var(--ui-text-11) var(--sans, sans-serif);
     cursor: pointer;
 
-    &:hover, &[aria-expanded='true'] {
+    &:enabled:hover, &[aria-expanded='true'] {
       background: color-mix(in srgb, var(--accent) 12%, transparent);
     }
+  }
+
+  .history-toggle + .screen-refresh { margin-left: 0; }
+  .screen-refresh:disabled { color: var(--text-muted); cursor: progress; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .screen-refresh:disabled app-icon { animation: terminal-startup-spin 1s linear infinite; }
   }
 }
 
 // Reserve the same space before the screen arrives so showing History never resizes the PTY.
 footer.touch-remote {
   flex-basis: 34px;
-  .history-toggle { min-height: 33px; }
+  .history-toggle, .screen-refresh { min-height: 33px; }
+  .screen-refresh { min-width: 36px; }
 }
 
 @container terminal-panel (max-width: 480px) {
@@ -820,6 +829,8 @@ footer.touch-remote {
 }
 
 @container terminal-panel (max-width: 340px) {
+  footer .screen-refresh span { display: none; }
+
   .pane-status-pill:not(.pane-confirm-pill) {
     padding: 0 5px;
 

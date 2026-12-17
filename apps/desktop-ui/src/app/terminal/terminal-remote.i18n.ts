@@ -3,6 +3,7 @@ import { registerTranslations } from '../core/i18n/i18n.service';
 registerTranslations({
   en: {
     'terminal.historyButton': 'History',
+    'terminal.refreshScreen': 'Refresh screen',
     'terminal.historySnapshot': 'History snapshot',
     'terminal.backToLive': 'Back to live',
     'terminal.historyFailed': 'Couldn’t load terminal history.',
@@ -13,6 +14,7 @@ registerTranslations({
   },
   'zh-CN': {
     'terminal.historyButton': '历史',
+    'terminal.refreshScreen': '刷新画面',
     'terminal.historySnapshot': '终端历史快照',
     'terminal.backToLive': '返回实时终端',
     'terminal.historyFailed': '无法加载终端历史。',
@@ -23,6 +25,7 @@ registerTranslations({
   },
   es: {
     'terminal.historyButton': 'Historial',
+    'terminal.refreshScreen': 'Actualizar pantalla',
     'terminal.historySnapshot': 'Captura del historial',
     'terminal.backToLive': 'Volver al directo',
     'terminal.historyFailed': 'No se pudo cargar el historial.',
@@ -33,6 +36,7 @@ registerTranslations({
   },
   fr: {
     'terminal.historyButton': 'Historique',
+    'terminal.refreshScreen': 'Actualiser l’écran',
     'terminal.historySnapshot': 'Instantané du terminal',
     'terminal.backToLive': 'Retour au direct',
     'terminal.historyFailed': 'Chargement de l’historique impossible.',
@@ -43,6 +47,7 @@ registerTranslations({
   },
   de: {
     'terminal.historyButton': 'Verlauf',
+    'terminal.refreshScreen': 'Anzeige aktualisieren',
     'terminal.historySnapshot': 'Momentaufnahme',
     'terminal.backToLive': 'Zurück zur Live-Ansicht',
     'terminal.historyFailed': 'Verlauf konnte nicht geladen werden.',
@@ -53,6 +58,7 @@ registerTranslations({
   },
   ja: {
     'terminal.historyButton': '履歴',
+    'terminal.refreshScreen': '画面を更新',
     'terminal.historySnapshot': 'ターミナルの履歴',
     'terminal.backToLive': 'ライブ表示に戻る',
     'terminal.historyFailed': '履歴を読み込めませんでした。',
@@ -63,6 +69,7 @@ registerTranslations({
   },
   ko: {
     'terminal.historyButton': '기록',
+    'terminal.refreshScreen': '화면 새로고침',
     'terminal.historySnapshot': '터미널 기록',
     'terminal.backToLive': '실시간 화면으로',
     'terminal.historyFailed': '기록을 불러올 수 없습니다.',

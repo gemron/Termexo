@@ -482,6 +482,48 @@ describe('terminal view attachment', () => {
     expect(handlers.replayGate.replaying).toBe(false);
   });
 
+  it('uses the host grid for wide Codex cursor updates after a phone resumes without a resize event', async () => {
+    remotePanel();
+    gateway.start.mockResolvedValue({ attached: true, runtimeRevision: 1, cols: 49, rows: 36 });
+    await handlers.initializeRuntime();
+    const [, , output, , view] = gateway.connect.mock.calls[0] as Parameters<TerminalGatewayService['connect']>;
+    expect(view!.grid()).toEqual({ cols: 49, rows: 36 });
+    const text = '从顶部滚到底，成功选中第14个终端。';
+    const update = text.match(/\d+|./gu)!.map((pair, index) => `\x1b[${52 + index * 2}G${pair}`).join('');
+    view!.prepareSnapshot({ cols: 120, rows: 24 });
+    output('\x18\x1bc\x1b[3;1H', true);
+    output(update + '\x1b[4;52HRunning hook\x1b[4;79H27', false);
+    await vi.waitFor(() => {
+      const buffer = handlers.terminal.buffer.active;
+      expect(buffer.getLine(2)?.translateToString(true).trim()).toBe(text);
+      expect(buffer.getLine(3)?.translateToString(true).trim()).toMatch(/^Running hook +27$/);
+    });
+    expect(gateway.resize).not.toHaveBeenCalled();
+    expect(gateway.write).not.toHaveBeenCalled();
+  });
+
+  it('discards both queued live data and unfinished replay chunks when a fresh screen supersedes them', async () => {
+    remotePanel();
+    await handlers.initializeRuntime();
+    const [, , output, , view] = gateway.connect.mock.calls[0] as Parameters<TerminalGatewayService['connect']>;
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+    const write = vi.spyOn(handlers.terminal, 'write').mockImplementation(() => undefined);
+    output('a'.repeat(32_000), true);
+    frames.shift()?.(0);
+    expect(handlers.replayGate.replaying).toBe(true);
+    output('pending tail', false);
+    frames.shift()?.(0);
+    output('pending frame', false);
+    view!.prepareSnapshot(view!.grid());
+    expect(handlers.replayGate.replaying).toBe(false);
+    write.mock.calls[0][1]?.();
+    output('replacement', true);
+    output('live', false);
+    while (frames.length) frames.shift()?.(0);
+    expect(write.mock.calls.slice(1).map(([data]) => data)).toEqual(['replacement', 'live']);
+  });
+
   it('fits stable mobile heights without replaying the history or resizing for the keyboard', async () => {
     const matchMediaDescriptor = Object.getOwnPropertyDescriptor(window, 'matchMedia');
     const viewportDescriptor = Object.getOwnPropertyDescriptor(window, 'visualViewport');

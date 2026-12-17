@@ -21,6 +21,24 @@ export interface TerminalResizedEvent {
   rows: number;
 }
 
+type TerminalGrid = Pick<TerminalResizedEvent, 'cols' | 'rows'>;
+
+interface RemoteScreenView {
+  grid(): TerminalGrid;
+  /** Drop pending writes superseded by the snapshot and align the emulator before parsing it. */
+  prepareSnapshot(grid?: TerminalGrid): void;
+  refresh(): void;
+}
+
+function sameGrid(a: TerminalGrid, b: TerminalGrid): boolean {
+  return a.cols === b.cols && a.rows === b.rows;
+}
+
+function validGrid({ cols, rows }: TerminalGrid): boolean {
+  // Both dimensions are positive u16 values on the PTY.
+  return [cols, rows].every((value) => Number.isInteger(value) && value > 0 && value <= 0xffff);
+}
+
 /** Emitted once when a terminal's process ends, however it ended. */
 export interface TerminalExitEvent {
   terminalId: string;
@@ -51,6 +69,8 @@ interface TerminalScrollback {
   data: string;
   sequence: number;
   runtimeRevision: number;
+  /** Absent on older hosts, desktop scrollback and plain history. */
+  grid?: TerminalGrid;
   stream?: string;
   delta?: boolean;
   historyRows?: number;
@@ -149,6 +169,7 @@ interface TerminalConnection {
     initialized: boolean;
     stream?: string;
     onSync?: (state: ScreenSyncState, historyRows?: number) => void;
+    view?: RemoteScreenView;
     controller?: AbortController;
     retryTimer?: ReturnType<typeof setTimeout>;
     bufferedChars: number;
@@ -177,9 +198,13 @@ export class TerminalGatewayService {
     if (hasBackend()) {
       void this.watchReplaySignals();
       document.addEventListener('visibilitychange', this.onPageVisibility);
+      window.addEventListener('pagehide', this.onPageHide);
+      window.addEventListener('pageshow', this.onPageVisibility);
     }
     inject(DestroyRef).onDestroy(() => {
       document.removeEventListener('visibilitychange', this.onPageVisibility);
+      window.removeEventListener('pagehide', this.onPageHide);
+      window.removeEventListener('pageshow', this.onPageVisibility);
       for (const connection of this.connections.values()) this.cancelReplay(connection);
       this.connections.clear();
       this.updateSubscriptions();
@@ -206,6 +231,7 @@ export class TerminalGatewayService {
     runtimeRevision: number,
     onOutput: (data: string, replayed: boolean) => void,
     onSync?: (state: ScreenSyncState, historyRows?: number) => void,
+    view?: RemoteScreenView,
   ): Promise<UnlistenFn> {
     if (!hasBackend()) {
       this.browserListeners.set(terminalId, (data) => onOutput(data, false));
@@ -223,7 +249,7 @@ export class TerminalGatewayService {
       replaying: true,
       lastSequence: 0,
       remote: this.remoteConnection.mode === 'remote'
-        ? { visible: true, initialized: false, bufferedChars: 0, onSync }
+        ? { visible: true, initialized: false, bufferedChars: 0, onSync, view }
         : undefined,
     };
     const previous = this.connections.get(terminalId);
@@ -257,17 +283,20 @@ export class TerminalGatewayService {
     );
   }
 
-  /** Mobile browsers suspend rendering when locked. Avoid accumulating an invisible backlog. */
-  private readonly onPageVisibility = (): void => {
-    if (this.remoteConnection.mode !== 'remote' || this.pageHidden === document.hidden) return;
-    this.pageHidden = document.hidden;
+  private readonly onPageHide = (): void => this.setPageHidden(true);
+  private readonly onPageVisibility = (): void => this.setPageHidden(document.hidden);
+
+  /** A back/forward cache restore may signal pageshow as well as visibilitychange. */
+  private setPageHidden(hidden: boolean): void {
+    if (this.remoteConnection.mode !== 'remote' || this.pageHidden === hidden) return;
+    this.pageHidden = hidden;
     this.updateSubscriptions();
     if (this.pageHidden) {
       for (const connection of this.connections.values()) this.cancelReplay(connection);
     } else {
       void this.replayAll();
     }
-  };
+  }
 
   setVisible(terminalId: string, visible: boolean): void {
     const connection = this.connections.get(terminalId);
@@ -570,7 +599,8 @@ export class TerminalGatewayService {
    * itself leaves the one in use alone.
    */
   async resize(terminalId: string, cols: number, rows: number, claim = false): Promise<void> {
-    if (this.remoteConnection.readOnly()) return;
+    // A debounced fit can fire after the phone has already left the foreground.
+    if (this.pageHidden || this.remoteConnection.readOnly()) return;
     if (hasBackend()) {
       await invoke('resize_terminal', {
         terminalId,
@@ -823,6 +853,7 @@ export class TerminalGatewayService {
     const controller = new AbortController();
     let releaseTimer: ReturnType<typeof setTimeout> | undefined;
     const base = connection.lastSequence;
+    const initialGrid = remote?.view?.grid();
     const request: ScreenRequest = resume && remote?.stream
       ? { kind: 'resume', stream: remote.stream, sequence: base }
       : { kind: 'screen' };
@@ -859,12 +890,27 @@ export class TerminalGatewayService {
             advancedWhileWaiting)))) {
         throw new Error('Stale terminal screen');
       }
+      if (remote?.view && screen.grid && initialGrid) {
+        if (!validGrid(screen.grid)) throw new Error('Invalid terminal grid');
+        const currentGrid = remote.view.grid();
+        // A delta needs its original grid, even when the delta is empty. Also avoid rolling
+        // back a resize that overtook this read. The fresh snapshot covers buffered output.
+        if (!sameGrid(screen.grid, currentGrid) && (screen.delta || !sameGrid(initialGrid, currentGrid))) {
+          return this.redraw(connection.id);
+        }
+      }
+      const replace = !screen.delta && (clearScreen || (remote && advancedWhileWaiting));
+      if (remote && !screen.delta && (screen.grid || (replace && screen.historyRows !== undefined))) {
+        remote.view?.prepareSnapshot(screen.grid);
+      }
       if (screen.data || (remote && !screen.delta && clearScreen && screen.historyRows !== undefined)) {
         // A delta is appended, including the no-op of an unchanged screen. Feed a replacement
         // and its clear together so xterm cannot paint a blank frame between them.
         const clear = remote && screen.historyRows !== undefined ? RESET_REMOTE_SCREEN : CLEAR_SCREEN;
-        const replace = !screen.delta && (clearScreen || (remote && advancedWhileWaiting));
         connection.onOutput((replace ? clear : '') + screen.data, true);
+      } else if (screen.delta) {
+        // A resumed tab may have lost its drawing surface even if the PTY was idle.
+        remote?.view?.refresh();
       }
       if (remote || screen.data) connection.lastSequence = screen.sequence;
       if (remote) {

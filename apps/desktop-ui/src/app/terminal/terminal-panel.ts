@@ -245,7 +245,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   private readonly desktop = runtimeMode() === 'desktop';
   private readonly windowsDesktop = this.desktop && /\bWindows\b/.test(navigator.userAgent);
   private compositionActive = false;
-  private readonly runtimeReadyState = signal(false);
+  protected readonly runtimeReadyState = signal(false);
   private get runtimeReady(): boolean {
     return this.runtimeReadyState();
   }
@@ -1020,6 +1020,22 @@ export class TerminalPanelComponent implements AfterViewInit {
           if (historyRows !== undefined) this.hasHistory.set(historyRows > 0);
           if (state === 'failed') this.startupVisible.set(false);
         },
+        {
+          grid: () => ({ cols: this.terminal.cols, rows: this.terminal.rows }),
+          refresh: () => this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1)),
+          prepareSnapshot: (grid) => {
+            // A suspended browser can still have a partially parsed frame and queued writes.
+            // The replacement covers both. Match the host locally without claiming its PTY.
+            this.outputBuffer.reset();
+            this.cancelPendingReplayChunks();
+            if (grid) {
+              this.applyDimensions(grid.cols, grid.rows);
+              if (this.terminal.cols !== grid.cols || this.terminal.rows !== grid.rows) {
+                throw new Error('Unable to match terminal screen dimensions');
+              }
+            }
+          },
+        },
       );
       if (this.destroyRef.destroyed) {
         unlisten();
@@ -1169,7 +1185,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   private fitTerminal(): void {
-    if (!this.visible()) {
+    if (!this.visible() || (this.remoteOutput && document.hidden)) {
       return;
     }
     try {

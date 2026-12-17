@@ -325,5 +325,21 @@
         {{ 'terminal.historyButton' | t }}
       </button>
     }
+    @if (remoteOutput && runtimeReadyState() && !historyOpen()) {
+      @let syncing = screenSync() === 'loading' || screenSync() === 'retrying';
+      <button
+        type="button"
+        class="screen-refresh"
+        [title]="'terminal.refreshScreen' | t"
+        [attr.aria-label]="'terminal.refreshScreen' | t"
+        [attr.aria-busy]="syncing"
+        [disabled]="syncing"
+        (mousedown)="$event.stopPropagation()"
+        (click)="retryScreen()"
+      >
+        <app-icon name="refresh" [size]="14" />
+        <span>{{ 'terminal.refreshScreen' | t }}</span>
+      </button>
+    }
   </footer>
 </section>
