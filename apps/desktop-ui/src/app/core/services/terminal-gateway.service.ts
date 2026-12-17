@@ -552,6 +552,15 @@ export class TerminalGatewayService {
     });
   }
 
+  /** A local shortcut can use Windows bitmap formats that WebView2 does not expose. */
+  async pasteWindowsClipboardImage(session: TerminalSession, runtimeRevision: number): Promise<boolean> {
+    if (runtimeMode() !== 'desktop' || session.agentType !== 'codex' ||
+        this.remoteConnection.readOnly() || session.accountLogin) {
+      throw new Error('Local clipboard image paste is unavailable in this terminal');
+    }
+    return invoke<boolean>('paste_windows_clipboard_image', { terminalId: session.id, runtimeRevision });
+  }
+
   /**
    * Reports what this window can display.
    *

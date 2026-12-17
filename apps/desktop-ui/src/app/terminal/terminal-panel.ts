@@ -262,6 +262,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected readonly historyOpen = signal(false);
   private readonly historyButton = viewChild<ElementRef<HTMLButtonElement>>('historyButton');
   protected readonly imageUpload = signal<{ phase: 'reading' | 'sending'; percent: number | null } | null>(null);
+  private windowsPastePending = false;
   private retryAfterReconnect = false;
   protected readonly startupVisible = signal(false);
   private startupShownAt = 0;
@@ -1570,6 +1571,18 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (workbenchShortcut(event) || restoreLayout) {
       return false;
     }
+    // Some Windows input methods report Ctrl+V as a control character or an unidentified key.
+    // Consume the gesture before either WebView2 or Codex tries to decode the clipboard.
+    if (
+      this.windowsDesktop && this.isDesktopCodex() && event.type === 'keydown' &&
+      event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey &&
+      (event.key.toLowerCase() === 'v' || event.key === '\x16' || event.keyCode === 86 ||
+        (event.key === 'Unidentified' && event.code === 'KeyV'))
+    ) {
+      event.preventDefault();
+      if (!event.repeat) void this.pasteWindowsClipboard();
+      return false;
+    }
     if (terminalPasteShortcut(event, this.remoteOutput)) {
       // Let the WebView deliver both image and text formats in a single paste event.
       // macOS binds native paste to Cmd+V, so Ctrl+V there needs an explicit clipboard read.
@@ -1856,7 +1869,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (!event.clipboardData || event.defaultPrevented) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (this.readOnly() || isFinishedCommonAction(this.session())) return;
+    if (this.windowsPastePending || this.readOnly() || isFinishedCommonAction(this.session())) return;
 
     const image = clipboardImage(event.clipboardData);
     const text = event.clipboardData.getData('text/plain');
@@ -1866,7 +1879,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     void paste?.catch((error) => this.reportClipboardFailure('paste', error));
   };
 
-  protected readonly pasteTerminalImage = async (image: Blob): Promise<void> => {
+  private imagePasteTarget(): { session: TerminalSession; revision: number } {
     const revision = this.attachedRevision;
     if (
       !this.runtimeReady || revision === null || this.readOnly() ||
@@ -1876,7 +1889,42 @@ export class TerminalPanelComponent implements AfterViewInit {
       throw new Error('Terminal input is unavailable');
     }
     if (this.imageUpload()) throw new Error(this.i18n.t('terminal.imageUploadBusy'));
-    const session = this.session();
+    return { session: this.session(), revision };
+  }
+
+  private async pasteWindowsClipboard(): Promise<void> {
+    if (this.windowsPastePending || this.imageUpload() || this.readOnly() || isFinishedCommonAction(this.session())) return;
+    this.windowsPastePending = true;
+    // Keep the image progress indicator out of ordinary text pastes.
+    const progress = window.setTimeout(() => {
+      this.imageUpload.set({ phase: 'reading', percent: null });
+    }, 150);
+    try {
+      const { session, revision } = this.imagePasteTarget();
+      // Only a definite "no image" permits a text paste. Retrying a failed PTY write
+      // could insert an image twice or type its accompanying text into the prompt.
+      if (await this.gateway.pasteWindowsClipboardImage(session, revision)) return;
+      window.clearTimeout(progress);
+      this.imageUpload.set(null);
+      const text = await readClipboardText();
+      if (
+        text && !this.destroyRef.destroyed && this.runtimeReady && !this.readOnly() &&
+        this.attachedRevision === revision && this.session().id === session.id &&
+        this.isDesktopCodex() && !this.appState.hasTerminalExited(session.id)
+      ) {
+        await this.gateway.write(session, text);
+      }
+    } catch (error) {
+      if (!this.destroyRef.destroyed) this.reportClipboardFailure('paste', error);
+    } finally {
+      window.clearTimeout(progress);
+      this.windowsPastePending = false;
+      this.imageUpload.set(null);
+    }
+  }
+
+  protected readonly pasteTerminalImage = async (image: Blob): Promise<void> => {
+    const { session, revision } = this.imagePasteTarget();
     this.imageUpload.set({ phase: 'reading', percent: null });
     try {
       const encoded = await encodeClipboardImage(image, (percent) =>

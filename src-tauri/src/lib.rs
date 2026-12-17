@@ -396,6 +396,8 @@ pub fn run() {
             commands::terminal::attach_terminal,
             commands::terminal::write_terminal,
             commands::terminal::paste_terminal_image,
+            #[cfg(windows)]
+            commands::terminal::paste_windows_clipboard_image,
             commands::terminal::resize_terminal,
             commands::terminal::set_terminal_palette,
             commands::terminal::close_terminal,

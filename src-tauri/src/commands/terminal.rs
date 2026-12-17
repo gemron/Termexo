@@ -393,8 +393,30 @@ pub fn paste_terminal_image(
     manager: State<'_, PtyManager>,
 ) -> Result<(), String> {
     manager
-        .paste_image(&terminal_id, runtime_revision, &image_base64, shell_argument)
+        .paste_image(
+            &terminal_id,
+            runtime_revision,
+            &image_base64,
+            shell_argument,
+        )
         .map_err(|error| error.to_string())
+}
+
+/// Local Ctrl+V only. A remote paste must always supply its own image bytes.
+#[cfg(all(windows, feature = "desktop"))]
+#[crate::runtime::command]
+pub async fn paste_windows_clipboard_image(
+    terminal_id: String,
+    runtime_revision: u64,
+    app: AppHandle,
+) -> Result<bool, String> {
+    tokio::task::spawn_blocking(move || {
+        app.state::<PtyManager>()
+            .paste_windows_clipboard_image(&terminal_id, runtime_revision)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Records the foreground and background a terminal is drawn in (`#rrggbb`), so the PTY can answer

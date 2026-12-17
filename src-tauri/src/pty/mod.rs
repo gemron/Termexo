@@ -656,7 +656,8 @@ struct PtyProcess {
     /// the process rather than attach to the previous one.
     runtime_revision: u64,
     history: Arc<Mutex<OutputHistory>>,
-    clipboard_images: Option<Arc<tempfile::TempDir>>,
+    /// A unique handle per launch. Plain text pastes never create a directory.
+    clipboard_images: Arc<Mutex<Option<tempfile::TempDir>>>,
     /// The viewer currently driving this terminal's size, and the grid it asked for.
     ///
     /// A PTY has one size and the agent draws for it, so the size has to belong to somebody. It
@@ -959,7 +960,7 @@ impl PtyManager {
                 stop_requested,
                 runtime_revision: request.runtime_revision,
                 history,
-                clipboard_images: None,
+                clipboard_images: Arc::default(),
                 // Whoever launched the terminal is working in it, so it starts out theirs.
                 active_viewport: Some((
                     request.viewer_id.clone(),
@@ -997,37 +998,60 @@ impl PtyManager {
         encoded: &str,
         shell_argument: bool,
     ) -> Result<(), PtyError> {
-        let directory = {
-            let mut sessions = lock_recovering(&self.sessions);
-            let session = sessions
-                .get_mut(terminal_id)
-                .filter(|session| session.runtime_revision == runtime_revision)
-                .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?;
-            match &session.clipboard_images {
-                Some(directory) => directory.clone(),
-                None => {
-                    let directory = Arc::new(
-                        tempfile::Builder::new()
-                            .prefix("termexo-clipboard-")
-                            .tempdir()?,
-                    );
-                    session.clipboard_images = Some(directory.clone());
-                    directory
-                }
-            }
+        self.paste_image_with(terminal_id, runtime_revision, shell_argument, || {
+            clipboard_image::decode_image(encoded).map(Some)
+        })
+        .map(|_| ())
+    }
+
+    #[cfg(all(windows, feature = "desktop"))]
+    pub fn paste_windows_clipboard_image(
+        &self,
+        terminal_id: &str,
+        runtime_revision: u64,
+    ) -> Result<bool, PtyError> {
+        self.paste_image_with(
+            terminal_id,
+            runtime_revision,
+            false,
+            clipboard_image::windows::read_image,
+        )
+    }
+
+    fn paste_image_with(
+        &self,
+        terminal_id: &str,
+        runtime_revision: u64,
+        shell_argument: bool,
+        read: impl FnOnce() -> std::io::Result<Option<Vec<u8>>>,
+    ) -> Result<bool, PtyError> {
+        let images = lock_recovering(&self.sessions)
+            .get(terminal_id)
+            .filter(|session| session.runtime_revision == runtime_revision)
+            .map(|session| session.clipboard_images.clone())
+            .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?;
+
+        // Clipboard contention, bitmap conversion and disk I/O must not block other terminals.
+        let Some(bytes) = read()? else {
+            return Ok(false);
+        };
+        let staged = {
+            let mut directory = lock_recovering(&images);
+            let directory = match directory.as_ref() {
+                Some(directory) => directory,
+                None => directory.insert(
+                    tempfile::Builder::new()
+                        .prefix("termexo-clipboard-")
+                        .tempdir()?,
+                ),
+            };
+            clipboard_image::stage_image(directory.path(), &bytes)?
         };
 
-        // Saving the image does not hold the terminal map or the PTY writer.
-        let staged = clipboard_image::stage_image(directory.path(), encoded)?;
         let sessions = lock_recovering(&self.sessions);
         let session = sessions
             .get(terminal_id)
-            .filter(|session| {
-                session
-                    .clipboard_images
-                    .as_ref()
-                    .is_some_and(|current| Arc::ptr_eq(current, &directory))
-            })
+            .filter(|session| Arc::ptr_eq(&session.clipboard_images, &images))
             .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?;
         let bracketed = lock_recovering(&session.history)
             .modes
@@ -1038,7 +1062,7 @@ impl PtyManager {
         let mut writer = lock_recovering(&session.writer);
         writer.write_all(data.as_bytes())?;
         writer.flush()?;
-        Ok(())
+        Ok(true)
     }
 
     /// Sizes a terminal to a viewer's window, when that viewer is the one driving it.
@@ -1591,10 +1615,44 @@ mod tests {
             stop_requested: Arc::new(AtomicBool::new(false)),
             runtime_revision: 0,
             history: Arc::new(Mutex::new(OutputHistory::new(80, 24))),
-            clipboard_images: None,
+            clipboard_images: Arc::default(),
             active_viewport: None,
             applied_viewport: None,
         }
+    }
+
+    #[test]
+    fn reading_the_clipboard_is_bound_to_one_launch_even_if_its_revision_is_reused() {
+        let manager = PtyManager::new(Arc::new(RemoteEventHub::new()));
+        let launch = || {
+            let mut session = close_test_process(ClosingKiller {
+                calls: Arc::default(),
+                fail_once: Arc::default(),
+            });
+            session.runtime_revision = 7;
+            lock_recovering(&manager.sessions).insert("paste".into(), session);
+        };
+        launch();
+        assert!(manager
+            .paste_image_with("paste", 6, false, || panic!("stale clipboard request"))
+            .is_err());
+        assert!(!manager
+            .paste_image_with("paste", 7, false, || Ok(None))
+            .unwrap());
+        let images = lock_recovering(&manager.sessions)["paste"]
+            .clipboard_images
+            .clone();
+        assert!(lock_recovering(&images).is_none());
+        let result = manager.paste_image_with("paste", 7, false, || {
+            // Restart while the clipboard is being read, without holding the sessions lock.
+            manager.close("paste").unwrap();
+            launch();
+            Ok(Some(b"\x89PNG\r\n\x1a\nfixture".to_vec()))
+        });
+        assert!(matches!(result, Err(PtyError::NotFound(_))));
+        let old = lock_recovering(&images);
+        assert_eq!(old.as_ref().unwrap().path().read_dir().unwrap().count(), 0);
+        manager.close("paste").unwrap();
     }
 
     #[test]
@@ -1728,7 +1786,7 @@ mod tests {
                 stop_requested: Arc::new(AtomicBool::new(false)),
                 runtime_revision: 0,
                 history: Arc::new(Mutex::new(history)),
-                clipboard_images: None,
+                clipboard_images: Arc::default(),
                 // Disconnecting the driving viewer releases ownership, but does not resize the PTY.
                 active_viewport: None,
                 applied_viewport: Some(TerminalViewport { cols: 48, rows: 20 }),

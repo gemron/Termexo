@@ -12,7 +12,7 @@ desktop = [
     "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-clipboard-manager",
     "dep:tauri-plugin-dialog", "dep:tauri-plugin-notification",
     "dep:tauri-plugin-single-instance", "dep:tauri-winrt-notification",
-    "dep:gio", "dep:notify-rust", "dep:keyring",
+    "dep:gio", "dep:notify-rust", "dep:keyring", "dep:clipboard-win", "dep:image",
 ]
 
 [lib]
@@ -89,6 +89,8 @@ tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 tauri-plugin-single-instance = { optional = true, version = "=2.4.2" }
 
 [target.'cfg(windows)'.dependencies]
+clipboard-win = { optional = true, version = "5.4.3" }
+image = { optional = true, version = "0.25.10", default-features = false, features = ["bmp", "png"] }
 keyring = { optional = true, version = "3.6.3", features = ["windows-native"] }
 tauri-winrt-notification = { optional = true, version = "0.7.3" }
 windows = { version = "0.61.3", features = [

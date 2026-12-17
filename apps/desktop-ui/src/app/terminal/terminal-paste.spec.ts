@@ -32,6 +32,7 @@ describe('terminal clipboard interactions', () => {
   let handlers: ClipboardHandlers;
   const write = vi.fn();
   const pasteImage = vi.fn();
+  const pasteWindowsClipboardImage = vi.fn();
   const session: TerminalSession = {
     id: 'paste-terminal',
     name: 'PowerShell',
@@ -55,12 +56,13 @@ describe('terminal clipboard interactions', () => {
     };
     write.mockResolvedValue(undefined);
     pasteImage.mockResolvedValue(undefined);
+    pasteWindowsClipboardImage.mockResolvedValue(true);
     vi.mocked(readText).mockResolvedValue('  中文\r\nsecond line\t ');
     TestBed.configureTestingModule({
       providers: [
         {
           provide: TerminalGatewayService,
-          useValue: { write, pasteImage, setPalette: vi.fn(), setVisible: vi.fn(), onReconnected: () => () => undefined },
+          useValue: { write, pasteImage, pasteWindowsClipboardImage, setPalette: vi.fn(), setVisible: vi.fn(), onReconnected: () => () => undefined },
         },
         { provide: PtyBackendService, useValue: { backend: signal(null) } },
       ],
@@ -124,7 +126,80 @@ describe('terminal clipboard interactions', () => {
 
   const codex: TerminalSession = { ...session, agentType: 'codex', runtimeRevision: 3 };
 
+  function windowsPasteKey(overrides: KeyboardEventInit = {}): boolean {
+    return handlers.terminal.textarea!.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'v', code: 'KeyV', ctrlKey: true, bubbles: true, cancelable: true, ...overrides,
+    }));
+  }
+
+  function openWindowsCodex() {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+    openPanel(codex);
+  }
+
+  it('consumes Windows Ctrl+V even when a bitmap has no WebView paste event', async () => {
+    openWindowsCodex();
+    expect(windowsPasteKey()).toBe(false);
+    expect(windowsPasteKey({ repeat: true })).toBe(false);
+    expect(handlers.terminal.textarea!.dispatchEvent(browserPaste('second representation'))).toBe(false);
+    expect(pasteWindowsClipboardImage).toHaveBeenCalledExactlyOnceWith(codex, 3);
+    await Promise.resolve();
+    expect(readText).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    expect(pasteImage).not.toHaveBeenCalled();
+    expect(handlers.imageUpload()).toBeNull();
+  });
+
+  it('keeps a Windows Ctrl+V control character out of Codex and preserves plain text exactly', async () => {
+    openWindowsCodex();
+    pasteWindowsClipboardImage.mockResolvedValueOnce(false);
+    expect(windowsPasteKey({ key: '\x16' })).toBe(false);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith(codex, '  中文\r\nsecond line\t '));
+    expect(pasteWindowsClipboardImage).toHaveBeenCalledOnce();
+    expect(readText).toHaveBeenCalledOnce();
+    expect(handlers.imageUpload()).toBeNull();
+  });
+
+  it('reports a Windows image failure once, without pasting text, and lets the user retry', async () => {
+    openWindowsCodex();
+    const notice = vi.fn();
+    fixture.componentInstance.interactionFailed.subscribe(notice);
+    pasteWindowsClipboardImage.mockRejectedValueOnce(new Error('Invalid clipboard bitmap'));
+    expect(windowsPasteKey({ key: 'Unidentified' })).toBe(false);
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledExactlyOnceWith('Could not paste from the clipboard: Invalid clipboard bitmap'));
+    expect(handlers.imageUpload()).toBeNull();
+    expect(windowsPasteKey()).toBe(false);
+    expect(pasteWindowsClipboardImage).toHaveBeenCalledTimes(2);
+    expect(readText).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('does not write a deferred Windows text paste into a restarted terminal', async () => {
+    openWindowsCodex();
+    pasteWindowsClipboardImage.mockResolvedValueOnce(false);
+    let complete!: (text: string) => void;
+    readText.mockImplementationOnce(() => new Promise<string>((resolve) => { complete = resolve; }));
+    expect(windowsPasteKey()).toBe(false);
+    await vi.waitFor(() => expect(readText).toHaveBeenCalledOnce());
+    handlers.attachedRevision = 4;
+    complete('old session');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('keeps Windows Ctrl+Shift+V and account login on the existing text route', async () => {
+    openWindowsCodex();
+    expect(windowsPasteKey({ shiftKey: true })).toBe(false);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    openPanel({ ...codex, accountLogin: true });
+    expect(windowsPasteKey()).toBe(false);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2));
+    expect(pasteWindowsClipboardImage).not.toHaveBeenCalled();
+  });
+
   it('pastes the desktop Codex image once without also sending its text or Enter', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Linux');
     openPanel(codex);
     const textarea = handlers.terminal.textarea!;
     const key = { key: 'v', ctrlKey: true, bubbles: true, cancelable: true };
@@ -169,6 +244,7 @@ describe('terminal clipboard interactions', () => {
   });
 
   it('lets the browser supply a remote Ctrl+V or Cmd+V paste and sends only the image', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
     openRemoteTerminal();
     for (const modifiers of [{ ctrlKey: true }, { metaKey: true }]) {
       const key = new KeyboardEvent('keydown', { key: 'v', ...modifiers, cancelable: true });
@@ -184,6 +260,7 @@ describe('terminal clipboard interactions', () => {
     await vi.waitFor(() => expect(pasteImage).toHaveBeenCalledExactlyOnceWith(session, 5, btoa('fixture')));
     expect(handlers.imageUpload()).toEqual({ phase: 'sending', percent: null });
     expect(event.defaultPrevented).toBe(true);
+    expect(pasteWindowsClipboardImage).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
     acknowledge();
     await vi.waitFor(() => expect(handlers.imageUpload()).toBeNull());

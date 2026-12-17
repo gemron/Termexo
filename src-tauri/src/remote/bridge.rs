@@ -189,6 +189,8 @@ remote_commands! {
 
 /// Commands a remote client must never reach, with the reason each one is held back.
 pub const REMOTE_DENIED: &[&str] = &[
+    // Only a local paste gesture can read the desktop machine's clipboard.
+    "paste_windows_clipboard_image",
     // Main-window close prompts and shutdown belong to the local desktop.
     "init_window_close_prompt",
     "set_window_close_behavior",
@@ -639,6 +641,7 @@ mod tests {
         assert!(is_remote_command_allowed("list_workspaces"));
         assert!(!is_remote_command_allowed("plugin:dialog|open"));
         assert!(!is_remote_command_allowed("plugin:list_workspaces"));
+        assert!(!is_remote_command_allowed("paste_windows_clipboard_image"));
         assert!(!is_remote_command_allowed("download_update"));
         assert!(!is_remote_command_allowed("install_downloaded_update"));
         assert!(!is_remote_command_allowed("unknown_command"));
