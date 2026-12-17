@@ -899,10 +899,47 @@ try {
   if (!splitNonOverlap) {
     throw new Error('optional split preview mode should place the live preview cleanly beside the tab rail');
   }
+
+  // The browser can raise the keyboard without resizing the layout viewport. A scrollable
+  // list still strands its last row if the workbench clips the bottom of the scrollport.
+  await page.setViewportSize({ width: 390, height: 780 });
+  const checkLastRow = async (mode) => {
+    const result = await deck.evaluate((list) => {
+      const panel = list.closest('.recents-rail, .recents-dialog');
+      const row = list.querySelector('.recents-row:last-child');
+      const button = row.querySelector('.recents-row-select');
+      const root = document.documentElement.style;
+      const property = '--visual-viewport-height';
+      const originalHeight = root.getPropertyValue(property);
+      try {
+        for (const height of [320, 180]) {
+          root.setProperty(property, `${height}px`);
+          for (const scroller of [list, panel]) scroller.scrollTop = scroller.scrollHeight;
+          const bounds = panel.getBoundingClientRect();
+          const item = row.getBoundingClientRect();
+          const hit = button.getBoundingClientRect();
+          if (bounds.bottom > height + 1 || item.top < Math.max(bounds.top, list.getBoundingClientRect().top) - 1 ||
+              item.bottom > bounds.bottom + 1 ||
+              !button.contains(document.elementFromPoint(hit.x + hit.width / 2, hit.y + hit.height / 2))) {
+            return height;
+          }
+        }
+      } finally {
+        root.setProperty(property, originalHeight);
+      }
+    });
+    if (result) {
+      throw new Error(`${mode} switcher stranded its last row at ${result}px visible height`);
+    }
+  };
+  await checkLastRow('split');
   await page.getByTestId('tab-switcher-style-toggle').click();
   await page.locator('.recents-stage.is-stack-mode').waitFor();
+  await page.locator('.recents-stage.is-split-mode').waitFor({ state: 'hidden' });
+  await checkLastRow('stack');
   await page.keyboard.press('Escape');
   await recentsDialog.waitFor({ state: 'hidden' });
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await setLayout('single');
   const handoffSource = await page.evaluate(() => {

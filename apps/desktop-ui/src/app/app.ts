@@ -3807,8 +3807,8 @@ export class App {
     this.tabQuery.set(value);
     this.recentsPreviewDirection.set(0);
     this.recentsPeekMode.set(value.trim() ? 'keyboard' : null);
-    const deck = this.recentsDeck()?.nativeElement;
-    if (deck) deck.scrollTop = 0;
+    const scroller = this.recentsScrollArea();
+    if (scroller) scroller.scrollTop = 0;
   }
 
   protected previewRecentsRow(event: PointerEvent, index: number): void {
@@ -3831,10 +3831,17 @@ export class App {
     }
   }
 
+  private recentsScrollArea(): HTMLElement | undefined {
+    const deck = this.recentsDeck()?.nativeElement;
+    // With very little height the toolbar and rows scroll together in the enclosing panel.
+    if (!deck || getComputedStyle(deck).overflowY !== 'visible') return deck;
+    return deck.closest<HTMLElement>('.recents-rail, .recents-dialog') ?? deck;
+  }
+
   private scrollRecentsRow(index: number, focusRow: boolean, smooth = false): void {
     window.requestAnimationFrame(() => {
       if (!this.tabMenuOpen() || this.recentsFocusIndex() !== index) return;
-      const deck = this.recentsDeck()?.nativeElement;
+      const deck = this.recentsScrollArea();
       const row = deck?.querySelectorAll<HTMLElement>('.recents-row')[index];
       if (!deck || !row) return;
       if (focusRow) row.querySelector<HTMLButtonElement>('.recents-row-select')?.focus({ preventScroll: true });
@@ -3853,7 +3860,7 @@ export class App {
     if (event.button !== 0 || !event.isPrimary || this.recentsDrag) return;
     const handle = event.currentTarget as HTMLElement;
     const row = handle.closest<HTMLElement>('.recents-row');
-    const deck = this.recentsDeck()?.nativeElement;
+    const deck = this.recentsScrollArea();
     if (!row || !deck) return;
     handle.setPointerCapture(event.pointerId);
     this.recentsDrag = {
@@ -3898,7 +3905,7 @@ export class App {
   private paintRecentsDrag(): void {
     this.recentsDragFrame = undefined;
     const drag = this.recentsDrag;
-    const deck = this.recentsDeck()?.nativeElement;
+    const deck = this.recentsScrollArea();
     if (!drag || !deck?.isConnected) return;
     const { left, right, top, bottom } = deck.getBoundingClientRect();
     const before = deck.scrollTop;

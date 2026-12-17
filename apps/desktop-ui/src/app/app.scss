@@ -2109,7 +2109,6 @@ app-inspector-panel {
   top: calc(100% + 4px);
   right: var(--recents-inset);
   width: min(390px, calc(100% - 8px));
-  max-height: calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px);
 
   &.recents-stage-exit .recents-dialog {
     animation: recents-stack-dialog-exit 180ms var(--recents-out) both;
@@ -2120,12 +2119,13 @@ app-inspector-panel {
     position: relative;
     flex-direction: column;
     width: 100%;
-    height: min(
-      calc(100dvh - var(--panel-header-height) - var(--statusbar-height) - 12px),
-      calc(var(--recents-count) * var(--recents-row-height) + 68px + var(--scope-height, 0px))
+    height: calc(var(--recents-count) * var(--recents-row-height) + 68px + var(--scope-height, 0px));
+    // The keyboard can shrink the workbench without changing dvh. Keep the scrollport inside it.
+    max-height: calc(
+      var(--visual-viewport-height, 100dvh) - var(--panel-header-height) - var(--statusbar-height)
+      - 12px - env(safe-area-inset-bottom, 0px)
     );
     min-height: 0;
-    overflow: hidden;
     outline: none;
     border: 1px solid color-mix(in oklab, var(--accent) 22%, var(--border-strong));
     border-radius: 16px;
@@ -2308,6 +2308,7 @@ app-inspector-panel {
   --recents-row-gap: 4px;
   --recents-row-pitch: 44px;
   inset: 0;
+  container-type: size;
   justify-content: center;
   padding: 12px 14px;
   background:
@@ -2663,7 +2664,6 @@ app-inspector-panel {
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  overflow: hidden;
   border: 1px solid color-mix(in oklab, var(--accent) 20%, var(--border-strong));
   border-radius: 14px;
   background: linear-gradient(
@@ -3182,6 +3182,22 @@ app-inspector-panel {
   }
 }
 
+.recents-stage.is-stack-mode .recents-dialog,
+.recents-rail {
+  container: recents-panel / size;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+// If the controls would crowd out the last full row, scroll them with the list.
+@container recents-panel (max-height: 200px) {
+  .recents-stage .recents-dialog :is(.recents-body, .recents-deck) {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 @container tab-switcher (max-width: 340px) {
   .recents-stage.is-stack-mode {
     .recents-title-group strong,
@@ -3242,7 +3258,8 @@ app-inspector-panel {
   }
 }
 
-@media (max-height: 520px) {
+// Measure the space left for the picker after browser controls and the keyboard.
+@container tab-switcher (max-height: 460px) {
   .recents-stage.is-split-mode {
     .recents-dialog {
       grid-template-columns: minmax(0, 1fr);
