@@ -169,7 +169,7 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.25.0](docs/releases/v0.25.0.md)
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.25.1](docs/releases/v0.25.1.md)
 
 - **Git view**. Open another folder, switch between recent repositories or follow the active session. Choose **Ask AI** to review changes, draft a commit message, commit, pull or push. Check the target and edit the instructions before sending.
 - **Saved actions**. The compact view shows names and controls by default. Search, filter and reorder actions by dragging or using the arrow keys. Duplicate entries merge while running terminals and distinct environments are preserved.
@@ -536,6 +536,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.21.9 | Session and prompt search, cross-workspace terminal switching, batch model changes, and handoff from the current terminal | [Release notes](docs/releases/v0.21.9.md) |
 | V0.24.1 | Paste images with Ctrl+V in desktop Codex terminals | [Release notes](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git repository switching and AI tasks, sortable actions, faster mobile terminal loading and PixPin paste support | [Release notes](docs/releases/v0.25.0.md) |
+| V0.25.1 | Mobile terminal screen recovery, manual refresh and scrolling to the last terminal | [Release notes](docs/releases/v0.25.1.md) |
 | V0.24.0 | Amp CLI threads, Task Board runs, automatic MCP connection and cross-agent handoff | [Release notes](docs/releases/v0.24.0.md) |
 | V0.23.1 | Fix duplicate Doubao voice input in Windows desktop terminals | [Release notes](docs/releases/v0.23.1.md) |
 | V0.23.0 | Email alerts, quick terminal replies and more reliable handoffs | [Release notes](docs/releases/v0.23.0.md) |

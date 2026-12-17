@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.25.1
+
+- When you return to a browser tab or reconnect, the terminal matches the host's rows and columns before drawing the screen. This fixes vertical text, misplaced progress counters and overlapping output. Tap **Refresh screen** to redraw the terminal without restarting the session.
+- You can now scroll to and select the last terminal on a phone, including in landscape or with the on-screen keyboard open.
+
 ## V0.25.0
 
 - **Git view**. Open another folder, switch between recent repositories or follow the active session. Choose **Ask AI** to review changes, draft a commit message, commit, pull or push. Check the target and edit the instructions before sending.

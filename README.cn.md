@@ -157,7 +157,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.25.0 发布说明](docs/releases/v0.25.0.md)
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.25.1 发布说明](docs/releases/v0.25.1.md)
 
 - **Git 窗口**。通过「切换仓库」打开其他目录，从「最近打开」切换仓库，或点「回到会话」继续查看会话改动。「交给 AI」支持审查改动、写提交说明、提交、拉取和推送，发送前可以核对目标和修改指令。
 - **常用操作**。默认精简显示名称和操作按钮。可搜索、筛选、拖拽排序，也可以用方向键调整顺序。自动合并重复项时会保留运行中的终端和不同的环境配置。
@@ -504,6 +504,7 @@ flowchart LR
 | V0.21.9 | 会话与提示词检索、跨工作区终端切换、批量切换模型，以及从当前终端交接给其他 Agent | [发布说明](docs/releases/v0.21.9.md) |
 | V0.24.1 | 桌面端 Codex 终端支持 Ctrl+V 粘贴图片 | [发布说明](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git 仓库切换与 AI 操作、常用操作排序、手机终端按需加载、PixPin 截图粘贴 | [发布说明](docs/releases/v0.25.0.md) |
+| V0.25.1 | 手机终端恢复时修正文字错位，支持手动刷新，可滚动到终端列表末尾 | [发布说明](docs/releases/v0.25.1.md) |
 | V0.24.0 | Amp CLI 启动与续聊、任务看板、MCP 自动连接和跨 Agent 交接 | [发布说明](docs/releases/v0.24.0.md) |
 | V0.23.1 | 修复 Windows 桌面端豆包语音输入重复上屏 | [发布说明](docs/releases/v0.23.1.md) |
 | V0.23.0 | 邮箱通知、终端快捷回复和长提示词交接修复 | [发布说明](docs/releases/v0.23.0.md) |

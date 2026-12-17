@@ -104,7 +104,7 @@ def build(output, regular_font, bold_font, language="zh"):
         "body": base,
         "h1": ParagraphStyle("title", parent=base, fontName="GuideBold", fontSize=28, leading=36, spaceAfter=12),
         "h2": ParagraphStyle("section", parent=base, fontName="GuideBold", fontSize=16, leading=24, spaceBefore=12, spaceAfter=12, keepWithNext=True),
-        "h3": ParagraphStyle("heading", parent=base, fontName="GuideBold", fontSize=11, leading=18, spaceBefore=10, spaceAfter=4, keepWithNext=True),
+        "h3": ParagraphStyle("heading", parent=base, fontName="GuideBold", fontSize=11, leading=18, spaceBefore=8, spaceAfter=4, keepWithNext=True),
         "meta": ParagraphStyle("meta", parent=base, fontSize=8, leading=13, textColor=colors.HexColor("#52685d")),
         "list": ParagraphStyle("list", parent=base, leftIndent=14, firstLineIndent=-14, spaceAfter=4),
         "code": ParagraphStyle("code", parent=base, backColor=colors.HexColor("#f0f5f2"), borderPadding=10, spaceBefore=8, spaceAfter=10),
