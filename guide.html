@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="文档导航">
           <a href="./">返回官网</a>
-          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.24.0.pdf">下载 PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.25.2.pdf">下载 PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="文档语言">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　数据与安全</a>
           <a href="#versions">功能版本速查</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.24.0 · 简体中文</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.25.2 · 简体中文</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="zh-CN">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>使用说明</h1>
           <p class="guide-lead">从第一个工作空间开始，把终端、Agent 和项目进度放在一起。</p>
-          <p class="guide-meta">适用版本 V0.24.0 · 更新日期 2026-12-16 · Windows x64 / macOS Apple Silicon、Intel / Linux x64、ARM64</p>
+          <p class="guide-meta">适用版本 V0.25.2 · 更新日期 2026-12-18 · Windows x64 / macOS Apple Silicon、Intel / Linux x64、ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.24.0.pdf">下载使用说明 · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.25.2.pdf">下载使用说明 · PDF</a>
             <a class="button secondary" href="#quick-start">开始阅读 ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>PDF 与本页内容同步，可离线阅读。本文以中文界面为例；其他版本的按钮位置可能略有不同。</p>
@@ -129,6 +129,7 @@
           <p>按 <code>Ctrl+Shift+Space</code> 打开终端切换器。选「全部工作区」可按终端、项目或模型搜索，选「待处理」可定位需要响应的终端。悬停或按方向键预览，回车或点击切换，Esc 取消。层叠和分栏预览沿用上次选择。</p>
           <p>拖动标签排序，也可按 <code>Ctrl+↑</code> 或 <code>Ctrl+↓</code>。按 <code>Alt+P</code> 置顶或取消置顶。还可以点击左侧工作区的 Agent 图标，直接进入对应终端。</p>
           <p>按 <code>Ctrl+Shift+P</code> 打开提示词库。可新建提示词或编辑历史记录的副本，存为收藏，或点「填入」放到当前终端，检查后自行发送。按住 <code>Ctrl</code> 点击输出中的文件路径可预览文件。</p>
+          <p>在桌面端的 Codex 终端按 <code>Ctrl+V</code> 粘贴截图，补充问题后按 <code>Enter</code> 发送。Windows 支持 PixPin 等工具复制的位图，转换后的 PNG 最大为 8 MiB。</p>
           <h3>外观与阅读舒适度（v0.19.0+）</h3>
           <ul>
             <li>在「设置 → 外观」中选择<strong>潮汐、琥珀、鸢尾或松林</strong>主题；默认的潮汐以深海蓝搭配薄荷绿。主题同步到工作台、终端和悬浮窗，也可以保留各工作区的自定义强调色。</li>
@@ -202,7 +203,8 @@
             <li>跟踪待办、执行中、已完成、已验收等状态。Agent 完成后，检查实际输出和验收标准；不符合时补充反馈继续处理，通过后再验收。</li>
           </ol>
           <h3>检查 Git 改动</h3>
-          <p>选中对应终端后打开 Git 视图，查看分支、提交和文件 Diff；可切换单栏/双栏显示。Git 视图跟随当前终端的工作目录，以该终端启动时的 HEAD 为会话基线。</p>
+          <p>Git 窗口默认跟随当前终端，以启动时的 HEAD 为基线。点「切换仓库 → 选择目录」可查看其他仓库与当前 HEAD 的差异。下次可从「最近打开」进入，或点「回到会话」返回原终端的改动。</p>
+          <p>点「交给 AI」，选择审查、写提交说明、提交、拉取或推送。核对仓库、分支和指令，再发送给仓库根目录下的空闲 Agent，或新建 Codex 会话。任务按所选会话的权限执行。</p>
           <p>文件改动较多时，用工具栏的上下箭头按变更位置翻动（快捷键 <code>Alt+↑</code> / <code>Alt+↓</code>）。一次跳过一处连续改动，而不是一行一行走；跳到的位置会被标出，并保留引出这处改动的上文。</p>
           <p class="guide-callout">「会话改动」是这段时间里观察到的仓库差异，不是该 Agent 独占的操作记录。编辑器、其他终端和其他 Agent 的同期修改也可能出现。提交前仍应逐项审查。</p>
           <ul>
@@ -219,7 +221,7 @@
           <p>自动脱敏不能保证覆盖所有秘密。分享前人工检查 API Key、访问令牌、内部地址、客户数据和源代码权限。交接包是上下文文档，不是原生会话文件的无损转换。</p>
           <h3>内容预览与常用操作</h3>
           <p>从标签栏新建内容预览，可同时打开多个文件、图片或网站标签，并拖动调整预览宽度。代码只添加语法高亮，保留原始换行、空格和缩进；Agent 也可通过 MCP 打开项目或网页预览。</p>
-          <p>常用操作在同一窗口完成 Agent 选择或启动、识别与审核，支持全选、逐项编辑和自动去重，确认按钮固定在底部。</p>
+          <p>常用操作默认以「精简」布局显示名称和操作按钮。切换到「详情」可查看命令、目录和运行状态。可按名称、命令或目录搜索。拖动排序手柄，或聚焦手柄后按 ↑、↓ 调整顺序。目录、命令和环境变量相同的操作会自动合并，运行中的终端会保留。</p>
           <p>保存常用命令时可指定工作目录和环境变量；运行时按该命令的配置启动。环境变量可能包含敏感值，分享命令前先检查内容。</p>
           <p>预览利用右侧工作状态栏的空间。返回终端时，状态栏恢复原来的展开状态（v0.17.0+）。Termexo 会记住各工作区中打开的常用操作、任务、Git 和会话中心，重启后也可恢复（v0.18.5+）。</p>
           <h3>通知与提醒</h3>
@@ -270,7 +272,7 @@
             <li>重新连接或重启该 AI 应用，发送上面的测试消息。复制内容已包含访问令牌，请妥善保管；修改端口或重新生成令牌后，手动配置需重新复制并更新。</li>
           </ol>
           <p>「AI 操控（MCP）」让 AI 操作 Termexo；「MCP Profile」给 AI 接入其他外部工具，两者独立。Grok 和 Antigravity 的自动连接会添加用户级配置条目，关闭自动连接或服务并应用后会移除 Termexo 自己添加的条目。</p>
-          <p class="guide-callout">桌面远程访问与 MCP 使用不同的连接方式。MCP 默认只监听本机，需要时可显式开启局域网访问。完整工具列表与技术参考见 <a href="https://github.com/gemron/Termexo/blob/v0.24.0/docs/mcp-server.md">MCP 使用指南</a>。</p>
+          <p class="guide-callout">桌面远程访问与 MCP 使用不同的连接方式。MCP 默认只监听本机，需要时可显式开启局域网访问。完整工具列表与技术参考见 <a href="https://github.com/gemron/Termexo/blob/v0.25.2/docs/mcp-server.md">MCP 使用指南</a>。</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -282,7 +284,7 @@
             <li>在运行终端的主机上打开「更多工具 → 邮箱通知」，填邮箱和客户端授权码，点「测试并启用」。自定义 SMTP 或更改收件人可用「高级设置」。无界面服务请通过 HTTPS 工作台用控制权限设置。</li>
             <li>默认提醒等待输入、待审批、错误或限流。任务完成可选。启用局域网 HTTPS 或连上自建 HTTPS 中继后，点邮件中的「查看并回复」，核对终端内容后用按键操作或输入回复。直接回复邮件无效。</li>
           </ol>
-          <p class="guide-callout">一次性链接自签发起 15 分钟内有效。持有者可以查看并操作对应终端，请勿转发。关闭快捷链接即可撤销访问。测试邮件、已结束的终端和没有安全远程地址的主机均不附链接。详见<a href="https://github.com/gemron/Termexo/blob/v0.24.0/docs/email-notifications.md">邮箱通知说明</a>。</p>
+          <p class="guide-callout">一次性链接自签发起 15 分钟内有效。持有者可以查看并操作对应终端，请勿转发。关闭快捷链接即可撤销访问。测试邮件、已结束的终端和没有安全远程地址的主机均不附链接。详见<a href="https://github.com/gemron/Termexo/blob/v0.25.2/docs/email-notifications.md">邮箱通知说明</a>。</p>
           <h3>跨网络：通过自建中继连接</h3>
           <p>桌面主动连接中继，无需公网 IP 或路由器端口映射。电脑需保持开机、Termexo 运行并连接中继；手机操作的仍是电脑上的终端。</p>
           <ol>
@@ -303,7 +305,7 @@
           <h3 id="headless">在无界面服务器上运行 Termexo</h3>
           <ol>
             <li>从<a href="https://www.termexo.com/#download">官网下载区</a>选择目标主机的独立服务包。解压后进入 <code>artifacts/server</code>，用普通账号运行 <code>./termexo-server serve</code>。Windows 下使用 <code>.\termexo-server.exe</code>。</li>
-            <li>默认仅本机可访问。同一账号另开终端执行 <code>./termexo-server token</code>，核对证书后在 <code>https://127.0.0.1:7420/</code> 登录。局域网绑定、中继和开机启动见<a href="https://github.com/gemron/Termexo/blob/v0.24.0/docs/headless.md">部署指南</a>。</li>
+            <li>默认仅本机可访问。同一账号另开终端执行 <code>./termexo-server token</code>，核对证书后在 <code>https://127.0.0.1:7420/</code> 登录。局域网绑定、中继和开机启动见<a href="https://github.com/gemron/Termexo/blob/v0.25.2/docs/headless.md">部署指南</a>。</li>
             <li>关闭浏览器后终端继续运行。重启服务会结束它管理的终端，升级前请先保存进度。</li>
           </ol>
           <h3>从本机给远程主机安装 Agent</h3>
@@ -314,7 +316,9 @@
           </ol>
           <h3>远程主机与手机操作</h3>
           <ul>
-            <li>保存远程主机后，可以检查连接状态并在独立窗口打开（v0.13.0+）。窄窗口把远程连接状态收成图标（v0.15.0+）。</li>
+            <li>手机优先显示当前终端画面。需要回看时点「历史」读取快照，再点「返回实时终端」。查看快照时，终端仍会接收新输出。</li>
+            <li>从后台返回时会自动同步终端尺寸。若文字仍有错位，点终端底部的「刷新画面」。只读连接也可以刷新。</li>
+            <li>保存远程主机后，可检查连接并在独立窗口打开（v0.13.0+）。窄屏用图标显示连接状态（v0.15.0+）。</li>
             <li>点「/」搜索斜杠命令。粘贴图片或从相册选图后会显示上传进度。「退格」可删除草稿中的字符，草稿为空时则向终端发送退格（v0.21.5）。</li>
             <li>在手机窄屏布局中，可从顶栏右侧打开工作状态面板。手机软键盘弹起或收起时，终端会保留画面（v0.18.3+）。</li>
           </ul>
@@ -522,11 +526,25 @@
           <ul>
             <li>Amp CLI 启动与续聊、任务看板、MCP 自动连接和跨 Agent 交接</li>
           </ul>
+          <h3>v0.24.1</h3>
+          <ul>
+            <li>桌面端 Codex 终端支持 Ctrl+V 粘贴图片</li>
+          </ul>
+          <h3>v0.25.0</h3>
+          <ul>
+            <li>Git 窗口可切换仓库、查看最近打开记录并将 Git 任务交给 AI</li>
+            <li>常用操作默认精简显示，支持拖拽排序和自动去重</li>
+            <li>远程终端按需加载历史，Windows 版 Codex 终端可粘贴 PixPin 截图</li>
+          </ul>
+          <h3>v0.25.2</h3>
+          <ul>
+            <li>手机终端恢复时自动同步尺寸，支持手动刷新画面，终端列表可滚动到底</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.24.0</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.24.0.pdf">下载 PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.25.2</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.25.2.pdf">下载 PDF</a></div>
       <div class="shell site-counter">
         <p><span>官网累计访问量（PV）：</span> <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>第三方统计仅记录官网访问；“-”表示暂不可用。</p>
