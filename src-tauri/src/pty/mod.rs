@@ -7,7 +7,7 @@ mod unix_lifecycle;
 #[cfg(windows)]
 mod windows_lifecycle;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 #[cfg(unix)]
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ use std::thread;
 
 use crate::runtime::AppHandle;
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::commands::terminal::{TerminalStartRequest, TerminalStartResult};
@@ -118,25 +118,81 @@ struct TerminalExitEvent {
     intentional: bool,
 }
 
+/// Omitting this argument keeps the full ANSI replay used by the desktop and older clients.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ScrollbackRequest {
+    Screen,
+    Resume { stream: String, sequence: u64 },
+    History,
+}
+
 /// What a client needs to catch up with a terminal it was not connected to.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalScrollback {
-    /// A redraw of the terminal's screen, not the output that produced it — see [`OutputHistory`].
+    /// ANSI redraw, missed output when delta is set, or plain text for the history reader.
     pub data: String,
     /// Sequence of the last chunk contained in `data`.
     pub sequence: u64,
     pub runtime_revision: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stream: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    delta: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    history_rows: Option<usize>,
 }
 
 impl TerminalScrollback {
     /// A terminal the backend does not know about replays as nothing at all.
     pub fn empty() -> Self {
-        Self {
-            data: String::new(),
-            sequence: 0,
-            runtime_revision: 0,
+        Self::default()
+    }
+}
+
+// Keep recent PTY reads only after a remote viewer has requested a screen. Bounding the
+// chunk count as well as bytes prevents one-byte writes from growing an unbounded queue.
+const MAX_RESUME_BYTES: usize = 64 * 1024;
+const MAX_RESUME_CHUNKS: usize = 256;
+
+struct ResumeWindow {
+    stream: String,
+    chunks: VecDeque<String>,
+    bytes: usize,
+}
+
+impl ResumeWindow {
+    fn new() -> Option<Self> {
+        // A new process or grid must never accept a cursor from the previous one, even
+        // when it has the same terminal id, revision and sequence after a host restart.
+        Some(Self {
+            stream: termexo_relay_protocol::secret::random_base64url(16).ok()?,
+            chunks: VecDeque::new(),
+            bytes: 0,
+        })
+    }
+
+    fn push(&mut self, text: String) {
+        self.bytes += text.len();
+        self.chunks.push_back(text);
+        while self.bytes > MAX_RESUME_BYTES || self.chunks.len() > MAX_RESUME_CHUNKS {
+            self.bytes -= self.chunks.pop_front().unwrap().len();
         }
+    }
+
+    fn missing(&self, stream: &str, sequence: u64, last: u64) -> Option<String> {
+        let count = last.checked_sub(sequence)?;
+        if stream != self.stream || count > self.chunks.len() as u64 {
+            return None;
+        }
+        Some(
+            self.chunks
+                .iter()
+                .skip(self.chunks.len() - count as usize)
+                .map(String::as_str)
+                .collect(),
+        )
     }
 }
 
@@ -336,6 +392,7 @@ struct OutputHistory {
     /// Rejoins a character split across two reads, because the screen is fed text, not bytes.
     text: Utf8Reassembler,
     last_sequence: u64,
+    resume: Option<ResumeWindow>,
     /// The grid the screen is kept at, so it can be rebuilt without asking a parser that panicked.
     rows: u16,
     cols: u16,
@@ -349,6 +406,7 @@ impl OutputHistory {
             modes: InputModes::default(),
             text: Utf8Reassembler::default(),
             last_sequence: 0,
+            resume: None,
             rows,
             cols,
         }
@@ -384,6 +442,7 @@ impl OutputHistory {
                     "terminal screen parser panicked; its scrollback was discarded"
                 );
                 self.screen = Self::build_screen(self.rows, self.cols);
+                self.resume = None;
                 None
             }
         }
@@ -394,6 +453,7 @@ impl OutputHistory {
     /// The sequence advances even when the draw failed, because the chunk was still published to
     /// every client; a client that reads the screen afterwards must not be told it is older.
     fn push(&mut self, chunk: &[u8]) -> u64 {
+        let alternate = self.modes.alternate_screen;
         self.modes.observe(chunk);
         // The screen is fed text rather than bytes, so the half of a character that arrived in
         // this read waits for the read that finishes it. Decoding each half on its own would turn
@@ -414,12 +474,20 @@ impl OutputHistory {
                 screen.feed_str(&text);
             });
         }
+        if alternate != self.modes.alternate_screen {
+            self.resume = None;
+        } else if let Some(window) = &mut self.resume {
+            window.push(text);
+        }
         self.last_sequence += 1;
         self.last_sequence
     }
 
     /// Follows the PTY's grid, so a replay is always drawn for the size the client will show it at.
     fn resize(&mut self, cols: u16, rows: u16) {
+        if (self.cols, self.rows) != (cols.max(1), rows.max(1)) {
+            self.resume = None;
+        }
         self.rows = rows.max(1);
         self.cols = cols.max(1);
         let (rows, cols) = (self.rows, self.cols);
@@ -435,20 +503,73 @@ impl OutputHistory {
     /// exactly as this one does. The visible grid, the cursor and the alternate screen come from
     /// the parser's own dump; the input modes are appended because it does not track them.
     fn snapshot(&mut self, runtime_revision: u64) -> TerminalScrollback {
-        let modes = self.modes.formatted();
-        let alternate = self.modes.alternate_screen;
-        // Reading the screen walks it the same way drawing does, so it is guarded the same way:
-        // a redraw that cannot be produced costs this client its history, not the terminal.
-        let data = self
-            .guard("reading the screen", |screen| {
-                Self::encode(screen, &modes, alternate)
-            })
-            .flatten();
-        TerminalScrollback {
-            data: data.unwrap_or_default(),
+        self.read(runtime_revision, None)
+    }
+
+    fn read(
+        &mut self,
+        runtime_revision: u64,
+        request: Option<ScrollbackRequest>,
+    ) -> TerminalScrollback {
+        let mut result = TerminalScrollback {
             sequence: self.last_sequence,
             runtime_revision,
+            ..Default::default()
+        };
+        let alternate = self.modes.alternate_screen;
+        if matches!(request, Some(ScrollbackRequest::History)) {
+            // A separate, selectable text view lets live output continue during a slow read.
+            // Don't expose the primary buffer while a full-screen program owns the terminal.
+            if !alternate {
+                result.data = self
+                    .guard("reading terminal history", |screen| {
+                        let mut text = String::new();
+                        for line in screen.lines() {
+                            text.push_str(line.text().trim_end());
+                            text.push('\n');
+                        }
+                        text.truncate(text.trim_end().len());
+                        text
+                    })
+                    .unwrap_or_default();
+            }
+            return result;
         }
+        if let (Some(ScrollbackRequest::Resume { stream, sequence }), Some(window)) =
+            (&request, &self.resume)
+        {
+            if let Some(data) = window.missing(stream, *sequence, self.last_sequence) {
+                result.stream = Some(window.stream.clone());
+                result.delta = true;
+                result.data = data;
+                return result;
+            }
+        }
+        let screen_only = request.is_some();
+        let modes = self.modes.formatted();
+        // Reading the screen walks it the same way drawing does, so it is guarded the same way:
+        // a redraw that cannot be produced costs this client its history, not the terminal.
+        if let Some((data, history_rows)) = self.guard("reading the screen", |screen| {
+            let history_rows = if alternate {
+                0
+            } else {
+                screen.lines().count().saturating_sub(screen.view().count())
+            };
+            (
+                Self::encode(screen, &modes, alternate, history_rows, screen_only),
+                history_rows,
+            )
+        }) {
+            result.data = data.unwrap_or_default();
+            if screen_only {
+                if self.resume.is_none() {
+                    self.resume = ResumeWindow::new();
+                }
+                result.stream = self.resume.as_ref().map(|window| window.stream.clone());
+                result.history_rows = Some(history_rows);
+            }
+        }
+        result
     }
 
     /// Encodes the screen, or `None` when the terminal has drawn nothing worth replaying.
@@ -457,12 +578,15 @@ impl OutputHistory {
     /// it belongs to. The parser's own dump is not used: it writes from wherever the cursor is and
     /// leaves trailing blank rows out, which only reproduces a screen when nothing precedes it —
     /// and replayed history always does.
-    fn encode(screen: &avt::Vt, modes: &str, alternate: bool) -> Option<String> {
+    fn encode(
+        screen: &avt::Vt,
+        modes: &str,
+        alternate: bool,
+        scrolled_off: usize,
+        screen_only: bool,
+    ) -> Option<String> {
         let (cols, _) = screen.size();
         let cols = cols as u16;
-        let total = screen.lines().count();
-        let visible = screen.view().count();
-        let scrolled_off = total.saturating_sub(visible);
 
         // A terminal that has drawn nothing replays as nothing. A view that is starting a terminal
         // rather than joining one would otherwise be sent a screenful of blank lines, pushing the
@@ -476,7 +600,7 @@ impl OutputHistory {
         // no scrollback behind it either.
         if alternate {
             data.push_str(ENTER_ALTERNATE_SCREEN);
-        } else {
+        } else if !screen_only {
             for line in screen.lines().take(scrolled_off) {
                 data.push_str(&line_sequence(line, cols));
                 data.push_str(END_OF_LINE);
@@ -679,6 +803,14 @@ impl PtyManager {
     /// enough to keep the map busy continuously and stall both ends. The history is reached
     /// through its own handle, so the map is released before any of that begins.
     pub fn read_scrollback(&self, terminal_id: &str) -> Result<TerminalScrollback, PtyError> {
+        self.read_scrollback_with(terminal_id, None)
+    }
+
+    pub fn read_scrollback_with(
+        &self,
+        terminal_id: &str,
+        request: Option<ScrollbackRequest>,
+    ) -> Result<TerminalScrollback, PtyError> {
         let (history, runtime_revision) = {
             let sessions = lock_recovering(&self.sessions);
             let Some(session) = sessions.get(terminal_id) else {
@@ -687,7 +819,10 @@ impl PtyManager {
             (session.history.clone(), session.runtime_revision)
         };
         let mut history = lock_recovering(&history);
-        Ok(history.snapshot(runtime_revision))
+        Ok(match request {
+            None => history.snapshot(runtime_revision),
+            Some(request) => history.read(runtime_revision, Some(request)),
+        })
     }
 
     /// Starts the terminal's process, or reports `false` when one is already running under this id.
@@ -1239,7 +1374,7 @@ fn spawn_reader(terminal: TerminalReader, mut reader: Box<dyn Read + Send>) {
                         sequence,
                         data: String::from_utf8_lossy(chunk).into_owned(),
                     };
-                    hub.publish(EVENT_TERMINAL_OUTPUT, &event);
+                    hub.publish_output(terminal_id, &event);
                     crate::runtime::emit_local(&app, EVENT_TERMINAL_OUTPUT, &event);
                 }
                 Err(error) => {
@@ -1796,6 +1931,115 @@ mod tests {
         assert_eq!(history.push(b"b"), 2);
         assert_eq!(history.snapshot(3).sequence, 2);
         assert_eq!(history.snapshot(3).runtime_revision, 3);
+    }
+
+    #[test]
+    fn remote_screen_skips_old_rows_but_preserves_grid_and_cursor() {
+        let mut history = OutputHistory::new(20, 3);
+        history.push(b"one\r\n\x1b[31mtwo\x1b[0m\r\nthree\r\nfour\r\nfive");
+        let screen = history.read(3, Some(ScrollbackRequest::Screen));
+        assert_eq!(screen.history_rows, Some(2));
+        assert!(!screen.data.contains("one"));
+        let client = replay_into(&screen.data, 20, 3);
+        assert_eq!(visible_grid(&client), visible_grid(&history.screen));
+        assert_eq!(client.cursor(), history.screen.cursor());
+        let text = history.read(3, Some(ScrollbackRequest::History));
+        assert_eq!(text.data, "one\ntwo\nthree\nfour\nfive");
+        assert_eq!(text.sequence, screen.sequence);
+        let legacy = serde_json::to_value(history.snapshot(3)).unwrap();
+        assert!(legacy["data"].as_str().unwrap().contains("one"));
+        assert_eq!(legacy.as_object().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn remote_first_screen_cost_is_independent_of_scrollback_depth() {
+        let mut history = OutputHistory::new(160, 40);
+        let row = (0..20)
+            .map(|n| format!("\x1b[38;2;{};120;232mabcdefgh", n * 10))
+            .collect::<String>();
+        for index in 0..640 {
+            if index > 0 {
+                history.push(b"\r\n");
+            }
+            history.push(row.as_bytes());
+        }
+        let full = history.snapshot(1);
+        let first = history.read(1, Some(ScrollbackRequest::Screen));
+        assert_eq!(first.history_rows, Some(600));
+        assert_eq!(
+            visible_grid(&replay_into(&first.data, 160, 40)),
+            visible_grid(&history.screen)
+        );
+        let wire_bytes =
+            |snapshot: &TerminalScrollback| serde_json::to_vec(snapshot).unwrap().len();
+        eprintln!(
+            "640-row ANSI test: full {} bytes, screen {} bytes",
+            wire_bytes(&full),
+            wire_bytes(&first)
+        );
+        assert!(wire_bytes(&first) * 14 < wire_bytes(&full));
+    }
+
+    fn resume_from(snapshot: &TerminalScrollback) -> Option<ScrollbackRequest> {
+        Some(ScrollbackRequest::Resume {
+            stream: snapshot.stream.clone().unwrap(),
+            sequence: snapshot.sequence,
+        })
+    }
+
+    #[test]
+    fn remote_resume_only_sends_the_contiguous_suffix_for_this_grid() {
+        let mut history = OutputHistory::new(20, 3);
+        history.push(b"before");
+        assert!(history.resume.is_none());
+        let base = history.read(1, Some(ScrollbackRequest::Screen));
+        let unchanged = history.read(1, resume_from(&base));
+        assert!(unchanged.delta && unchanged.data.is_empty());
+        history.push(b" and ");
+        history.push("之后".as_bytes());
+        let delta = history.read(1, resume_from(&base));
+        assert!(delta.delta);
+        assert_eq!(delta.data, " and 之后");
+        assert_eq!(delta.sequence, 3);
+        assert_eq!(delta.stream, base.stream);
+        let client = replay_into(&(base.data.clone() + &delta.data), 20, 3);
+        assert_eq!(visible_grid(&client), visible_grid(&history.screen));
+        history.resize(32, 4);
+        let resized = history.read(1, resume_from(&base));
+        assert!(!resized.delta);
+        assert_ne!(resized.stream, base.stream);
+        assert!(resized.data.contains("before"));
+        let mut other = OutputHistory::new(32, 4);
+        other.push(b"new terminal");
+        assert!(!other.read(1, resume_from(&resized)).delta);
+        history.push(b"\x1b[?1049heditor");
+        let alt = history.read(1, resume_from(&resized));
+        assert!(!alt.delta);
+        assert_eq!(alt.history_rows, Some(0));
+        assert!(history
+            .read(1, Some(ScrollbackRequest::History))
+            .data
+            .is_empty());
+    }
+
+    #[test]
+    fn remote_resume_falls_back_when_either_bound_would_leave_a_gap() {
+        let mut history = OutputHistory::new(20, 3);
+        let base = history.read(1, Some(ScrollbackRequest::Screen));
+        for _ in 0..=MAX_RESUME_CHUNKS {
+            history.push(b"x");
+        }
+        let fresh = history.read(1, resume_from(&base));
+        assert!(!fresh.delta);
+        assert!(fresh.data.contains('x'));
+        let mut window = ResumeWindow::new().unwrap();
+        window.push("a".repeat(MAX_RESUME_BYTES));
+        window.push("b".to_owned());
+        assert_eq!(window.bytes, 1);
+        assert_eq!(window.missing(&window.stream, 0, 2), None);
+        assert_eq!(window.missing(&window.stream, 1, 2).as_deref(), Some("b"));
+        assert_eq!(window.missing(&window.stream, 3, 2), None);
+        assert_eq!(window.missing("other", 1, 2), None);
     }
 
     /// Replaying a screen has to survive whatever an agent draws, not just the cases someone

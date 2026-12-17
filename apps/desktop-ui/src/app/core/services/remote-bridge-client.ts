@@ -118,6 +118,8 @@ export class RemoteBridgeClient {
   private nextRequestId = 1;
   private reconnectAttempt = 0;
   private establishedOnce = false;
+  private terminalIds: string[] = [];
+  private supportsSubscriptions = false;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private pingTimer?: ReturnType<typeof setInterval>;
   private idleTimer?: ReturnType<typeof setTimeout>;
@@ -148,6 +150,15 @@ export class RemoteBridgeClient {
     return () => this.reconnectedHandlers.delete(handler);
   }
 
+  /** Keep only the latest set during a disconnect. Never queue a stale sequence of tab changes. */
+  setTerminalSubscriptions(ids: string[]): void {
+    if (this.mail) return;
+    this.terminalIds = ids;
+    if (this.stateValue === 'ready' && this.supportsSubscriptions) {
+      this.send({ type: 'terminal-subscriptions', terminalIds: ids });
+    }
+  }
+
   /** Adopts a token and (re)connects with it; a null token leaves the client unauthorized. */
   setToken(token: string | null): void {
     if (!token) {
@@ -172,20 +183,35 @@ export class RemoteBridgeClient {
     this.setState('unauthorized', this.errorValue);
   }
 
-  invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  invoke<T>(command: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
     if (!this.token) {
       return Promise.reject(new Error(UNAUTHORIZED_ERROR));
     }
-    return new Promise<T>((resolve, reject) => {
+    // A cancellable read describes this connection only. On reconnect its owner will request
+    // a fresh screen, so don't queue timed-out reads behind the next handshake.
+    if (signal && (signal.aborted || this.stateValue !== 'ready' || !this.socket)) {
+      return Promise.reject(new Error(DISCONNECTED_ERROR));
+    }
+    let cancel: (() => void) | undefined;
+    const result = new Promise<T>((resolve, reject) => {
       const request = { command, args, resolve, reject } as unknown as QueuedRequest;
       if (this.stateValue === 'ready' && this.socket) {
-        this.dispatch(request);
+        const id = this.dispatch(request);
+        if (signal && id !== undefined) {
+          cancel = () => {
+            if (this.pending.delete(id)) reject(new Error('Request cancelled'));
+          };
+          signal.addEventListener('abort', cancel, { once: true });
+        }
         return;
       }
       // Connecting or reconnecting: the call waits rather than failing, so a brief network blip
       // does not surface as an error in the UI.
       this.queue.push(request);
     });
+    return signal ? result.finally(() => {
+      if (cancel) signal.removeEventListener('abort', cancel);
+    }) : result;
   }
 
   listen<T>(event: string, handler: (event: BackendEvent<T>) => void): UnlistenFn {
@@ -276,6 +302,7 @@ export class RemoteBridgeClient {
           return;
         }
         this.readOnly = frame.readOnly === true;
+        this.supportsSubscriptions = !this.mail && frame.terminalSubscriptions === true;
         this.handleReady();
         return;
       case 'auth-failed':
@@ -318,7 +345,7 @@ export class RemoteBridgeClient {
         this.handleAuthFailed(INSECURE_PAGE_ERROR);
         return;
       }
-      this.writeFrame({ type: 'auth', token, clientId: runtimeClientId() });
+      this.writeFrame({ type: 'auth', token, clientId: runtimeClientId(), terminalSubscriptions: true });
       return;
     }
     negotiateSession(token, nonceS).then(
@@ -334,7 +361,7 @@ export class RemoteBridgeClient {
           clientId: runtimeClientId(),
           nonceC: handshake.nonceC,
           proof: handshake.proof,
-          ...(this.mail ? { mailId: this.mail.id } : {}),
+          ...(this.mail ? { mailId: this.mail.id } : { terminalSubscriptions: true }),
         });
       },
       (error: unknown) => {
@@ -387,6 +414,11 @@ export class RemoteBridgeClient {
 
   private handleReady(): void {
     this.reconnectAttempt = 0;
+    // The server starts opted-in sockets with no PTY output. Subscribe before queued reads
+    // and reconnect handlers so live chunks cannot fall between the snapshot and the stream.
+    if (this.supportsSubscriptions && this.terminalIds.length) {
+      this.send({ type: 'terminal-subscriptions', terminalIds: this.terminalIds });
+    }
     this.setState('ready', null);
     this.flushQueue();
     if (this.establishedOnce) {
@@ -431,7 +463,7 @@ export class RemoteBridgeClient {
     }
   }
 
-  private dispatch(request: QueuedRequest): void {
+  private dispatch(request: QueuedRequest): number | undefined {
     // Recheck after every handshake, including for calls queued during a reconnect.
     // A server refusal after the SMTP password crossed a v1 socket would be too late.
     if (
@@ -444,6 +476,7 @@ export class RemoteBridgeClient {
     const id = this.nextRequestId++;
     this.pending.set(id, request);
     this.send({ type: 'invoke', id, command: request.command, args: request.args });
+    return id;
   }
 
   private flushQueue(): void {

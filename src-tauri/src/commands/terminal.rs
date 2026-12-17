@@ -15,7 +15,7 @@ use crate::git::watch::RepositoryWatcher;
 use crate::git::RepositoryManager;
 use crate::hooks::HookEventStore;
 use crate::pty::backend::{self, PtyBackendInfo};
-use crate::pty::{LiveTerminal, PtyManager, TerminalScrollback};
+use crate::pty::{LiveTerminal, PtyManager, ScrollbackRequest, TerminalScrollback};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -347,10 +347,11 @@ pub fn attach_terminal(
 #[crate::runtime::command(async)]
 pub fn read_terminal_scrollback(
     terminal_id: String,
+    request: Option<ScrollbackRequest>,
     manager: State<'_, PtyManager>,
 ) -> Result<TerminalScrollback, String> {
     manager
-        .read_scrollback(&terminal_id)
+        .read_scrollback_with(&terminal_id, request)
         .map_err(|error| error.to_string())
 }
 

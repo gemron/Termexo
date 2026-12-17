@@ -98,6 +98,218 @@ describe('TerminalGatewayService attachment', () => {
     delete runtime['__TAURI_INTERNALS__'];
   });
 
+  describe('remote screen synchronization', () => {
+    const reset = '\x18\x1bc';
+    const frame = { data: 'screen', sequence: 8, runtimeRevision: 3, stream: 'grid-a', historyRows: 600 };
+    const write = vi.fn();
+    const state = vi.fn();
+    const subscribe = vi.fn();
+
+    beforeEach(() => {
+      // Keep the existing in-memory IPC fixture and opt the gateway into remote transport rules.
+      Object.assign(TestBed.inject(RemoteConnectionService), {
+        mode: 'remote',
+        setTerminalSubscriptions: subscribe,
+      });
+      write.mockClear();
+      state.mockClear();
+      subscribe.mockClear();
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    it('requests the grid first and fetches plain history separately without pausing live output', async () => {
+      const read = vi.fn().mockResolvedValue(frame);
+      commandHandler = read;
+      await service.connect('terminal-1', 3, write, state);
+      await service.replayInitial('terminal-1');
+      expect(read).toHaveBeenCalledWith('read_terminal_scrollback', {
+        terminalId: 'terminal-1', request: { kind: 'screen' },
+      });
+      expect(state).toHaveBeenLastCalledWith('ready', 600);
+      expect(write).toHaveBeenCalledExactlyOnceWith('screen', true);
+      read.mockImplementationOnce(() => pendingScrollback());
+      const history = service.readHistory('terminal-1', new AbortController());
+      expect(read).toHaveBeenLastCalledWith('read_terminal_scrollback', {
+        terminalId: 'terminal-1', request: { kind: 'history' },
+      });
+      emitOutput('live', 9);
+      expect(write).toHaveBeenLastCalledWith('live', false);
+      resolveScrollback?.({ ...frame, data: 'previous lines' });
+      await expect(history).resolves.toBe('previous lines');
+      await service.readScreenPreview('other');
+      expect(read).toHaveBeenLastCalledWith('read_terminal_scrollback', {
+        terminalId: 'other', request: { kind: 'screen' },
+      });
+    });
+
+    it('suspends hidden panes and appends the missing suffix before new live data', async () => {
+      const read = vi.fn().mockResolvedValue(frame);
+      commandHandler = read;
+      const stop = await service.connect('terminal-1', 3, write, state);
+      await service.replayInitial('terminal-1');
+      await service.connect('split', 3, vi.fn());
+      await service.replayInitial('split');
+      expect(subscribe).toHaveBeenLastCalledWith(['terminal-1', 'split']);
+      service.setVisible('terminal-1', false);
+      expect(subscribe).toHaveBeenLastCalledWith(['split']);
+      emitOutput('hidden', 9);
+      await service.replayAll();
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(write).toHaveBeenCalledTimes(1);
+      read.mockImplementationOnce(() => pendingScrollback());
+      service.setVisible('terminal-1', true);
+      expect(read).toHaveBeenLastCalledWith('read_terminal_scrollback', {
+        terminalId: 'terminal-1', request: { kind: 'resume', stream: 'grid-a', sequence: 8 },
+      });
+      emitOutput('already in delta', 10);
+      emitOutput('live', 11);
+      resolveScrollback?.({ ...frame, data: 'missed', sequence: 10, delta: true });
+      await vi.waitFor(() => expect(write.mock.calls).toEqual([
+        ['screen', true], ['missed', true], ['live', false],
+      ]));
+      stop();
+      expect(subscribe).toHaveBeenLastCalledWith(['split']);
+    });
+
+    it('preserves an unchanged screen, replaces an expired base and forces a new grid on resize', async () => {
+      const read = vi.fn()
+        .mockResolvedValueOnce(frame)
+        .mockResolvedValueOnce({ ...frame, data: '', delta: true })
+        .mockResolvedValue({ ...frame, data: 'next', stream: 'grid-b', sequence: 20 });
+      commandHandler = read;
+      await service.connect('terminal-1', 3, write);
+      await service.replayInitial('terminal-1');
+      await service.replayAll();
+      expect(write).toHaveBeenCalledTimes(1);
+      await service.replayAll();
+      expect(write).toHaveBeenLastCalledWith(reset + 'next', true);
+      await service.redraw('terminal-1');
+      expect(read.mock.calls.at(-1)?.[1].request).toEqual({ kind: 'screen' });
+    });
+
+    it('accepts a restarted stream with a smaller sequence under the same saved revision', async () => {
+      commandHandler = vi.fn().mockResolvedValueOnce(frame)
+        .mockResolvedValueOnce({ ...frame, stream: 'replacement', data: 'fresh', sequence: 1 });
+      await service.connect('terminal-1', 3, write);
+      await service.replayInitial('terminal-1');
+      await service.replayAll();
+      emitOutput('continued', 2);
+      expect(write.mock.calls).toEqual([['screen', true], [reset + 'fresh', true], ['continued', false]]);
+    });
+
+    it('pauses the whole stream while the phone is locked and resumes once on return', async () => {
+      const read = vi.fn().mockResolvedValueOnce(frame)
+        .mockResolvedValueOnce({ ...frame, delta: true, data: 'while locked', sequence: 9 });
+      commandHandler = read;
+      await service.connect('terminal-1', 3, write);
+      await service.replayInitial('terminal-1');
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      try {
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(subscribe).toHaveBeenLastCalledWith([]);
+        emitOutput('in transit', 9);
+        await service.replayAll();
+        expect(read).toHaveBeenCalledTimes(1);
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event('visibilitychange'));
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(subscribe).toHaveBeenLastCalledWith(['terminal-1']);
+        await vi.waitFor(() => expect(write.mock.calls).toEqual([['screen', true], ['while locked', true]]));
+        expect(read).toHaveBeenCalledTimes(2);
+      } finally {
+        hidden.mockRestore();
+      }
+    });
+
+    it('shows an idle screen arriving at 5.5 seconds without another terminal event', async () => {
+      vi.useFakeTimers();
+      await service.connect('terminal-1', 3, write, state);
+      const initial = service.replayInitial('terminal-1');
+      await vi.advanceTimersByTimeAsync(5_500);
+      resolveScrollback?.(frame);
+      await initial;
+      expect(write).toHaveBeenCalledExactlyOnceWith('screen', true);
+      expect(state).toHaveBeenLastCalledWith('ready', 600);
+    });
+
+    it('repairs a live sequence gap and skips output the repair already covered', async () => {
+      const read = vi.fn().mockResolvedValueOnce(frame)
+        .mockResolvedValueOnce({ ...frame, data: '9+10', sequence: 10, delta: true });
+      commandHandler = read;
+      await service.connect('terminal-1', 3, write);
+      await service.replayInitial('terminal-1');
+      emitOutput('10', 10);
+      emitOutput('11', 11);
+      await vi.waitFor(() => expect(write.mock.calls).toEqual([
+        ['screen', true], ['9+10', true], ['11', false],
+      ]));
+      expect(read.mock.calls[1][1].request).toEqual({ kind: 'resume', stream: 'grid-a', sequence: 8 });
+    });
+
+    it('releases a large live burst before a stalled screen read fills phone memory', async () => {
+      await service.connect('terminal-1', 3, write);
+      const initial = service.replayInitial('terminal-1');
+      const chunk = 'x'.repeat(8_192);
+      for (let seq = 1; seq <= 64; seq++) emitOutput(chunk, seq);
+      expect(write).toHaveBeenCalledTimes(64);
+      emitOutput('continued', 65);
+      expect(write).toHaveBeenLastCalledWith('continued', false);
+      resolveScrollback?.({ ...frame, sequence: 66 });
+      await initial;
+      expect(write).toHaveBeenLastCalledWith(reset + 'screen', true);
+    });
+
+    it('releases live data at five seconds and cannot roll it back with a late frame', async () => {
+      vi.useFakeTimers();
+      await service.connect('terminal-1', 3, write, state);
+      const initial = service.replayInitial('terminal-1');
+      emitOutput('new', 10);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(write).toHaveBeenCalledExactlyOnceWith('new', false);
+      resolveScrollback?.(frame);
+      await initial;
+      expect(state).toHaveBeenLastCalledWith('retrying');
+      commandHandler = vi.fn().mockResolvedValue({ ...frame, data: 'current', sequence: 10 });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(write.mock.calls).toEqual([['new', false], [reset + 'current', true]]);
+    });
+
+    it('automatically retries a lost read, stops at the limit and supports manual refresh', async () => {
+      vi.useFakeTimers();
+      const read = vi.fn().mockImplementation(() => new Promise(() => undefined));
+      commandHandler = read;
+      await service.connect('terminal-1', 3, write, state);
+      const initial = service.replayInitial('terminal-1');
+      await vi.advanceTimersByTimeAsync(60_000);
+      await initial;
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(state).toHaveBeenLastCalledWith('failed');
+      read.mockResolvedValue(frame);
+      await service.redraw('terminal-1');
+      expect(state).toHaveBeenLastCalledWith('ready', 600);
+      expect(write).toHaveBeenCalledExactlyOnceWith(reset + 'screen', true);
+    });
+
+    it('drops cancelled responses and cancels retry timers when the view disappears', async () => {
+      vi.useFakeTimers();
+      const read = vi.fn().mockImplementationOnce(() => pendingScrollback()).mockRejectedValue(new Error('offline'));
+      commandHandler = read;
+      const stop = await service.connect('terminal-1', 3, write, state);
+      const initial = service.replayInitial('terminal-1');
+      service.setVisible('terminal-1', false);
+      resolveScrollback?.(frame);
+      await initial;
+      expect(write).not.toHaveBeenCalled();
+      service.setVisible('terminal-1', true);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(state).toHaveBeenLastCalledWith('retrying');
+      stop();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('waits for a pending spawn before closing and coalesces repeated operations', async () => {
     const calls: string[] = [];
     let finishStart!: (value: unknown) => void;

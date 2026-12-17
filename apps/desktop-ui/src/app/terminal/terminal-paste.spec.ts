@@ -60,7 +60,7 @@ describe('terminal clipboard interactions', () => {
       providers: [
         {
           provide: TerminalGatewayService,
-          useValue: { write, pasteImage, setPalette: vi.fn(), onReconnected: () => () => undefined },
+          useValue: { write, pasteImage, setPalette: vi.fn(), setVisible: vi.fn(), onReconnected: () => () => undefined },
         },
         { provide: PtyBackendService, useValue: { backend: signal(null) } },
       ],

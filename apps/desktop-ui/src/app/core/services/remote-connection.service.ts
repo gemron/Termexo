@@ -77,6 +77,12 @@ export class RemoteConnectionService {
     return () => this.reconnectedHandlers.delete(handler);
   }
 
+  setTerminalSubscriptions(ids: string[]): void {
+    if (this.mode === 'remote') {
+      void this.client().then((client) => client.setTerminalSubscriptions(ids));
+    }
+  }
+
   private client(): Promise<RemoteBridgeClient> {
     return (this.clientPromise ??= this.attach());
   }

@@ -42,8 +42,15 @@ export class TerminalOutputBuffer {
 
   dispose(): void {
     this.disposed = true;
+    this.reset();
+  }
+
+  /** Discard queued writes from a PTY that has been replaced in the same view. */
+  reset(): void {
     this.cancelScheduledFlush();
     clearTimeout(this.redrawDeadline);
+    this.redrawDeadline = undefined;
+    this.liveTail = '';
     this.batches = [];
     this.characters = 0;
   }

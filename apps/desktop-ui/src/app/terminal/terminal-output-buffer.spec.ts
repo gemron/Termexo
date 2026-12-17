@@ -152,6 +152,16 @@ describe('remote terminal output frames', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('discards pending writes on a PTY restart and accepts the replacement screen', () => {
+    buffer.enqueue('previous', true);
+    buffer.enqueue('stale live event', false);
+    buffer.reset();
+    buffer.enqueue('current', true);
+    paint();
+    expect(write).toHaveBeenCalledExactlyOnceWith('current', true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('keeps output queued during a flush for the following frame', () => {
     write.mockImplementationOnce(() => buffer.enqueue('next frame', false));
     buffer.enqueue('first frame', false);

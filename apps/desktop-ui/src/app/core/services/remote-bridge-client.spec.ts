@@ -123,6 +123,52 @@ describe('RemoteBridgeClient', () => {
     expect(client.readOnly).toBe(false);
   });
 
+  it('restores only visible terminals before queued screen reads on a new socket', async () => {
+    vi.useFakeTimers();
+    client.setToken('secret');
+    const ready = () => {
+      const socket = newestSocket();
+      socket.open();
+      socket.receive({ type: 'challenge', protocol: 1, nonceS: '' });
+      socket.receive({ type: 'ready', serverVersion: 'test', readOnly: true, terminalSubscriptions: true });
+      return socket;
+    };
+    const original = ready();
+    expect(original.frames()).toEqual([expect.objectContaining({ terminalSubscriptions: true })]);
+    client.setTerminalSubscriptions(['one', 'two']);
+    client.setTerminalSubscriptions([]);
+    expect(original.frames().slice(1)).toEqual([
+      { type: 'terminal-subscriptions', terminalIds: ['one', 'two'] },
+      { type: 'terminal-subscriptions', terminalIds: [] },
+    ]);
+    original.drop();
+    client.setTerminalSubscriptions(['stale']);
+    client.setTerminalSubscriptions(['current']);
+    const read = client.invoke('read_terminal_scrollback');
+    vi.advanceTimersByTime(1_000);
+    const next = ready();
+    expect(next.frames().slice(1)).toEqual([
+      { type: 'terminal-subscriptions', terminalIds: ['current'] },
+      expect.objectContaining({ type: 'invoke', command: 'read_terminal_scrollback' }),
+    ]);
+    next.receive({ type: 'result', id: next.frames()[2]['id'], ok: true, value: {} });
+    await read;
+  });
+
+  it('avoids new frames on old hosts and discards obsolete screen reads', async () => {
+    client.setToken('secret');
+    const socket = handshakeV1();
+    client.setTerminalSubscriptions(['one']);
+    expect(socket.frames()).toHaveLength(1);
+    const controller = new AbortController();
+    const pending = client.invoke('read_terminal_scrollback', {}, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toThrow('cancelled');
+    socket.receive({ type: 'result', id: socket.frames()[1]['id'], ok: true, value: {} });
+    socket.drop();
+    await expect(client.invoke('read_terminal_scrollback', {}, new AbortController().signal)).rejects.toThrow('连接已断开');
+  });
+
   it('keeps the bridge beside the page when a relay serves it from a sub-path', () => {
     const base = document.createElement('base');
     base.setAttribute('href', '/d/abc/');
@@ -252,6 +298,7 @@ describe('RemoteBridgeClient', () => {
       type: 'auth',
       protocol: 2,
       clientId: expect.any(String),
+      terminalSubscriptions: true,
       nonceC: SESSION_VECTOR.nonceC,
       proof: SESSION_VECTOR.proof,
     });

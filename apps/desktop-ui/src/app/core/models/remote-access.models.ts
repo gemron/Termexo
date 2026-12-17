@@ -96,9 +96,10 @@ export interface RemoteSealedEnvelope {
 /** Frames the browser sends over `/ws`. */
 export type RemoteClientFrame =
   /** v1, kept for a plain-http page on the local network, where the browser has no WebCrypto. */
-  | { type: 'auth'; token: string; clientId: string }
+  | { type: 'auth'; token: string; clientId: string; terminalSubscriptions?: boolean }
   /** v2: the token stays in the browser and only a proof derived from it is sent. */
-  | { type: 'auth'; protocol: number; clientId: string; nonceC: string; proof: string; mailId?: string }
+  | { type: 'auth'; protocol: number; clientId: string; nonceC: string; proof: string; mailId?: string; terminalSubscriptions?: boolean }
+  | { type: 'terminal-subscriptions'; terminalIds: string[] }
   | { type: 'invoke'; id: number; command: string; args?: Record<string, unknown> }
   | { type: 'ping' }
   | ({ type: 'sealed' } & RemoteSealedEnvelope);
@@ -122,7 +123,7 @@ export type RemoteServerFrame =
       /** Absent from a desktop older than the flag, which never refused the older handshake. */
       sealedRequired?: boolean;
     }
-  | { type: 'ready'; serverVersion: string; readOnly?: boolean; mail?: MailSessionReady }
+  | { type: 'ready'; serverVersion: string; readOnly?: boolean; mail?: MailSessionReady; terminalSubscriptions?: boolean }
   | { type: 'auth-failed'; reason: string }
   | { type: 'result'; id: number; ok: true; value: unknown }
   | { type: 'result'; id: number; ok: false; error: unknown }

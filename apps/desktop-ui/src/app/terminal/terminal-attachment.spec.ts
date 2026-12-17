@@ -29,6 +29,7 @@ describe('terminal view attachment', () => {
     onResized: vi.fn(),
     start: vi.fn(),
     replayInitial: vi.fn(),
+    setVisible: vi.fn(),
     redraw: vi.fn(),
     resize: vi.fn(),
     setPalette: vi.fn(),
@@ -403,6 +404,14 @@ describe('terminal view attachment', () => {
     expect(gateway.start).toHaveBeenCalledTimes(2);
     expect(handlers.connectionNotice()).toBeNull();
     expect(gateway.replayInitial).toHaveBeenCalledExactlyOnceWith(session.id);
+
+    fixture.componentRef.setInput('visible', false);
+    fixture.detectChanges();
+    expect(gateway.setVisible).toHaveBeenLastCalledWith(session.id, false);
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    expect(gateway.setVisible).toHaveBeenLastCalledWith(session.id, true);
+    expect(gateway.start).toHaveBeenCalledTimes(2);
   });
 
   it('streams large remote replays across animation frames without reordering live output', () => {
@@ -430,6 +439,12 @@ describe('terminal view attachment', () => {
     expect(written.length).toBe(1);
     expect(handlers.replayGate.replaying).toBe(true);
 
+    // A short disconnect might finish while the preceding screen is still being painted.
+    handlers.handleOutput('MISSED', true);
+    handlers.handleOutput('NEW', false);
+    frames.shift()?.(0);
+    expect(written.length).toBe(1);
+
     // Drain remaining replay chunks across animation frames.
     while (callbacks.length > 0 || frames.length > 0) {
       const cb = callbacks.shift();
@@ -439,8 +454,32 @@ describe('terminal view attachment', () => {
     }
 
     expect(handlers.replayGate.replaying).toBe(false);
-    expect(written.join('')).toBe(largeReplay + 'LIVE_TAIL');
-    expect(written[written.length - 1]).toBe('LIVE_TAIL');
+    expect(written.join('')).toBe(largeReplay + 'LIVE_TAILMISSEDNEW');
+    expect(written.slice(-3)).toEqual(['LIVE_TAIL', 'MISSED', 'NEW']);
+  });
+
+  it('ignores late xterm callbacks after one large replay replaces another', () => {
+    remotePanel();
+    const panel = fixture.componentInstance as unknown as {
+      writeOutput(data: string, replayed: boolean): void;
+      cancelPendingReplayChunks(): void;
+    };
+    const frame = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1);
+    const parsed: Array<() => void> = [];
+    vi.spyOn(handlers.terminal, 'write').mockImplementation((_data, callback) => {
+      if (callback) parsed.push(callback);
+    });
+    panel.writeOutput('a'.repeat(32_000), true);
+    panel.writeOutput('stale', false);
+    panel.cancelPendingReplayChunks();
+    panel.writeOutput('b'.repeat(32_000), true);
+    parsed[0]();
+    expect(frame).not.toHaveBeenCalled();
+    expect(handlers.replayGate.replaying).toBe(true);
+    parsed[1]();
+    expect(frame).toHaveBeenCalledOnce();
+    panel.cancelPendingReplayChunks();
+    expect(handlers.replayGate.replaying).toBe(false);
   });
 
   it('fits stable mobile heights without replaying the history or resizing for the keyboard', async () => {

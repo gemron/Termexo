@@ -42,7 +42,7 @@ describe('Windows terminal IME', () => {
       providers: [
         {
           provide: TerminalGatewayService,
-          useValue: { write, setPalette: vi.fn(), onReconnected: () => () => undefined },
+          useValue: { write, setPalette: vi.fn(), setVisible: vi.fn(), onReconnected: () => () => undefined },
         },
         { provide: PtyBackendService, useValue: { backend: signal(null) } },
       ],

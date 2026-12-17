@@ -406,6 +406,26 @@ const EVENT_FRAME_TYPE: &str = "event";
 /// Events are serialized once and shared, because `terminal-output` fires per PTY read.
 const EVENT_CHANNEL_CAPACITY: usize = 2048;
 
+/// Routing metadata stays outside the JSON, so filtering never parses a PTY chunk per viewer.
+pub(crate) struct RemoteEvent {
+    pub encoded: String,
+    output_terminal: Option<String>,
+}
+
+impl RemoteEvent {
+    pub fn for_viewer(
+        &self,
+        subscriptions: Option<&std::collections::HashSet<String>>,
+    ) -> Option<&str> {
+        if let (Some(id), Some(ids)) = (&self.output_terminal, subscriptions) {
+            if !ids.contains(id) {
+                return None;
+            }
+        }
+        Some(&self.encoded)
+    }
+}
+
 /// Fans backend events out to the connected remote clients.
 ///
 /// Events do not travel through `listen_any`: `Listeners::emit_filter` runs handlers on the
@@ -414,7 +434,7 @@ const EVENT_CHANNEL_CAPACITY: usize = 2048;
 /// directly instead, inside whatever critical section already orders the data.
 pub struct RemoteEventHub {
     pub(crate) email: crate::email::Observer,
-    sender: broadcast::Sender<Arc<str>>,
+    sender: broadcast::Sender<Arc<RemoteEvent>>,
     connected_clients: AtomicU32,
 }
 
@@ -428,7 +448,7 @@ impl RemoteEventHub {
         }
     }
 
-    pub fn subscribe(&self) -> broadcast::Receiver<Arc<str>> {
+    pub(crate) fn subscribe(&self) -> broadcast::Receiver<Arc<RemoteEvent>> {
         self.sender.subscribe()
     }
 
@@ -443,6 +463,14 @@ impl RemoteEventHub {
     }
 
     pub fn publish<T: Serialize>(&self, name: &str, payload: &T) {
+        self.publish_event(name, payload, None);
+    }
+
+    pub(crate) fn publish_output<T: Serialize>(&self, terminal_id: &str, payload: &T) {
+        self.publish_event(EVENT_TERMINAL_OUTPUT, payload, Some(terminal_id));
+    }
+
+    fn publish_event<T: Serialize>(&self, name: &str, payload: &T, terminal_id: Option<&str>) {
         if !REMOTE_EVENTS.contains(&name) {
             tracing::warn!(%name, "事件不在远程白名单内，已忽略");
             return;
@@ -458,7 +486,10 @@ impl RemoteEventHub {
         };
         match serde_json::to_string(&frame) {
             Ok(encoded) => {
-                let _ = self.sender.send(Arc::from(encoded.as_str()));
+                let _ = self.sender.send(Arc::new(RemoteEvent {
+                    encoded,
+                    output_terminal: terminal_id.map(str::to_owned),
+                }));
             }
             Err(error) => tracing::warn!(%name, %error, "无法序列化远程事件"),
         }
@@ -641,16 +672,53 @@ mod tests {
         hub.publish(EVENT_TERMINAL_EXIT, &serde_json::json!({ "ok": true }));
 
         let frame = receiver.try_recv().expect("the event should be published");
-        assert!(frame.contains("\"type\":\"event\""));
-        assert!(frame.contains(EVENT_TERMINAL_EXIT));
-        assert!(!frame.contains("secret-internal-event"));
+        assert!(frame.encoded.contains("\"type\":\"event\""));
+        assert!(frame.encoded.contains(EVENT_TERMINAL_EXIT));
+        assert!(!frame.encoded.contains("secret-internal-event"));
         assert!(receiver.try_recv().is_err());
 
         hub.publish(
             crate::git::watch::EVENT_REPOSITORY_CHANGED,
             &serde_json::json!({"root": "project"}),
         );
-        assert!(receiver.try_recv().unwrap().contains("repository-changed"));
+        assert!(receiver
+            .try_recv()
+            .unwrap()
+            .encoded
+            .contains("repository-changed"));
+    }
+
+    #[test]
+    fn output_filters_are_per_viewer_and_leave_control_events_alone() {
+        let hub = RemoteEventHub::new();
+        let mut events = hub.subscribe();
+        let visible = ["shown".to_owned(), "split".to_owned()]
+            .into_iter()
+            .collect();
+        let empty = std::collections::HashSet::new();
+        for id in ["shown", "hidden", "split"] {
+            hub.publish_output(id, &serde_json::json!({"terminalId": id, "data": "x"}));
+            let frame = events.try_recv().unwrap();
+            assert_eq!(frame.for_viewer(Some(&visible)).is_some(), id != "hidden");
+            assert!(frame.for_viewer(Some(&empty)).is_none());
+            assert!(frame
+                .for_viewer(None)
+                .unwrap()
+                .contains(EVENT_TERMINAL_OUTPUT));
+        }
+        for name in [
+            EVENT_TERMINAL_EXIT,
+            EVENT_TERMINAL_RESIZED,
+            EVENT_WORKSPACE_CHANGED,
+        ] {
+            hub.publish(name, &serde_json::json!({"terminalId": "hidden"}));
+            assert!(events
+                .try_recv()
+                .unwrap()
+                .for_viewer(Some(&empty))
+                .unwrap()
+                .contains(name));
+        }
     }
 
     #[test]

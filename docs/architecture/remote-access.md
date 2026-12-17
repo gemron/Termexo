@@ -124,17 +124,21 @@ pub struct RemoteAccessSettings {
 | C→S | `{"type":"invoke","id":123,"command":"list_workspaces","args":{…}}`（`args` 可省略，等价 `{}`） |
 | S→C | `{"type":"result","id":123,"ok":true,"value":<json>}` 或 `{"type":"result","id":123,"ok":false,"error":<json>}` |
 | S→C | `{"type":"event","name":"terminal-output","payload":{…}}` |
-| S→C | `{"type":"resync"}` 该连接消费过慢导致事件被丢弃，客户端应重放终端回放缓冲 |
+| C→S | `{"type":"terminal-subscriptions","terminalIds":["a","b"]}` 用当前可见窗格的终端 ID 替换本连接的订阅集合 |
+| S→C | `{"type":"resync"}` 该连接消费过慢导致事件被丢弃，客户端应同步可见终端 |
 | C→S / S→C | `{"type":"ping"}` / `{"type":"pong"}` 客户端每 20 秒发一次；45 秒无任何帧则客户端重连 |
 
 - `invoke` 的 `args` 键名与桌面端 `invoke()` 完全一致（camelCase），服务端原样放进
   `InvokeBody::Json`，由 Tauri 的命令宏做反序列化。
 - 所有命令必须属于 `REMOTE_COMMANDS` 白名单；未归类命令和 `plugin:*` 一律拒绝，
   返回 `ok:false, error:"该命令不支持远程调用"`。
-- 事件白名单 `REMOTE_EVENTS = ["terminal-output", "terminal-exit", "workspace-changed", "workspace-deleted", "agent-events"]`。
-  PTY 在分配 sequence、写入回放缓冲的同一临界区里调用 `hub.publish`，然后 `app.emit`；
-  其他事件使用 `remote::broadcast_event(&app, &hub, name, &payload)`。
-  预序列化帧经 `tokio::sync::broadcast`（容量 2048）广播；`Lagged` 时发送 `resync`。
+- 普通工作台的 `auth` 可带 `terminalSubscriptions: true`，让服务端从空集合开始。
+  客户端只在 `ready` 也声明此能力时发送订阅帧。每次重连先恢复订阅，再读取屏幕。
+  旧客户端默认接收全部输出，旧服务端可继续处理原有命令。邮件临时链接使用独立通道。
+- 事件白名单见 `remote/bridge.rs` 的 `REMOTE_EVENTS`。PTY 在更新屏幕并分配序号后释放锁，
+  再通过 `hub.publish_output` 发布。服务端按终端 ID 过滤每个连接的 `terminal-output`，
+  之后才入发送队列和加密。退出、尺寸、工作区和 Agent 事件不受此筛选影响。
+  预序列化帧经 `tokio::sync::broadcast`（容量 2048）广播，`Lagged` 时发送 `resync`。
 - 升级连接前校验 `Origin` / `Host` 与服务自身地址、端口和协议一致；服务端 60 秒无帧关闭。
 - 鉴权失败锁定：同一来源 IP 10 分钟内失败 5 次后，再锁定 10 分钟；v1 的令牌比较使用
   `subtle::ConstantTimeEq`，v2 的 `proof` 比较使用 HMAC 的 `verify_slice`，两者都是常量时间，并且
@@ -188,7 +192,7 @@ pub async fn dispatch(app: &AppHandle, command: String, args: Value) -> Result<V
 | `update_remote_access_settings(settings) -> RemoteAccessStatus` | 校验、持久化、按需重启 |
 | `regenerate_remote_access_token() -> RemoteAccessStatus` | 换令牌并踢掉所有客户端 |
 | `render_remote_access_qr(url: String) -> QrCodeImage` | `{ path: "M0 0h1v1H0z…", size: 33 }`，前端用 `<svg viewBox="0 0 size size"><path d>` 渲染，不经 innerHTML |
-| `read_terminal_scrollback(terminal_id) -> TerminalScrollback` | `{ data, sequence, runtimeRevision }`；终端不存在时返回空 data、sequence 0 |
+| `read_terminal_scrollback(terminal_id, request?) -> TerminalScrollback` | 返回 `data`、`sequence`、`runtimeRevision`，远程屏幕可附带 `stream`、`delta`、`historyRows`。终端不存在时返回空 data、sequence 0 |
 | `create_terminal(request) -> TerminalStartResult` | 返回 `{ attached: bool }`；id 和 revision 均一致且运行中直接附着，跳过环境消费、环境重建、Git 基线；同 id 不同 revision 先关闭旧 PTY 再启动 |
 | `save_workspace(workspace, origin_id: Option<String>)` | 保存后 `app.emit("workspace-changed", { workspace, originId })` |
 | `delete_workspace(workspace_id, origin_id: Option<String>)` | 删除后 `app.emit("workspace-deleted", { workspaceId, originId })` |
@@ -210,12 +214,18 @@ pub struct RemoteAccessStatus {
 
 ### PTY 回放缓冲
 
-`PtyManager` 为每个终端维护 `OutputHistory { chunks: VecDeque<(u64, Vec<u8>)>（总计上限 256 KiB） }`：
-按完整块淘汰；`spawn_reader` 每读到一块输出，在同一临界区分配递增的 `sequence`、写缓冲、
-向 hub 发布，再向桌面 emit，避免回放与实时流乱序。
-`terminal-output` 事件新增 `sequence` 字段（桌面端忽略）。`read_terminal_scrollback`
-返回缓冲的 UTF-8（lossy）内容和**已包含的最后一个 sequence**，客户端据此丢弃重复的实时事件。
-终端关闭时随 `PtyProcess` 一起移除。
+`PtyManager` 为每个终端维护当前屏幕、输入模式和最多 600 行历史。每块输出都有递增的
+`sequence`。读取时会返回已包含的最后一个序号，客户端据此跳过重复的实时事件。
+
+| `request` | 返回内容 |
+| --- | --- |
+| 省略 | 桌面端和旧客户端使用的完整 ANSI 回放 |
+| `{"kind":"screen"}` | 当前可见网格、光标和输入模式，另附历史行数和可选的输出流标识 |
+| `{"kind":"resume","stream":"…","sequence":42}` | 序号 42 之后的连续输出，标记 `delta: true`。没有变化时数据为空，无法补齐时返回当前屏幕 |
+| `{"kind":"history"}` | 按需读取历史和当前屏幕的纯文本快照。全屏程序使用备用缓冲区时返回空文本 |
+
+首次读取远程屏幕后，按终端保留最近的完整输出块，最多 64 KiB 或 256 块，先达到的限制生效。
+进程更换、网格变化、屏幕解析器重置或切换备用缓冲区都会使旧的 `stream` 失效。
 
 ## 前端（apps/desktop-ui）
 
@@ -287,12 +297,15 @@ onReconnected(handler: () => void): () => void; // 重连成功后触发（首�
 
 ### 终端附着与回放
 
-`TerminalGatewayService.connect()`（hasBackend 时）：订阅 `terminal-output` → 期间事件先缓存 →
-`read_terminal_scrollback` → 校验 `runtimeRevision` 一致后把 `data` 交给 `onOutput` → 按
-`sequence > replayed.sequence` 放行缓存的事件 → 之后直通。`start()` 返回 `TerminalStartResult`，
-`TerminalPanelComponent` 在新启动或附着记录仍为 STARTING 时置为 RUNNING；附着时其余状态保留。
-随后的 `fitTerminal → resize_terminal` 会让 TUI 型 Agent 整屏重绘。
-收到 `resync` 或重连成功时：对每个已连接终端写入清屏序列 `\x1b[2J\x1b[H` 后重新回放。
+`TerminalGatewayService` 先建立事件监听，确认 PTY 版本与网格后订阅可见终端，再读取首屏。
+响应必须匹配当前连接和 `runtimeRevision`。切回标签、重连或收到 `resync` 时优先请求增量，
+直接追加到现有画面。仅在完整替换时重置终端模式。手动重试和列宽变化直接请求当前屏幕。
+
+远程读取等待 5 秒后先放行实时输出。缓冲达到 512 Ki 字符或 1024 个事件时也会提前放行。
+迟到的响应必须仍与当前画面衔接，不能覆盖已显示的新内容。三次读取的超时分别为 8、12、18 秒，
+两次自动重试前分别等待 600、1800 毫秒。隐藏或销毁窗格会取消等待和重试。
+手机锁屏或页面进入后台时暂停全部终端输出，页面重新可见时恢复订阅并补齐遗漏。
+用户可从底栏或在普通缓冲区滚到顶部后继续上翻来查看历史。读取历史期间实时终端继续接收输出。
 
 已知限制：PTY 只有一个尺寸，最后一次 `resize_terminal` 生效；手机上打开终端会把桌面端的
 同一终端改成手机的列数，回到桌面后重新 fit 即恢复。

@@ -679,6 +679,41 @@
   overscroll-behavior: contain;
 }
 
+.screen-sync {
+  position: absolute;
+  z-index: 6;
+  top: 8px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 20px);
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-field);
+  background: var(--surface-raised);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+  color: var(--text-muted);
+  font-size: var(--ui-text-11);
+  pointer-events: none;
+
+  &.is-loading {
+    animation: reveal-sync 0s 700ms backwards;
+  }
+  &.is-error {
+    color: var(--text);
+    padding: 3px 4px 3px 10px;
+    border-color: color-mix(in srgb, var(--color-warning) 55%, var(--border));
+    pointer-events: auto;
+  }
+  .terminal-startup-spinner { width: 13px; height: 13px; }
+  button { flex: none; color: var(--accent); }
+}
+
+@keyframes reveal-sync {
+  from { visibility: hidden; }
+}
+
 .runtime-alert {
   position: absolute;
   z-index: 6;
@@ -743,6 +778,33 @@ footer {
       text-decoration: underline;
     }
   }
+
+  .history-toggle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    margin-left: auto;
+    padding: 0 6px;
+    min-height: 23px;
+    color: var(--accent);
+    border: 0;
+    background: transparent;
+    border-radius: var(--radius-field);
+    font: 500 var(--ui-text-11) var(--sans, sans-serif);
+    cursor: pointer;
+
+    &:hover, &[aria-expanded='true'] {
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+  }
+}
+
+// Reserve the same space before the screen arrives so showing History never resizes the PTY.
+footer.touch-remote {
+  flex-basis: 34px;
+  .history-toggle { min-height: 33px; }
 }
 
 @container terminal-panel (max-width: 480px) {

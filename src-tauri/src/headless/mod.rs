@@ -250,7 +250,7 @@ mod tests {
                 .await
                 .unwrap();
             let frame: serde_json::Value =
-                serde_json::from_str(&events.try_recv().unwrap()).unwrap();
+                serde_json::from_str(&events.try_recv().unwrap().encoded).unwrap();
             assert_eq!(frame["name"], "workspace-changed");
             assert_eq!(frame["payload"]["originId"], "browser");
         }
@@ -259,6 +259,21 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(workspaces[0]["name"], "Headless");
+        // Both the legacy replay and the new remote reads remain available to viewers.
+        for args in [
+            json!({"terminalId": "missing"}),
+            json!({"terminalId": "missing", "request": {"kind": "screen"}}),
+            json!({"terminalId": "missing", "request": {"kind": "resume", "stream": "old", "sequence": 7}}),
+            json!({"terminalId": "missing", "request": {"kind": "history"}}),
+        ] {
+            let snapshot = dispatch(&app, "read_terminal_scrollback".into(), args, true)
+                .await
+                .unwrap();
+            assert_eq!(
+                snapshot,
+                json!({"data":"","sequence":0,"runtimeRevision":0})
+            );
+        }
         // Like Tauri, the standalone bridge accepts omitted optional arguments.
         dispatch(
             &app,
@@ -268,7 +283,8 @@ mod tests {
         )
         .await
         .unwrap();
-        let frame: serde_json::Value = serde_json::from_str(&events.try_recv().unwrap()).unwrap();
+        let frame: serde_json::Value =
+            serde_json::from_str(&events.try_recv().unwrap().encoded).unwrap();
         assert_eq!(frame["name"], "workspace-deleted");
         assert!(frame["payload"]["originId"].is_null());
         assert_eq!(

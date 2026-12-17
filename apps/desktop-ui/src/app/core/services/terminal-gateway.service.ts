@@ -39,19 +39,21 @@ export interface TerminalStartResult {
   rows: number;
 }
 
+export type ScreenSyncState = 'loading' | 'ready' | 'retrying' | 'failed';
+
+type ScreenRequest =
+  | { kind: 'screen' | 'history' }
+  | { kind: 'resume'; stream: string; sequence: number };
+
 /** The output a terminal has produced so far, plus the point that snapshot reaches. */
 interface TerminalScrollback {
-  /**
-   * A redraw of the terminal's screen, not the output that drew it.
-   *
-   * The backend parses the PTY's output into a screen of its own and describes that screen here,
-   * so what arrives stands on its own: it starts from no assumed cursor, attributes or mode, and
-   * it is laid out for the grid the PTY is running at. Which is why the caller has to settle the
-   * emulator's grid before asking for it.
-   */
+  /** ANSI screen for the negotiated PTY grid, a contiguous delta, or a separate text history. */
   data: string;
   sequence: number;
   runtimeRevision: number;
+  stream?: string;
+  delta?: boolean;
+  historyRows?: number;
 }
 
 /** Clears the current line and parks the cursor at its start, ready for a redraw. */
@@ -64,6 +66,9 @@ const ERASE_LINE = '\x1b[2K\r';
  * new one, and every resync would add another.
  */
 const CLEAR_SCREEN = '\x1b[H\x1b[2J\x1b[3J';
+// A full remote replacement may have missed the program leaving the alternate screen, disabling
+// mouse tracking, or finishing an escape sequence. Cancel partial input and reset those modes.
+const RESET_REMOTE_SCREEN = '\x18\x1bc';
 
 const TERMINAL_OUTPUT_EVENT = 'terminal-output';
 const TERMINAL_EXIT_EVENT = 'terminal-exit';
@@ -79,6 +84,9 @@ const RESYNC_EVENT = 'resync';
  * agent holds it often. This bounds the wait; it is not a deadline a healthy redraw approaches.
  */
 const REPLAY_TIMEOUT_MS = 5_000;
+const REMOTE_READ_TIMEOUTS = [8_000, 12_000, 18_000];
+const REMOTE_RETRY_DELAYS = [600, 1_800];
+const MAX_BUFFERED_CHARS = 512 * 1024;
 
 /** A terminal the backend still has a process for. */
 interface LiveTerminal {
@@ -136,6 +144,16 @@ interface TerminalConnection {
   lastSequence: number;
   /** The redraw this terminal is already doing, so a second signal joins it rather than repeating it. */
   replayInFlight?: Promise<void>;
+  remote?: {
+    visible: boolean;
+    initialized: boolean;
+    stream?: string;
+    onSync?: (state: ScreenSyncState, historyRows?: number) => void;
+    controller?: AbortController;
+    retryTimer?: ReturnType<typeof setTimeout>;
+    bufferedChars: number;
+    syncAgain?: boolean;
+  };
 }
 
 @Injectable({ providedIn: 'root' })
@@ -153,12 +171,18 @@ export class TerminalGatewayService {
   private replayAllInFlight?: Promise<void>;
   private replayAllPending = false;
   private uiSyncHandle?: number;
+  private pageHidden = this.remoteConnection.mode === 'remote' && document.hidden;
 
   constructor() {
     if (hasBackend()) {
       void this.watchReplaySignals();
+      document.addEventListener('visibilitychange', this.onPageVisibility);
     }
     inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', this.onPageVisibility);
+      for (const connection of this.connections.values()) this.cancelReplay(connection);
+      this.connections.clear();
+      this.updateSubscriptions();
       if (this.uiSyncHandle !== undefined) {
         cancelAnimationFrame(this.uiSyncHandle);
       }
@@ -181,6 +205,7 @@ export class TerminalGatewayService {
     terminalId: string,
     runtimeRevision: number,
     onOutput: (data: string, replayed: boolean) => void,
+    onSync?: (state: ScreenSyncState, historyRows?: number) => void,
   ): Promise<UnlistenFn> {
     if (!hasBackend()) {
       this.browserListeners.set(terminalId, (data) => onOutput(data, false));
@@ -197,8 +222,14 @@ export class TerminalGatewayService {
       buffered: [],
       replaying: true,
       lastSequence: 0,
+      remote: this.remoteConnection.mode === 'remote'
+        ? { visible: true, initialized: false, bufferedChars: 0, onSync }
+        : undefined,
     };
+    const previous = this.connections.get(terminalId);
+    if (previous) this.cancelReplay(previous);
     this.connections.set(terminalId, connection);
+    if (previous?.remote) this.updateSubscriptions();
 
     try {
       await this.ensureOutputListener();
@@ -207,11 +238,49 @@ export class TerminalGatewayService {
       throw error;
     }
 
-    return () => {
-      if (this.connections.get(terminalId) === connection) {
-        this.connections.delete(terminalId);
-      }
-    };
+    return () => this.detach(connection);
+  }
+
+  private detach(connection: TerminalConnection): void {
+    if (this.connections.get(connection.id) !== connection) return;
+    this.cancelReplay(connection);
+    this.connections.delete(connection.id);
+    if (connection.remote) this.updateSubscriptions();
+  }
+
+  private updateSubscriptions(): void {
+    if (this.remoteConnection.mode !== 'remote') return;
+    this.remoteConnection.setTerminalSubscriptions(
+      this.pageHidden ? [] : [...this.connections.values()]
+        .filter(({ remote }) => remote?.visible && remote.initialized)
+        .map(({ id }) => id),
+    );
+  }
+
+  /** Mobile browsers suspend rendering when locked. Avoid accumulating an invisible backlog. */
+  private readonly onPageVisibility = (): void => {
+    if (this.remoteConnection.mode !== 'remote' || this.pageHidden === document.hidden) return;
+    this.pageHidden = document.hidden;
+    this.updateSubscriptions();
+    if (this.pageHidden) {
+      for (const connection of this.connections.values()) this.cancelReplay(connection);
+    } else {
+      void this.replayAll();
+    }
+  };
+
+  setVisible(terminalId: string, visible: boolean): void {
+    const connection = this.connections.get(terminalId);
+    const remote = connection?.remote;
+    if (!connection || !remote || remote.visible === visible) return;
+    remote.visible = visible;
+    if (!remote.initialized || this.pageHidden) return;
+    this.updateSubscriptions();
+    if (visible) {
+      void this.replay(connection, true, true);
+    } else {
+      this.cancelReplay(connection);
+    }
   }
 
   /**
@@ -224,6 +293,10 @@ export class TerminalGatewayService {
   async replayInitial(terminalId: string): Promise<void> {
     const connection = this.connections.get(terminalId);
     if (connection) {
+      if (connection.remote) {
+        connection.remote.initialized = true;
+        this.updateSubscriptions();
+      }
       await this.replay(connection, false);
     }
   }
@@ -240,6 +313,11 @@ export class TerminalGatewayService {
   async redraw(terminalId: string): Promise<void> {
     const connection = this.connections.get(terminalId);
     if (connection) {
+      if (connection.remote) {
+        // A previous read was for another grid. Its response cannot satisfy this redraw.
+        connection.remote.stream = undefined;
+        this.cancelReplay(connection);
+      }
       await this.replay(connection, true);
     }
   }
@@ -253,13 +331,40 @@ export class TerminalGatewayService {
       return null;
     }
     try {
-      const scrollback = await this.withReplayTimeout(
-        invoke<TerminalScrollback>('read_terminal_scrollback', { terminalId }),
-      );
+      const scrollback = await this.readScrollback(terminalId, { kind: 'screen' });
       return scrollback.data || null;
     } catch {
       return null;
     }
+  }
+
+  /** History is a standalone text snapshot. Reading it never pauses or rewrites the live PTY. */
+  async readHistory(terminalId: string, controller: AbortController): Promise<string> {
+    const connection = this.connections.get(terminalId);
+    if (!connection?.remote?.visible) return '';
+    const result = await this.readScrollback(terminalId, { kind: 'history' }, 20_000, controller);
+    if (this.connections.get(terminalId) !== connection || result.runtimeRevision !== connection.runtimeRevision) {
+      return '';
+    }
+    return result.data;
+  }
+
+  private async readScrollback(
+    terminalId: string,
+    request: ScreenRequest,
+    timeout = REPLAY_TIMEOUT_MS,
+    controller = new AbortController(),
+  ): Promise<TerminalScrollback> {
+    const remote = this.remoteConnection.mode === 'remote';
+    return this.withReplayTimeout(
+      invoke<TerminalScrollback>(
+        'read_terminal_scrollback',
+        remote ? { terminalId, request } : { terminalId },
+        remote ? controller.signal : undefined,
+      ),
+      timeout,
+      controller,
+    );
   }
 
   /**
@@ -559,7 +664,8 @@ export class TerminalGatewayService {
         if (message !== `terminal ${terminalId} was not found`) throw error;
       }
     }
-    this.connections.delete(terminalId);
+    const connection = this.connections.get(terminalId);
+    if (connection) this.detach(connection);
     this.browserListeners.delete(terminalId);
     this.browserInputs.delete(terminalId);
   }
@@ -584,7 +690,7 @@ export class TerminalGatewayService {
       return this.replayAllInFlight;
     }
     this.replayAllInFlight = Promise.all(
-      [...this.connections.values()].map((connection) => this.replay(connection, true)),
+      [...this.connections.values()].map((connection) => this.replay(connection, true, true)),
     ).then(() => undefined);
     try {
       await this.replayAllInFlight;
@@ -608,8 +714,20 @@ export class TerminalGatewayService {
     if (!connection || !terminalEventMatchesSession(payload, connection)) {
       return;
     }
+    const remote = connection.remote;
+    if (remote && (this.pageHidden || !remote.visible || !remote.initialized)) return;
+    if (!connection.replaying && remote?.stream && (payload.sequence ?? 0) > connection.lastSequence + 1) {
+      // Some transports can lose an output event without dropping the connection.
+      void this.replay(connection, true, true);
+    }
     if (connection.replaying) {
       connection.buffered.push(payload);
+      if (remote) {
+        remote.bufferedChars += payload.data.length;
+        if (remote.bufferedChars >= MAX_BUFFERED_CHARS || connection.buffered.length >= 1024) {
+          this.releaseBuffered(connection);
+        }
+      }
       return;
     }
     this.deliver(connection, payload);
@@ -628,6 +746,36 @@ export class TerminalGatewayService {
     this.scheduleUiSync();
   }
 
+  private releaseBuffered(connection: TerminalConnection): void {
+    connection.replaying = false;
+    const remote = connection.remote;
+    if (remote) remote.bufferedChars = 0;
+    const buffered = connection.buffered.splice(0);
+    if (this.connections.get(connection.id) !== connection) return;
+    for (const payload of buffered) {
+      if (remote?.stream && (payload.sequence ?? 0) > connection.lastSequence + 1) {
+        // A gap inside the buffer cannot be used as a resume cursor.
+        remote.stream = undefined;
+        remote.syncAgain = true;
+      }
+      this.deliver(connection, payload);
+    }
+    this.scheduleUiSync();
+  }
+
+  private cancelReplay(connection: TerminalConnection): void {
+    const remote = connection.remote;
+    if (!remote) return;
+    clearTimeout(remote.retryTimer);
+    remote.controller?.abort();
+    remote.controller = undefined;
+    remote.syncAgain = false;
+    remote.bufferedChars = 0;
+    connection.buffered.length = 0;
+    connection.replaying = false;
+    connection.replayInFlight = undefined;
+  }
+
   /**
    * Redraws one terminal, joining the redraw already running rather than starting a second.
    *
@@ -637,37 +785,106 @@ export class TerminalGatewayService {
    * one's history, and each writes its own `lastSequence`, which decides what is dropped as
    * already-seen.
    */
-  private replay(connection: TerminalConnection, clearScreen: boolean): Promise<void> {
-    connection.replayInFlight ??= this.replayOnce(connection, clearScreen).finally(() => {
+  private replay(connection: TerminalConnection, clearScreen: boolean, resume = false, attempt = 0): Promise<void> {
+    const remote = connection.remote;
+    if (remote && (this.pageHidden || !remote.visible || !remote.initialized)) return Promise.resolve();
+    if (connection.replayInFlight) {
+      if (remote && resume) remote.syncAgain = true;
+      return connection.replayInFlight;
+    }
+    const operation = this.replayOnce(connection, clearScreen, resume, attempt).finally(() => {
+      if (connection.replayInFlight !== operation) return;
       connection.replayInFlight = undefined;
+      if (remote?.syncAgain) {
+        remote.syncAgain = false;
+        void this.replay(connection, true, true);
+      }
     });
-    return connection.replayInFlight;
+    connection.replayInFlight = operation;
+    return operation;
   }
 
-  private async replayOnce(connection: TerminalConnection, clearScreen: boolean): Promise<void> {
+  private async replayOnce(
+    connection: TerminalConnection,
+    clearScreen: boolean,
+    resume: boolean,
+    attempt: number,
+  ): Promise<void> {
+    const remote = connection.remote;
+    const controller = new AbortController();
+    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+    const base = connection.lastSequence;
+    const request: ScreenRequest = resume && remote?.stream
+      ? { kind: 'resume', stream: remote.stream, sequence: base }
+      : { kind: 'screen' };
     connection.replaying = true;
+    if (remote) {
+      clearTimeout(remote.retryTimer);
+      remote.controller = controller;
+      if (!attempt) remote.onSync?.('loading');
+      // Stop holding live output at five seconds, but allow a slow, still-current screen
+      // to arrive afterwards. An idle terminal might never send another live event.
+      releaseTimer = setTimeout(() => {
+        if (remote.controller === controller) this.releaseBuffered(connection);
+      }, REPLAY_TIMEOUT_MS);
+    }
+    const current = () => this.connections.get(connection.id) === connection &&
+      (!remote || remote.controller === controller);
     try {
-      const scrollback = await this.withReplayTimeout(
-        invoke<TerminalScrollback>('read_terminal_scrollback', {
-          terminalId: connection.id,
-        }),
+      const screen = await this.readScrollback(
+        connection.id,
+        request,
+        remote ? REMOTE_READ_TIMEOUTS[attempt] : REPLAY_TIMEOUT_MS,
+        controller,
       );
-      if (this.connections.get(connection.id) !== connection) return;
-      // A snapshot from a PTY this view has already replaced would draw someone else's output.
-      if (scrollback.runtimeRevision === connection.runtimeRevision && scrollback.data) {
-        // xterm yields between writes. Clearing separately can paint an empty frame while
-        // the replacement screen waits to be parsed, especially on a remote browser.
-        connection.onOutput((clearScreen ? CLEAR_SCREEN : '') + scrollback.data, true);
-        connection.lastSequence = scrollback.sequence;
+      if (!current()) return;
+      if (screen.runtimeRevision !== connection.runtimeRevision) {
+        remote?.onSync?.('failed');
+        return;
+      }
+      const newStream = !screen.delta && screen.stream && screen.stream !== remote?.stream;
+      const older = screen.sequence < connection.lastSequence;
+      const advancedWhileWaiting = connection.lastSequence !== base;
+      if (remote && ((older && (!newStream || advancedWhileWaiting)) ||
+          (screen.delta && (request.kind !== 'resume' || screen.stream !== request.stream ||
+            advancedWhileWaiting)))) {
+        throw new Error('Stale terminal screen');
+      }
+      if (screen.data || (remote && !screen.delta && clearScreen && screen.historyRows !== undefined)) {
+        // A delta is appended, including the no-op of an unchanged screen. Feed a replacement
+        // and its clear together so xterm cannot paint a blank frame between them.
+        const clear = remote && screen.historyRows !== undefined ? RESET_REMOTE_SCREEN : CLEAR_SCREEN;
+        const replace = !screen.delta && (clearScreen || (remote && advancedWhileWaiting));
+        connection.onOutput((replace ? clear : '') + screen.data, true);
+      }
+      if (remote || screen.data) connection.lastSequence = screen.sequence;
+      if (remote) {
+        remote.stream = screen.stream;
+        remote.onSync?.('ready', screen.historyRows);
       }
     } catch (error) {
-      console.warn('Unable to replay terminal scrollback.', error);
+      if (!current()) return;
+      if (!remote) {
+        console.warn('Unable to replay terminal scrollback.', error);
+        return;
+      }
+      remote.stream = undefined;
+      const delay = REMOTE_RETRY_DELAYS[attempt];
+      if (delay === undefined) {
+        remote.onSync?.('failed');
+      } else {
+        remote.onSync?.('retrying');
+        remote.retryTimer = setTimeout(() => {
+          if (this.connections.get(connection.id) === connection && remote.visible) {
+            void this.replay(connection, true, false, attempt + 1);
+          }
+        }, delay);
+      }
     } finally {
-      connection.replaying = false;
-      const buffered = connection.buffered.splice(0);
-      if (this.connections.get(connection.id) === connection) {
-        for (const payload of buffered) this.deliver(connection, payload);
-        this.scheduleUiSync();
+      clearTimeout(releaseTimer);
+      if (current()) {
+        if (remote) remote.controller = undefined;
+        this.releaseBuffered(connection);
       }
     }
   }
@@ -681,16 +898,20 @@ export class TerminalGatewayService {
    * screen that arrives after a timeout may be behind, but a live terminal recovers from that on
    * the agent's next frame, where a silent one recovers from nothing.
    */
-  private async withReplayTimeout<T>(pending: Promise<T>): Promise<T> {
+  private async withReplayTimeout<T>(
+    pending: Promise<T>,
+    timeout: number,
+    controller: AbortController,
+  ): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
         pending,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error('read_terminal_scrollback timed out')),
-            REPLAY_TIMEOUT_MS,
-          );
+          timer = setTimeout(() => {
+            reject(new Error('read_terminal_scrollback timed out'));
+            controller.abort();
+          }, timeout);
         }),
       ]);
     } finally {

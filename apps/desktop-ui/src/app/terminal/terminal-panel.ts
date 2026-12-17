@@ -33,7 +33,7 @@ import { hasTouchInput } from '../core/services/input-device';
 import { readClipboardText, writeClipboardText } from '../core/services/clipboard-text';
 import { PtyBackendService } from '../core/services/pty-backend.service';
 import { runtimeMode } from '../core/services/tauri-runtime';
-import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
+import { type ScreenSyncState, TerminalGatewayService } from '../core/services/terminal-gateway.service';
 import { AccountLoginFeedbackService } from '../core/services/account-login-feedback.service';
 import { AppStateService } from '../core/services/app-state.service';
 import { IconComponent } from '../shared/icon/icon';
@@ -61,6 +61,8 @@ import {
   TerminalRow,
 } from './terminal-links';
 import { TerminalReplayGate } from './terminal-replay-gate';
+import { TerminalHistoryComponent } from './terminal-history';
+import './terminal-remote.i18n';
 import {
   captureTerminalScreenSnapshot,
   TERMINAL_PREVIEW_COLUMNS,
@@ -182,7 +184,7 @@ const RUNTIME_ISSUE_NOTICE_KEYS: Readonly<
 
 @Component({
   selector: 'app-terminal-panel',
-  imports: [IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent, TerminalCardPreviewComponent],
+  imports: [IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent, TerminalCardPreviewComponent, TerminalHistoryComponent],
   templateUrl: './terminal-panel.html',
   styleUrl: './terminal-panel.scss',
 })
@@ -237,8 +239,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   private gpuRendererTimer?: number;
   private gpuRendererScheduled = false;
   private replayChunkFrame?: number;
-  private replayChunksActive = false;
-  private pendingLiveAfterReplay: string[] = [];
+  private activeReplayChunks?: string[];
+  private pendingAfterReplay: Array<{ data: string; replayed: boolean }> = [];
   private compositionAnchor?: TerminalCompositionAnchor;
   private readonly desktop = runtimeMode() === 'desktop';
   private readonly windowsDesktop = this.desktop && /\bWindows\b/.test(navigator.userAgent);
@@ -254,6 +256,11 @@ export class TerminalPanelComponent implements AfterViewInit {
   private initialReplayCompleted = false;
   protected readonly connectingRuntime = signal(false);
   protected readonly connectionNotice = signal<string | null>(null);
+  protected readonly screenSync = signal<ScreenSyncState>('ready');
+  protected readonly hasHistory = signal(false);
+  protected readonly alternateScreen = signal(false);
+  protected readonly historyOpen = signal(false);
+  private readonly historyButton = viewChild<ElementRef<HTMLButtonElement>>('historyButton');
   protected readonly imageUpload = signal<{ phase: 'reading' | 'sending'; percent: number | null } | null>(null);
   private retryAfterReconnect = false;
   protected readonly startupVisible = signal(false);
@@ -406,7 +413,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected readonly quickKeysEnabled = this.touchInput;
   protected readonly mobileInputDisabled = computed(() => {
     const session = this.session();
-    if (this.readOnly() || !this.runtimeReadyState() || isFinishedCommonAction(session)) return true;
+    if (this.readOnly() || this.historyOpen() || !this.runtimeReadyState() || isFinishedCommonAction(session)) return true;
     // A saved agent status can describe a failed turn even though its PTY is still accepting input.
     if (this.remoteOutput) return this.appState.hasTerminalExited(session.id);
     return this.connectingRuntime() || ['FAILED', 'STOPPED', 'DISCONNECTED'].includes(session.status);
@@ -529,9 +536,13 @@ export class TerminalPanelComponent implements AfterViewInit {
       }
     });
     effect(() => {
-      if (!this.viewReady() || !this.visible()) {
-        return;
+      if (!this.viewReady()) return;
+      const visible = this.visible();
+      if (this.remoteOutput) {
+        untracked(() => this.gateway.setVisible(this.session().id, visible));
+        if (!visible) this.historyOpen.set(false);
       }
+      if (!visible) return;
       // Retry when an unattached tab is revealed. An attachment failure alone should never loop.
       untracked(() => {
         if (this.remoteOutput && !this.runtimeReady &&
@@ -570,8 +581,10 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.attachedRevision = null;
         this.runtimeCleanup?.();
         this.runtimeCleanup = undefined;
+        this.outputBuffer.reset();
+        this.cancelPendingReplayChunks();
         this.terminal.reset();
-        void this.initializeRuntime();
+        if (!this.remoteOutput || this.visible()) void this.initializeRuntime();
       }
     });
   }
@@ -658,7 +671,10 @@ export class TerminalPanelComponent implements AfterViewInit {
     // xterm repositions its IME elements on every render. Registering after open means this runs
     // after xterm's own render listener, so it wins for both the caret captured at
     // compositionstart and the live cursor the next composition will start from.
-    const renderDisposable = this.terminal.onRender(this.syncCompositionAfterRender);
+    const renderDisposable = this.terminal.onRender(() => {
+      this.compositionAnchor?.syncAfterRender();
+      if (this.remoteOutput) this.alternateScreen.set(this.terminal.buffer.active.type === 'alternate');
+    });
 
     this.resizeObserver = new ResizeObserver(() => {
       if (this.visible()) {
@@ -827,6 +843,22 @@ export class TerminalPanelComponent implements AfterViewInit {
     void this.initializeRuntime();
   }
 
+  protected retryScreen(): void {
+    void this.gateway.redraw(this.session().id);
+  }
+
+  protected openHistory(): void {
+    if (!this.hasHistory() || this.historyOpen() || this.terminal.buffer.active.type === 'alternate') return;
+    this.stopInertia();
+    this.touchScroller.cancel();
+    this.historyOpen.set(true);
+  }
+
+  protected closeHistory(): void {
+    this.historyOpen.set(false);
+    this.historyButton()?.nativeElement.focus({ preventScroll: true });
+  }
+
   private touchPaneDrag: {
     pointerId: number;
     startX: number;
@@ -968,6 +1000,9 @@ export class TerminalPanelComponent implements AfterViewInit {
     this.mobileFitColumns = null;
     this.connectingRuntime.set(true);
     this.connectionNotice.set(null);
+    this.screenSync.set('ready');
+    this.historyOpen.set(false);
+    this.hasHistory.set(false);
     this.runtimeCleanup?.();
     this.runtimeCleanup = undefined;
     let unlisten: (() => void) | undefined;
@@ -979,6 +1014,11 @@ export class TerminalPanelComponent implements AfterViewInit {
         session.id,
         session.runtimeRevision ?? 0,
         (data, replayed) => this.handleOutput(data, replayed),
+        (state, historyRows) => {
+          this.screenSync.set(state);
+          if (historyRows !== undefined) this.hasHistory.set(historyRows > 0);
+          if (state === 'failed') this.startupVisible.set(false);
+        },
       );
       if (this.destroyRef.destroyed) {
         unlisten();
@@ -1311,6 +1351,12 @@ export class TerminalPanelComponent implements AfterViewInit {
    * Every other case is left to xterm, which already scrolls it at the right speed.
    */
   private readonly handleCustomWheel = (event: WheelEvent): boolean => {
+    if (this.remoteOutput && event.deltaY < 0 && !event.shiftKey && !event.ctrlKey &&
+        this.scrollRoute() === 'viewport' && this.terminal.buffer.active.viewportY === 0 &&
+        this.hasHistory() && !this.terminalHostElement()?.scrollTop) {
+      this.zone.run(() => this.openHistory());
+      return false;
+    }
     // Shift makes a wheel horizontal, which is not a scroll the buffer underneath can answer.
     if (event.shiftKey || this.scrollRoute() !== 'cursorKeys') {
       return true;
@@ -1436,6 +1482,10 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.sendCursorScroll(remainingRows);
       return;
     }
+    if (remainingRows < 0 && this.terminal.buffer.active.viewportY === 0 && this.hasHistory()) {
+      this.openHistory();
+      return;
+    }
     this.terminal.scrollLines(remainingRows);
   }
 
@@ -1549,9 +1599,6 @@ export class TerminalPanelComponent implements AfterViewInit {
 
   private readonly restoreCompositionAfterUpdate = (): void =>
     this.compositionAnchor?.restoreAfterBrowserUpdate();
-
-  private readonly syncCompositionAfterRender = (): void =>
-    this.compositionAnchor?.syncAfterRender();
 
   private readonly endComposition = (): void => {
     this.compositionActive = false;
@@ -1992,8 +2039,10 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   private writeOutput(data: string, replayed: boolean): void {
-    if (!replayed && this.replayChunksActive) {
-      this.pendingLiveAfterReplay.push(data);
+    if (this.activeReplayChunks) {
+      // A reconnect can append a delta while the preceding screen is still being parsed.
+      // Keep the suffix and live writes in wire order until that screen is complete.
+      this.pendingAfterReplay.push({ data, replayed });
       return;
     }
     if (replayed && this.remoteOutput && data.length > REMOTE_REPLAY_CHUNK_CHARS) {
@@ -2001,7 +2050,6 @@ export class TerminalPanelComponent implements AfterViewInit {
       return;
     }
     if (replayed) {
-      this.cancelPendingReplayChunks();
       // The callback runs after this complete history update has been parsed.
       this.replayGate.begin();
       this.terminal.write(data, () => this.replayGate.end());
@@ -2015,33 +2063,32 @@ export class TerminalPanelComponent implements AfterViewInit {
    * never blocks touch gestures or UI interactions on mobile browsers.
    */
   private writeChunkedReplay(data: string): void {
-    this.cancelPendingReplayChunks();
     const chunks = splitReplayChunks(data, REMOTE_REPLAY_CHUNK_CHARS);
-    this.replayChunksActive = true;
+    this.activeReplayChunks = chunks;
     this.replayGate.begin();
     let index = 0;
 
     const writeNext = (): void => {
+      if (this.destroyRef.destroyed || this.activeReplayChunks !== chunks) return;
       this.replayChunkFrame = undefined;
-      if (this.destroyRef.destroyed || !this.replayChunksActive) return;
       const chunk = chunks[index];
       index += 1;
       const isLast = index >= chunks.length;
       if (!isLast) {
         this.terminal.write(chunk, () => {
-          if (this.destroyRef.destroyed || !this.replayChunksActive) return;
+          if (this.destroyRef.destroyed || this.activeReplayChunks !== chunks) return;
           this.replayChunkFrame = window.requestAnimationFrame(writeNext);
         });
         return;
       }
       this.terminal.write(chunk, () => {
-        if (!this.replayChunksActive) return;
-        this.replayChunksActive = false;
+        if (this.activeReplayChunks !== chunks) return;
+        this.activeReplayChunks = undefined;
         this.replayGate.end();
-        const queued = this.pendingLiveAfterReplay.splice(0);
-        for (const live of queued) {
+        const queued = this.pendingAfterReplay.splice(0);
+        for (const pending of queued) {
           if (!this.destroyRef.destroyed) {
-            this.terminal.write(live);
+            this.writeOutput(pending.data, pending.replayed);
           }
         }
       });
@@ -2055,9 +2102,9 @@ export class TerminalPanelComponent implements AfterViewInit {
       window.cancelAnimationFrame(this.replayChunkFrame);
       this.replayChunkFrame = undefined;
     }
-    if (this.replayChunksActive) {
-      this.replayChunksActive = false;
-      this.pendingLiveAfterReplay = [];
+    if (this.activeReplayChunks) {
+      this.activeReplayChunks = undefined;
+      this.pendingAfterReplay = [];
       this.replayGate.end();
     }
   }

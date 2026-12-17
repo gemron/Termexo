@@ -29,12 +29,16 @@ export async function getRemoteClient(): Promise<RemoteBridgeClient> {
  * Services import this instead of `@tauri-apps/api/core` so the same code serves the desktop
  * WebView and a remote browser without knowing which one it runs in.
  */
-export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+export async function invoke<T>(
+  command: string,
+  args?: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<T> {
   switch (runtimeMode()) {
     case 'desktop':
       return desktopInvoke<T>(command, args);
     case 'remote':
-      return (await getRemoteClient()).invoke<T>(command, args);
+      return (await getRemoteClient()).invoke<T>(command, args, signal);
     default:
       throw new Error(PREVIEW_ERROR);
   }

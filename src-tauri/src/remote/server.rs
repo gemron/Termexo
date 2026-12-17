@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -510,6 +511,10 @@ fn host_port(host: &str, secure: bool) -> Option<u16> {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct AuthFrame {
+    /// Opt in with an empty set before any output can queue. Terminal ids follow after ready,
+    /// inside the sealed channel for relayed sessions.
+    #[serde(default)]
+    terminal_subscriptions: bool,
     #[serde(default)]
     mail_id: Option<String>,
     /// Absent on a v1 frame, which is exactly how the two are told apart.
@@ -539,6 +544,10 @@ enum ClientFrame {
     Auth(AuthFrame),
     /// Every frame of a sealed session; the read loop unwraps it before acting on what is inside.
     Sealed(SealedFrame),
+    TerminalSubscriptions {
+        #[serde(rename = "terminalIds")]
+        terminal_ids: HashSet<String>,
+    },
     Invoke {
         id: i64,
         command: String,
@@ -578,6 +587,11 @@ enum ServerFrame {
         read_only: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         headless: bool,
+        #[serde(
+            rename = "terminalSubscriptions",
+            skip_serializing_if = "std::ops::Not::not"
+        )]
+        terminal_subscriptions: bool,
     },
     AuthFailed {
         reason: String,
@@ -631,6 +645,7 @@ impl Drop for ViewportGuard {
 /// every later frame passes through.
 struct Session {
     mail: Option<super::mail_links::Session>,
+    terminal_subscriptions: bool,
     client_id: String,
     read_only: bool,
     sealer: Option<FrameSealer>,
@@ -650,6 +665,7 @@ async fn handle_connection(
     };
     let Session {
         mail,
+        terminal_subscriptions,
         client_id,
         read_only,
         mut sealer,
@@ -694,6 +710,8 @@ async fn handle_connection(
     let mut transfer = crate::agent_transfer::Transfer::default();
     let agent_root = context.app.state::<crate::storage::DataDirectories>().active.join("agents");
     let mut events = context.hub.subscribe();
+    // Older workbenches expect all output. An opted-in viewer starts with no visible panes.
+    let mut subscriptions = terminal_subscriptions.then(HashSet::new);
     let mut commands = context.commands.clone();
     let mut idle_deadline = Instant::now() + IDLE_TIMEOUT;
 
@@ -715,7 +733,8 @@ async fn handle_connection(
             }
             event = events.recv() => match event {
                 Ok(frame) => {
-                    if outbound.send(Message::text(frame.as_ref())).await.is_err() {
+                    let Some(encoded) = frame.for_viewer(subscriptions.as_ref()) else { continue };
+                    if outbound.send(Message::text(encoded)).await.is_err() {
                         break;
                     }
                 }
@@ -773,7 +792,7 @@ async fn handle_connection(
                         if outbound.send(frame.into_message()).await.is_err() { break; }
                     }
                     Incoming::Frame(frame) => {
-                        if !handle_client_frame(frame, &context, &outbound, &inputs, peer, read_only).await {
+                        if !handle_client_frame(frame, &context, &outbound, &inputs, peer, read_only, &mut subscriptions).await {
                             break;
                         }
                     }
@@ -948,8 +967,14 @@ async fn handle_client_frame(
     inputs: &InputQueue,
     peer: IpAddr,
     read_only: bool,
+    subscriptions: &mut Option<HashSet<String>>,
 ) -> bool {
     match frame {
+        // Apply inline, before the following screen read can be dispatched.
+        ClientFrame::TerminalSubscriptions { terminal_ids } => {
+            *subscriptions = Some(terminal_ids);
+            true
+        }
         ClientFrame::Ping => outbound
             .send(ServerFrame::Pong.into_message())
             .await
@@ -1073,6 +1098,7 @@ async fn authenticate(
             send_ready(sink, context, None, read_only, None).await?;
             Ok(Session {
                 mail: None,
+                terminal_subscriptions: auth.terminal_subscriptions,
                 client_id: auth.client_id,
                 read_only,
                 sealer: None,
@@ -1148,6 +1174,7 @@ async fn seal_session(
     send_ready(sink, context, Some(&mut sealer), read_only, ready).await?;
     Ok(Session {
         mail,
+        terminal_subscriptions: auth.terminal_subscriptions,
         client_id: auth.client_id,
         read_only,
         sealer: Some(sealer),
@@ -1180,6 +1207,7 @@ async fn send_ready(
     mail: Option<super::mail_links::Ready>,
 ) -> Result<(), ()> {
     let ready = ServerFrame::Ready {
+        terminal_subscriptions: mail.is_none(),
         mail,
         server_version: context.version.clone(),
         read_only,
@@ -1219,6 +1247,9 @@ async fn send_close(outbound: &mpsc::Sender<Message>, code: u16, reason: &str) {
         })))
         .await;
 }
+
+#[cfg(all(test, not(feature = "desktop")))]
+mod terminal_socket_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1566,18 +1597,22 @@ mod tests {
         // The client id identifies the viewer whose terminal viewports end with the connection.
         // A frame without `protocol` is the older handshake, which carried the token itself.
         assert!(
-            matches!(auth, ClientFrame::Auth(frame) if frame.protocol == 1 && frame.token == "t" && frame.client_id == "c")
+            matches!(auth, ClientFrame::Auth(frame) if frame.protocol == 1 && frame.token == "t" && frame.client_id == "c" && !frame.terminal_subscriptions)
         );
 
         let sealed_auth = serde_json::from_str::<ClientFrame>(
-            "{\"type\":\"auth\",\"protocol\":2,\"clientId\":\"c\",\"nonceC\":\"n\",\"proof\":\"p\"}",
+            "{\"type\":\"auth\",\"protocol\":2,\"clientId\":\"c\",\"nonceC\":\"n\",\"proof\":\"p\",\"terminalSubscriptions\":true}",
         )
         .expect("a sealed auth frame should parse");
         assert!(matches!(
             sealed_auth,
             ClientFrame::Auth(frame)
                 if frame.protocol == 2 && frame.nonce_c == "n" && frame.proof == "p"
-                    && frame.token.is_empty()
+                    && frame.token.is_empty() && frame.terminal_subscriptions
+        ));
+        assert!(matches!(
+            serde_json::from_str::<ClientFrame>(r#"{"type":"terminal-subscriptions","terminalIds":["a","b","a"]}"#),
+            Ok(ClientFrame::TerminalSubscriptions { terminal_ids }) if terminal_ids.len() == 2 && terminal_ids.contains("a")
         ));
 
         let sealed =
@@ -1604,6 +1639,7 @@ mod tests {
     fn server_frames_use_the_documented_wire_shape() {
         let ready = serde_json::to_string(&ServerFrame::Ready {
             mail: None,
+            terminal_subscriptions: true,
             server_version: "0.7.0".into(),
             read_only: false,
             headless: false,
@@ -1611,7 +1647,7 @@ mod tests {
         .expect("the frame should serialize");
         assert_eq!(
             ready,
-            "{\"type\":\"ready\",\"serverVersion\":\"0.7.0\",\"readOnly\":false}"
+            "{\"type\":\"ready\",\"serverVersion\":\"0.7.0\",\"readOnly\":false,\"terminalSubscriptions\":true}"
         );
 
         let failed = serde_json::to_string(&ServerFrame::AuthFailed {
