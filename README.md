@@ -169,11 +169,12 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.24.1](docs/releases/v0.24.1.md)
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.25.0](docs/releases/v0.25.0.md)
 
-- **Email alerts**. Connect your mailbox under **More tools → Email notifications** on desktop or headless hosts. Get notified when an Agent needs your input or approval, hits an error or reaches a rate limit.
-- **Quick replies**. Enable HTTPS remote access to open the matching terminal from an alert. Keep the single-use link private. It expires 15 minutes after issue.
-- **Session handoff**. Keep the task and next action in long handoffs. If an edit exceeds the budget, the draft stays editable.
+- **Git view**. Open another folder, switch between recent repositories or follow the active session. Choose **Ask AI** to review changes, draft a commit message, commit, pull or push. Check the target and edit the instructions before sending.
+- **Saved actions**. The compact view shows names and controls by default. Search, filter and reorder actions by dragging or using the arrow keys. Duplicate entries merge while running terminals and distinct environments are preserved.
+- **Remote terminals**. Phones load the current screen first and fetch history on demand. On reconnect, Termexo catches up with missed output when possible, reducing blank screens and delays over a relay.
+- **Windows screenshots**. Fixed an image conversion error when pressing Ctrl+V in Codex terminals with bitmaps copied by PixPin and similar capture tools.
 
 [Full changelog](CHANGELOG.md).
 
@@ -241,10 +242,10 @@ Trying it for the first time? [Tell us what worked or where you got stuck](https
     </td>
     <td width="50%" valign="top">
       <strong>See what this session changed.</strong><br><br>
-      The Git view follows the active terminal and measures against the HEAD that terminal started
-      on: the files it touched, the commits it made, and a unified or split diff of any one of
-      them. It keeps reading while you are in it, so the list stays current without a refresh, and
-      it comes back to the file and layout you left it on.
+      The Git view follows the active terminal and uses its starting HEAD as the baseline.
+      Review files and commits in a unified or split diff, or open another repository to compare
+      its working tree with HEAD. Choose Ask AI to send a Git task or Follow session to return
+      to your original changes.
       <br><br>
       <a href="website/assets/termexo-git.png"><img src="website/assets/termexo-git.png" alt="Termexo Git graph and session diff for the active terminal"></a>
     </td>
@@ -313,7 +314,7 @@ Set `TERMEXO_PI_PATH` to override the executable. Session discovery respects `PI
 | Workspace management     | Create, rename, theme, drag to reorder, and switch workspaces; persist paths, layouts, and terminal configuration |
 | Multi-terminal workbench | Unlimited tabs, explicit pane selection, configurable 1–6 row/column grids, pane/workspace maximize, and real PTYs |
 | Content previews | Multiple file, image or website tabs, adjustable width, whitespace-preserving code highlighting and MCP opening |
-| Saved project actions | Discover, select all, edit and deduplicate in one window, with a fixed confirmation footer |
+| Saved project actions | Search, filter and reorder compact or detailed entries. Actions with matching folders, commands and environments merge automatically. |
 | Third-party notifications | [Email alerts and quick replies](#email-alerts-and-quick-replies) on desktop and headless hosts, plus desktop WeChat delivery on Windows |
 | Agent detection          | Detect the Claude Code, Codex, OpenCode, Pi Agent, Antigravity, Grok Build, Kimi Code CLI, and Amp CLI executables, their versions, and health on Windows and macOS |
 | Start agent sessions     | Launch Claude, Codex, OpenCode, Pi Agent, Antigravity, Grok Build, Kimi Code CLI, or Amp CLI with a working directory and the available account, model, and confirmation options for that CLI |
@@ -328,7 +329,7 @@ Set `TERMEXO_PI_PATH` to override the executable. Session discovery respects `PI
 | Task board               | Organise projects and tasks with priorities and acceptance criteria, run one as a Claude/Codex/OpenCode/Pi/Grok Build/Kimi/Amp terminal, and track it from todo through executing, completed, and verified |
 | Prompt assets            | Recover live per-terminal drafts; search, favorite, pin, delete, and reuse submitted prompts                       |
 | Session handoff          | Build redacted, token-budgeted Git/task packages; import/export documents and continue in another Agent            |
-| Git graph and diff       | Show the active terminal's branch, commit topology, and changes since terminal start with unified or split diff    |
+| Git graph and diff | Follow a session or open another repository, compare branches, inspect unified or split diffs and send Git tasks to an agent. |
 | Remote access            | Serve the whole workbench over HTTPS to phones and other computers on the network, gated by an access token with QR entry and rotation, with every remote call passing an explicit command allowlist |
 | Local data and secrets   | Store workspace/session/event data in SQLite and API keys in Windows Credential Manager / macOS Keychain / Linux Secret Service                            |
 | Browser preview          | Preview the complete UI without Rust and exercise layout flows through an interactive simulated terminal           |
@@ -534,6 +535,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.21.3 | Persistent tray, visible floating widget in the background, and configurable close behavior | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
 | V0.21.9 | Session and prompt search, cross-workspace terminal switching, batch model changes, and handoff from the current terminal | [Release notes](docs/releases/v0.21.9.md) |
 | V0.24.1 | Paste images with Ctrl+V in desktop Codex terminals | [Release notes](docs/releases/v0.24.1.md) |
+| V0.25.0 | Git repository switching and AI tasks, sortable actions, faster mobile terminal loading and PixPin paste support | [Release notes](docs/releases/v0.25.0.md) |
 | V0.24.0 | Amp CLI threads, Task Board runs, automatic MCP connection and cross-agent handoff | [Release notes](docs/releases/v0.24.0.md) |
 | V0.23.1 | Fix duplicate Doubao voice input in Windows desktop terminals | [Release notes](docs/releases/v0.23.1.md) |
 | V0.23.0 | Email alerts, quick terminal replies and more reliable handoffs | [Release notes](docs/releases/v0.23.0.md) |

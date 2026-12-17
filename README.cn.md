@@ -157,11 +157,12 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.24.1 发布说明](docs/releases/v0.24.1.md)
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.25.0 发布说明](docs/releases/v0.25.0.md)
 
-- **邮箱提醒**。桌面端和无界面服务均可在「更多工具 → 邮箱通知」绑定邮箱。默认提醒等待输入、待审批、出错和限流，任务完成可选。
-- **手机快捷回复**。开启 HTTPS 远程访问后，点邮件中的「查看并回复」直达对应终端。一次性链接自签发起 15 分钟内有效，请勿转发。
-- **交接更可靠**。长草稿和历史提示词也能保留任务与下一步。编辑超出预算时可继续修改。
+- **Git 窗口**。通过「切换仓库」打开其他目录，从「最近打开」切换仓库，或点「回到会话」继续查看会话改动。「交给 AI」支持审查改动、写提交说明、提交、拉取和推送，发送前可以核对目标和修改指令。
+- **常用操作**。默认精简显示名称和操作按钮。可搜索、筛选、拖拽排序，也可以用方向键调整顺序。自动合并重复项时会保留运行中的终端和不同的环境配置。
+- **远程终端**。手机连接时优先显示当前画面，按需加载历史。重连时尽量只补齐缺失的输出，减少长会话通过公网中继打开时的等待和空白。
+- **Windows 截图粘贴**。修复在 Codex 终端按 Ctrl+V 粘贴 PixPin 等工具复制的位图时可能出现的格式转换错误。
 
 [完整更新记录](CHANGELOG.cn.md)。
 
@@ -224,9 +225,9 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
     </td>
     <td width="50%" valign="top">
       <strong>看清这次会话改了什么。</strong><br><br>
-      Git 视图跟随当前终端，以该终端启动时的 HEAD 为基线：它动过哪些文件、提交了哪些内容，
-      任意一个都能看单栏或双栏 Diff。停留在这个视图时会持续读取仓库，不用手动刷新；离开再
-      回来，还是原来那个文件、原来那种布局。
+      Git 视图默认以当前终端启动时的 HEAD 为基线。查看文件和提交，切换单栏或双栏 Diff，
+      也可以打开另一份仓库，对比工作区与当前 HEAD 的差异。点「交给 AI」可编辑并发送 Git 任务，
+      点「回到会话」继续查看原来的改动。
       <br><br>
       <a href="website/assets/termexo-git.png"><img src="website/assets/termexo-git.png" alt="Termexo 当前终端的 Git 图谱与会话 Diff"></a>
     </td>
@@ -291,7 +292,7 @@ Termexo 将扩展写入自己的运行时目录，以 `--extension` 注入每个
 | Workspace 管理     | 创建、改名、换色、拖拽排序和切换 Workspace，并持久化项目路径、布局与终端配置      |
 | 多终端工作台       | 不限终端数量、指定窗口显示、1–6 行列网格、终端/工作区最大化；桌面端启动真实 PTY   |
 | 内容预览 | 多个文件、图片或网站标签，宽度可调；代码高亮保留原始行与空格，支持 MCP 打开 |
-| 常用操作 | 同一窗口识别、全选、逐项编辑、自动去重，并从固定底部入口确认 |
+| 常用操作 | 支持精简和详情布局、搜索筛选、拖拽或键盘排序，并按目录、命令和环境变量自动去重 |
 | 第三方通知 | 桌面端和无界面服务支持[邮箱通知与快捷回复](docs/email-notifications.md)，Windows 桌面端另支持微信通知 |
 | Agent 检测         | 在 Windows / macOS 上检测 Claude Code、Codex、OpenCode、Pi Agent、Antigravity、Grok Build、Kimi Code CLI 与 Amp CLI 的可执行文件、版本与健康状态 |
 | 新建 Agent 会话    | 按目录启动 Claude/Codex/OpenCode/Pi/Antigravity/Grok Build/Kimi/Amp，并选择对应 CLI 可用的账号、模型和确认选项 |
@@ -306,7 +307,7 @@ Termexo 将扩展写入自己的运行时目录，以 `--extension` 注入每个
 | 任务看板           | 按项目管理任务，带优先级与验收标准；可将一条任务跑成 Claude/Codex/OpenCode/Pi/Grok Build/Kimi/Amp 终端，并从待办跟踪到执行中、已完成、已验收 |
 | 提示词资产         | 按终端恢复实时草稿；搜索、收藏、置顶、删除和复用已提交提示词                     |
 | 会话交接           | 生成带脱敏和 Token 预算的 Git/任务包；导入导出文档并交给另一个 Agent 继续         |
-| Git Graph 与 Diff  | 展示当前终端的分支、提交拓扑和启动后的代码变更，支持单栏或双栏 Diff              |
+| Git Graph 与 Diff | 查看会话改动或切换仓库，浏览提交图谱、分支对比和单栏或双栏 Diff，确认后可交给 AI 执行 Git 任务 |
 | 远程访问           | 以 HTTPS 把完整工作台提供给同网络的手机和其他电脑，凭访问令牌进入，支持二维码与令牌更换；远程调用需通过显式命令白名单 |
 | 本地数据与密钥     | Workspace、会话索引和事件保存到 SQLite；API Key 保存到 Windows Credential Manager / macOS Keychain / Linux Secret Service |
 | 浏览器预览         | 无需 Rust 即可预览完整 UI，并使用可交互的模拟终端验证布局与基础流程               |
@@ -502,6 +503,7 @@ flowchart LR
 | V0.21.3 | 常驻托盘、后台悬浮窗和可配置的关闭窗口行为 | 安装包状态见 [Releases](https://github.com/gemron/Termexo/releases) |
 | V0.21.9 | 会话与提示词检索、跨工作区终端切换、批量切换模型，以及从当前终端交接给其他 Agent | [发布说明](docs/releases/v0.21.9.md) |
 | V0.24.1 | 桌面端 Codex 终端支持 Ctrl+V 粘贴图片 | [发布说明](docs/releases/v0.24.1.md) |
+| V0.25.0 | Git 仓库切换与 AI 操作、常用操作排序、手机终端按需加载、PixPin 截图粘贴 | [发布说明](docs/releases/v0.25.0.md) |
 | V0.24.0 | Amp CLI 启动与续聊、任务看板、MCP 自动连接和跨 Agent 交接 | [发布说明](docs/releases/v0.24.0.md) |
 | V0.23.1 | 修复 Windows 桌面端豆包语音输入重复上屏 | [发布说明](docs/releases/v0.23.1.md) |
 | V0.23.0 | 邮箱通知、终端快捷回复和长提示词交接修复 | [发布说明](docs/releases/v0.23.0.md) |

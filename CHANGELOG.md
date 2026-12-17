@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.25.0
+
+- **Git view**. Open another folder, switch between recent repositories or follow the active session. Choose **Ask AI** to review changes, draft a commit message, commit, pull or push. Check the target and edit the instructions before sending.
+- **Saved actions**. The compact view shows names and controls by default. Search, filter and reorder actions by dragging or using the arrow keys. Duplicate entries merge while running terminals and distinct environments are preserved.
+- **Remote terminals**. Phones load the current screen first and fetch history on demand. On reconnect, Termexo catches up with missed output when possible, reducing blank screens and delays over a relay.
+- **Windows screenshots**. Fixed an image conversion error when pressing Ctrl+V in Codex terminals with bitmaps copied by PixPin and similar capture tools.
+
 ## V0.24.1
 
 - Press Ctrl+V in a desktop Codex terminal to paste a screenshot. If the clipboard contains both an image and text, only the image is pasted. Press Enter to send it.
