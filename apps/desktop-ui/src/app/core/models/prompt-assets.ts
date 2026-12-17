@@ -36,17 +36,23 @@ const MAX_PROMPT_LENGTH = 256 * 1024;
  * or overwrite the draft currently being composed.
  */
 export class TerminalPromptCapture {
-  private characters: string[] = [];
+  // Keep a paste as a single string. The cursor is a UTF-16 offset for slicing, while the
+  // existing history limit and readline cursor movement count Unicode code points.
+  private content = '';
+  private length = 0;
   private cursor = 0;
   private bracketedPaste = false;
 
   get draft(): string {
-    return this.characters.join('');
+    return this.content;
   }
 
   restore(value: string): void {
-    this.characters = Array.from(value).slice(0, MAX_PROMPT_LENGTH);
-    this.cursor = this.characters.length;
+    this.content = '';
+    this.cursor = 0;
+    this.length = 0;
+    this.bracketedPaste = false;
+    if (value) this.insert(value);
   }
 
   consume(data: string): PromptCaptureResult {
@@ -66,6 +72,16 @@ export class TerminalPromptCapture {
         continue;
       }
 
+      if (this.bracketedPaste) {
+        // Insert a paste in one pass. Splicing every character into the middle of an existing
+        // draft repeatedly moves its entire suffix. Only the draft mirror has a size limit.
+        const end = data.indexOf(BRACKETED_PASTE_END, index);
+        const stop = end === -1 ? data.length : end;
+        this.insert(data.slice(index, stop));
+        index = stop;
+        continue;
+      }
+
       const codePoint = data.codePointAt(index);
       if (codePoint === undefined) {
         break;
@@ -73,23 +89,16 @@ export class TerminalPromptCapture {
       const character = String.fromCodePoint(codePoint);
       index += character.length;
 
-      if (this.bracketedPaste) {
-        this.insert(character);
-        continue;
-      }
-
       if (character === '\r' || character === '\n') {
         const prompt = this.draft.trim();
         if (prompt) {
           submitted.push(prompt);
         }
-        this.characters = [];
-        this.cursor = 0;
+        this.restore('');
         continue;
       }
       if (character === '\u0003') {
-        this.characters = [];
-        this.cursor = 0;
+        this.restore('');
         continue;
       }
       if (character === '\u0001') {
@@ -97,16 +106,15 @@ export class TerminalPromptCapture {
         continue;
       }
       if (character === '\u0005') {
-        this.cursor = this.characters.length;
+        this.cursor = this.content.length;
         continue;
       }
       if (character === '\u000b') {
-        this.characters.splice(this.cursor);
+        this.remove(this.cursor, this.content.length);
         continue;
       }
       if (character === '\u0015') {
-        this.characters.splice(0, this.cursor);
-        this.cursor = 0;
+        this.remove(0, this.cursor);
         continue;
       }
       if (character === '\u0017') {
@@ -114,9 +122,7 @@ export class TerminalPromptCapture {
         continue;
       }
       if (character === '\b' || character === '\u007f') {
-        if (this.cursor > 0) {
-          this.characters.splice(--this.cursor, 1);
-        }
+        this.remove(this.previous(), this.cursor);
         continue;
       }
       if (character === '\u001b') {
@@ -124,19 +130,46 @@ export class TerminalPromptCapture {
         continue;
       }
       if (codePoint >= 0x20 && codePoint !== 0x7f) {
-        this.insert(character);
+        const start = index - character.length;
+        while (index < data.length && data.charCodeAt(index) >= 0x20 && data.charCodeAt(index) !== 0x7f) index++;
+        this.insert(data.slice(start, index));
       }
     }
 
-    return { draft: this.draft, submitted, changed: before !== this.draft || submitted.length > 0 };
+    const draft = this.draft;
+    return { draft, submitted, changed: before !== draft || submitted.length > 0 };
   }
 
   private insert(value: string): void {
-    if (this.characters.length >= MAX_PROMPT_LENGTH) {
-      return;
+    let end = 0;
+    while (end < value.length && this.length < MAX_PROMPT_LENGTH) {
+      end += value.codePointAt(end)! > 0xffff ? 2 : 1;
+      this.length++;
     }
-    this.characters.splice(this.cursor, 0, value);
-    this.cursor += 1;
+    if (!end) return;
+    this.content = this.content.slice(0, this.cursor) + value.slice(0, end) + this.content.slice(this.cursor);
+    this.cursor += end;
+  }
+
+  private remove(start: number, end: number): void {
+    if (start >= end) return;
+    let index = start;
+    while (index < end) {
+      index += this.content.codePointAt(index)! > 0xffff ? 2 : 1;
+      this.length--;
+    }
+    this.content = this.content.slice(0, start) + this.content.slice(end);
+    this.cursor = start;
+  }
+
+  private previous(): number {
+    if (this.cursor >= 2 && this.content.codePointAt(this.cursor - 2)! > 0xffff) return this.cursor - 2;
+    return Math.max(0, this.cursor - 1);
+  }
+
+  private next(): number {
+    if (this.cursor === this.content.length) return this.cursor;
+    return this.cursor + (this.content.codePointAt(this.cursor)! > 0xffff ? 2 : 1);
   }
 
   private consumeEscapeSequence(data: string, start: number): number {
@@ -154,10 +187,10 @@ export class TerminalPromptCapture {
     const sequence = data.slice(start, end + 1);
     switch (sequence) {
       case '[D':
-        this.cursor = Math.max(0, this.cursor - 1);
+        this.cursor = this.previous();
         break;
       case '[C':
-        this.cursor = Math.min(this.characters.length, this.cursor + 1);
+        this.cursor = this.next();
         break;
       case '[H':
       case '[1~':
@@ -165,24 +198,20 @@ export class TerminalPromptCapture {
         break;
       case '[F':
       case '[4~':
-        this.cursor = this.characters.length;
+        this.cursor = this.content.length;
         break;
       case '[3~':
-        if (this.cursor < this.characters.length) {
-          this.characters.splice(this.cursor, 1);
-        }
+        this.remove(this.cursor, this.next());
         break;
     }
     return end + 1;
   }
 
   private deletePreviousWord(): void {
-    while (this.cursor > 0 && /\s/.test(this.characters[this.cursor - 1])) {
-      this.characters.splice(--this.cursor, 1);
-    }
-    while (this.cursor > 0 && !/\s/.test(this.characters[this.cursor - 1])) {
-      this.characters.splice(--this.cursor, 1);
-    }
+    let start = this.cursor;
+    while (start > 0 && /\s/.test(this.content[start - 1])) start--;
+    while (start > 0 && !/\s/.test(this.content[start - 1])) start--;
+    this.remove(start, this.cursor);
   }
 }
 

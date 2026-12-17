@@ -294,6 +294,7 @@ pub fn run() {
             commands::agent::build_kimi_launch_command,
             commands::agent::prepare_claude_launch,
             commands::agent::inspect_claude_background_session,
+            commands::agent::inspect_claude_background_sessions,
             commands::agent::stop_claude_background_session,
             commands::agent::prepare_codex_launch,
             commands::agent::list_codex_models,
@@ -395,6 +396,7 @@ pub fn run() {
             commands::terminal::create_terminal,
             commands::terminal::attach_terminal,
             commands::terminal::write_terminal,
+            commands::terminal::write_terminal_bulk,
             commands::terminal::paste_terminal_image,
             #[cfg(windows)]
             commands::terminal::paste_windows_clipboard_image,

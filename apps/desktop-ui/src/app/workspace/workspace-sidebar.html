@@ -359,14 +359,14 @@
                     <button
                       type="button"
                       class="workspace-agent-status"
-                      [attr.data-status]="terminal.status"
+                      [attr.data-status]="restore.state(terminal) === 'failed' ? 'FAILED' : terminal.status"
                       [attr.aria-current]="
                         terminal.id === activeTerminalId() && workspace.id === activeWorkspaceId()
                           ? 'true' : null
                       "
                       [attr.title]="agentTitle()?.id === terminal.id ? null : terminal.name"
                       [attr.aria-label]="
-                        terminal.name + ': ' + (statusMeta[terminal.status].labelKey | t)
+                        terminal.name + ': ' + (restore.statusMeta(terminal).labelKey | t)
                       "
                       (pointerenter)="showAgentTitle($event, terminal)"
                       (pointerleave)="hideAgentTitle()"

@@ -1,0 +1,139 @@
+:host {
+  grid-area: pinned-actions;
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+  color: var(--text);
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+}
+
+:host([hidden]) { display: none; }
+
+nav, .track, .chip, .paging, button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+nav { padding: 0 8px; }
+button {
+  gap: 6px;
+  flex: none;
+  justify-content: center;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: var(--ui-text-12);
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover:not(:disabled), &[aria-expanded=true] { background: var(--primary-soft); color: var(--accent); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  &:disabled { opacity: .5; cursor: default; }
+}
+
+.manage {
+  margin-right: 8px;
+  padding: 0 6px;
+  font-size: var(--ui-text-11);
+  color: var(--text-secondary);
+  app-icon { color: var(--accent); transform: rotate(32deg); }
+}
+
+.rail {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+.track { width: max-content; gap: 6px; }
+.paging {
+  flex: none;
+  padding-left: 4px;
+  color: var(--text-secondary);
+  button { width: 25px; padding: 0; }
+  button:disabled { opacity: .35; }
+  button:first-child app-icon { transform: rotate(-90deg); }
+  button:last-child app-icon { transform: rotate(90deg); }
+}
+
+.chip {
+  flex: none;
+  max-width: 210px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  &.current, &.expanded {
+    background: var(--primary-soft);
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  }
+  &[data-state=running], &[data-state=completed] { --indicator: var(--color-success); }
+  &[data-state=failed], &[data-state=disconnected] { --indicator: var(--color-error); }
+  i { height: 6px; width: 6px; flex: none; background: var(--indicator, var(--accent)); border-radius: 50%; }
+}
+
+.primary {
+  flex: 1;
+  border-radius: 6px 0 0 6px;
+  app-icon { color: var(--indicator, var(--accent)); }
+}
+
+.name, strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.more {
+  position: relative;
+  width: 26px;
+  color: var(--text-muted);
+  border-radius: 0 6px 6px 0;
+  &::before {
+    position: absolute;
+    left: 0;
+    width: 1px;
+    height: 14px;
+    background: var(--border-strong);
+    content: '';
+  }
+}
+
+.action-menu {
+  --width: min(204px, 100% - 12px);
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: clamp(6px, var(--anchor) - var(--width), 100% - var(--width) - 6px);
+  z-index: var(--z-popover);
+  width: var(--width);
+  max-height: calc(100dvh - 108px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 10px 32px rgb(0 0 0 / 28%);
+  strong { display: block; padding: 4px 9px 6px; color: var(--text-muted); font-size: var(--ui-text-11); }
+  button { width: 100%; height: 32px; justify-content: flex-start; gap: 9px; }
+  hr { margin: 4px; border-color: var(--border); }
+  .stop:hover { color: var(--color-error); background: var(--danger-soft); }
+}
+
+@container (max-width: 560px) {
+  nav { padding-inline: 5px; }
+  .manage { margin-right: 4px; }
+  .manage span { display: none; }
+  .chip { max-width: min(170px, 63cqi); }
+}
+
+@media (pointer: coarse) {
+  button, .action-menu button { height: 38px; }
+  .more, .paging button { width: 36px; }
+  .manage { width: auto; min-width: 34px; }
+  .rail { padding-block: 3px; }
+}

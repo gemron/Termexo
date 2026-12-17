@@ -39,6 +39,30 @@ describe('TerminalPromptCapture', () => {
     expect(capture.draft).toBe('');
   });
 
+  it('moves over full Unicode code points and deletes on both sides of a multiline paste', () => {
+    const capture = new TerminalPromptCapture();
+    capture.consume('\x1b[200~一🙂\n二🪴三\x1b[201~');
+    capture.consume('\x1b[D\x7f');
+    expect(capture.draft).toBe('一🙂\n二三');
+    capture.consume('\x01\x1b[C\x1b[3~');
+    expect(capture.draft).toBe('一\n二三');
+    capture.consume('🙂\x1b[D\x1b[C\x0b');
+    expect(capture.draft).toBe('一🙂');
+    capture.consume('\x15inserted');
+    expect(capture.consume('\r').submitted).toEqual(['inserted']);
+  });
+
+  it('frees the right number of code points after deleting a long pasted word', () => {
+    const capture = new TerminalPromptCapture();
+    const value = '🙂'.repeat(256 * 1024);
+    capture.restore(value);
+    expect(capture.consume('full').changed).toBe(false);
+    expect(capture.consume('\x17').draft).toBe('');
+    expect(capture.consume('\x1b[200~' + value + 'overflow\x1b[201~').draft).toBe(value);
+    capture.consume('\x7f!');
+    expect(capture.draft).toBe(value.slice(0, -2) + '!');
+  });
+
   it('restores an unsent draft', () => {
     const capture = new TerminalPromptCapture();
     capture.restore('继续完成 V0.5');

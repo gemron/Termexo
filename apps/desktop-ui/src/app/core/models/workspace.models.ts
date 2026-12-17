@@ -99,6 +99,8 @@ export type CommonActionCategory = 'develop' | 'test' | 'build' | 'quality' | 't
 
 export interface CommonAction {
   id: string;
+  /** Show this saved action above the status bar of its own workspace. */
+  pinned?: boolean;
   name: string;
   command: string;
   workingDirectory: string;

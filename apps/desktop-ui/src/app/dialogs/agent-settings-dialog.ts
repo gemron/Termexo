@@ -61,6 +61,7 @@ import { ProjectLinksComponent } from './project-links';
 import { AgentInstallPanelComponent } from './agent-install-panel';
 import { isTauriRuntime } from '../core/services/tauri-runtime';
 import { WindowControlsService, type WindowCloseBehavior } from '../core/services/window-controls.service';
+import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 
 export type SettingsTab =
   | 'diagnostics'
@@ -227,6 +228,21 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                 </label>
                 <p id="window-settings-hint" class="field-hint">{{ 'windowClose.settingsHint' | t }}</p>
                 @if (windowControls.closeBehaviorError()) {
+                  <p class="field-error" role="alert">{{ 'windowClose.settingsError' | t }}</p>
+                }
+                <label>
+                  <span>{{ 'windowClose.onStartup' | t }}</span>
+                  <select class="select" [value]="restore.mode()"
+                    aria-describedby="terminal-restore-hint"
+                    (change)="setRestoreMode($any($event.target))">
+                    <option value="batch">{{ 'windowClose.batch' | t }}</option>
+                    <option value="on-demand">{{ 'windowClose.onDemand' | t }}</option>
+                  </select>
+                </label>
+                <p id="terminal-restore-hint" class="field-hint">
+                  {{ (restore.mode() === 'batch' ? 'windowClose.batchHint' : 'windowClose.onDemandHint') | t }}
+                </p>
+                @if (restore.saveFailed()) {
                   <p class="field-error" role="alert">{{ 'windowClose.settingsError' | t }}</p>
                 }
               </section>
@@ -1404,6 +1420,7 @@ export class AgentSettingsDialogComponent {
   private readonly i18n = inject(I18nService);
   private readonly agents = inject(AgentService);
   protected readonly windowControls = inject(WindowControlsService);
+  protected readonly restore = inject(TerminalRestoreService);
   protected readonly credentialStorage = computed(() => {
     // A remote browser's OS does not identify the desktop that stores the credentials.
     if (!isTauriRuntime()) return this.i18n.t('settings.hostCredentialStorage');
@@ -1508,6 +1525,11 @@ export class AgentSettingsDialogComponent {
       ],
     },
   ];
+
+  protected setRestoreMode(select: HTMLSelectElement): void {
+    this.restore.setMode(select.value);
+    select.value = this.restore.mode();
+  }
 
   protected async setWindowCloseBehavior(select: HTMLSelectElement): Promise<void> {
     await this.windowControls.setCloseBehavior(select.value as WindowCloseBehavior);

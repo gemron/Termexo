@@ -9,6 +9,25 @@ import {
 } from './terminal-input';
 
 describe('terminalPromptWrites', () => {
+  it('inserts a large paste in the middle of a draft and waits for an actual Enter', () => {
+    const capture = new TerminalPromptCapture();
+    const suffix = 'z'.repeat(90_000);
+    const data = '中文🙂\n'.repeat(35_000);
+    capture.restore(suffix);
+    capture.consume('\x01');
+    const result = capture.consume(bracketedPaste(data));
+    expect(result.submitted).toEqual([]);
+    expect(result.draft).toBe(data + suffix);
+    expect(capture.consume('\r').submitted).toEqual([data + suffix]);
+  });
+
+  it('caps the draft mirror at a code point boundary without swallowing the next key', () => {
+    const capture = new TerminalPromptCapture();
+    const result = capture.consume(bracketedPaste('🙂'.repeat(300_000)));
+    expect(result.draft).toBe('🙂'.repeat(256 * 1024));
+    expect(capture.consume('\r').submitted).toEqual([result.draft]);
+  });
+
   it('keeps the clear key, the paste and the submit in separate writes', () => {
     const writes = terminalPromptWrites('first\nsecond', true);
 

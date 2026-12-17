@@ -64,6 +64,37 @@ describe('CommonActionsService confirmation and execution boundaries', () => {
     repository.save.mockClear();
   });
 
+  it('saves pins independently of edits and keeps the saved order without running a command', async () => {
+    await service.save('w', { ...draft, id: 'dev' });
+    await service.save('w', { ...draft, id: 'test', command: 'npm test', pinned: true });
+    const actions = () => state.activeWorkspace()!.commonActions!;
+    expect(actions()[1].pinned).toBeFalsy();
+    await service.setPinned('w', 'test', true);
+    await service.setPinned('w', 'dev', true);
+    await service.save('w', { ...draft, name: 'Renamed', id: 'dev' });
+    expect(actions().filter(a => a.pinned).map(a => a.id)).toEqual(['dev', 'test']);
+    expect(actions()[0].name).toBe('Renamed');
+    await service.setPinned('w', 'test', false);
+    expect(actions().filter(a => a.pinned).map(a => a.id)).toEqual(['dev']);
+    expect(repository.save).toHaveBeenLastCalledWith(expect.objectContaining({ commonActions: actions() }));
+    expect(gateway.start).not.toHaveBeenCalled();
+    expect(gateway.close).not.toHaveBeenCalled();
+  });
+
+  it('rolls back a failed pin and permits retry without affecting the live console', async () => {
+    (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {};
+    await service.save('w', { ...draft, id: 'dev' });
+    const id = await service.run('w', 'dev');
+    repository.save.mockRejectedValueOnce(new Error('disk full'));
+    await expect(service.setPinned('w', 'dev', true)).rejects.toThrow('disk full');
+    expect(state.activeWorkspace()!.commonActions![0].pinned).toBeFalsy();
+    await service.setPinned('w', 'dev', true);
+    await service.setPinned('w', 'dev', false);
+    expect(state.activeWorkspace()!.commonActions![0].terminalId).toBe(id);
+    expect(gateway.close).not.toHaveBeenCalled();
+    expect(gateway.start).toHaveBeenCalledTimes(1);
+  });
+
   it('saves separate environment variants and launches each from its own working directory', async () => {
     (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {};
     await service.save('w', { ...draft, id: 'dev', environment: { PORT: '4300', VALUE: '$HOME = literal' } });

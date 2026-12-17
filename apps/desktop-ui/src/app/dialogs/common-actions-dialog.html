@@ -278,6 +278,14 @@
                       <app-icon name="terminal" [size]="13" /><span>控制台</span>
                     </button>
                   }
+                  @if (!readOnly()) {
+                    <button type="button" class="icon pin-action" [disabled]="busy()"
+                      [attr.aria-pressed]="!!action.pinned"
+                      [attr.aria-label]="(action.pinned ? '取消固定 ' : '固定到工作台底部 ') + action.name"
+                      [title]="action.pinned ? '取消固定' : '固定到工作台底部'" (click)="togglePin(action)">
+                      <app-icon name="pin" [size]="14" />
+                    </button>
+                  }
                   @if (compact() && !readOnly()) {
                     <button type="button" class="icon more-actions" [attr.aria-label]="action.name + '的更多操作'"
                       [attr.aria-expanded]="moreId() === action.id" (click)="moreId.set(moreId() === action.id ? '' : action.id)">

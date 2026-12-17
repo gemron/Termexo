@@ -96,7 +96,7 @@ describe('terminal clipboard interactions', () => {
     vi.restoreAllMocks();
   });
 
-  function openPanel(input: TerminalSession) {
+  function openPanel(input: TerminalSession, reveal = true) {
     fixture?.destroy();
     fixture = TestBed.createComponent(TerminalPanelComponent);
     fixture.componentRef.setInput('session', input);
@@ -104,9 +104,29 @@ describe('terminal clipboard interactions', () => {
     handlers = fixture.componentInstance as unknown as ClipboardHandlers;
     vi.spyOn(handlers, 'initializeRuntime').mockResolvedValue(undefined);
     fixture.detectChanges();
+    if (!reveal) return;
+    // Keyboard and clipboard events target the textarea after revealing a background tab.
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
     handlers.attachedRevision = input.runtimeRevision ?? 0;
     handlers.runtimeReady = true;
   }
+
+  it('answers live cursor queries in a hidden desktop tab before attaching the renderer once', async () => {
+    openPanel(session, false);
+    const terminal = handlers.terminal;
+    expect(terminal.element).toBeUndefined();
+    const open = vi.spyOn(terminal, 'open');
+    await new Promise<void>(done => terminal.write('abc\x1b[6n', done));
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, '\x1b[1;4R');
+    for (const visible of [true, false, true]) {
+      fixture.componentRef.setInput('visible', visible);
+      fixture.detectChanges();
+    }
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(terminal.buffer.active.getLine(0)?.translateToString(true)).toBe('abc');
+    expect(handlers.initializeRuntime).toHaveBeenCalledTimes(1);
+  });
 
   function openRemoteTerminal() {
     const marker = document.createElement('meta');
@@ -150,11 +170,11 @@ describe('terminal clipboard interactions', () => {
     expect(handlers.imageUpload()).toBeNull();
   });
 
-  it('keeps a Windows Ctrl+V control character out of Codex and preserves plain text exactly', async () => {
+  it('inserts Windows Ctrl+V text as a single Codex paste without a submit key', async () => {
     openWindowsCodex();
     pasteWindowsClipboardImage.mockResolvedValueOnce(false);
     expect(windowsPasteKey({ key: '\x16' })).toBe(false);
-    await vi.waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith(codex, '  中文\r\nsecond line\t '));
+    await vi.waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith(codex, '\x1b[200~  中文\nsecond line\t \x1b[201~'));
     expect(pasteWindowsClipboardImage).toHaveBeenCalledOnce();
     expect(readText).toHaveBeenCalledOnce();
     expect(handlers.imageUpload()).toBeNull();
@@ -216,8 +236,54 @@ describe('terminal clipboard interactions', () => {
     openPanel(codex);
     const text = '  first\r\nsecond\t ';
     expect(handlers.terminal.textarea!.dispatchEvent(browserPaste(text))).toBe(false);
-    expect(write).toHaveBeenCalledExactlyOnceWith(codex, text);
+    expect(write).toHaveBeenCalledExactlyOnceWith(codex, '\x1b[200~  first\nsecond\t \x1b[201~');
     expect(pasteImage).not.toHaveBeenCalled();
+  });
+
+  it.each(['claude', 'antigravity', 'opencode', 'grok', 'pi', 'amp', 'kimi'] as const)(
+    'preserves blank lines and trailing line endings for %s without submitting', async (agentType) => {
+      const agent = { ...session, agentType };
+      openPanel(agent);
+      readText.mockResolvedValueOnce('  first\r\n\r\n中🙂\rfinal\n');
+      const status = vi.fn();
+      fixture.componentInstance.statusChanged.subscribe(status);
+      await handlers.pasteFromClipboard();
+      expect(write).toHaveBeenCalledExactlyOnceWith(agent, '\x1b[200~  first\n\n中🙂\nfinal\n\x1b[201~');
+      expect(status).not.toHaveBeenCalled();
+    },
+  );
+
+  it('captures a large native paste once, preserves the entire payload and contains embedded escape sequences', () => {
+    openPanel(codex);
+    const block = '中文🙂\tline\r\n'.repeat(65_536);
+    const status = vi.fn();
+    const captured = vi.fn();
+    fixture.componentInstance.statusChanged.subscribe(status);
+    fixture.componentInstance.inputCaptured.subscribe(captured);
+    handlers.terminal.textarea!.dispatchEvent(browserPaste(block + '\x1b[201~\r'));
+    expect(write).toHaveBeenCalledOnce();
+    const data = write.mock.calls[0][1];
+    expect(data).toBe('\x1b[200~' + '中文🙂\tline\n'.repeat(65_536) + '[201~\n\x1b[201~');
+    expect(captured).toHaveBeenCalledExactlyOnceWith({ terminalId: codex.id, data });
+    expect(status).not.toHaveBeenCalled();
+  });
+
+  it('uses one bracketed insertion for remote Agent text even if the mode flag was missed', () => {
+    openRemoteTerminal();
+    openPanel(codex);
+    handlers.terminal.textarea!.dispatchEvent(browserPaste('first\r\nsecond\n'));
+    expect(write).toHaveBeenCalledExactlyOnceWith(codex, '\x1b[200~first\nsecond\n\x1b[201~');
+  });
+
+  it('drops a late right-click clipboard read after a restart', async () => {
+    openPanel(codex);
+    let finish!: (text: string) => void;
+    readText.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+    const operation = handlers.pasteFromClipboard();
+    fixture.componentRef.setInput('session', { ...codex, runtimeRevision: 4 });
+    finish('must not reach a replacement');
+    await operation;
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('reads the Codex image explicitly when Ctrl+V is not the system paste shortcut', async () => {

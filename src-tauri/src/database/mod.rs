@@ -134,6 +134,8 @@ pub struct TerminalSession {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CommonAction {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
     pub environment: std::collections::HashMap<String, String>,
     pub id: String,
@@ -1891,6 +1893,7 @@ mod tests {
             grid_columns: 2,
             grid_rows: 2,
             common_actions: vec![CommonAction {
+                pinned: true,
                 environment: std::collections::HashMap::from([("NODE_ENV".into(), "development".into())]),
                 id: "frontend".into(),
                 name: "Frontend".into(),
@@ -1925,6 +1928,7 @@ mod tests {
         assert_eq!(stored[1].name, workspace.name);
         assert_eq!(stored[1].layout, workspace.layout);
         assert_eq!(stored[1].common_actions[0].command, "npm run dev");
+        assert!(stored[1].common_actions[0].pinned);
         assert_eq!(stored[1].common_actions[0].category.as_deref(), Some("develop"));
         assert_eq!(stored[1].common_actions[0].environment.get("NODE_ENV").map(String::as_str), Some("development"));
 
@@ -1942,6 +1946,7 @@ mod tests {
             "workingDirectory": "D:/project"
         })).unwrap();
         assert!(action.category.is_none());
+        assert!(!action.pinned);
         assert!(action.environment.is_empty());
         assert!(serde_json::to_value(action).unwrap().get("category").is_none());
     }

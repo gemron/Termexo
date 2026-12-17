@@ -528,6 +528,16 @@ export class CommonActionsDialogComponent {
     );
   }
 
+  protected async togglePin(action: CommonAction): Promise<void> {
+    if (this.readOnly() || this.busy()) return;
+    const pinned = !action.pinned;
+    await this.execute(
+      action.id, '保存中…',
+      () => this.actions.setPinned(this.workspace().id, action.id, pinned),
+      pinned ? `已将“${action.name}”固定到工作台底部。` : `已取消固定“${action.name}”。`,
+    );
+  }
+
   protected async stop(id: string): Promise<void> {
     await this.execute(
       id,

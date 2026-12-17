@@ -23,6 +23,7 @@ import {
 import { UnlistenFn } from './backend-bridge';
 import { RemoteConnectionService } from './remote-connection.service';
 import { TerminalGatewayService } from './terminal-gateway.service';
+import { TerminalRestoreService } from './terminal-restore.service';
 import { hasBackend, runtimeMode } from './tauri-runtime';
 import { WorkspaceRepository } from './workspace.repository';
 import { WorkspaceOrganizationService } from './workspace-organization.service';
@@ -78,6 +79,7 @@ export class AppStateService {
   private readonly workspaceOrganization = inject(WorkspaceOrganizationService);
   private readonly remoteConnection = inject(RemoteConnectionService);
   private readonly gateway = inject(TerminalGatewayService);
+  private readonly restore = inject(TerminalRestoreService);
   /**
    * Terminals that were already running when this client loaded.
    *
@@ -126,6 +128,7 @@ export class AppStateService {
       this.activeWorkspace()?.terminals.filter(
         (terminal) =>
           terminal.agentType !== 'shell' &&
+          !this.restore.inactive(terminal) &&
           !['STOPPED', 'FAILED', 'DISCONNECTED'].includes(terminal.status),
       ).length ?? 0,
   );
@@ -753,11 +756,17 @@ export class AppStateService {
         'model' | 'profileId' | 'mcpProfileId' | 'accountProfileId' | 'nativeSessionId'
       >
     > = {},
+    expectedRevision?: number,
   ): boolean {
     const workspace = this.workspaceItems().find((item) =>
       item.terminals.some((terminal) => terminal.id === terminalId),
     );
     if (!workspace) {
+      return false;
+    }
+    const current = workspace.terminals.find(t => t.id === terminalId)!;
+    if (expectedRevision !== undefined &&
+        (current.runtimeRevision !== expectedRevision || this.isExitedLaunch(current))) {
       return false;
     }
 
@@ -771,7 +780,10 @@ export class AppStateService {
     };
     this.recordStatusChange(terminalId, Date.now());
     this.replaceWorkspace(updatedWorkspace);
-    void this.repository.save(updatedWorkspace);
+    // The panel reports its first status just after the command is prepared. Persist both
+    // changes together in the usual case, with a bounded fallback for a slow/failed launch.
+    if (expectedRevision !== undefined) this.repository.stageRestore(updatedWorkspace);
+    else void this.repository.save(updatedWorkspace);
     return true;
   }
 

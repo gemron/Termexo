@@ -30,6 +30,7 @@ export interface WorkspaceChangeHandlers {
 export class WorkspaceRepository {
   private mutationQueue: Promise<void> = Promise.resolve();
   private readonly deletedWorkspaceIds = new Set<string>();
+  private readonly staged = new Map<string, { workspace: Workspace; timer: number }>();
 
   async list(): Promise<Workspace[]> {
     if (hasBackend()) {
@@ -71,11 +72,13 @@ export class WorkspaceRepository {
     const [unlistenChanged, unlistenDeleted] = await Promise.all([
       listen<WorkspaceChangedPayload>(WORKSPACE_CHANGED_EVENT, (event) => {
         if (event.payload.originId !== originId) {
+          this.discardStaged(event.payload.workspace.id);
           handlers.changed(event.payload.workspace);
         }
       }),
       listen<WorkspaceDeletedPayload>(WORKSPACE_DELETED_EVENT, (event) => {
         if (event.payload.originId !== originId) {
+          this.discardStaged(event.payload.workspaceId);
           handlers.deleted(event.payload.workspaceId);
         }
       }),
@@ -87,7 +90,23 @@ export class WorkspaceRepository {
     };
   }
 
+  /** A subsequent status/metadata write already includes the prepared command. */
+  stageRestore(workspace: Workspace): void {
+    if (this.deletedWorkspaceIds.has(workspace.id)) return;
+    this.discardStaged(workspace.id);
+    const timer = window.setTimeout(() => void this.save(workspace), 500);
+    this.staged.set(workspace.id, { workspace, timer });
+  }
+
+  private discardStaged(id: string): void {
+    const staged = this.staged.get(id);
+    if (!staged) return;
+    window.clearTimeout(staged.timer);
+    this.staged.delete(id);
+  }
+
   async save(workspace: Workspace): Promise<void> {
+    this.discardStaged(workspace.id);
     if (this.deletedWorkspaceIds.has(workspace.id)) {
       return;
     }
@@ -102,6 +121,7 @@ export class WorkspaceRepository {
   }
 
   async saveAll(workspaces: Workspace[]): Promise<void> {
+    for (const workspace of workspaces) this.discardStaged(workspace.id);
     await this.enqueueMutation(async () => {
       const retainedWorkspaces = workspaces.filter(
         (workspace) => !this.deletedWorkspaceIds.has(workspace.id),
@@ -118,6 +138,7 @@ export class WorkspaceRepository {
   }
 
   async delete(workspaceId: string): Promise<void> {
+    this.discardStaged(workspaceId);
     // A terminal-exit event can arrive while deletion is in flight. Remembering the ID before the
     // queued delete starts prevents that delayed status save from recreating the workspace row.
     this.deletedWorkspaceIds.add(workspaceId);
@@ -143,6 +164,7 @@ export class WorkspaceRepository {
 
   /** Lets automation acknowledge a workspace mutation only after its queued write finishes. */
   async flush(): Promise<void> {
+    await Promise.all([...this.staged.values()].map(({ workspace }) => this.save(workspace)));
     await this.mutationQueue;
   }
 

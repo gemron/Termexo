@@ -6,6 +6,7 @@ import {
   parseActionSuggestions,
   relativeActionDirectory,
   terminalCommonAction,
+  uniqueCommonActions,
   validateCommonAction,
 } from './common-action';
 import { recognitionPrompt } from './common-action-recognition';
@@ -20,6 +21,16 @@ const action: CommonAction = {
 };
 
 describe('common action validation and identity', () => {
+  it('keeps the pin with the live console when merging duplicate actions in either order', () => {
+    const pinned = { ...action, pinned: true };
+    const live = { ...action, id: 'live', terminalId: 't' };
+    const other = { ...action, id: 'test', environment: { MODE: 'test' } };
+    const terminal = { id: 't', status: 'RUNNING', commonActionId: 'live' } as TerminalSession;
+    for (const items of [[pinned, live], [live, pinned]]) {
+      expect(uniqueCommonActions([...items, other], [terminal])).toEqual([{ ...live, pinned: true }, other]);
+    }
+  });
+
   it('fills omitted AI directories and resolves project-relative paths on the host platform', () => {
     const suggestion = (workingDirectory?: string) => JSON.stringify([{ name: 'Dev', command: 'npm run dev', workingDirectory }]);
     expect(parseActionSuggestions(suggestion(), 'D:/项目 with spaces')[0].workingDirectory).toBe('D:/项目 with spaces');

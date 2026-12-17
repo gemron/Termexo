@@ -105,7 +105,7 @@
         @let label = tab.view === 'terminal' ? tab.terminal.name
           : tab.view === 'preview' ? tab.preview.title()
           : (workspaceToolTabs[tab.view].label | t);
-        @let tone = terminal ? statusTone(terminal.status) : 'neutral';
+        @let tone = terminal ? restore.statusMeta(terminal).tone : 'neutral';
         @let focused = recentsFocusIndex() === rowIndex;
         @let isCurrent = activeWorkbenchTab() === tab;
         <div
@@ -166,9 +166,9 @@
               <span class="recents-row-label">{{ label }}</span>
             }
             @if (terminal) {
-              <span class="recents-row-status" [attr.data-tone]="tone" [title]="statusLabel(terminal.status)">
+              <span class="recents-row-status" [attr.data-tone]="tone" [title]="terminalStatusLabel(terminal)">
                 <i aria-hidden="true"></i>
-                <span>{{ statusLabel(terminal.status) }}</span>
+                <span>{{ terminalStatusLabel(terminal) }}</span>
               </span>
             }
           </button>
@@ -447,7 +447,7 @@
               @let index = item.index;
               @let selected = workspaceView() === 'terminal' && terminal.id === activeTerminalId();
               @let paneNumber = terminalPaneNumber(terminal.id);
-              @let tone = statusTone(terminal.status);
+              @let tone = restore.statusMeta(terminal).tone;
               <div
                 class="tab-slot terminal-tab-slot"
                 [class.is-active]="selected"
@@ -1174,7 +1174,7 @@
                 ? (git.overview()?.branch ?? '')
                 : ''
             "
-            [visibleTerminalIds]="workspace.id === activeWorkspace.id ? visibleTerminalIds() : []"
+            [visibleTerminalIds]="workspace.id === activeWorkspace.id && workspaceView() === 'terminal' ? visibleTerminalIds() : []"
             [autoFocusEnabled]="!renamingTerminalId()"
             [layoutExpanded]="workspace.id === activeWorkspace.id && showOnlyActiveTerminal()"
             [layoutRevision]="layoutRevision()"
@@ -1224,7 +1224,7 @@
         @let previewTab = recentsPreviewTab();
         @let previewTerminal = previewTab?.view === 'terminal' ? previewTab.terminal : null;
         @let previewScreen = previewTerminal ? terminalScreenSnapshot(previewTerminal.id) : null;
-        @let previewTone = previewTerminal ? statusTone(previewTerminal.status) : 'neutral';
+        @let previewTone = previewTerminal ? restore.statusMeta(previewTerminal).tone : 'neutral';
         @let previewLabel = previewTab
           ? (previewTab.view === 'terminal'
             ? (tabScope() === 'current' ? previewTab.terminal.name : previewTab.workspaceName + ' · ' + previewTab.terminal.name)
@@ -1294,7 +1294,7 @@
                         @if (previewTerminal) {
                           <span class="recents-row-status" [attr.data-tone]="previewTone">
                             <i aria-hidden="true"></i>
-                            <span>{{ statusLabel(previewTerminal.status) }}</span>
+                            <span>{{ terminalStatusLabel(previewTerminal) }}</span>
                           </span>
                         }
                       </button>
@@ -1420,6 +1420,18 @@
       }
     </section>
 
+    @if (!terminalFocusMode() && !remoteConnection.readOnly()) {
+      @if (state.activeWorkspace(); as workspace) {
+        @defer (when hasPinnedActions()) {
+          <app-pinned-actions-bar [workspace]="workspace" [hidden]="!hasPinnedActions()"
+            [activeTerminalId]="workspaceView() === 'terminal' ? activeTerminalId() : null"
+            (manageRequested)="openWorkspaceTool('common-actions')"
+            (terminalRequested)="openCommonActionTerminal($event)"
+            (recovered)="toastMessage() === $event && closeToast()"
+            (failed)="showToast($event, 'error')" />
+        }
+      }
+    }
     <footer class="statusbar">
       @if (previewMode) {
         <a class="demo-tours-link" href="https://www.termexo.com/#demo-highlights"

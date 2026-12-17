@@ -145,6 +145,11 @@
 
 .window-close-settings {
   gap: 10px;
+  overflow-y: auto;
+
+  label:not(:first-of-type) {
+    margin-top: 10px;
+  }
 
   h3,
   p {

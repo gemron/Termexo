@@ -383,6 +383,25 @@ pub fn write_terminal(
         .map_err(|error| error.to_string())
 }
 
+/// ConPTY can block when its input pipe fills. Keep a large local paste off the WebView
+/// thread. Remote writes already run on the host's ordered, off-thread input path.
+#[cfg(feature = "desktop")]
+#[crate::runtime::command]
+pub async fn write_terminal_bulk(
+    terminal_id: String,
+    runtime_revision: u64,
+    data: String,
+    app: AppHandle,
+) -> Result<(), String> {
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        app.state::<PtyManager>()
+            .write_for_launch(&terminal_id, Some(runtime_revision), data.as_bytes())
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 /// Stages a browser clipboard image on the host and pastes a path into the running terminal.
 #[crate::runtime::command(async)]
 pub fn paste_terminal_image(

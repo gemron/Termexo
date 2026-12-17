@@ -186,6 +186,19 @@ describe('terminal view attachment', () => {
     await expect(mobile.sendMobileText('retry')).rejects.toThrow('connection lost');
   });
 
+  it('keeps multiline mobile input intact when an attached agent has not replayed mode 2004', async () => {
+    handlers.runtimeReady = true;
+    vi.spyOn(handlers.terminal, 'modes', 'get').mockReturnValue({
+      ...handlers.terminal.modes, bracketedPasteMode: false,
+    });
+    vi.spyOn(handlers.terminal, 'scrollToBottom').mockImplementation(() => undefined);
+    const mobile = fixture.componentInstance as unknown as { sendMobileText(text: string): Promise<void> };
+    await mobile.sendMobileText('line one\r\nline two\r');
+    expect(gateway.write).toHaveBeenNthCalledWith(1, session, '\x1b[200~line one\nline two\n\x1b[201~');
+    expect(gateway.write).toHaveBeenNthCalledWith(2, session, '\r');
+    expect(gateway.write).toHaveBeenCalledTimes(2);
+  });
+
   it('skips full backend redraw on rows-only resize and redraws only when column width changes', async () => {
     let resizedHandler!: (event: { terminalId: string; cols: number; rows: number }) => void;
     gateway.onResized.mockImplementation(async (cb) => {

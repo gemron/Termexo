@@ -68,6 +68,11 @@ describe('Windows terminal IME', () => {
       'initializeRuntime',
     ).mockResolvedValue(undefined);
     fixture.detectChanges();
+    if (!document.querySelector('meta[name="termexo-remote"]')) {
+      expect(fixture.nativeElement.querySelector('textarea.xterm-helper-textarea')).toBeNull();
+    }
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
     textarea = fixture.nativeElement.querySelector('textarea.xterm-helper-textarea');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   }

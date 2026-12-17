@@ -23,8 +23,9 @@
     <!-- Overview stays open: the one Agent in front of the user and the numbers worth a glance. -->
     <section class="overview">
       @if (activeTerminal(); as terminal) {
-        <div class="overview-card" [attr.data-status]="terminal.status">
-          <div class="overview-agent" [attr.data-status]="terminal.status">
+        @let status = restore.state(terminal) === 'failed' ? 'FAILED' : terminal.status;
+        <div class="overview-card" [attr.data-status]="status">
+          <div class="overview-agent" [attr.data-status]="status">
             <span class="agent-avatar" [attr.data-agent]="terminal.agentType">
               <app-icon [name]="agentIcon(terminal.agentType)" [size]="15" />
             </span>
@@ -32,8 +33,8 @@
               <strong>{{ terminal.name }}</strong>
               <small>{{ terminal.model }}</small>
             </span>
-            <span class="state badge" [attr.data-status]="terminal.status">
-              <i></i>{{ statusLabel(terminal.status) }}
+            <span class="state badge" [attr.data-status]="status">
+              <i></i>{{ restore.statusMeta(terminal).labelKey | t }}
             </span>
           </div>
           <div class="overview-stats">

@@ -44,6 +44,48 @@ describe('WorkspaceRepository', () => {
     expect(await repository.list()).toEqual([{ id: 'workspace-2', name: 'Second' }]);
   });
 
+  it('coalesces prepared commands with the first status and never overwrites a newer save', async () => {
+    vi.useFakeTimers();
+    try {
+      const repository = new WorkspaceRepository();
+      const workspace = { id: 'a', name: 'preparing' } as Parameters<WorkspaceRepository['save']>[0];
+      const writes = vi.spyOn(Storage.prototype, 'setItem');
+      repository.stageRestore(workspace);
+      repository.stageRestore({ ...workspace, name: 'prepared' });
+      await repository.save({ ...workspace, name: 'running' });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(await repository.list()).toEqual([{ ...workspace, name: 'running' }]);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('flushes slow launches and discards staged writes on deletion and bulk replacement', async () => {
+    vi.useFakeTimers();
+    try {
+      const repository = new WorkspaceRepository();
+      const workspace = { id: 'a', name: 'saved' } as Parameters<WorkspaceRepository['save']>[0];
+      repository.stageRestore(workspace);
+      await repository.flush();
+      expect(await repository.list()).toEqual([workspace]);
+      repository.stageRestore({ ...workspace, name: 'stale' });
+      await repository.saveAll([workspace]);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await repository.list()).toEqual([workspace]);
+      repository.stageRestore({ ...workspace, name: 'slow' });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await repository.list()).toEqual([{ ...workspace, name: 'slow' }]);
+      repository.stageRestore(workspace);
+      await repository.delete(workspace.id);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await repository.list()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('serializes desktop writes and ignores a delayed save for a deleted workspace', async () => {
     const commands: string[] = [];
     let releaseSave!: () => void;

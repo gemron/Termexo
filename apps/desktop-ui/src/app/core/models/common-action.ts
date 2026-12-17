@@ -180,7 +180,11 @@ export function uniqueCommonActions(actions: CommonAction[], terminals: readonly
   for (const action of actions) {
     const key = commonActionSignature(action);
     const previous = bySignature.get(key);
-    if (!previous || priority(action) > priority(previous)) bySignature.set(key, action);
+    const kept = !previous || priority(action) > priority(previous) ? action : previous;
+    // The surviving action owns the console, but either duplicate may have been pinned.
+    bySignature.set(key, !kept.pinned && (previous?.pinned || action.pinned)
+      ? { ...kept, pinned: true }
+      : kept);
   }
   return bySignature.size === actions.length ? actions : [...bySignature.values()];
 }

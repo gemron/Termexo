@@ -6,6 +6,7 @@ import { RemoteReadOnlyViewComponent } from './remote/remote-read-only-view';
 import { ProjectPreviewPanelComponent } from './preview/project-preview-panel';
 import { ProjectPreviewService, type ProjectPreviewSession } from './core/services/project-preview.service';
 import { CommonActionsDialogComponent } from './dialogs/common-actions-dialog';
+import { PinnedActionsBarComponent } from './workspace/pinned-actions-bar';
 import { CommonActionsService } from './core/services/common-actions.service';
 import { ampStartupError, isOpenCodeComposerIdle, normalizeStartupFrame } from './core/models/agent-startup';
 import { isGitAgent, matchesGitTask, type GitTask } from './core/models/git-agent';
@@ -116,6 +117,7 @@ import { HandoffService } from './core/services/handoff.service';
 import { GitService } from './core/services/git.service';
 import { PromptAssetService } from './core/services/prompt-asset.service';
 import { AgentStartupService } from './core/services/agent-startup.service';
+import { TerminalRestoreService } from './core/services/terminal-restore.service';
 import { TodoService } from './core/services/todo.service';
 import { RemoteConnectionService } from './core/services/remote-connection.service';
 import {
@@ -263,6 +265,11 @@ interface BackgroundReclaim {
   attachShortId?: string;
 }
 
+interface BackgroundPlan {
+  blocking: Map<string, ClaudeBackgroundSession>;
+  resolution: BackgroundSessionResolution;
+}
+
 /** `MouseEvent.button` value for the middle button, which closes a tab. */
 const MIDDLE_MOUSE_BUTTON = 1;
 const WORKSPACE_SIDEBAR_DEFAULT_WIDTH = 208;
@@ -369,6 +376,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     RemoteReadOnlyViewComponent,
     ProjectPreviewPanelComponent,
     CommonActionsDialogComponent,
+    PinnedActionsBarComponent,
     AgentLaunchOptionsComponent,
     AnchoredMenuDirective,
     AgentSettingsDialogComponent,
@@ -419,6 +427,9 @@ export class App {
   protected readonly state = inject(AppStateService);
   private readonly appearance = inject(AppearancePreferencesService);
   protected readonly commonActions = inject(CommonActionsService);
+  protected readonly hasPinnedActions = computed(() =>
+    this.state.activeWorkspace()?.commonActions?.some(action => action.pinned),
+  );
   protected readonly preview = inject(ProjectPreviewService);
   private pendingCommonActionLaunch: string | null = null;
   private readonly returnToCommonActionReview = signal<{ workspaceId: string; requestId: string } | null>(null);
@@ -447,6 +458,8 @@ export class App {
   private readonly desktopNotifications = inject(DesktopNotificationService);
   private readonly floatingWidget = inject(FloatingWidgetService);
   private readonly terminalGateway = inject(TerminalGatewayService);
+  protected readonly restore = inject(TerminalRestoreService);
+  private readonly restoreReady = signal(runtimeMode() !== 'desktop');
   protected readonly promptAssets = inject(PromptAssetService);
   protected readonly handoffs = inject(HandoffService);
   protected readonly git = inject(GitService);
@@ -628,7 +641,7 @@ export class App {
             : tab.view === 'preview'
               ? 'folder'
               : WORKSPACE_TOOL_TABS[tab.view].icon,
-        tone: tab.view === 'terminal' ? this.statusTone(tab.terminal.status) : ('neutral' as const),
+        tone: tab.view === 'terminal' ? this.restore.statusMeta(tab.terminal).tone : ('neutral' as const),
       })),
   );
   protected readonly foldedTabsSummary = computed(() => {
@@ -637,7 +650,7 @@ export class App {
     let completed = 0;
     for (const tab of this.tabVisibility().overflow) {
       if (tab.view !== 'terminal') continue;
-      const tone = this.statusTone(tab.terminal.status);
+      const tone = this.restore.statusMeta(tab.terminal).tone;
       if (tone === 'attention' || tone === 'warning' || tone === 'danger') attention += 1;
       else if (tone === 'progress') progress += 1;
       else if (tone === 'success') completed += 1;
@@ -702,7 +715,7 @@ export class App {
     return candidates.filter(tab => {
       const fields = tab.view === 'terminal'
         ? [tab.terminal.name, tab.workspaceName, tab.terminal.agentType, AGENT_LABELS[tab.terminal.agentType],
-          tab.terminal.model, tab.terminal.branch, tab.terminal.workingDirectory, this.statusLabel(tab.terminal.status)]
+          tab.terminal.model, tab.terminal.branch, tab.terminal.workingDirectory, this.terminalStatusLabel(tab.terminal)]
         : [tab.view === 'preview' ? tab.preview.title() : this.i18n.t(WORKSPACE_TOOL_TABS[tab.view].label)];
       const text = fields.join(' ').toLocaleLowerCase();
       return words.every(word => text.includes(word));
@@ -762,7 +775,7 @@ export class App {
         id: tab.id,
         title: tab.terminal.name,
         agent: tab.terminal.agentType,
-        tone: this.statusTone(tab.terminal.status),
+        tone: this.restore.statusMeta(tab.terminal).tone,
         current: tab.id === activeId,
         focused: tab.id === focusedId,
       }));
@@ -912,8 +925,15 @@ export class App {
   protected readonly agentMenuOpen = signal(false);
   /** Background sessions awaiting the user's decision; empty closes the dialog. */
   protected readonly backgroundSessions = signal<readonly ClaudeBackgroundSession[]>([]);
-  private backgroundSessionResolver: ((resolution: BackgroundSessionResolution) => void) | null =
-    null;
+  private readonly backgroundQuestions: {
+    sessions: readonly ClaudeBackgroundSession[];
+    resolve: (resolution: BackgroundSessionResolution) => void;
+  }[] = [];
+  private claudeRestoreBatch?: {
+    workspaceId: string;
+    sessions: Map<string, string>;
+    plan: Promise<BackgroundPlan & { idle: Set<string> }>;
+  };
   /** The tab being dragged, which also tells the strip a reorder is in progress. */
   protected readonly draggedTerminalId = signal<string | null>(null);
   /** The gap the dragged tab would drop into, counted between tabs rather than over them. */
@@ -1075,6 +1095,8 @@ export class App {
       : (this.activeAgentTerminals()[0]?.id ?? null);
   });
   protected readonly mountedWorkspaces = computed(() => {
+    // A very early workspace selection must not mount a saved command before it is rebuilt.
+    if (!this.restoreReady()) return [];
     const mountedIds = new Set(this.mountedWorkspaceIds());
     return this.state.workspaces().filter((workspace) => mountedIds.has(workspace.id));
   });
@@ -1120,8 +1142,8 @@ export class App {
     return this.i18n.t(TERMINAL_STATUS_META[status].labelKey);
   }
 
-  protected statusTone(status: TerminalStatus): string {
-    return TERMINAL_STATUS_META[status].tone;
+  protected terminalStatusLabel(terminal: TerminalSession): string {
+    return this.i18n.t(this.restore.statusMeta(terminal).labelKey);
   }
 
   protected readonly visibleTerminalIds = computed(() => {
@@ -3475,7 +3497,7 @@ export class App {
       ? this.i18n.t('terminal.activate')
       : this.i18n.t('terminal.showInLayout');
     return [
-      `${terminal.name} · ${this.statusLabel(terminal.status)}`,
+      `${terminal.name} · ${this.terminalStatusLabel(terminal)}`,
       ...(terminal.model ? [terminal.model] : []),
       terminal.workingDirectory,
       `${action} · ${this.i18n.t('terminal.tabHint')}`,
@@ -4211,7 +4233,7 @@ export class App {
     }
   }
 
-  private openWorkspaceTool(tool: WorkspaceTool): void {
+  protected openWorkspaceTool(tool: WorkspaceTool): void {
     const workspaceId = this.workspaceTabScope();
     if (workspaceId === null && tool !== 'sessions') return;
     if (!this.isWorkspaceToolOpen(tool)) {
@@ -5856,7 +5878,7 @@ export class App {
    * tone also drives how long the message stays on screen — errors do not auto-dismiss so the user
    * can read the diagnosis before the action retries.
    */
-  private showToast(
+  protected showToast(
     message: string,
     tone: ToastTone = 'success',
     action?: { label: string; run: () => void },
@@ -6654,6 +6676,9 @@ export class App {
     if (this.remoteMode) await this.remoteConnection.whenReady();
     if (hasBackend()) this.modelCatalog.initialize();
     await this.state.initialize();
+    const restored = this.state.workspaces().flatMap(w => w.terminals).filter(t =>
+      t.status === 'STARTING' && !t.commonActionId && !this.state.isAdoptedTerminal(t.id),
+    );
     if (this.remoteConnection.readOnly()) {
       this.workspacesLoaded.set(true);
       return;
@@ -6666,14 +6691,27 @@ export class App {
       this.promptAssets.initialize(),
       this.handoffs.initialize(),
     ]);
-    await this.refreshRestoredClaudeLaunches();
-    await this.refreshRestoredCodexLaunches();
-    await this.refreshRestoredOpenCodeLaunches();
-    await this.refreshRestoredNativeModelLaunches('grok');
-    await this.refreshRestoredNativeModelLaunches('pi');
-    await this.refreshRestoredNativeModelLaunches('antigravity');
-    await this.refreshRestoredNativeModelLaunches('kimi');
-    await this.refreshRestoredNativeModelLaunches('amp');
+    if (runtimeMode() === 'desktop') {
+      this.restore.begin(restored, terminal => this.prepareRestoredTerminal(terminal));
+      effect(() => {
+        const workspaces = this.state.workspaces();
+        const workspace = this.state.activeWorkspace();
+        const terminalView = this.workspaceView() === 'terminal';
+        const visible = terminalView ? this.visibleTerminalIds() : [];
+        const active = terminalView ? this.activeTerminalId() : null;
+        untracked(() => this.restore.update(workspaces, workspace, visible, active));
+      }, { injector: this.injector });
+      this.restoreReady.set(true);
+    } else {
+      await this.refreshRestoredClaudeLaunches();
+      await this.refreshRestoredCodexLaunches();
+      await this.refreshRestoredOpenCodeLaunches();
+      await this.refreshRestoredNativeModelLaunches('grok');
+      await this.refreshRestoredNativeModelLaunches('pi');
+      await this.refreshRestoredNativeModelLaunches('antigravity');
+      await this.refreshRestoredNativeModelLaunches('kimi');
+      await this.refreshRestoredNativeModelLaunches('amp');
+    }
     this.mountWorkspace(this.state.activeWorkspace()?.id);
     const recoveredDraft = this.state.activeTerminal()
       ? this.promptAssets.draftForTerminal(this.state.activeTerminal()!.id)
@@ -6779,45 +6817,92 @@ export class App {
     this.updates.dismissCurrentResult();
   }
 
-  private async refreshRestoredClaudeLaunches(): Promise<void> {
+  private async prepareRestoredTerminal(terminal: TerminalSession): Promise<boolean> {
+    // A second client may have started the saved session while this tab was waiting.
+    const revision = (await this.terminalGateway.liveTerminals()).get(terminal.id);
+    const current = this.findTerminal(terminal.id)?.terminal;
+    if (!current || current.runtimeRevision !== terminal.runtimeRevision) return false;
+    if (revision !== undefined) {
+      this.state.adoptTerminalRuntime(terminal.id, revision);
+      return true;
+    }
+    if (current.accountLogin || current.agentType === 'shell') return true;
+    switch (current.agentType) {
+      case 'claude': return this.refreshRestoredClaudeLaunches(current);
+      case 'codex': return this.refreshRestoredCodexLaunches(current);
+      case 'opencode': return this.refreshRestoredOpenCodeLaunches(current);
+      default: return this.refreshRestoredNativeModelLaunches(current.agentType, current);
+    }
+  }
+
+  private restoredTerminals(agentType: AgentType, requested?: TerminalSession) {
+    return this.state.workspaces().flatMap(workspace => workspace.terminals
+      .filter(t => t.agentType === agentType && (!requested || t.id === requested.id))
+      .filter(t => !this.state.isAdoptedTerminal(t.id))
+      .map(terminal => ({ workspaceId: workspace.id, terminal })));
+  }
+
+  private restoredClaudeSessionId(workspaceId: string, terminal: TerminalSession) {
+    const task = this.todos.tasksFor(workspaceId).find(item => item.terminalId === terminal.id);
+    return task
+      ? compatibleTodoSessionId(task, this.agents.sessions(), this.agents.events())
+      : compatibleNativeSessionId(
+          'claude', terminal.nativeSessionId, undefined, this.agents.sessions(), this.agents.events(),
+        );
+  }
+
+  /** A batch shares a single CLI listing and one decision about busy sessions. Never stop an
+   * idle session from an earlier listing: it may have become busy while its tab was waiting. */
+  private async restoredClaudePlan(
+    workspaceId: string, terminal: TerminalSession, sessionId?: string,
+  ): Promise<BackgroundPlan> {
+    if (!sessionId) return { blocking: new Map(), resolution: 'skip' };
+    let batch = this.claudeRestoreBatch;
+    if (!batch || batch.workspaceId !== workspaceId || batch.sessions.get(terminal.id) !== sessionId) {
+      const sessions = new Map([[terminal.id, sessionId]]);
+      for (const item of this.restoredTerminals('claude')) {
+        if (item.workspaceId !== workspaceId || item.terminal.accountLogin ||
+            item.terminal.id === terminal.id || !this.restore.inBatch(item.terminal)) continue;
+        const id = this.restoredClaudeSessionId(workspaceId, item.terminal);
+        if (id) sessions.set(item.terminal.id, id);
+      }
+      if (sessions.size === 1) return this.planBackgroundReclaim([sessionId]);
+      const ids = [...new Set(sessions.values())];
+      const plan = this.agents.inspectClaudeBackgroundSessions(ids).then(async running => {
+        const idle = new Set(running.filter(s => !s.busy).map(s => s.sessionId));
+        const busy = running.filter(s => s.busy);
+        const blocking = new Map(busy.map(s => [s.sessionId, s]));
+        const resolution: BackgroundSessionResolution = busy.length
+          ? await this.askBackgroundResolution(busy) : 'skip';
+        return { blocking, resolution, idle };
+      });
+      batch = this.claudeRestoreBatch = { workspaceId, sessions, plan };
+    }
+    batch.sessions.delete(terminal.id);
+    if (!batch.sessions.size) this.claudeRestoreBatch = undefined;
+    const { blocking, idle, resolution } = await batch.plan;
+    if (idle.has(sessionId)) return this.planBackgroundReclaim([sessionId]);
+    return { blocking: blocking.has(sessionId) ? blocking : new Map(), resolution };
+  }
+
+  private async refreshRestoredClaudeLaunches(requested?: TerminalSession): Promise<boolean> {
     const profiles = this.agents.modelProfiles();
     const defaultProfile = profiles.find((profile) => profile.isDefault) ?? profiles[0];
-    const restoredClaudeTerminals = this.state.workspaces().flatMap((workspace) =>
-      workspace.terminals
-        .filter((terminal) => terminal.agentType === 'claude')
-        // A terminal still running was adopted rather than restarted, and its launch is the
-        // one already in flight. Regenerating it would ask the CLI to hand over a session its
-        // own live process is holding, which is what raised the reclaim prompt on every reload.
-        .filter((terminal) => !this.state.isAdoptedTerminal(terminal.id))
-        .map((terminal) => ({ workspaceId: workspace.id, terminal })),
-    );
-    if (restoredClaudeTerminals.length === 0) {
-      return;
-    }
+    const restoredClaudeTerminals = this.restoredTerminals('claude', requested);
+    if (restoredClaudeTerminals.length === 0) return false;
 
     // Session ids are resolved up front because reclaiming them asks the user one question about
     // the whole set, rather than one dialog per terminal as the launches run.
-    const planned = restoredClaudeTerminals.map(({ workspaceId, terminal }) => {
-      const task = this.todos
-        .tasksFor(workspaceId)
-        .find((candidate) => candidate.terminalId === terminal.id);
-      return {
-        workspaceId,
-        terminal,
-        profile: terminal.profileId === CLI_NATIVE_PROFILE_ID ? undefined :
-          profiles.find((candidate) => candidate.id === terminal.profileId) ?? defaultProfile,
-        sessionId: task
-          ? compatibleTodoSessionId(task, this.agents.sessions(), this.agents.events())
-          : compatibleNativeSessionId(
-              'claude',
-              terminal.nativeSessionId,
-              undefined,
-              this.agents.sessions(),
-              this.agents.events(),
-            ),
-      };
-    });
-    const reclaim = await this.planBackgroundReclaim(planned.map((item) => item.sessionId));
+    const planned = restoredClaudeTerminals.map(({ workspaceId, terminal }) => ({
+      workspaceId,
+      terminal,
+      profile: terminal.profileId === CLI_NATIVE_PROFILE_ID ? undefined :
+        profiles.find((candidate) => candidate.id === terminal.profileId) ?? defaultProfile,
+      sessionId: this.restoredClaudeSessionId(workspaceId, terminal),
+    }));
+    const reclaim = requested
+      ? await this.restoredClaudePlan(planned[0].workspaceId, requested, planned[0].sessionId)
+      : await this.planBackgroundReclaim(planned.map(item => item.sessionId));
 
     let skipped = 0;
     const results = await Promise.allSettled(
@@ -6853,7 +6938,7 @@ export class App {
             profileId: terminal.profileId === CLI_NATIVE_PROFILE_ID ? CLI_NATIVE_PROFILE_ID : profile!.id,
             model: terminal.profileId === CLI_NATIVE_PROFILE_ID ? terminal.model : profileModel(profile!, 'claude'),
             nativeSessionId: sessionId,
-          })
+          }, requested?.runtimeRevision)
         ) {
           throw new Error(
             this.i18n.t('restore.terminalMissing', { agent: 'Claude', name: terminal.name }),
@@ -6870,6 +6955,7 @@ export class App {
     if (failed > 0) {
       this.showToast(this.i18n.t('restore.claudeFailed', { count: failed }), 'attention');
     }
+    return failed === 0 && skipped === 0;
   }
 
   /**
@@ -6879,10 +6965,7 @@ export class App {
    * place. An idle one is stopped so its id is free again; a busy one is left running and handed to
    * the user, because stopping it would discard the turn it is in the middle of.
    */
-  private async planBackgroundReclaim(sessionIds: readonly (string | undefined)[]): Promise<{
-    blocking: Map<string, ClaudeBackgroundSession>;
-    resolution: BackgroundSessionResolution;
-  }> {
+  private async planBackgroundReclaim(sessionIds: readonly (string | undefined)[]): Promise<BackgroundPlan> {
     const unique = [...new Set(sessionIds.filter((id): id is string => Boolean(id)))];
     const running = await Promise.all(
       unique.map((id) => this.agents.inspectClaudeBackgroundSession(id).catch(() => null)),
@@ -6947,32 +7030,21 @@ export class App {
   private askBackgroundResolution(
     sessions: readonly ClaudeBackgroundSession[],
   ): Promise<BackgroundSessionResolution> {
-    this.backgroundSessions.set(sessions);
     return new Promise((resolve) => {
-      this.backgroundSessionResolver = resolve;
+      this.backgroundQuestions.push({ sessions, resolve });
+      if (this.backgroundQuestions.length === 1) this.backgroundSessions.set(sessions);
     });
   }
 
   protected resolveBackgroundSessions(resolution: BackgroundSessionResolution): void {
-    this.backgroundSessions.set([]);
-    const resolver = this.backgroundSessionResolver;
-    this.backgroundSessionResolver = null;
-    resolver?.(resolution);
+    const current = this.backgroundQuestions.shift();
+    this.backgroundSessions.set(this.backgroundQuestions[0]?.sessions ?? []);
+    current?.resolve(resolution);
   }
 
-  private async refreshRestoredCodexLaunches(): Promise<void> {
-    const restoredCodexTerminals = this.state.workspaces().flatMap((workspace) =>
-      workspace.terminals
-        .filter((terminal) => terminal.agentType === 'codex')
-        // A terminal still running was adopted rather than restarted, and its launch is the
-        // one already in flight. Regenerating it would ask the CLI to hand over a session its
-        // own live process is holding, which is what raised the reclaim prompt on every reload.
-        .filter((terminal) => !this.state.isAdoptedTerminal(terminal.id))
-        .map((terminal) => ({ workspaceId: workspace.id, terminal })),
-    );
-    if (restoredCodexTerminals.length === 0) {
-      return;
-    }
+  private async refreshRestoredCodexLaunches(requested?: TerminalSession): Promise<boolean> {
+    const restoredCodexTerminals = this.restoredTerminals('codex', requested);
+    if (restoredCodexTerminals.length === 0) return false;
 
     const profiles = this.agents.modelProfiles();
     const results = await Promise.allSettled(
@@ -7011,7 +7083,7 @@ export class App {
             profileId: terminal.profileId === CLI_NATIVE_PROFILE_ID ? CLI_NATIVE_PROFILE_ID : profile?.id,
             model: terminal.model || (profile ? profileModel(profile, 'codex') : undefined) || this.i18n.t('terminal.defaultCodexModel'),
             nativeSessionId: sessionId,
-          })
+          }, requested?.runtimeRevision)
         ) {
           throw new Error(
             this.i18n.t('restore.terminalMissing', { agent: 'Codex', name: terminal.name }),
@@ -7023,21 +7095,12 @@ export class App {
     if (failed > 0) {
       this.showToast(this.i18n.t('restore.codexFailed', { count: failed }), 'attention');
     }
+    return failed === 0;
   }
 
-  private async refreshRestoredOpenCodeLaunches(): Promise<void> {
-    const restored = this.state.workspaces().flatMap((workspace) =>
-      workspace.terminals
-        .filter((terminal) => terminal.agentType === 'opencode')
-        // A terminal still running was adopted rather than restarted, and its launch is the
-        // one already in flight. Regenerating it would ask the CLI to hand over a session its
-        // own live process is holding, which is what raised the reclaim prompt on every reload.
-        .filter((terminal) => !this.state.isAdoptedTerminal(terminal.id))
-        .map((terminal) => ({ workspaceId: workspace.id, terminal })),
-    );
-    if (restored.length === 0) {
-      return;
-    }
+  private async refreshRestoredOpenCodeLaunches(requested?: TerminalSession): Promise<boolean> {
+    const restored = this.restoredTerminals('opencode', requested);
+    if (restored.length === 0) return false;
 
     const results = await Promise.allSettled(
       restored.map(async ({ workspaceId, terminal }) => {
@@ -7066,7 +7129,7 @@ export class App {
           !this.state.updateRestoredTerminalLaunch(terminal.id, launch.command, {
             model: terminal.model,
             nativeSessionId: sessionId,
-          })
+          }, requested?.runtimeRevision)
         ) {
           throw new Error(
             this.i18n.t('restore.terminalMissing', { agent: 'OpenCode', name: terminal.name }),
@@ -7078,21 +7141,16 @@ export class App {
     if (failed > 0) {
       this.showToast(this.i18n.t('restore.openCodeFailed', { count: failed }), 'attention');
     }
+    return failed === 0;
   }
 
   private async refreshRestoredNativeModelLaunches(
     agentType: 'grok' | 'pi' | 'antigravity' | 'kimi' | 'amp',
-  ): Promise<void> {
+    requested?: TerminalSession,
+  ): Promise<boolean> {
     const agentName = AGENT_LABELS[agentType];
-    const restored = this.state.workspaces().flatMap((workspace) =>
-      workspace.terminals
-        .filter((terminal) => terminal.agentType === agentType)
-        .filter((terminal) => !this.state.isAdoptedTerminal(terminal.id))
-        .map((terminal) => ({ workspaceId: workspace.id, terminal })),
-    );
-    if (restored.length === 0) {
-      return;
-    }
+    const restored = this.restoredTerminals(agentType, requested);
+    if (restored.length === 0) return false;
     const results = await Promise.allSettled(
       restored.map(async ({ workspaceId, terminal }) => {
         const task = this.todos
@@ -7160,7 +7218,7 @@ export class App {
           !this.state.updateRestoredTerminalLaunch(terminal.id, launch.command, {
             model: terminal.model,
             nativeSessionId: sessionId,
-          })
+          }, requested?.runtimeRevision)
         ) {
           throw new Error(
             this.i18n.t('restore.terminalMissing', { agent: agentName, name: terminal.name }),
@@ -7175,6 +7233,7 @@ export class App {
         'attention',
       );
     }
+    return failed === 0;
   }
 
   private mountWorkspace(workspaceId: string | undefined): void {

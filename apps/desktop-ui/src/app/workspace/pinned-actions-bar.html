@@ -1,0 +1,75 @@
+<nav [attr.aria-label]="'commonActions.pinned' | t">
+  <button type="button" class="manage" (click)="manageRequested.emit()"
+    [title]="'commonActions.title' | t" [attr.aria-label]="'commonActions.title' | t">
+    <app-icon name="pin" [size]="14" />
+    <span>{{ 'commonActions.title' | t }}</span>
+  </button>
+  <div #rail class="rail" (wheel)="scrollRail($event)" (scroll)="closeMenu(); updateScrollState()">
+    <div #track class="track">
+      @for (row of rows(); track row.action.id) {
+        @let action = row.action;
+        @let status = (row.state === 'unstarted' ? 'commonActions.unstarted' : 'status.' + row.state) | t;
+        @let verb = (row.active ? 'commonActions.openConsole' : row.state === 'failed' ? 'common.retry' : 'commonActions.start') | t;
+        <div class="chip" [attr.data-state]="row.state"
+          [class.current]="row.terminal?.id === activeTerminalId()" [class.expanded]="opened()?.id === action.id">
+          <button type="button" class="primary" [disabled]="!row.active && (busy() || !available)"
+            [title]="action.name + ' · ' + status + ' · ' + verb + '\n' + action.workingDirectory"
+            [attr.aria-label]="verb + ' ' + action.name + ' · ' + status" (click)="perform(action.id, 'primary')">
+            @if (row.state === 'starting') {
+              <span class="loading loading-spinner loading-xs"></span>
+            } @else {
+              <app-icon [name]="row.active ? 'terminal' : row.state === 'failed' ? 'refresh' : 'play'" [size]="13" />
+            }
+            <span class="name">{{ action.name }}</span>
+            @if (row.active) { <i aria-hidden="true"></i> }
+            @else if (row.state === 'completed') { <app-icon name="check" [size]="12" /> }
+          </button>
+          <button #more type="button" class="more" [attr.aria-expanded]="opened()?.id === action.id"
+            [attr.aria-label]="action.name + ' · ' + ('commonActions.more' | t)" [title]="'commonActions.more' | t"
+            (click)="toggleMenu(action.id, more)">
+            <app-icon name="chevron-up" [size]="13" />
+          </button>
+        </div>
+      }
+    </div>
+  </div>
+  @if (overflow()) {
+    <div #paging class="paging">
+      <button type="button" [disabled]="!canScrollBack()" (click)="page(-1)"
+        [attr.aria-label]="'commonActions.previous' | t" [title]="'commonActions.previous' | t">
+        <app-icon name="chevron-up" [size]="14" />
+      </button>
+      <button type="button" [disabled]="!canScrollForward()" (click)="page(1)"
+        [attr.aria-label]="'commonActions.next' | t" [title]="'commonActions.next' | t">
+        <app-icon name="chevron-up" [size]="14" />
+      </button>
+    </div>
+  }
+</nav>
+@if (opened(); as row) {
+  <div class="action-menu" role="group" [attr.aria-label]="row.action.name"
+    [style.--anchor]="row.left + 'px'" (keydown)="menuKey($event)">
+    <strong [title]="row.action.name">{{ row.action.name }}</strong>
+    @if (row.terminal) {
+      <button type="button" (click)="perform(row.id, 'console')">
+        <app-icon name="terminal" [size]="14" />{{ 'commonActions.openConsole' | t }}
+      </button>
+    }
+    @if (row.active) {
+      <button type="button" [disabled]="!available || busy()" (click)="perform(row.id, 'restart')">
+        <app-icon name="refresh" [size]="14" />{{ 'commonActions.restart' | t }}
+      </button>
+      <button type="button" class="stop" [disabled]="!available || busy()" (click)="perform(row.id, 'stop')">
+        <app-icon name="square" [size]="13" />{{ 'commonActions.stop' | t }}
+      </button>
+    } @else {
+      <button type="button" [disabled]="!available || busy()" (click)="perform(row.id, 'primary')">
+        <app-icon name="play" [size]="14" />{{ (row.terminal ? 'commonActions.runAgain' : 'commonActions.start') | t }}
+      </button>
+    }
+    <hr />
+    <button type="button" [disabled]="busy()" (click)="perform(row.id, 'unpin')">
+      <app-icon name="pin-off" [size]="14" />{{ 'commonActions.unpin' | t }}
+    </button>
+  </div>
+}

@@ -704,6 +704,27 @@ pub async fn inspect_claude_background_session(
     .map_err(|error| error.to_string())
 }
 
+/// Inspect one desktop restore batch with a single CLI process.
+#[cfg(feature = "desktop")]
+#[crate::runtime::command]
+pub async fn inspect_claude_background_sessions(
+    session_ids: Vec<String>,
+) -> Result<Vec<ClaudeBackgroundSession>, String> {
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        let mut running = ClaudeCodeAdapter::new()
+            .background_sessions()
+            .unwrap_or_default();
+        running.retain(|session| {
+            session_ids
+                .iter()
+                .any(|id| id.eq_ignore_ascii_case(&session.session_id))
+        });
+        running
+    })
+    .await
+    .map_err(|error| error.to_string())
+}
+
 /// Ends a background session so its id can be resumed in a Termexo terminal again.
 #[crate::runtime::command]
 pub async fn stop_claude_background_session(short_id: String) -> Result<(), String> {

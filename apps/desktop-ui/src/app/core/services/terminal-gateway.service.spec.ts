@@ -775,6 +775,48 @@ describe('TerminalGatewayService attachment', () => {
       agentType: 'claude',
     }) as TerminalSession;
 
+  it('orders Enter behind a slow one-shot paste without delaying another terminal', async () => {
+    let release!: () => void;
+    const first = new Promise<void>(resolve => { release = resolve; });
+    const calls = vi.fn().mockReturnValueOnce(first).mockResolvedValue(undefined);
+    commandHandler = calls;
+    const session = startableSession();
+    const data = '\x1b[200~' + 'large🙂\n'.repeat(60_000) + '\x1b[201~';
+    const paste = service.write(session, data);
+    const enter = service.write(session, '\r');
+    await service.write({ ...session, id: 'second' }, 'x');
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(calls).toHaveBeenNthCalledWith(1, 'write_terminal_bulk', { terminalId: session.id, runtimeRevision: 3, data });
+    expect(calls).toHaveBeenNthCalledWith(2, 'write_terminal', { terminalId: 'second', data: 'x' });
+    release();
+    await Promise.all([paste, enter]);
+    expect(calls).toHaveBeenNthCalledWith(3, 'write_terminal_bulk', { terminalId: session.id, runtimeRevision: 3, data: '\r' });
+  });
+
+  it('does not hold a new launch behind a paste on the previous PTY', async () => {
+    let release!: () => void;
+    const blocked = new Promise<void>(resolve => { release = resolve; });
+    const calls = vi.fn().mockReturnValueOnce(blocked).mockResolvedValue(undefined);
+    commandHandler = calls;
+    const session = startableSession();
+    const paste = service.write(session, 'x'.repeat(4096));
+    const replacement = service.write({ ...session, runtimeRevision: 4 }, 'a');
+    expect(calls).toHaveBeenLastCalledWith('write_terminal', { terminalId: session.id, data: 'a' });
+    release();
+    await Promise.all([paste, replacement]);
+  });
+
+  it('does not submit after a failed paste and accepts a subsequent independent retry', async () => {
+    const calls = vi.fn().mockRejectedValueOnce(new Error('disconnected')).mockResolvedValue(undefined);
+    commandHandler = calls;
+    const session = startableSession();
+    const results = await Promise.allSettled([service.write(session, 'p'.repeat(4096)), service.write(session, '\r')]);
+    expect(results.map(result => result.status)).toEqual(['rejected', 'rejected']);
+    expect(calls).toHaveBeenCalledOnce();
+    await service.write(session, 'a');
+    expect(calls).toHaveBeenLastCalledWith('write_terminal', { terminalId: session.id, data: 'a' });
+  });
+
   it('routes desktop Codex images to the attached PTY without shell quoting', async () => {
     commandHandler = vi.fn().mockResolvedValue(undefined);
     const session = { ...startableSession(), agentType: 'codex' as const };

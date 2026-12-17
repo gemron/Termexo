@@ -131,6 +131,13 @@ impl ClaudeCodeAdapter {
      * place — `--resume` prints "is running as a background session" and exits.
      */
     pub fn background_session(&self, session_id: &str) -> Option<ClaudeBackgroundSession> {
+        self.background_sessions()?
+            .into_iter()
+            .find(|session| session.session_id.eq_ignore_ascii_case(session_id))
+    }
+
+    /// The CLI already lists every session in one call, even when only one id is requested.
+    pub fn background_sessions(&self) -> Option<Vec<ClaudeBackgroundSession>> {
         let executable = self.find_executable()?;
         let output = run_with_timeout(
             cli_command(&executable).args([AGENTS_SUBCOMMAND, JSON_FLAG]),
@@ -141,9 +148,9 @@ impl ClaudeCodeAdapter {
             return None;
         }
 
-        parse_background_sessions(&String::from_utf8_lossy(&output.stdout))
-            .into_iter()
-            .find(|session| session.session_id.eq_ignore_ascii_case(session_id))
+        Some(parse_background_sessions(&String::from_utf8_lossy(
+            &output.stdout,
+        )))
     }
 
     /// Ends a background session so a Termexo terminal can resume its id again.

@@ -9,6 +9,7 @@ import {
   terminalAccountName,
 } from '../core/models/agent.models';
 import { I18nService } from '../core/i18n/i18n.service';
+import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { localizeQuotaLabel } from '../core/models/quota-label';
 import { localizeQuotaDiagnostic, resolveTerminalQuotaIds } from '../core/models/terminal-quota';
@@ -96,6 +97,7 @@ const COUNTDOWN_TICK_MS = 20_000;
 })
 export class InspectorPanelComponent {
   private readonly i18n = inject(I18nService);
+  protected readonly restore = inject(TerminalRestoreService);
   readonly workspace = input<Workspace | null>(null);
   readonly activeTerminal = input<TerminalSession | null>(null);
   readonly events = input<AgentEvent[]>([]);
@@ -210,7 +212,7 @@ export class InspectorPanelComponent {
   protected readonly runningAgentCount = computed(
     () =>
       (this.workspace()?.terminals ?? []).filter(
-        (terminal) => terminal.agentType !== 'shell' && ACTIVE_STATUSES.includes(terminal.status),
+        (terminal) => terminal.agentType !== 'shell' && !this.restore.inactive(terminal) && ACTIVE_STATUSES.includes(terminal.status),
       ).length,
   );
 
@@ -274,23 +276,6 @@ export class InspectorPanelComponent {
     return this.i18n.t(EVENT_LABELS[event.eventType] ?? 'event.updated', {
       name: AGENT_LABELS[event.agentType],
     });
-  }
-
-  protected statusLabel(status: TerminalStatus): string {
-    const keys: Record<TerminalStatus, string> = {
-      STARTING: 'status.starting',
-      RUNNING: 'status.running',
-      THINKING: 'status.thinking',
-      WAITING_INPUT: 'status.waitingInput',
-      WAITING_APPROVAL: 'status.waitingApproval',
-      RATE_LIMITED: 'status.rateLimited',
-      IDLE: 'status.idle',
-      COMPLETED: 'status.completed',
-      FAILED: 'status.failed',
-      STOPPED: 'status.stopped',
-      DISCONNECTED: 'status.disconnected',
-    };
-    return this.i18n.t(keys[status]);
   }
 
   protected eventDetail(event: AgentEvent): string {

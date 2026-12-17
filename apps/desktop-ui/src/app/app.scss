@@ -127,8 +127,9 @@ app-inspector-panel {
   grid-template-areas:
     'attention'
     'workbench'
+    'pinned-actions'
     'status';
-  grid-template-rows: auto minmax(0, 1fr) var(--statusbar-height);
+  grid-template-rows: auto minmax(0, 1fr) auto var(--statusbar-height);
   background: var(--surface-0);
 }
 

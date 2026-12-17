@@ -189,6 +189,10 @@ remote_commands! {
 
 /// Commands a remote client must never reach, with the reason each one is held back.
 pub const REMOTE_DENIED: &[&str] = &[
+    // Only the desktop owns the cold-start queue.
+    "inspect_claude_background_sessions",
+    // The local off-thread path must not bypass the remote input queue.
+    "write_terminal_bulk",
     // Only a local paste gesture can read the desktop machine's clipboard.
     "paste_windows_clipboard_image",
     // Main-window close prompts and shutdown belong to the local desktop.

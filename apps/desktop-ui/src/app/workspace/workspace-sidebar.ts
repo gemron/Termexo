@@ -15,7 +15,6 @@ import {
   AGENT_ICONS,
   DEFAULT_WORKSPACE_THEME_COLOR,
   normalizeWorkspaceThemeColor,
-  TERMINAL_STATUS_META,
   TerminalSession,
   Workspace,
 } from '../core/models/workspace.models';
@@ -26,6 +25,7 @@ import {
   hasSiblingFolderName,
 } from '../core/services/workspace-organization.service';
 import { AppearancePreferencesService } from '../core/services/appearance-preferences.service';
+import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { IconComponent } from '../shared/icon/icon';
@@ -47,7 +47,7 @@ type FolderEditor = {
 export class WorkspaceSidebarComponent {
   private readonly appearance = inject(AppearancePreferencesService);
   protected readonly agentIcons = AGENT_ICONS;
-  protected readonly statusMeta = TERMINAL_STATUS_META;
+  protected readonly restore = inject(TerminalRestoreService);
   readonly workspaces = input.required<Workspace[]>();
   readonly organization = input<WorkspaceOrganizationData>({
     version: 1,

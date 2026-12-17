@@ -36,6 +36,7 @@ import { runtimeMode } from '../core/services/tauri-runtime';
 import { type ScreenSyncState, TerminalGatewayService } from '../core/services/terminal-gateway.service';
 import { AccountLoginFeedbackService } from '../core/services/account-login-feedback.service';
 import { AppStateService } from '../core/services/app-state.service';
+import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { IconComponent } from '../shared/icon/icon';
 import { TerminalCompositionAnchor } from './terminal-composition-anchor';
 import type { TerminalCloseRequest } from './terminal-close-request';
@@ -277,6 +278,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   private readonly replayGate = new TerminalReplayGate();
   protected readonly remoteOutput = runtimeMode() === 'remote';
   private readonly appState = inject(AppStateService);
+  private readonly restore = inject(TerminalRestoreService);
   private readonly outputBuffer = new TerminalOutputBuffer((data, replayed) => this.writeOutput(data, replayed));
   private readonly inputStatus = new TerminalInputStatusTracker();
 
@@ -424,7 +426,8 @@ export class TerminalPanelComponent implements AfterViewInit {
       throw new Error('Terminal input is unavailable');
     }
     const hasNewline = /[\r\n]/.test(text);
-    const useBracketedPaste = hasNewline && this.terminal.modes.bracketedPasteMode;
+    const useBracketedPaste = hasNewline &&
+      (this.terminal.modes.bracketedPasteMode || this.isAgentInput(this.session()));
     const payload = useBracketedPaste
       ? bracketedPaste(text)
       : text.replace(/\r?\n/g, '\r').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
@@ -544,6 +547,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         if (!visible) this.historyOpen.set(false);
       }
       if (!visible) return;
+      if (this.rendererPending) untracked(() => this.openRenderer());
       // Retry when an unattached tab is revealed. An attachment failure alone should never loop.
       untracked(() => {
         if (this.remoteOutput && !this.runtimeReady &&
@@ -601,6 +605,58 @@ export class TerminalPanelComponent implements AfterViewInit {
     this.terminal.parser.registerOscHandler(OSC_CLIPBOARD, this.copyForProgram);
     this.terminal.attachCustomWheelEventHandler(this.handleCustomWheel);
     this.terminal.loadAddon(this.fitAddon);
+    // Hidden desktop tabs still parse PTY queries and track tasks. Only attach the DOM and
+    // measure the font when a pane actually has a grid to draw into.
+    this.rendererPending = this.desktop && !this.visible();
+    if (!this.rendererPending) this.openRenderer();
+    this.fitTerminal();
+    this.scheduleFit();
+    if (this.active() && this.visible()) {
+      this.scheduleActivation();
+    }
+
+    if (!this.remoteOutput) {
+      void this.initializeRuntime();
+    }
+    const inputDisposable = this.terminal.onData((data) => {
+      void this.handleUserInput(data).catch(() => this.zone.run(() => {
+        this.connectionNotice.set(this.i18n.t('terminal.mobileSendFailed'));
+      }));
+    });
+    this.viewReady.set(true);
+
+    this.destroyRef.onDestroy(() => {
+      inputDisposable.dispose();
+      this.stopInertia();
+      this.runtimeCleanup?.();
+      this.runtimeCleanup = undefined;
+      this.resizeCoordinator.dispose();
+      if (this.fitFrame !== undefined) {
+        window.cancelAnimationFrame(this.fitFrame);
+      }
+      if (this.stabilizationFrame !== undefined) {
+        window.cancelAnimationFrame(this.stabilizationFrame);
+      }
+      if (this.activationFrame !== undefined) {
+        window.cancelAnimationFrame(this.activationFrame);
+      }
+      if (this.gpuRendererTimer !== undefined) {
+        window.clearTimeout(this.gpuRendererTimer);
+      }
+      this.cancelPendingReplayChunks();
+      this.compositionAnchor?.end();
+      // Released before the terminal so the GPU context goes back to the pool right away; a
+      // workspace can hold many terminals and the browser caps how many contexts exist at once.
+      this.webglAddon?.dispose();
+      this.webglAddon = undefined;
+      this.terminal.dispose();
+    });
+  }
+
+  private rendererPending = false;
+
+  private openRenderer(): void {
+    this.rendererPending = false;
     const terminalContainer = this.container().nativeElement;
     // Outside Angular on purpose: xterm registers its own keyboard, IME and animation-frame
     // listeners here, and inside the zone every keystroke and every rendered frame would run
@@ -655,20 +711,6 @@ export class TerminalPanelComponent implements AfterViewInit {
       terminalContainer.addEventListener('pointerdown', this.claimOnFocus, { passive: true });
     }
     terminalContainer.addEventListener('focusout', this.endComposition);
-    this.fitTerminal();
-    this.scheduleFit();
-    if (this.active() && this.visible()) {
-      this.scheduleActivation();
-    }
-
-    if (!this.remoteOutput) {
-      void this.initializeRuntime();
-    }
-    const inputDisposable = this.terminal.onData((data) => {
-      void this.handleUserInput(data).catch(() => this.zone.run(() => {
-        this.connectionNotice.set(this.i18n.t('terminal.mobileSendFailed'));
-      }));
-    });
     // xterm repositions its IME elements on every render. Registering after open means this runs
     // after xterm's own render listener, so it wins for both the caret captured at
     // compositionstart and the live cursor the next composition will start from.
@@ -683,10 +725,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       }
     });
     this.resizeObserver.observe(terminalContainer);
-    this.viewReady.set(true);
-
     this.destroyRef.onDestroy(() => {
-      inputDisposable.dispose();
       renderDisposable.dispose();
       this.resizeObserver?.disconnect();
       terminalContainer.removeEventListener('mousedown', this.suppressRightButtonReport, true);
@@ -712,29 +751,6 @@ export class TerminalPanelComponent implements AfterViewInit {
       terminalContainer.removeEventListener('touchmove', this.handleTouchMove);
       terminalContainer.removeEventListener('touchend', this.handleTouchEnd);
       terminalContainer.removeEventListener('touchcancel', this.handleTouchCancel);
-      this.stopInertia();
-      this.runtimeCleanup?.();
-      this.runtimeCleanup = undefined;
-      this.resizeCoordinator.dispose();
-      if (this.fitFrame !== undefined) {
-        window.cancelAnimationFrame(this.fitFrame);
-      }
-      if (this.stabilizationFrame !== undefined) {
-        window.cancelAnimationFrame(this.stabilizationFrame);
-      }
-      if (this.activationFrame !== undefined) {
-        window.cancelAnimationFrame(this.activationFrame);
-      }
-      if (this.gpuRendererTimer !== undefined) {
-        window.clearTimeout(this.gpuRendererTimer);
-      }
-      this.cancelPendingReplayChunks();
-      this.compositionAnchor?.end();
-      // Released before the terminal so the GPU context goes back to the pool right away; a
-      // workspace can hold many terminals and the browser caps how many contexts exist at once.
-      this.webglAddon?.dispose();
-      this.webglAddon = undefined;
-      this.terminal.dispose();
     });
   }
 
@@ -1009,8 +1025,8 @@ export class TerminalPanelComponent implements AfterViewInit {
     let unlisten: (() => void) | undefined;
     let stopResizeUpdates: (() => void) | undefined;
     let startingProcess = false;
+    const session = this.session();
     try {
-      const session = this.session();
       unlisten = await this.gateway.connect(
         session.id,
         session.runtimeRevision ?? 0,
@@ -1160,6 +1176,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         );
       }
     } finally {
+      this.restore.settled(session.id, session.runtimeRevision ?? 0);
       this.connectingRuntime.set(false);
       if (this.retryAfterReconnect) {
         this.retryAfterReconnect = false;
@@ -1880,19 +1897,40 @@ export class TerminalPanelComponent implements AfterViewInit {
     return this.desktop && this.session().agentType === 'codex' && !this.session().accountLogin;
   }
 
+  private isAgentInput(session: TerminalSession): boolean {
+    return session.agentType !== 'shell' && !session.accountLogin && !session.commonActionId;
+  }
+
+  /** Clipboard insertion never includes a submit key. Some TUIs enable mode 2004 before
+   * the viewer attaches, so a missing mode flag must not turn pasted lines into commands. */
+  private async pasteText(text: string, target: TerminalSession): Promise<void> {
+    const current = this.session();
+    if (!text || this.destroyRef.destroyed || this.readOnly() || isFinishedCommonAction(current) ||
+        target.id !== current.id || target.runtimeRevision !== current.runtimeRevision) return;
+    if (!this.isAgentInput(current)) {
+      await this.gateway.write(current, text);
+      return;
+    }
+    if (!this.runtimeReady || this.attachedRevision === null ||
+        this.appState.hasTerminalExited(current.id)) {
+      throw new Error('Terminal input is unavailable');
+    }
+    await this.writeUserInput(bracketedPaste(text));
+  }
+
   private readonly handleBrowserPaste = (event: ClipboardEvent): void => {
-    if (!this.remoteOutput && !this.isDesktopCodex()) return;
+    const acceptsImage = this.remoteOutput || this.isDesktopCodex();
+    if (!acceptsImage && !this.isAgentInput(this.session())) return;
     if (!event.clipboardData || event.defaultPrevented) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (this.windowsPastePending || this.readOnly() || isFinishedCommonAction(this.session())) return;
 
-    const image = clipboardImage(event.clipboardData);
-    const text = event.clipboardData.getData('text/plain');
+    const image = acceptsImage ? clipboardImage(event.clipboardData) : null;
     const paste = image
       ? this.pasteTerminalImage(image)
-      : text ? this.gateway.write(this.session(), text) : null;
-    void paste?.catch((error) => this.reportClipboardFailure('paste', error));
+      : this.pasteText(event.clipboardData.getData('text/plain'), this.session());
+    void paste.catch((error) => this.reportClipboardFailure('paste', error));
   };
 
   private imagePasteTarget(): { session: TerminalSession; revision: number } {
@@ -1928,7 +1966,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.attachedRevision === revision && this.session().id === session.id &&
         this.isDesktopCodex() && !this.appState.hasTerminalExited(session.id)
       ) {
-        await this.gateway.write(session, text);
+        await this.pasteText(text, session);
       }
     } catch (error) {
       if (!this.destroyRef.destroyed) this.reportClipboardFailure('paste', error);
@@ -1956,7 +1994,8 @@ export class TerminalPanelComponent implements AfterViewInit {
 
   /** Shortcuts without a native paste event and right-click paste read the clipboard directly. */
   private async pasteFromClipboard(readImage = this.remoteOutput): Promise<void> {
-    if (this.readOnly() || isFinishedCommonAction(this.session())) return;
+    const session = this.session();
+    if (this.readOnly() || isFinishedCommonAction(session)) return;
     try {
       if (readImage) {
         const image = await readBrowserClipboardImage();
@@ -1965,10 +2004,7 @@ export class TerminalPanelComponent implements AfterViewInit {
           return;
         }
       }
-      const text = await readClipboardText();
-      if (text) {
-        await this.gateway.write(this.session(), text);
-      }
+      await this.pasteText(await readClipboardText(), session);
     } catch (error) {
       this.reportClipboardFailure('paste', error);
     }

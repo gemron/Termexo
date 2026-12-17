@@ -3,7 +3,12 @@ import { registerTranslations } from './i18n.service';
 registerTranslations({
   en: {
     'windowClose.settings': 'Window behavior',
-    'windowClose.search': 'close quit exit minimize system tray background window',
+    'windowClose.search': 'close quit exit minimize system tray background window startup terminal restore performance',
+    'windowClose.onStartup': 'Restore terminals on startup',
+    'windowClose.batch': 'In batches (default)',
+    'windowClose.onDemand': 'On demand',
+    'windowClose.batchHint': 'Restore visible terminals first, then start the remaining tabs in the current workspace gradually.',
+    'windowClose.onDemandHint': 'Start saved terminals when they become visible. Running terminals stay connected.',
     'windowClose.onClose': 'When closing the main window',
     'windowClose.ask': 'Ask every time',
     'windowClose.background': 'Keep running in background',
@@ -21,7 +26,12 @@ registerTranslations({
   },
   'zh-CN': {
     'windowClose.settings': '窗口行为',
-    'windowClose.search': '关闭 退出 最小化 系统托盘 后台 窗口',
+    'windowClose.search': '关闭 退出 最小化 系统托盘 后台 窗口 启动 终端 恢复 性能 分批 按需',
+    'windowClose.onStartup': '启动时恢复终端',
+    'windowClose.batch': '分批恢复（默认）',
+    'windowClose.onDemand': '按需恢复',
+    'windowClose.batchHint': '优先恢复可见终端，再逐个启动当前工作区的其余标签。',
+    'windowClose.onDemandHint': '已保存的终端在显示时才启动。正在运行的终端会保持连接。',
     'windowClose.onClose': '关闭主窗口时',
     'windowClose.ask': '每次询问',
     'windowClose.background': '保留后台运行',

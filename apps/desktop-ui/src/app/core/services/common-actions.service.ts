@@ -158,6 +158,7 @@ export class CommonActionsService {
         ...validateCommonAction(draft),
         id: draft.id,
         terminalId: actions[index]?.terminalId,
+        ...(actions[index]?.pinned ? { pinned: true } : {}),
       };
       const key = signature(action);
       const duplicate = actions.find((item) => item.id !== draft.id && signature(item) === key);
@@ -168,6 +169,18 @@ export class CommonActionsService {
       return duplicate
         ? this.workspace(workspaceId).commonActions?.find((item) => signature(item) === key)?.name
         : undefined;
+    });
+  }
+
+  async setPinned(workspaceId: string, id: string, pinned: boolean): Promise<void> {
+    await this.exclusive(workspaceId, async () => {
+      const action = this.action(workspaceId, id);
+      if (!!action.pinned === pinned) return;
+      await this.state.saveCommonActions(
+        workspaceId,
+        (this.workspace(workspaceId).commonActions ?? []).map(item =>
+          item.id === id ? { ...item, pinned } : item),
+      );
     });
   }
 

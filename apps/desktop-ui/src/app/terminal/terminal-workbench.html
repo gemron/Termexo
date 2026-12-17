@@ -7,7 +7,22 @@
     [style.--terminal-rows]="renderedGridRows()"
     [style.--terminal-count]="visibleTerminalIds().length"
   >
-    @for (terminal of terminals(); track terminal.id) {
+    @for (terminal of pendingPanes(); track terminal.id) {
+      @let failed = restore.state(terminal) === 'failed';
+      <button type="button" class="restore-pane"
+        [id]="'terminal-pane-' + terminal.id"
+        [style.order]="visibleTerminalIds().indexOf(terminal.id)"
+        (click)="failed ? restore.retry(terminal) : terminalSelected.emit(terminal.id)">
+        <strong>{{ terminal.name }}</strong>
+        @if (failed) {
+          <span role="alert">{{ 'restore.notStarted' | t }}</span>
+          <span class="restore-retry">{{ 'common.retry' | t }}</span>
+        } @else {
+          <span role="status">{{ (restore.state(terminal) === 'waiting' ? 'restore.waiting' : 'status.starting') | t }}</span>
+        }
+      </button>
+    }
+    @for (terminal of readyTerminals(); track terminal.id) {
       @let paneIndex = visibleTerminalIds().indexOf(terminal.id);
       <app-terminal-panel
         [id]="'terminal-pane-' + terminal.id"

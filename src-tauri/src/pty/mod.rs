@@ -991,11 +991,24 @@ impl PtyManager {
     }
 
     pub fn write(&self, terminal_id: &str, data: &[u8]) -> Result<(), PtyError> {
-        let mut sessions = lock_recovering(&self.sessions);
-        let session = sessions
-            .get_mut(terminal_id)
-            .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?;
-        let mut writer = lock_recovering(&session.writer);
+        self.write_for_launch(terminal_id, None, data)
+    }
+
+    pub(crate) fn write_for_launch(
+        &self,
+        terminal_id: &str,
+        runtime_revision: Option<u64>,
+        data: &[u8],
+    ) -> Result<(), PtyError> {
+        // Keep this particular writer alive, without blocking the entire sessions map
+        // while waiting for the application on the other end of a slow pipe.
+        let writer = lock_recovering(&self.sessions)
+            .get(terminal_id)
+            .filter(|session| runtime_revision.is_none_or(|r| session.runtime_revision == r))
+            .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?
+            .writer
+            .clone();
+        let mut writer = lock_recovering(&writer);
         writer.write_all(data)?;
         writer.flush()?;
         Ok(())
@@ -1070,7 +1083,10 @@ impl PtyManager {
             .contains(&2004);
         let data = clipboard_image::paste_sequence(&staged, shell_argument, bracketed)?;
         staged.keep().map_err(|error| error.error)?;
-        let mut writer = lock_recovering(&session.writer);
+        // A large text paste may still own this writer. Do not block unrelated terminals.
+        let writer = session.writer.clone();
+        drop(sessions);
+        let mut writer = lock_recovering(&writer);
         writer.write_all(data.as_bytes())?;
         writer.flush()?;
         Ok(true)
@@ -1664,6 +1680,46 @@ mod tests {
         let old = lock_recovering(&images);
         assert_eq!(old.as_ref().unwrap().path().read_dir().unwrap().count(), 0);
         manager.close("paste").unwrap();
+    }
+
+    #[test]
+    fn bulk_input_keeps_the_target_revision_without_locking_other_terminals() {
+        struct SlowWriter {
+            manager: std::sync::Weak<PtyManager>,
+            bytes: Arc<Mutex<Vec<u8>>>,
+        }
+
+        impl Write for SlowWriter {
+            fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+                assert!(self.manager.upgrade().unwrap().sessions.try_lock().is_ok());
+                // A short write forces write_all to feed the rest without losing the closing tag.
+                lock_recovering(&self.bytes).write(&data[..data.len().min(4093)])
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let manager = Arc::new(PtyManager::new(Arc::new(RemoteEventHub::new())));
+        let mut session = close_test_process(ClosingKiller {
+            calls: Arc::default(),
+            fail_once: Arc::default(),
+        });
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        session.writer = Arc::new(Mutex::new(Box::new(SlowWriter {
+            manager: Arc::downgrade(&manager),
+            bytes: bytes.clone(),
+        })));
+        session.runtime_revision = 5;
+        lock_recovering(&manager.sessions).insert("bulk".into(), session);
+        let paste = format!("\x1b[200~{}\x1b[201~", "中文🙂\nsecond\n".repeat(65_536));
+        assert!(manager.write_for_launch("bulk", Some(4), b"old").is_err());
+        manager
+            .write_for_launch("bulk", Some(5), paste.as_bytes())
+            .unwrap();
+        assert_eq!(lock_recovering(&bytes).as_slice(), paste.as_bytes());
+        manager.close("bulk").unwrap();
     }
 
     #[test]

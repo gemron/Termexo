@@ -392,6 +392,11 @@ export class AgentService {
     });
   }
 
+  async inspectClaudeBackgroundSessions(sessionIds: string[]): Promise<ClaudeBackgroundSession[]> {
+    if (!hasBackend() || !sessionIds.length) return [];
+    return invoke<ClaudeBackgroundSession[]>('inspect_claude_background_sessions', { sessionIds });
+  }
+
   /** Ends a background session so a Termexo terminal can resume its id again. */
   async stopClaudeBackgroundSession(shortId: string): Promise<void> {
     if (!hasBackend()) {

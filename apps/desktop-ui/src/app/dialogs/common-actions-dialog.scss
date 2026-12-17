@@ -264,6 +264,12 @@ code { font-family: var(--mono); user-select: text; }
 }
 
 button.more-actions { display: none; }
+button.pin-action[aria-pressed=true] {
+  color: var(--accent);
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--accent) 26%, transparent);
+  app-icon { transform: rotate(32deg); }
+}
 .compact {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
@@ -486,6 +492,11 @@ fieldset { min-width: 0; border: 0; padding: 0; }
   .compact .card-buttons .console:not(.run) { padding: 0; width: 32px; }
   .compact .console:not(.run) span { display: none; }
   .recognition-progress { gap: 6px; }
+}
+@container common-actions (max-width: 340px) {
+  .compact .saved-action { padding-inline: 5px; gap: 3px; }
+  .compact .card-buttons .run:not(.console) app-icon { display: none; }
+  .compact .card-buttons .run:not(.console) { padding-inline: 5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   button, select, .saved-action { transition: none; }

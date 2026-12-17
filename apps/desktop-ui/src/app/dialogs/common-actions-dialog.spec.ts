@@ -20,6 +20,7 @@ describe('common action review and editing', () => {
     stop: vi.fn(),
     remove: vi.fn(),
     reorder: vi.fn(),
+    setPinned: vi.fn(),
   };
   beforeEach(() => {
     localStorage.removeItem('termexo.common-actions.layout.v1');
@@ -51,6 +52,23 @@ describe('common action review and editing', () => {
     fixture.detectChanges();
     return fixture;
   }
+
+  it('offers pinning directly in both layouts and hides it for a read-only session', async () => {
+    const fixture = create();
+    const root: HTMLElement = fixture.nativeElement;
+    const pin = () => root.querySelector<HTMLButtonElement>('.pin-action');
+    expect(pin()?.getAttribute('aria-pressed')).toBe('false');
+    pin()!.click();
+    await fixture.whenStable();
+    expect(actions.setPinned).toHaveBeenCalledWith('w', 'a', true);
+    root.querySelectorAll<HTMLButtonElement>('.layout-switch button')[1].click();
+    fixture.detectChanges();
+    expect(pin()).toBeTruthy();
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.detectChanges();
+    expect(pin()).toBeNull();
+    expect(actions.run).not.toHaveBeenCalled();
+  });
 
   it('defaults to names and actions, preserves the query and remembers an explicit layout locally', () => {
     const fixture = create();

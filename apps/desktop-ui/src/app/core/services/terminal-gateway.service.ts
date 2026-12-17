@@ -183,6 +183,8 @@ export class TerminalGatewayService {
   private readonly zone = inject(NgZone);
   private readonly connections = new Map<string, TerminalConnection>();
   private readonly starting = new Map<string, Promise<TerminalStartResult>>();
+  /** Only large local writes need a queue. Remote input is already ordered by the host. */
+  private readonly bulkWrites = new Map<string, { revision: number; promise: Promise<void> }>();
   private readonly closing = new Map<string, { operation: Promise<void>; preserveBaseline: boolean }>();
   private readonly browserListeners = new Map<string, (data: string) => void>();
   private readonly browserInputs = new Map<string, TerminalPromptCapture>();
@@ -560,6 +562,23 @@ export class TerminalGatewayService {
   async write(session: TerminalSession, data: string): Promise<void> {
     if (this.remoteConnection.readOnly()) return;
     if (hasBackend()) {
+      const previous = this.bulkWrites.get(session.id);
+      const runtimeRevision = session.runtimeRevision ?? 0;
+      const pending = previous?.revision === runtimeRevision ? previous.promise : undefined;
+      if (pending || (data.length >= 4096 && runtimeMode() === 'desktop')) {
+        const terminalId = session.id;
+        // A paste is a single PTY write, even for multi-megabyte clipboard contents. Keys
+        // pressed afterwards must not race it or reach a different launch after a restart.
+        const write = () => invoke<void>('write_terminal_bulk', { terminalId, runtimeRevision, data });
+        const operation = pending ? pending.then(write) : write();
+        this.bulkWrites.set(terminalId, { revision: runtimeRevision, promise: operation });
+        try {
+          await operation;
+        } finally {
+          if (this.bulkWrites.get(terminalId)?.promise === operation) this.bulkWrites.delete(terminalId);
+        }
+        return;
+      }
       await invoke('write_terminal', { terminalId: session.id, data });
       return;
     }

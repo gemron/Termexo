@@ -1,5 +1,7 @@
-import { Component, computed, input, output, signal, viewChildren } from '@angular/core';
+import { Component, computed, inject, input, output, signal, viewChildren } from '@angular/core';
 
+import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { ManagedAgentType } from '../core/models/agent.models';
 import { terminalCommonAction, type CommonActionTerminalRequest } from '../core/models/common-action';
 import {
@@ -21,7 +23,7 @@ import type { TerminalCloseRequest } from './terminal-close-request';
 
 @Component({
   selector: 'app-terminal-workbench',
-  imports: [WorkspaceOnboardingComponent, TerminalPanelComponent],
+  imports: [WorkspaceOnboardingComponent, TerminalPanelComponent, TranslatePipe],
   templateUrl: './terminal-workbench.html',
   styleUrl: './terminal-workbench.scss',
 })
@@ -38,6 +40,14 @@ export class TerminalWorkbenchComponent {
   readonly activeTerminalId = input<string | null>(null);
   readonly activeGitBranch = input('');
   readonly visibleTerminalIds = input<string[]>([]);
+  protected readonly restore = inject(TerminalRestoreService);
+  protected readonly readyTerminals = computed(() =>
+    this.terminals().filter(terminal => !this.restore.state(terminal)),
+  );
+  protected readonly pendingPanes = computed(() =>
+    this.terminals().filter(terminal =>
+      this.restore.state(terminal) && this.visibleTerminalIds().includes(terminal.id)),
+  );
   readonly autoFocusEnabled = input(true);
   readonly layoutExpanded = input(false);
   readonly layoutRevision = input(0);
