@@ -5340,7 +5340,7 @@ dependencies = [
 
 [[package]]
 name = "termexo"
-version = "0.25.1"
+version = "0.25.2"
 dependencies = [
  "aes-gcm",
  "avt",

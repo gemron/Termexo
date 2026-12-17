@@ -41,7 +41,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For v0.25.1, run `npx termexo@0.25.1`.
+For v0.25.2, run `npx termexo@0.25.2`.
 
 ### GitHub Packages
 
@@ -96,7 +96,7 @@ directory. `--help` and `--version` work without a display.
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
 
-## Version 0.25.1
+## Version 0.25.2
 
 - When you return to a browser tab or reconnect, the terminal matches the host's rows and columns before drawing the screen. This fixes vertical text, misplaced progress counters and overlapping output. Tap **Refresh screen** to redraw the terminal without restarting the session.
 - You can now scroll to and select the last terminal on a phone, including in landscape or with the on-screen keyboard open.
@@ -250,7 +250,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.25.1)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.25.2)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP
