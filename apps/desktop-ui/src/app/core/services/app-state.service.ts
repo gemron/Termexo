@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { isFinishedCommonAction } from '../models/common-action';
+import { isFinishedCommonAction, uniqueCommonActions } from '../models/common-action';
 
 import { AgentEvent, EVENT_STATUS, matchesAgentRuntime, TOOL_STARTED_EVENT_TYPE } from '../models/agent.models';
 import { createId } from '../models/identifiers';
@@ -30,6 +30,12 @@ import { WorkspaceOrganizationService } from './workspace-organization.service';
 // The host resolves its own default, including when this page is a remote browser.
 const DEFAULT_SHELL = '';
 const SELECTED_TERMINALS_STORAGE_KEY = 'termexo.selectedTerminals.v1';
+
+function withUniqueActions(workspace: Workspace): Workspace {
+  if (!workspace.commonActions?.length) return workspace;
+  const commonActions = uniqueCommonActions(workspace.commonActions, workspace.terminals);
+  return commonActions === workspace.commonActions ? workspace : { ...workspace, commonActions };
+}
 
 /**
  * How long before this client loaded an adopted terminal's hook events still count.
@@ -172,7 +178,8 @@ export class AppStateService {
           ? []
           : await loadPreviewWorkspaces();
 
-    const orderedWorkspaces = this.normalizeWorkspaceOrder(initialWorkspaces);
+    // Reconcile live terminals before picking which duplicate owns the saved action.
+    const orderedWorkspaces = this.normalizeWorkspaceOrder(initialWorkspaces.map(withUniqueActions));
     this.workspaceOrganization.initialize(orderedWorkspaces);
     this.workspaceItems.set(orderedWorkspaces);
     const firstWorkspace = orderedWorkspaces[0];
@@ -195,11 +202,10 @@ export class AppStateService {
   /** Re-reads every workspace from the store, discarding whatever this client held. */
   async reloadFromRepository(): Promise<void> {
     const storedWorkspaces = await this.repository.list();
-    const workspaces = this.normalizeWorkspaceOrder(
-      this.isAttachedRuntime()
-        ? this.attachToRunningTerminals(storedWorkspaces, await this.gateway.liveTerminals())
-        : storedWorkspaces,
-    );
+    const restored = this.isAttachedRuntime()
+      ? this.attachToRunningTerminals(storedWorkspaces, await this.gateway.liveTerminals())
+      : storedWorkspaces;
+    const workspaces = this.normalizeWorkspaceOrder(restored.map(withUniqueActions));
     this.workspaceOrganization.ensureWorkspaces(workspaces);
     this.workspaceItems.set(
       this.normalizeWorkspaceOrder(this.workspaceOrganization.orderWorkspaces(workspaces)),
@@ -223,7 +229,8 @@ export class AppStateService {
    * Deliberately never written back: the change already reached the store, and echoing it would
    * overwrite whatever its author saved in the meantime.
    */
-  applyExternalWorkspace(workspace: Workspace): void {
+  applyExternalWorkspace(incomingWorkspace: Workspace): void {
+    const workspace = withUniqueActions(incomingWorkspace);
     const workspaces = this.workspaceItems();
     const existing = workspaces.find((item) => item.id === workspace.id);
     // An attached remote view may already hold a newer live PTY runtimeRevision than a stale
@@ -565,14 +572,14 @@ export class AppStateService {
   async saveCommonActions(workspaceId: string, commonActions: CommonAction[]): Promise<void> {
     const workspace = this.workspaceItems().find((item) => item.id === workspaceId);
     if (!workspace) throw new Error('项目不存在。');
-    const updated = { ...workspace, commonActions };
+    const updated = withUniqueActions({ ...workspace, commonActions });
     // Apply before awaiting: concurrent terminal status saves must include the confirmed actions.
     this.replaceWorkspace(updated);
     try {
       await this.repository.save(updated);
     } catch (error) {
       const latest = this.workspaceItems().find((item) => item.id === workspaceId);
-      if (latest?.commonActions === commonActions)
+      if (latest && latest.commonActions === updated.commonActions)
         this.replaceWorkspace({ ...latest, commonActions: workspace.commonActions });
       throw error;
     }

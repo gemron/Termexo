@@ -297,15 +297,93 @@ describe('CommonActionsService confirmation and execution boundaries', () => {
     expect(gateway.start).not.toHaveBeenCalled();
   });
 
-  it('rejects duplicate manual entries while allowing edits to the existing action', async () => {
+  it('skips duplicate manual entries without overwriting the original name or saving again', async () => {
     await service.save('w', { ...draft, id: 'saved', category: 'develop' });
     await expect(
-      service.save('w', { ...draft, id: 'copy', workingDirectory: 'd:\\项目 with spaces\\web\\' }),
-    ).rejects.toThrow('已存在');
+      service.save('w', { ...draft, id: 'copy', name: '副本', workingDirectory: 'd:\\项目 with spaces\\web\\' }),
+    ).resolves.toBe('前端');
+    expect(repository.save).toHaveBeenCalledTimes(1);
     await service.save('w', { ...draft, id: 'saved', name: '开发服务', category: 'develop' });
     expect(state.activeWorkspace()?.commonActions).toMatchObject([
       { id: 'saved', name: '开发服务', category: 'develop' },
     ]);
+  });
+
+  it('merges old entries at the first slot after restoring live consoles and leaves all terminals intact', async () => {
+    const saved = {
+      ...state.activeWorkspace()!,
+      commonActions: [
+        { ...draft, id: 'old', terminalId: 'stale' },
+        { ...draft, id: 'other', environment: { PORT: '5000' } },
+        { ...draft, id: 'dev', terminalId: 'live', name: '开发' },
+        { ...draft, id: 'copy', terminalId: 'also-live' },
+      ],
+      terminals: [
+        { id: 'stale', commonActionId: 'old', status: 'RUNNING' },
+        { id: 'live', commonActionId: 'dev', status: 'STOPPED' },
+        { id: 'also-live', commonActionId: 'copy', status: 'RUNNING' },
+      ] as Workspace['terminals'],
+    };
+    repository.list.mockResolvedValue([saved]);
+    gateway.liveTerminals.mockResolvedValue(new Map([['live', 1], ['also-live', 2]]));
+    await state.initialize();
+    const restored = state.activeWorkspace()!;
+    expect(restored.commonActions).toEqual([saved.commonActions[2], saved.commonActions[1]]);
+    expect(restored.terminals.map(({ id, status }) => [id, status])).toEqual([
+      ['stale', 'STOPPED'], ['live', 'RUNNING'], ['also-live', 'RUNNING'],
+    ]);
+    expect(repository.saveAll).toHaveBeenLastCalledWith([restored]);
+    expect(gateway.start).not.toHaveBeenCalled();
+    expect(gateway.close).not.toHaveBeenCalled();
+  });
+
+  it('normalizes an incoming workspace without echoing a save and keeps an edit bound to its live terminal', async () => {
+    const existing = { ...draft, id: 'dev', name: '开发服务', terminalId: 't' };
+    state.applyExternalWorkspace({
+      ...state.activeWorkspace()!,
+      commonActions: [{ ...draft, id: 'old' }, { ...draft, id: 'build', command: 'build' }, existing],
+      terminals: [{ id: 't', commonActionId: 'dev', status: 'RUNNING' }] as Workspace['terminals'],
+    });
+    expect(state.activeWorkspace()?.commonActions?.map((item) => item.id)).toEqual(['dev', 'build']);
+    expect(repository.save).not.toHaveBeenCalled();
+    repository.save.mockRejectedValueOnce(new Error('只读磁盘'));
+    await expect(service.save('w', { ...draft, id: 'build' })).rejects.toThrow('只读磁盘');
+    expect(state.activeWorkspace()?.commonActions).toHaveLength(2);
+    expect(await service.save('w', { ...draft, id: 'build' })).toBe('开发服务');
+    expect(state.activeWorkspace()?.commonActions).toEqual([existing]);
+    expect(gateway.close).not.toHaveBeenCalled();
+  });
+
+  it('saves only visible slots in the new order, including after reload, without launching a command', async () => {
+    const ids = ['a', 'hidden', 'b', 'c', 'd'];
+    const entries = ids.map((id) => ({ ...draft, id, command: id }));
+    await state.saveCommonActions('w', entries);
+    await service.reorder('w', ['a', 'b', 'c'], 'a', 'c');
+    const persisted = repository.save.mock.lastCall![0] as Workspace;
+    expect(persisted.commonActions?.map((item) => item.id)).toEqual(['b', 'hidden', 'c', 'a', 'd']);
+    expect(entries.map((item) => item.id)).toEqual(ids);
+    repository.list.mockResolvedValue([persisted]);
+    await state.reloadFromRepository();
+    await service.reorder('w', ['b', 'c', 'a'], 'a', 'b');
+    expect(state.activeWorkspace()?.commonActions).toEqual(entries);
+    expect(gateway.start).not.toHaveBeenCalled();
+    expect(gateway.close).not.toHaveBeenCalled();
+  });
+
+  it('ignores a no-op, rejects a stale drop and restores the original order if writing fails', async () => {
+    const entries = ['a', 'b'].map((id) => ({ ...draft, id, command: id }));
+    await state.saveCommonActions('w', entries);
+    repository.save.mockClear();
+    await service.reorder('w', ['a', 'b'], 'b', 'b');
+    await expect(service.reorder('w', ['b', 'a'], 'a', 'b')).rejects.toThrow('列表已变化');
+    await expect(service.reorder('w', ['a', 'missing'], 'a', 'missing')).rejects.toThrow('列表已变化');
+    expect(repository.save).not.toHaveBeenCalled();
+    repository.save.mockRejectedValueOnce(new Error('磁盘不可写'));
+    await expect(service.reorder('w', ['a', 'b'], 'a', 'b')).rejects.toThrow('磁盘不可写');
+    expect(state.activeWorkspace()?.commonActions).toBe(entries);
+    expect(service.busy().size).toBe(0);
+    await service.reorder('w', ['a', 'b'], 'b', 'a');
+    expect(state.activeWorkspace()?.commonActions).toEqual([entries[1], entries[0]]);
   });
 
   it('reports the number actually added when suggestions are edited into duplicates', async () => {

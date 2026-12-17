@@ -1,121 +1,346 @@
-<section class="dialog common-actions" aria-labelledby="common-actions-title">
-    <header>
-      <div class="heading"><app-icon name="command" [size]="18" /><h2 id="common-actions-title">常用操作</h2><span>{{ workspace().name }}</span></div>
-    </header>
-    <div class="actions-toolbar">
-      <div class="list-tabs" role="tablist" aria-label="操作列表">
-        <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'saved'" [class.active]="activeTab() === 'saved'" (click)="activeTab.set('saved')">已保存 <b>{{ workspace().commonActions?.length ?? 0 }}</b></button>
-        <button type="button" role="tab" [attr.aria-selected]="activeTab() === 'suggestions'" [class.active]="activeTab() === 'suggestions'" (click)="activeTab.set('suggestions')">识别建议 <b>{{ review()?.waiting ? '…' : (review()?.suggestions?.length ?? 0) }}</b></button>
+<section class="common-actions" aria-labelledby="common-actions-title">
+  @if (editor(); as draft) {
+    <div class="editor-layer" (click)="closeEditor()">
+      <form class="editor" aria-label="操作编辑" (ngSubmit)="save()" (click)="$event.stopPropagation()">
+        <div class="editor-heading">
+          <app-icon [name]="isEditing() || editingSuggestionId() ? 'edit' : 'plus'" [size]="16" />
+          <h3>{{ editingSuggestionId() ? '编辑建议' : (isEditing() ? '编辑操作' : '添加操作') }}</h3>
+          <button type="button" class="icon" aria-label="关闭编辑" [disabled]="saving()" (click)="closeEditor()">
+            <app-icon name="x" [size]="16" />
+          </button>
+        </div>
+        <fieldset class="fields" (focusin)="rememberField($event)" [disabled]="saving() || readOnly() || discarding()">
+          <div class="name-row">
+            <label>名称
+              <input #editorName name="name" required maxlength="100" placeholder="例如 前端开发服务"
+                [ngModel]="draft.name" (ngModelChange)="patchEditor({ name: $event })" />
+            </label>
+            <label>分类
+              <select name="category" [ngModel]="draft.category || 'custom'" (ngModelChange)="patchEditor({ category: $event })">
+                @for (item of categories; track item.value) { <option [value]="item.value">{{ item.label }}</option> }
+              </select>
+            </label>
+          </div>
+          <label>命令
+            <input name="command" class="command" required maxlength="4000" placeholder="npm run dev" spellcheck="false"
+              [ngModel]="draft.command" (ngModelChange)="patchEditor({ command: $event })" />
+            <small>填写单行命令。保存后需手动启动。</small>
+          </label>
+          <div class="directory-editor">
+            <label>工作目录
+              <input name="directory" required maxlength="2000" spellcheck="false" placeholder="主机上的绝对路径"
+                [ngModel]="draft.workingDirectory" (ngModelChange)="patchEditor({ workingDirectory: $event })" />
+            </label>
+            <div class="directory-actions">
+              @if (canPickDirectory) {
+                <button type="button" [disabled]="selectingDirectory()" (click)="selectWorkingDirectory()">
+                  <app-icon name="folder" [size]="13" />{{ selectingDirectory() ? '选择中…' : '选择文件夹' }}
+                </button>
+              }
+              <button type="button" [disabled]="draft.workingDirectory === workspace().projectPath"
+                (click)="patchEditor({ workingDirectory: workspace().projectPath })">使用项目根目录</button>
+            </div>
+          </div>
+          <fieldset class="environment-editor">
+            <legend>环境变量 <small>{{ environmentRows().length }} / {{ maxEnvironmentVariables }}</small></legend>
+            <small>仅在此命令的终端中生效。值按原文传入，修改后需重启命令。</small>
+            @for (row of environmentRows(); track $index; let index = $index) {
+              <div class="environment-row">
+                <input [name]="'envName' + index" [attr.aria-label]="'环境变量名 ' + (index + 1)"
+                  placeholder="NODE_ENV" spellcheck="false" [ngModel]="row.name" (ngModelChange)="patchEnvironment(index, { name: $event })" />
+                <textarea [name]="'envValue' + index" [attr.aria-label]="'环境变量值 ' + (index + 1)" placeholder="值（可留空）"
+                  rows="1" [maxlength]="maxEnvironmentValueLength" spellcheck="false" [ngModel]="row.value"
+                  (ngModelChange)="patchEnvironment(index, { value: $event })"></textarea>
+                <button type="button" class="icon danger" [attr.aria-label]="'移除环境变量 ' + (index + 1)"
+                  (click)="removeEnvironment(index)"><app-icon name="x" [size]="14" /></button>
+              </div>
+            }
+            <button type="button" [disabled]="environmentRows().length >= maxEnvironmentVariables" (click)="addEnvironment()">
+              <app-icon name="plus" [size]="13" />添加环境变量
+            </button>
+          </fieldset>
+          <label>说明
+            <input name="description" maxlength="2000" placeholder="可选，填写用途、前置条件或服务地址"
+              [ngModel]="draft.description" (ngModelChange)="patchEditor({ description: $event })" />
+          </label>
+          @if (mergeTarget(); as existing) {
+            <p class="merge-hint" role="status">
+              目录、命令和环境变量与“{{ existing.name }}”相同。{{ isEditing() ? '保存后会合并，已打开的终端继续保留。' : '保存时会保留已有操作。' }}
+            </p>
+          }
+        </fieldset>
+        <footer class="editor-footer">
+          @if (discarding()) {
+            <p role="alert">放弃未保存的修改？</p>
+            <button type="button" #resumeEditing (click)="continueEditing()">继续编辑</button>
+            <button type="button" class="danger" (click)="closeEditor(true)">放弃修改</button>
+          } @else {
+            @if (error() || (editorError() && (invalidSave() || editorChanged()))) {
+              <p class="field-error" role="alert">{{ error() || editorError() }}</p>
+            }
+            <button type="button" [disabled]="saving()" (click)="closeEditor()">取消</button>
+            <button type="submit" class="primary" [disabled]="busy() || selectingDirectory()" title="Ctrl + S">
+              @if (saving()) { <span class="loading loading-spinner loading-xs"></span> }
+              @else { <app-icon name="check" [size]="14" /> }
+              {{ editingSuggestionId() ? '更新建议' : (mergeTarget() ? (isEditing() ? '确认合并' : '保留已有操作') : '确认保存') }}
+            </button>
+          }
+        </footer>
+      </form>
+    </div>
+  }
+
+  <div class="library" [inert]="!!editor()">
+    <header class="actions-head">
+      <div class="heading">
+        <span class="mark"><app-icon name="command" [size]="18" /></span>
+        <div>
+          <h2 id="common-actions-title">常用操作</h2>
+          <small [title]="workspace().projectPath">{{ workspace().name }}</small>
+        </div>
       </div>
-      <div class="toolbar-controls">
+      @if (!readOnly()) {
         <div class="manual-actions">
-          <button type="button" class="btn btn-outline btn-sm toolbar-secondary" [disabled]="busy()" (click)="add()"><app-icon name="plus" [size]="14" />手动添加</button>
-          <button type="button" class="btn btn-outline btn-sm toolbar-secondary" [disabled]="busy()" (click)="add(true)"><app-icon name="external" [size]="14" />添加 IDE 操作</button>
+          <button type="button" [disabled]="busy()" (click)="add()">
+            <app-icon name="plus" [size]="14" />手动添加
+          </button>
+          <button type="button" [disabled]="busy()" title="添加使用项目目录启动 IDE 的命令" (click)="add(true)">
+            <app-icon name="external" [size]="14" />添加 IDE 操作
+          </button>
         </div>
         <div class="recognition-tools">
-          @if (agents().length && !review()?.waiting) {
+          @if (selectedAgent() && !review()?.waiting) {
             <label class="agent-picker" title="选择用于分析项目的空闲 Agent">
               <app-icon name="bot" [size]="15" />
-              <select class="select select-sm" aria-label="识别使用的 Agent" [disabled]="busy()" [ngModel]="agentId() || agents()[0].id" (ngModelChange)="agentId.set($event)">
+              <select aria-label="识别使用的 Agent" [disabled]="busy()"
+                [ngModel]="selectedAgent()!.id" (ngModelChange)="agentId.set($event)">
                 @for (agent of agents(); track agent.id) { <option [value]="agent.id">{{ agent.name }}</option> }
               </select>
             </label>
           }
-          @if (agents().length || review()?.waiting) {
-            <button type="button" class="btn btn-primary btn-sm recognize-button" [disabled]="!available || busy() || review()?.waiting" title="读取项目配置，生成可审核的操作建议" (click)="recognize()">
-              @if (review()?.waiting) { <span class="loading loading-spinner loading-xs" aria-hidden="true"></span> } @else { <app-icon name="sparkles" [size]="14" /> }
-              {{ review()?.waiting ? '正在识别…' : '识别常用操作' }}
+          <button type="button" class="primary recognize-button" [disabled]="!available || busy() || review()?.waiting"
+            title="读取项目配置，生成可审核的操作建议" (click)="agents().length ? recognize() : agentRequested.emit()">
+            @if (review()?.waiting) { <span class="loading loading-spinner loading-xs"></span> }
+            @else { <app-icon name="sparkles" [size]="14" /> }
+            {{ review()?.waiting ? '正在识别…' : (agents().length ? '识别常用操作' : '启动 Agent 并识别') }}
+          </button>
+        </div>
+      }
+    </header>
+
+    <div class="actions-toolbar">
+      <div class="list-tabs" role="tablist" aria-label="操作列表">
+        <button type="button" id="saved-tab" role="tab" aria-controls="actions-list"
+          [attr.aria-selected]="activeTab() === 'saved'" (click)="switchTab('saved')"
+          (keydown.arrowright)="suggestionsTab.focus(); switchTab('suggestions')" #savedTab>
+          已保存 <b>{{ savedRows().length }}</b>
+        </button>
+        <button type="button" [hidden]="readOnly()" id="suggestions-tab" role="tab" aria-controls="actions-list"
+            [attr.aria-selected]="activeTab() === 'suggestions'" (click)="switchTab('suggestions')"
+            (keydown.arrowleft)="savedTab.focus(); switchTab('saved')" #suggestionsTab>
+            识别建议 <b>{{ review()?.waiting ? '…' : (review()?.suggestions?.length ?? 0) }}</b>
+        </button>
+      </div>
+      @if (activeTab() === 'saved' && (runningCount() || failedCount() || status() === 'active' || status() === 'failed')) {
+        <div class="quick-filters" role="group" aria-label="快速筛选">
+          <button type="button" class="running" [attr.aria-pressed]="status() === 'active'"
+            title="显示正在启动和运行的操作" (click)="toggleStatus('active')">
+            <i></i>运行中 {{ runningCount() }}
+          </button>
+          <button type="button" class="failed" [attr.aria-pressed]="status() === 'failed'" (click)="toggleStatus('failed')">
+            <i></i>失败 {{ failedCount() }}
+          </button>
+        </div>
+      }
+    </div>
+
+    @if (error() && !editor()) {
+      <div class="notice error" role="alert">
+        <app-icon name="triangle-alert" [size]="14" /><span>{{ error() }}</span>
+        <button type="button" class="icon" aria-label="关闭错误" (click)="error.set('')"><app-icon name="x" [size]="14" /></button>
+      </div>
+    }
+    @if (!available || readOnly()) {
+      <p class="notice"><app-icon name="info" [size]="14" />{{ readOnly() ? '只读模式下可查看操作和复制命令。' : '连接桌面应用后可识别和运行。现在可手动维护操作。' }}</p>
+    }
+
+    @if (activeTab() === 'saved' && savedRows().length) {
+      <div class="saved-filters">
+        <label class="search">
+          <app-icon name="search" [size]="15" />
+          <input #searchInput type="search" aria-label="搜索常用操作" placeholder="搜索名称、命令或目录"
+            [value]="search()" (input)="search.set(searchInput.value); removeId.set('')" (keydown.escape)="search.set('')" />
+          @if (search()) {
+            <button type="button" class="icon" aria-label="清除搜索" (click)="search.set(''); searchInput.focus()">
+              <app-icon name="x" [size]="14" />
             </button>
-          } @else {
-            <button type="button" class="btn btn-primary btn-sm recognize-button" [disabled]="!available || busy()" (click)="agentRequested.emit()"><app-icon name="sparkles" [size]="14" />启动 Agent 并识别</button>
+          } @else { <kbd>Ctrl F</kbd> }
+        </label>
+        <div class="layout-switch" role="group" aria-label="常用操作布局">
+          <button type="button" title="仅显示名称和操作按钮" [attr.aria-pressed]="compact()" (click)="setCompact(true)">
+            <app-icon name="rows" [size]="14" />精简
+          </button>
+          <button type="button" title="显示命令、目录和运行状态" [attr.aria-pressed]="!compact()" (click)="setCompact(false)">
+            <app-icon name="grid" [size]="14" />详情
+          </button>
+        </div>
+        <select aria-label="按分类筛选" [ngModel]="category()" (ngModelChange)="category.set($event); removeId.set('')">
+          <option value="all">全部分类</option>
+          @for (item of categories; track item.value) { <option [value]="item.value">{{ item.label }}</option> }
+        </select>
+        <select aria-label="按状态筛选" [ngModel]="status()" (ngModelChange)="status.set($event); removeId.set('')">
+          <option value="all">全部状态</option>
+          <option value="active">启动或运行中</option>
+          @for (item of statusOptions; track item[0]) { <option [value]="item[0]">{{ item[1] }}</option> }
+        </select>
+        @if (filtersActive()) {
+          <button type="button" class="reset" title="清除筛选" aria-label="清除筛选" (click)="clearFilters()">
+            {{ filteredRows().length }} / {{ savedRows().length }} <app-icon name="x" [size]="13" />
+          </button>
+        }
+      </div>
+    }
+
+    <div class="list-area" id="actions-list" role="tabpanel" [attr.aria-labelledby]="activeTab() + '-tab'">
+      @if (activeTab() === 'saved' || readOnly()) {
+        @if (sortFeedback(); as feedback) {
+          <span role="status" class="sr-only">{{ feedback.message }}</span>
+        }
+        <div class="actions-grid" [class.compact]="compact()" [class.viewer]="readOnly()"
+          [appActionOrder]="sortOrder()" (actionMoved)="moveAction($event)">
+          @for (row of filteredRows(); track row.action.id) {
+            @let action = row.action;
+            @let processing = pending()?.id === action.id;
+            <article class="saved-action action-card" [class.active-action]="row.active" [attr.data-action-id]="action.id"
+              [class.failed-action]="row.state === 'failed'" [attr.aria-busy]="processing"
+              [class.expanded-tools]="moreId() === action.id" [class.confirming]="removeId() === action.id"
+              [attr.aria-label]="action.name + '，' + (processing ? pending()!.label : statusLabels[row.state])">
+              <div class="action-name">
+                @if (!readOnly() && filteredRows().length > 1) {
+                  @let sorted = sortFeedback()?.id === action.id;
+                  <button type="button" class="icon sort-handle" [value]="action.id" [disabled]="!sortOrder().length"
+                    [class.order-saved]="sorted" [title]="sorted ? '顺序已保存' : '拖拽排序，也可用 ↑ 和 ↓ 移动'"
+                    [attr.aria-label]="'排序 ' + action.name + '，用方向键移动'"
+                    aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home End">
+                    <app-icon [name]="sorted ? 'check' : 'grip-vertical'" [size]="16" />
+                  </button>
+                }
+                @if (!compact()) {
+                  <span class="category-icon" [attr.data-category]="row.category"><app-icon [name]="categoryIcons[row.category]" [size]="16" /></span>
+                }
+                <strong [title]="compact() ? action.name + ' · ' + statusLabels[row.state] + '\n' + action.command + '\n' + action.workingDirectory : action.name">{{ action.name }}</strong>
+                @if (!compact()) {
+                  <small class="action-status" [class.running]="row.active" [class.failed]="row.state === 'failed'"
+                    [class.completed]="row.state === 'completed'">
+                    @if (processing) { <span class="loading loading-spinner loading-xs"></span> }
+                    @else { <i></i> }
+                    {{ processing ? pending()!.label : statusLabels[row.state] }}
+                  </small>
+                } @else if (processing) {
+                  <span class="loading loading-spinner loading-xs" [title]="pending()!.label"></span>
+                }
+              </div>
+              @if (!compact()) {
+                <div class="command-line">
+                  <code [title]="action.command">{{ action.command }}</code>
+                  <button type="button" class="icon copy-command" [attr.aria-label]="'复制 ' + action.name + ' 的命令'"
+                    title="复制命令" (click)="copyCommand(action)"><app-icon name="copy" [size]="13" /></button>
+                </div>
+                <div class="card-details">
+                  <span class="category-tag">{{ categoryLabel(action) }}</span>
+                  <small class="directory" [title]="action.workingDirectory">
+                    <app-icon name="folder" [size]="12" />{{ relativeDirectory(action.workingDirectory) }}
+                  </small>
+                </div>
+                @if (action.description) { <p class="action-description" [title]="action.description">{{ action.description }}</p> }
+                @if (environmentNames(action).length) {
+                  <small class="environment-summary" [title]="environmentNames(action).join(', ')">
+                    {{ environmentNames(action).length }} 个环境变量 · {{ environmentNames(action).join(', ') }}
+                  </small>
+                }
+                @if (row.state === 'failed') {
+                  <p class="failure-hint">请在控制台查看错误输出后重试。</p>
+                }
+              }
+              <div class="card-buttons">
+                @if (removeId() === action.id && !readOnly()) {
+                  <span class="remove-note">仅移除入口，保留终端</span>
+                  <button type="button" (click)="removeId.set('')">取消</button>
+                  <button type="button" class="danger" [disabled]="busy()" (click)="remove(action.id)">确认移除</button>
+                } @else {
+                  @if (!row.active && !readOnly()) {
+                    <button type="button" class="run" [disabled]="!available || busy()" (click)="run(action.id)">
+                      <app-icon name="play" [size]="13" />{{ row.state === 'failed' ? '重试' : '启动' }}
+                    </button>
+                  }
+                  @if (row.hasConsole) {
+                    <button type="button" class="console" [class.run]="row.active" title="打开控制台" aria-label="控制台" (click)="console(action)">
+                      <app-icon name="terminal" [size]="13" /><span>控制台</span>
+                    </button>
+                  }
+                  @if (compact() && !readOnly()) {
+                    <button type="button" class="icon more-actions" [attr.aria-label]="action.name + '的更多操作'"
+                      [attr.aria-expanded]="moreId() === action.id" (click)="moreId.set(moreId() === action.id ? '' : action.id)">
+                      <app-icon name="more" [size]="16" />
+                    </button>
+                  }
+                  @if (!readOnly() || compact()) {
+                    <div class="card-tools">
+                      @if (row.active && !readOnly()) {
+                        <button type="button" class="icon stop" title="停止" aria-label="停止" [disabled]="!available || busy()"
+                          (click)="stop(action.id)"><app-icon name="square" [size]="13" /></button>
+                        <button type="button" class="icon" title="重启" aria-label="重启" [disabled]="!available || busy()"
+                          (click)="run(action.id, true)"><app-icon name="refresh" [size]="14" /></button>
+                      }
+                      @if (compact()) {
+                        <button type="button" class="icon copy-command" [attr.aria-label]="'复制 ' + action.name + ' 的命令'"
+                          title="复制命令" (click)="copyCommand(action)"><app-icon name="copy" [size]="14" /></button>
+                      }
+                      @if (!readOnly()) {
+                        <button type="button" class="icon" title="编辑" [disabled]="busy()" (click)="edit(action)">
+                          <app-icon name="edit" [size]="14" /><span class="sr-only">编辑</span>
+                        </button>
+                        <button type="button" class="icon" title="复用为新操作" [disabled]="busy()" (click)="duplicate(action)">
+                          <app-icon name="boxes" [size]="14" /><span class="sr-only">复用</span>
+                        </button>
+                        <button type="button" class="icon danger" title="移除入口" [disabled]="busy()" (click)="removeId.set(action.id)">
+                          <app-icon name="trash" [size]="14" /><span class="sr-only">移除</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                }
+              </div>
+            </article>
+          } @empty {
+            <div class="empty-state">
+              @if (savedRows().length) {
+                <app-icon name="search" [size]="26" /><h3>没有匹配的操作</h3>
+                <p>可尝试其他关键词，或清除当前筛选条件。</p>
+                <button type="button" (click)="clearFilters()">清除筛选</button>
+              } @else {
+                <app-icon name="command" [size]="28" /><h3>还没有常用操作</h3>
+                @if (!readOnly()) {
+                  <p>保存常用的开发、测试或构建命令，启动后可在这里查看运行状态。</p>
+                  <button type="button" class="run" [disabled]="busy()" (click)="add()"><app-icon name="plus" [size]="14" />添加第一个操作</button>
+                }
+              }
+            </div>
           }
         </div>
-      </div>
-    </div>
-    @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
-    @if (message()) { <p class="notice success" role="status">{{ message() }}</p> }
-    @if (!available) { <p class="notice">连接桌面应用后可识别和运行；现在可手动维护操作。</p> }
-    <div class="dialog-body" [class.with-editor]="editor()">
-      @if (editor(); as draft) {
-        <form class="editor" aria-label="操作编辑" (ngSubmit)="save()">
-          <div class="editor-heading"><h3>{{ editingSuggestionId() ? '编辑建议' : (isEditing() ? '编辑操作' : '添加操作') }}</h3><button type="button" class="btn btn-ghost btn-xs" aria-label="关闭编辑" (click)="editor.set(null)"><app-icon name="x" [size]="13" /></button></div>
-          <label>名称<input #editorName name="name" class="input input-bordered input-sm" required maxlength="100" placeholder="例如：前端 · 开发服务" [ngModel]="draft.name" (ngModelChange)="patchEditor({ name: $event })" /></label>
-          <label>分类<select name="category" class="select select-bordered select-sm" [ngModel]="draft.category || 'custom'" (ngModelChange)="patchEditor({ category: $event })">@for (item of categories; track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select></label>
-          <label>命令<input name="command" class="input input-bordered input-sm command" required maxlength="4000" placeholder="npm run dev" spellcheck="false" [ngModel]="draft.command" (ngModelChange)="patchEditor({ command: $event })" /><small class="field-hint">在指定目录中执行单行命令；保存后可手动启动。</small></label>
-          <label>工作目录<input name="directory" class="input input-bordered input-sm" required maxlength="2000" spellcheck="false" placeholder="D:/project/web 或 /home/project/web" [ngModel]="draft.workingDirectory" (ngModelChange)="patchEditor({ workingDirectory: $event })" /><small class="field-hint">命令从此目录启动，请填写主机上的绝对路径。</small><span class="directory-actions">@if (canPickDirectory) { <button type="button" class="directory-reset" [disabled]="selectingDirectory()" (click)="selectWorkingDirectory()">{{ selectingDirectory() ? '选择中…' : '选择文件夹' }}</button> }<button type="button" class="directory-reset" (click)="patchEditor({ workingDirectory: workspace().projectPath })">使用项目根目录</button></span></label>
-          <fieldset class="environment-editor">
-            <legend>环境变量 <small>{{ environmentRows().length }} / {{ maxEnvironmentVariables }}</small></legend>
-            <p class="field-hint">随操作保存，仅对该命令的终端生效；值按原文传入，无需添加引号。修改后需重新启动命令。</p>
-            @for (row of environmentRows(); track $index; let index = $index) {
-              <div class="environment-row">
-                <input [name]="'envName' + index" class="input input-bordered input-sm" [attr.aria-label]="'环境变量名 ' + (index + 1)" placeholder="NODE_ENV" spellcheck="false" [ngModel]="row.name" (ngModelChange)="patchEnvironment(index, { name: $event })" />
-                <textarea [name]="'envValue' + index" class="textarea textarea-bordered" [attr.aria-label]="'环境变量值 ' + (index + 1)" placeholder="development（可留空）" rows="1" [maxlength]="maxEnvironmentValueLength" spellcheck="false" [ngModel]="row.value" (ngModelChange)="patchEnvironment(index, { value: $event })"></textarea>
-                <button type="button" class="btn btn-ghost btn-xs" [attr.aria-label]="'移除环境变量 ' + (index + 1)" (click)="removeEnvironment(index)"><app-icon name="x" [size]="13" /></button>
-              </div>
-            }
-            <button type="button" class="btn btn-outline btn-xs" [disabled]="environmentRows().length >= maxEnvironmentVariables" (click)="addEnvironment()">添加环境变量</button>
-          </fieldset>
-          <label>说明<textarea name="description" class="textarea textarea-bordered" rows="3" maxlength="2000" placeholder="用途、前置条件、服务地址或命令来源" [ngModel]="draft.description" (ngModelChange)="patchEditor({ description: $event })"></textarea></label>
-          @if (editorError()) { <p class="field-error" role="status">{{ editorError() }}</p> }
-          <div class="action-buttons"><button type="submit" class="btn btn-primary btn-sm" [disabled]="busy() || selectingDirectory() || !!editorError()">{{ editingSuggestionId() ? '更新建议' : '确认保存' }}</button><button type="button" class="btn btn-outline btn-sm" (click)="editor.set(null)">取消</button></div>
-        </form>
-      }
-      <div class="list-area">
-        @if (activeTab() === 'saved') {
-          <div class="library-overview">
-            <div class="library-heading"><strong>项目操作</strong><div class="operation-stats"><span>{{ savedRows().length }} 项操作</span><span class="running-stat" [class.has-running]="runningCount() > 0"><i aria-hidden="true"></i>{{ runningCount() }} 项运行中</span>@if (failedCount()) { <span class="failed-stat">{{ failedCount() }} 项失败</span> }</div></div>
-            @if (filteredRows().length !== savedRows().length) { <small>显示 {{ filteredRows().length }} / {{ savedRows().length }} 项</small> }
-          </div>
-          <div class="library-filters" aria-label="筛选常用操作">
-            <label class="search-field"><app-icon name="search" [size]="14" /><input type="search" aria-label="搜索常用操作" placeholder="搜索名称、命令、说明或目录" [ngModel]="search()" (ngModelChange)="search.set($event)" /></label>
-            <select class="select select-bordered select-sm" aria-label="按分类筛选" [ngModel]="category()" (ngModelChange)="category.set($event)"><option value="all">全部分类</option>@for (item of categories; track item.value) { <option [value]="item.value">{{ item.label }}</option> }</select>
-            <select class="select select-bordered select-sm" aria-label="按状态筛选" [ngModel]="status()" (ngModelChange)="status.set($event)"><option value="all">全部状态</option>@for (item of statusOptions; track item[0]) { <option [value]="item[0]">{{ item[1] }}</option> }</select>
-          </div>
-          <div class="actions-grid">
-            @for (row of filteredRows(); track row.action.id) {
-              @let action = row.action;
-              <article class="saved-action action-card" [class.active-action]="row.active" [class.failed-action]="row.state === 'failed'" [attr.aria-busy]="pending()?.id === action.id">
-                <div class="action-summary">
-                  <div class="action-name"><strong [title]="action.name">{{ action.name }}</strong><small class="action-status" [class.running]="row.active" [class.failed]="row.state === 'failed'" [class.completed]="row.state === 'completed'">{{ pending()?.id === action.id ? pending()!.label : statusLabels[row.state] }}</small></div>
-                  <span class="category-tag">{{ categoryLabel(action) }}</span>
-                  <div class="command-line"><code [title]="action.command">{{ action.command }}</code><button type="button" class="copy-command" [attr.aria-label]="'复制 ' + action.name + ' 的命令'" title="复制命令" (click)="copyCommand(action)"><app-icon name="copy" [size]="13" /></button></div>
-                  @if (action.description) { <p class="action-description" [title]="action.description">{{ action.description }}</p> }
-                  <small class="directory" [title]="action.workingDirectory">工作目录：{{ relativeDirectory(action.workingDirectory) }}</small>
-                  @if (environmentNames(action).length) { <small class="environment-summary" [title]="environmentNames(action).join(', ')">{{ environmentNames(action).length }} 个环境变量 · {{ environmentNames(action).join(', ') }}</small> }
-                  @if (row.state === 'failed') { <p class="failure-hint">查看控制台中的错误输出，检查命令、依赖和工作目录后重试。</p> }
-                </div>
-                <div class="card-buttons">
-                  <button type="button" class="btn btn-primary btn-xs" [disabled]="!available || busy()" (click)="row.active ? console(action) : run(action.id)">{{ row.active ? '查看' : (row.state === 'failed' ? '重试' : '启动') }}</button>
-                  <button type="button" class="btn btn-outline btn-xs" [disabled]="!available || busy() || !row.active" (click)="stop(action.id)">停止</button>
-                  <button type="button" class="btn btn-outline btn-xs" [disabled]="!available || busy() || !row.hasConsole" (click)="run(action.id, true)">重启</button>
-                  <button type="button" class="btn btn-ghost btn-xs" [disabled]="!row.hasConsole" (click)="console(action)">控制台</button>
-                  <span class="button-spacer"></span>
-                  <button type="button" class="btn btn-ghost btn-xs" [disabled]="busy()" (click)="edit(action)">编辑</button>
-                  <button type="button" class="btn btn-ghost btn-xs" [disabled]="busy()" title="以此操作为基础编辑新命令" (click)="duplicate(action)">复用</button>
-                  <button type="button" class="btn btn-ghost btn-xs remove" [disabled]="busy()" title="仅移除入口，已启动的终端会保留" (click)="remove(action.id)">移除</button>
-                </div>
-              </article>
-            } @empty {
-              @if (savedRows().length) {
-                <div class="empty-state"><app-icon name="search" [size]="28" /><h3>没有匹配的操作</h3><p>试试其他关键词，或清除分类和状态筛选。</p><button type="button" class="btn btn-outline btn-sm" (click)="clearFilters()">清除筛选</button></div>
-              } @else {
-                <div class="empty-state"><app-icon name="command" [size]="28" /><h3>把项目常用命令放在这里</h3><p>识别项目中的开发、测试、构建与质量检查命令，或手动添加。</p><div class="empty-features"><span>独立终端运行</span><span>运行状态跟踪</span><span>命令随项目保存</span></div></div>
-              }
-            }
-          </div>
-        } @else {
+      } @else {
           <div class="recognition-progress" aria-label="识别流程"><span [class.current]="review()?.waiting">1 · 识别项目</span><i>→</i><span [class.current]="review() && !review()?.waiting">2 · 审核建议</span><i>→</i><span>3 · 添加到常用操作</span></div>
           @if (review()?.waiting) {
             <div class="waiting-state" role="status"><span class="loading loading-spinner loading-sm"></span><div><h3>{{ review()?.phase === 'starting' ? '正在启动 Agent，准备识别' : 'Agent 正在读取项目并生成建议' }}</h3><p>就绪后自动识别，结果会直接显示在这里。</p></div></div>
             <div class="action-buttons progress-buttons">
-              @if (review()?.terminalId) { <button type="button" class="btn btn-outline btn-sm" (click)="recognitionAgentRequested.emit(review()!.terminalId!)">查看 Agent 进度</button> }
-              <button type="button" class="btn btn-ghost btn-sm" (click)="actions.discard(workspace().id)">取消本次识别</button>
+              @if (review()?.terminalId) { <button type="button" class="secondary" (click)="recognitionAgentRequested.emit(review()!.terminalId!)">查看 Agent 进度</button> }
+              <button type="button" class="ghost" (click)="actions.discard(workspace().id)">取消本次识别</button>
             </div>
-            <details class="import-fallback"><summary>手动导入 Agent 返回的 JSON</summary><textarea class="textarea textarea-bordered" aria-label="Agent 建议 JSON" rows="4" [ngModel]="importJson()" (ngModelChange)="importJson.set($event)"></textarea><button type="button" class="btn btn-outline btn-sm" [disabled]="!importJson().trim()" (click)="importSuggestions()">导入待确认建议</button></details>
+            <details class="import-fallback"><summary>手动导入 Agent 返回的 JSON</summary><textarea class="json" aria-label="Agent 建议 JSON" rows="4" [ngModel]="importJson()" (ngModelChange)="importJson.set($event)"></textarea><button type="button" class="secondary" [disabled]="!importJson().trim()" (click)="importSuggestions()">导入待确认建议</button></details>
           } @else if (review(); as result) {
             @if (result.error) { <p class="notice error" role="alert">{{ result.error }}</p> }
             @if (result.suggestions.length) {
-              <div class="review-toolbar"><span>选择要添加的操作，可编辑后再确认</span><div class="action-buttons"><button type="button" class="btn btn-ghost btn-xs" (click)="selectAll(true)">全选</button><button type="button" class="btn btn-ghost btn-xs" (click)="selectAll(false)">取消全选</button></div></div>
+              <div class="review-toolbar"><span>选择要添加的操作，可编辑后再确认</span><div class="action-buttons"><button type="button" class="ghost" (click)="selectAll(true)">全选</button><button type="button" class="ghost" (click)="selectAll(false)">取消全选</button></div></div>
               <div class="actions-grid">
                 @for (item of result.suggestions; track item.id) {
                   <article class="suggestion action-card" [class.selected]="item.selected">
@@ -136,23 +361,31 @@
                         </details>
                       } @else { <small class="environment-summary">未识别到额外环境变量，继承主机环境</small> }
                     </div>
-                    <button type="button" class="btn btn-outline btn-xs" (click)="editSuggestion(item)">编辑</button>
+                    <button type="button" class="secondary" (click)="editSuggestion(item)">编辑</button>
                   </article>
                 }
               </div>
             } @else if (!result.error) { <div class="empty-state"><h3>{{ result.duplicateCount ? '识别到的操作已在列表中' : '没有发现可确定的操作' }}</h3><p>可重新识别，或手动添加命令。</p></div> }
             @if (result.duplicateCount) { <p class="list-note">已跳过 {{ result.duplicateCount }} 项重复操作。</p> }
           } @else {
-            <div class="empty-state"><app-icon name="sparkles" [size]="28" /><h3>识别项目中的常用命令</h3><p>选择空闲 Agent 后点击识别；没有 Agent 时，可启动后自动继续。</p><p>建议由你审核后添加。</p></div>
+            <div class="empty-state"><app-icon name="sparkles" [size]="28" /><h3>识别项目中的常用命令</h3><p>选择空闲 Agent 识别项目，或新建 Agent 后自动识别。</p><p>建议由你审核后添加。</p></div>
           }
-        }
-      </div>
-    </div>
-    <footer>
-      <small>{{ activeTab() === 'suggestions' ? '建议确认后才会保存，添加不会自动运行。' : '启动后留在此页，可连续操作；点击控制台查看输出。' }}</small>
-      @if (activeTab() === 'suggestions' && review() && !review()?.waiting) {
-        <button type="button" class="btn btn-outline btn-sm" [disabled]="busy()" (click)="actions.discard(workspace().id); activeTab.set('saved')">放弃建议</button>
-        <button type="button" class="btn btn-primary btn-sm" [disabled]="busy() || !selectedCount() || !!editor()" (click)="confirm()">确认添加 {{ selectedCount() }} 项操作</button>
       }
-    </footer>
+    </div>
+    @if (!readOnly() && activeTab() === 'suggestions' && review() && !review()?.waiting) {
+      <footer class="review-footer">
+        <small>确认后保存，不会自动运行。</small>
+        <button type="button" [disabled]="busy()" (click)="actions.discard(workspace().id); switchTab('saved')">放弃建议</button>
+        <button type="button" class="primary" [disabled]="busy() || !selectedCount() || !!editor()" (click)="confirm()">
+          确认添加 {{ selectedCount() }} 项操作
+        </button>
+      </footer>
+    }
+    @if (message()) {
+      <div class="notice success" role="status">
+        <app-icon name="check" [size]="15" /><span>{{ message() }}</span>
+        <button type="button" class="icon" (click)="message.set('')" aria-label="关闭提示"><app-icon name="x" [size]="14" /></button>
+      </div>
+    }
+  </div>
 </section>

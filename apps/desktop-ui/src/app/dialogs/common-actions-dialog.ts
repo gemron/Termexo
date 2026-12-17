@@ -3,6 +3,7 @@ import {
   computed,
   effect,
   ElementRef,
+  HostListener,
   inject,
   input,
   output,
@@ -18,6 +19,7 @@ import {
   MAX_ACTION_ENVIRONMENT_VARIABLES,
   MAX_ACTION_ENVIRONMENT_VALUE_LENGTH,
   commonActionCategory,
+  commonActionSignature,
   commonActionState,
   commonActionTerminal,
   relativeActionDirectory,
@@ -36,15 +38,27 @@ import { writeClipboardText } from '../core/services/clipboard-text';
 import { hasBackend, isTauriRuntime } from '../core/services/tauri-runtime';
 import { DirectoryPickerService } from '../core/services/directory-picker.service';
 import { IconComponent } from '../shared/icon/icon';
+import { CommonActionsSortDirective, type ActionMove } from './common-actions-sort';
+
+const LAYOUT_KEY = 'termexo.common-actions.layout.v1';
+
+function compactLayout(): boolean {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) !== 'details';
+  } catch {
+    return true;
+  }
+}
 
 @Component({
   selector: 'app-common-actions-dialog',
-  imports: [FormsModule, IconComponent],
+  imports: [FormsModule, IconComponent, CommonActionsSortDirective],
   templateUrl: './common-actions-dialog.html',
-  styleUrls: ['./dialog.scss', './common-actions-dialog.scss'],
+  styleUrl: './common-actions-dialog.scss',
 })
 export class CommonActionsDialogComponent {
   readonly workspace = input.required<Workspace>();
+  readonly readOnly = input(false);
   readonly recognitionRequested = output<{ workspaceId: string; terminalId: string }>();
   readonly terminalRequested = output<string>();
   readonly agentRequested = output<void>();
@@ -64,8 +78,26 @@ export class CommonActionsDialogComponent {
     string,
   ][];
   protected readonly search = signal('');
+  protected readonly compact = signal(compactLayout());
+  protected readonly moreId = signal('');
+  protected readonly sortFeedback = signal<{ id: string; message: string } | null>(null);
   protected readonly category = signal<CommonActionCategory | 'all'>('all');
-  protected readonly status = signal<CommonActionState | 'all'>('all');
+  protected readonly status = signal<CommonActionState | 'active' | 'all'>('all');
+  protected readonly filtersActive = computed(() =>
+    this.search().trim() !== '' || this.category() !== 'all' || this.status() !== 'all',
+  );
+  protected readonly removeId = signal('');
+  protected readonly discarding = signal(false);
+  protected readonly editorChanged = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly invalidSave = signal(false);
+  protected readonly categoryIcons: Record<CommonActionCategory, string> = {
+    develop: 'server', test: 'check', build: 'package', quality: 'shield', tools: 'wrench', custom: 'command',
+  };
+  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
+  private editorOpener: HTMLElement | null = null;
+  private lastField: HTMLElement | null = null;
+  private readonly resumeEditing = viewChild<ElementRef<HTMLButtonElement>>('resumeEditing');
   protected readonly pending = signal<{ id: string; label: string } | null>(null);
   protected readonly error = signal('');
   protected readonly editor = signal<CommonAction | null>(null);
@@ -81,6 +113,7 @@ export class CommonActionsDialogComponent {
       const state = commonActionState(terminal);
       return {
         action,
+        category: commonActionCategory(action),
         state,
         hasConsole: !!terminal,
         active: state === 'starting' || state === 'running',
@@ -95,49 +128,78 @@ export class CommonActionsDialogComponent {
   );
   protected readonly filteredRows = computed(() => {
     const words = this.search().trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-    return this.savedRows().filter(({ action, state }) => {
-      const category = commonActionCategory(action);
+    return this.savedRows().filter(({ action, state, active, category }) => {
       const text = [
         action.name,
         action.command,
         action.workingDirectory,
         action.description,
         this.categoryLabel(action),
+        ...this.environmentNames(action),
       ]
         .join(' ')
         .toLocaleLowerCase();
       return (
         (this.category() === 'all' || this.category() === category) &&
-        (this.status() === 'all' || this.status() === state) &&
+        (this.status() === 'all' || this.status() === state || (this.status() === 'active' && active)) &&
         words.every((word) => text.includes(word))
       );
     });
   });
-  protected readonly editorError = computed(() => {
-    if (!this.editor()) return '';
+  private readonly checkedEditor = computed(() => {
+    const draft = this.editor();
+    if (!draft) return null;
     try {
-      validateCommonAction({ ...this.editor(), environment: this.editorEnvironment() });
-      return '';
+      const value = validateCommonAction({ ...draft, environment: this.editorEnvironment() });
+      return { value, error: '' };
     } catch (error) {
-      return error instanceof Error ? error.message : String(error);
+      return { value: null, error: error instanceof Error ? error.message : String(error) };
     }
+  });
+  protected readonly editorError = computed(() => this.checkedEditor()?.error ?? '');
+  protected readonly mergeTarget = computed(() => {
+    const value = this.checkedEditor()?.value;
+    if (!value || this.editingSuggestionId()) return undefined;
+    const key = commonActionSignature(value);
+    return this.workspace().commonActions?.find(
+      (item) => item.id !== this.editor()?.id && commonActionSignature(item) === key,
+    );
   });
   private readonly editorName = viewChild<ElementRef<HTMLInputElement>>('editorName');
   protected readonly selectedCount = computed(
     () => this.review()?.suggestions.filter((item) => item.selected).length ?? 0,
   );
-  protected readonly busy = computed(() => this.actions.busy().has(this.workspace().id));
+  protected readonly busy = computed(() =>
+    this.readOnly() || this.saving() || !!this.pending() || this.actions.busy().has(this.workspace().id),
+  );
+  protected readonly sortOrder = computed(() =>
+    this.busy() || this.editor() || this.removeId() ? [] : this.filteredRows().map(({ action }) => action.id),
+  );
   protected readonly agents = computed(() =>
     this.workspace().terminals.filter(
       (item) =>
         item.agentType !== 'shell' &&
         item.agentType !== 'antigravity' &&
-        !item.accountLogin &&
+        !item.commonActionId && !item.accountLogin &&
         ['IDLE', 'COMPLETED'].includes(item.status),
     ),
   );
 
+  protected readonly selectedAgent = computed(() =>
+    this.agents().find((agent) => agent.id === this.agentId()) ?? this.agents()[0],
+  );
+
   constructor() {
+    effect((onCleanup) => {
+      if (!this.sortFeedback()) return;
+      const timeout = setTimeout(() => this.sortFeedback.set(null), 1800);
+      onCleanup(() => clearTimeout(timeout));
+    });
+    effect((onCleanup) => {
+      if (!this.message()) return;
+      const timeout = setTimeout(() => this.message.set(''), 3600);
+      onCleanup(() => clearTimeout(timeout));
+    });
     let displayedStage = '';
     effect(() => {
       const review = this.review();
@@ -151,18 +213,22 @@ export class CommonActionsDialogComponent {
       const input = this.editorName()?.nativeElement;
       if (input) input.focus();
     });
+    effect(() => this.resumeEditing()?.nativeElement.focus());
     let previousWorkspaceId = '';
     effect(() => {
       const workspaceId = this.workspace().id;
       if (workspaceId === previousWorkspaceId) return;
       previousWorkspaceId = workspaceId;
       this.editor.set(null);
+      this.removeId.set('');
+      this.discarding.set(false);
       this.error.set('');
       this.agentId.set('');
       this.importJson.set('');
       this.editingSuggestionId.set(null);
       this.activeTab.set(this.review() ? 'suggestions' : 'saved');
       this.message.set('');
+      this.sortFeedback.set(null);
       this.clearFilters();
       this.pending.set(null);
     });
@@ -186,8 +252,7 @@ export class CommonActionsDialogComponent {
     if (this.review()?.waiting || this.busy()) return;
     this.error.set('');
     this.message.set('');
-    const terminalId =
-      this.agents().find((agent) => agent.id === this.agentId())?.id || this.agents()[0]?.id;
+    const terminalId = this.selectedAgent()?.id;
     if (!terminalId) return;
     this.importJson.set('');
     this.activeTab.set('suggestions');
@@ -210,12 +275,129 @@ export class CommonActionsDialogComponent {
   }
 
   protected patchEditor(patch: Partial<CommonAction>): void {
+    this.editorChanged.set(true);
     this.editor.update((item) => (item ? { ...item, ...patch } : null));
   }
 
   private showEditor(action: CommonAction): void {
+    if (this.busy()) return;
+    this.lastField = null;
+    this.editorOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.message.set('');
+    this.error.set('');
+    this.removeId.set('');
+    this.discarding.set(false);
+    this.invalidSave.set(false);
+    this.editorChanged.set(false);
     this.environmentRows.set(Object.entries(action.environment ?? {}).map(([name, value]) => ({ name, value })));
     this.editor.set({ ...action });
+  }
+
+  protected rememberField(event: FocusEvent): void {
+    if (event.target instanceof HTMLElement && event.target.matches('input,select,textarea')) {
+      this.lastField = event.target;
+    }
+  }
+
+  protected continueEditing(): void {
+    this.discarding.set(false);
+    requestAnimationFrame(() => {
+      if (this.lastField?.isConnected) this.lastField.focus();
+      else this.editorName()?.nativeElement.focus();
+    });
+  }
+
+  protected closeEditor(force = false): void {
+    if (this.saving()) return;
+    if (!force && this.editorChanged()) {
+      this.discarding.set(true);
+      return;
+    }
+    this.finishEditing();
+    this.error.set('');
+  }
+
+  private finishEditing(): void {
+    this.editor.set(null);
+    this.editingSuggestionId.set(null);
+    this.discarding.set(false);
+    this.environmentRows.set([]);
+    const opener = this.editorOpener;
+    this.editorOpener = null;
+    this.lastField = null;
+    requestAnimationFrame(() => {
+      if (!this.editor() && opener?.isConnected) opener.focus({ preventScroll: true });
+    });
+  }
+
+  protected switchTab(tab: 'saved' | 'suggestions'): void {
+    this.moreId.set('');
+    this.removeId.set('');
+    this.activeTab.set(tab);
+  }
+
+  protected setCompact(value: boolean): void {
+    this.compact.set(value);
+    this.removeId.set('');
+    this.moreId.set('');
+    try {
+      localStorage.setItem(LAYOUT_KEY, value ? 'compact' : 'details');
+    } catch {
+      // A client without local storage can still switch layouts for this window.
+    }
+  }
+
+  protected async moveAction({ id, targetId, handle }: ActionMove): Promise<void> {
+    const ids = this.sortOrder();
+    if (id === targetId || !ids.includes(id) || !ids.includes(targetId)) return;
+    const workspaceId = this.workspace().id;
+    const name = this.actionName(id);
+    const scope = this.filtersActive() ? '筛选结果的' : '';
+    this.moreId.set('');
+    this.sortFeedback.set(null);
+    if (await this.perform(() => this.actions.reorder(workspaceId, ids, id, targetId))) {
+      this.sortFeedback.set({ id, message: `“${name}”已移至${scope}第 ${ids.indexOf(targetId) + 1} 位。` });
+    }
+    requestAnimationFrame(() => {
+      if (!handle.isConnected || this.workspace().id !== workspaceId) return;
+      if (document.activeElement === document.body || document.activeElement === handle) {
+        handle.focus({ preventScroll: true });
+        handle.closest<HTMLElement>('[data-action-id]')?.scrollIntoView?.({ block: 'nearest' });
+      }
+    });
+  }
+
+  protected toggleStatus(status: 'active' | 'failed'): void {
+    this.removeId.set('');
+    this.status.set(this.status() === status ? 'all' : status);
+  }
+
+  @HostListener('keydown', ['$event'])
+  protected onKeyDown(event: KeyboardEvent): void {
+    if (event.isComposing || event.defaultPrevented) return;
+    const modifier = event.ctrlKey || event.metaKey;
+    if (this.editor()) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (this.discarding()) this.continueEditing();
+        else this.closeEditor();
+      } else if (modifier && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        if (!this.discarding()) void this.save();
+      }
+      return;
+    }
+    if (event.key === 'Escape' && this.removeId()) {
+      event.preventDefault();
+      this.removeId.set('');
+    } else if (event.key === 'Escape' && this.moreId()) {
+      event.preventDefault();
+      this.moreId.set('');
+    } else if (modifier && event.key.toLowerCase() === 'f' && this.searchInput()) {
+      event.preventDefault();
+      this.searchInput()?.nativeElement.select();
+    }
   }
 
   protected addEnvironment(): void {
@@ -224,10 +406,12 @@ export class CommonActionsDialogComponent {
   }
 
   protected patchEnvironment(index: number, patch: { name?: string; value?: string }): void {
+    this.editorChanged.set(true);
     this.environmentRows.update((rows) => rows.map((row, i) => i === index ? { ...row, ...patch } : row));
   }
 
   protected removeEnvironment(index: number): void {
+    this.editorChanged.set(true);
     this.environmentRows.update((rows) => rows.filter((_, i) => i !== index));
   }
 
@@ -258,7 +442,8 @@ export class CommonActionsDialogComponent {
       if (path && this.workspace().id === workspaceId && this.editor()?.id === draft.id)
         this.patchEditor({ workingDirectory: path });
     } catch (error) {
-      this.error.set(error instanceof Error ? error.message : String(error));
+      if (this.workspace().id === workspaceId && this.editor()?.id === draft.id)
+        this.error.set(error instanceof Error ? error.message : String(error));
     } finally {
       this.selectingDirectory.set(false);
     }
@@ -266,27 +451,49 @@ export class CommonActionsDialogComponent {
 
   protected async save(): Promise<void> {
     const current = this.editor();
-    if (!current || this.selectingDirectory() || this.editorError()) return;
-    const draft = { ...current, environment: this.editorEnvironment() };
-    if (draft && this.editingSuggestionId()) {
+    if (!current || this.busy() || this.selectingDirectory()) return;
+    this.invalidSave.set(true);
+    const value = this.checkedEditor()?.value;
+    if (!value) return;
+    this.saving.set(true);
+    try {
+      await this.saveEditor({ ...value, id: current.id });
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private async saveEditor(draft: CommonAction): Promise<void> {
+    if (this.editingSuggestionId()) {
       if (
         await this.perform(async () => {
-          const value = validateCommonAction(draft);
-          this.actions.editSuggestion(this.workspace().id, this.editingSuggestionId()!, value);
+          this.actions.editSuggestion(this.workspace().id, this.editingSuggestionId()!, {
+            ...draft, environment: draft.environment ?? {},
+          });
         })
-      )
-        this.editor.set(null);
+      ) {
+        this.finishEditing();
+        this.message.set('建议已更新，确认添加后才会保存。');
+      }
       return;
     }
-    if (draft && (await this.perform(() => this.actions.save(this.workspace().id, draft)))) {
-      this.editor.set(null);
+    let retained: string | undefined;
+    const editing = this.isEditing();
+    if (await this.perform(async () => {
+      retained = await this.actions.save(this.workspace().id, draft);
+    })) {
+      this.finishEditing();
       this.activeTab.set('saved');
       this.clearFilters();
-      this.message.set(`已保存“${draft.name.trim()}”。`);
+      this.message.set(retained
+        ? (editing ? `已合并重复操作，保留“${retained}”。` : `“${retained}”已存在，未重复添加。`)
+        : `已保存“${draft.name}”。`);
     }
   }
 
   protected async confirm(): Promise<void> {
+    if (this.busy() || this.editor() || !this.selectedCount()) return;
+    const selected = this.selectedCount();
     let count = 0;
     if (
       await this.perform(async () => {
@@ -295,9 +502,9 @@ export class CommonActionsDialogComponent {
     ) {
       this.activeTab.set('saved');
       this.clearFilters();
-      this.message.set(
-        count ? `已添加 ${count} 项操作，可在列表中启动。` : '所选操作已存在，未重复添加。',
-      );
+      if (!count) this.message.set('所选操作已存在，未重复添加。');
+      else if (selected > count) this.message.set(`已添加 ${count} 项操作，跳过 ${selected - count} 项重复操作。`);
+      else this.message.set(`已添加 ${count} 项操作，可在列表中启动。`);
     }
   }
 
@@ -331,6 +538,8 @@ export class CommonActionsDialogComponent {
   }
 
   protected async remove(id: string): Promise<void> {
+    if (this.busy() || this.removeId() !== id) return;
+    this.removeId.set('');
     const name = this.actionName(id);
     if (await this.perform(() => this.actions.remove(this.workspace().id, id)))
       this.message.set(`已移除“${name}”的入口，已有终端仍保留。`);
@@ -362,6 +571,8 @@ export class CommonActionsDialogComponent {
   }
 
   protected clearFilters(): void {
+    this.removeId.set('');
+    this.moreId.set('');
     this.search.set('');
     this.category.set('all');
     this.status.set('all');

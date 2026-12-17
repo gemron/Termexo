@@ -19,8 +19,10 @@ describe('common action review and editing', () => {
     discard: vi.fn(),
     stop: vi.fn(),
     remove: vi.fn(),
+    reorder: vi.fn(),
   };
   beforeEach(() => {
+    localStorage.removeItem('termexo.common-actions.layout.v1');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     actions.reviews.set({});
     actions.busy.set(new Set());
@@ -30,6 +32,7 @@ describe('common action review and editing', () => {
     });
   });
   afterEach(() => {
+    localStorage.removeItem('termexo.common-actions.layout.v1');
     if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
     else Reflect.deleteProperty(navigator, 'clipboard');
   });
@@ -48,6 +51,167 @@ describe('common action review and editing', () => {
     fixture.detectChanges();
     return fixture;
   }
+
+  it('defaults to names and actions, preserves the query and remembers an explicit layout locally', () => {
+    const fixture = create();
+    const root: HTMLElement = fixture.nativeElement;
+    const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
+    const [compact, details] = root.querySelectorAll<HTMLButtonElement>('.layout-switch button');
+    search.value = 'npm run dev';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(compact.getAttribute('aria-pressed')).toBe('true');
+    expect(root.querySelector('.saved-action strong')?.textContent).toBe('前端');
+    expect(root.querySelector('.saved-action .run')).toBeTruthy();
+    expect(root.querySelector('.saved-action :is(code,.card-details,.action-status,.category-icon,.sort-handle)')).toBeNull();
+    details.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.command-line code')?.textContent).toBe('npm run dev');
+    expect(search.value).toBe('npm run dev');
+    expect(details.getAttribute('aria-pressed')).toBe('true');
+    fixture.destroy();
+    const reopened = create();
+    expect(reopened.nativeElement.querySelector('.command-line')).toBeTruthy();
+    reopened.nativeElement.querySelector('.layout-switch button').click();
+    reopened.detectChanges();
+    expect(reopened.nativeElement.querySelector('.command-line')).toBeNull();
+    expect(actions.save).not.toHaveBeenCalled();
+  });
+
+  const sortable = ['one', 'two', 'three'].map((id) => ({
+    id, name: id, command: 'build ' + id, workingDirectory: 'D:/project',
+    description: id === 'two' ? '' : 'visible',
+  }));
+
+  it('sends only the filtered order for keyboard moves, and never moves a row in view-only mode', async () => {
+    const fixture = create({ commonActions: sortable });
+    const root: HTMLElement = fixture.nativeElement;
+    const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.value = 'visible';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const handle = root.querySelector<HTMLButtonElement>('.sort-handle')!;
+    handle.focus();
+    const key = (key: string) => handle.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    key('ArrowUp');
+    expect(actions.reorder).not.toHaveBeenCalled();
+    key('ArrowDown');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(actions.reorder).toHaveBeenCalledExactlyOnceWith('w', ['one', 'three'], 'one', 'three');
+    expect(root.querySelector('[role=status]')?.textContent).toContain('筛选结果的第 2 位');
+    expect(handle.classList.contains('order-saved')).toBe(true);
+    expect(root.querySelector('.notice.success')).toBeNull();
+    expect(actions.run).not.toHaveBeenCalled();
+    actions.busy.set(new Set(['w']));
+    fixture.detectChanges();
+    expect(handle.disabled).toBe(true);
+    key('End');
+    expect(actions.reorder).toHaveBeenCalledTimes(1);
+    actions.busy.set(new Set());
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.detectChanges();
+    expect(root.querySelector('.sort-handle')).toBeNull();
+    expect(root.querySelectorAll('.copy-command')).toHaveLength(2);
+  });
+
+  it('commits one pointer drop and cancels short, escaped, lost or stale touch gestures', async () => {
+    const fixture = create({ commonActions: sortable });
+    const root: HTMLElement = fixture.nativeElement;
+    const grip = root.querySelector<HTMLButtonElement>('.sort-handle')!;
+    const first = root.querySelector<HTMLElement>('.saved-action')!;
+    const target = root.querySelectorAll<HTMLElement>('.saved-action')[2];
+    const previous = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => target });
+    grip.setPointerCapture = vi.fn();
+    const pointer = (type: string, y: number, pointerId = 3) =>
+      grip.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, button: 0, pointerId, pointerType: 'touch', clientY: y, isPrimary: true,
+      }));
+    try {
+      pointer('pointerdown', 10);
+      pointer('pointermove', 12);
+      pointer('pointerup', 12);
+      for (const cancel of ['lostpointercapture', 'pointercancel', 'Escape']) {
+        pointer('pointerdown', 10);
+        pointer('pointermove', 90);
+        expect(first.classList.contains('is-dragging')).toBe(true);
+        if (cancel === 'Escape') grip.dispatchEvent(new KeyboardEvent('keydown', { key: cancel, bubbles: true }));
+        else pointer(cancel, 90);
+        pointer('pointerup', 90);
+        expect(first.classList.contains('is-dragging')).toBe(false);
+      }
+      pointer('pointerdown', 10);
+      pointer('pointermove', 80);
+      actions.busy.set(new Set(['w']));
+      fixture.detectChanges();
+      pointer('pointerup', 80);
+      actions.busy.set(new Set());
+      fixture.detectChanges();
+      expect(actions.reorder).not.toHaveBeenCalled();
+      pointer('pointerdown', 10);
+      pointer('pointermove', 90);
+      pointer('pointerup', 90, 7);
+      expect(actions.reorder).not.toHaveBeenCalled();
+      pointer('pointerup', 90);
+      await fixture.whenStable();
+      expect(actions.reorder).toHaveBeenCalledExactlyOnceWith('w', ['one', 'two', 'three'], 'one', 'three');
+      expect(first.classList.contains('is-dragging')).toBe(false);
+      expect(actions.run).not.toHaveBeenCalled();
+    } finally {
+      if (previous) Object.defineProperty(document, 'elementFromPoint', previous);
+      else Reflect.deleteProperty(document, 'elementFromPoint');
+    }
+  });
+
+  it('previews a duplicate before saving and identifies the retained entry after merging', async () => {
+    const fixture = create({ commonActions: sortable });
+    const root: HTMLElement = fixture.nativeElement;
+    root.querySelector<HTMLButtonElement>('[title=编辑]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const command = root.querySelector<HTMLInputElement>('[name=command]')!;
+    const directory = root.querySelector<HTMLInputElement>('[name=directory]')!;
+    directory.value = '  d:\\project\\ ';
+    directory.dispatchEvent(new Event('input'));
+    command.value = ' build two ';
+    command.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(root.querySelector('.merge-hint')?.textContent).toContain('与“two”相同');
+    const submit = root.querySelector<HTMLButtonElement>('button[type=submit]')!;
+    expect(submit.textContent).toContain('确认合并');
+    actions.save.mockResolvedValueOnce('two');
+    submit.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.notice.success')?.textContent).toContain('保留“two”');
+    expect(actions.run).not.toHaveBeenCalled();
+    expect(actions.stop).not.toHaveBeenCalled();
+  });
+
+  it('clears the final suggestion variable and reports how many selected duplicates were skipped', async () => {
+    actions.reviews.set({ w: { waiting: false, suggestions: [
+      { ...sortable[0], selected: true, environment: { PORT: '4300' } },
+      { ...sortable[1], selected: true },
+    ] } });
+    const fixture = create();
+    const root: HTMLElement = fixture.nativeElement;
+    root.querySelector<HTMLButtonElement>('.suggestion button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    root.querySelector<HTMLButtonElement>('[aria-label="移除环境变量 1"]')!.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(actions.editSuggestion).toHaveBeenCalledWith('w', 'one', expect.objectContaining({ environment: {} }));
+    actions.confirm.mockResolvedValueOnce(1);
+    root.querySelector<HTMLButtonElement>('.review-footer button.primary')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.notice.success')?.textContent).toContain('跳过 1 项重复操作');
+    expect(actions.run).not.toHaveBeenCalled();
+  });
 
   it('shows AI-provided directories and environment values for review and pre-fills them when editing', async () => {
     actions.reviews.set({ w: { waiting: false, suggestions: [
@@ -82,6 +246,8 @@ describe('common action review and editing', () => {
     const original = { id: 'a', name: 'Dev', command: 'npm run dev', workingDirectory: 'D:/project',
       description: '', environment: { NODE_ENV: 'development' } };
     const fixture = create({ commonActions: [original] });
+    fixture.nativeElement.querySelector('.layout-switch button:last-child').click();
+    fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.environment-summary').textContent).toContain('NODE_ENV');
     expect(fixture.nativeElement.querySelector('.environment-summary').textContent).not.toContain('development');
     const button = (text: string) => [...fixture.nativeElement.querySelectorAll('button')].find(
@@ -166,7 +332,7 @@ describe('common action review and editing', () => {
     expect(actions.confirm).not.toHaveBeenCalled();
   });
 
-  it('keeps launch controls on each compact operation and stays open after starting one', async () => {
+  it('shows only relevant controls on a new operation and stays open after starting one', async () => {
     const fixture = create();
     const terminal = vi.fn();
     fixture.componentInstance.terminalRequested.subscribe(terminal);
@@ -174,7 +340,7 @@ describe('common action review and editing', () => {
     const labels = [...card.querySelectorAll('.card-buttons button')].map((button) =>
       button.textContent?.trim(),
     );
-    expect(labels).toEqual(['启动', '停止', '重启', '控制台', '编辑', '复用', '移除']);
+    expect(labels.filter(Boolean)).toEqual(['启动', '编辑', '复用', '移除']);
     actions.run.mockResolvedValue('terminal-1');
     await (fixture.componentInstance as unknown as { run(id: string): Promise<void> }).run('a');
     fixture.detectChanges();
@@ -305,6 +471,8 @@ describe('common action review and editing', () => {
         { id: 'failed', commonActionId: 'b', status: 'FAILED' },
       ] as Workspace['terminals'],
     });
+    fixture.nativeElement.querySelector('.layout-switch button:last-child').click();
+    fixture.detectChanges();
     const cards = [...fixture.nativeElement.querySelectorAll('.saved-action')] as HTMLElement[];
     expect(cards[0].querySelector('.action-status')?.textContent).toContain('已完成');
     expect(cards[1].querySelector('.action-status')?.textContent).toContain('执行失败');
@@ -332,5 +500,97 @@ describe('common action review and editing', () => {
     expect(draft.terminalId).toBeUndefined();
     expect(actions.save).not.toHaveBeenCalled();
     expect(actions.run).not.toHaveBeenCalled();
+  });
+
+  it('filters active operations, keeps the console available and confirms removal separately', async () => {
+    const fixture = create({
+      commonActions: [
+        { id: 'live', name: '前端', command: 'pnpm dev', workingDirectory: 'D:/project', description: '', terminalId: 't', environment: { MODE: 'staging' } },
+        { id: 'test', name: '测试', command: 'pnpm test', workingDirectory: 'D:/project', description: '' },
+      ],
+      terminals: [{ id: 't', commonActionId: 'live', status: 'RUNNING' } as Workspace['terminals'][number]],
+    });
+    const element: HTMLElement = fixture.nativeElement;
+    const click = (selector: string) => {
+      element.querySelector<HTMLButtonElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    const reveal = vi.fn();
+    fixture.componentInstance.terminalRequested.subscribe(reveal);
+    click('.quick-filters .running');
+    expect(element.querySelectorAll('.saved-action')).toHaveLength(1);
+    expect(element.querySelector('.card-buttons')?.textContent).not.toContain('启动');
+    expect(element.querySelector('[aria-label=停止]')).toBeTruthy();
+    expect(element.querySelector('[aria-label=重启]')).toBeTruthy();
+    click('.card-buttons .run');
+    expect(reveal).toHaveBeenCalledWith('t');
+    click('.card-tools .danger');
+    expect(actions.remove).not.toHaveBeenCalled();
+    expect(element.querySelector('.remove-note')?.textContent).toContain('保留终端');
+    click('.card-buttons > .danger');
+    await fixture.whenStable();
+    expect(actions.remove).toHaveBeenCalledExactlyOnceWith('w', 'live');
+    expect(actions.stop).not.toHaveBeenCalled();
+    expect(actions.run).not.toHaveBeenCalled();
+  });
+
+  it('preserves an edited draft on Escape and saves via keyboard without executing it', async () => {
+    const fixture = create();
+    const element: HTMLElement = fixture.nativeElement;
+    element.querySelector<HTMLButtonElement>('[title=编辑]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const command = element.querySelector<HTMLInputElement>('input[name="command"]')!;
+    command.focus();
+    command.value = 'pnpm run dev';
+    command.dispatchEvent(new Event('input', { bubbles: true }));
+    command.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(element.querySelector('.editor-footer')?.textContent).toContain('放弃未保存');
+    expect(actions.save).not.toHaveBeenCalled();
+    element.querySelector<HTMLButtonElement>('.editor-footer button')!.click();
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(document.activeElement).toBe(command));
+    expect(command.value).toBe('pnpm run dev');
+    command.dispatchEvent(new KeyboardEvent('keydown', { ctrlKey: true, key: 's', bubbles: true }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(actions.save).toHaveBeenCalledExactlyOnceWith('w', expect.objectContaining({ command: 'pnpm run dev' }));
+    expect(element.querySelector('form.editor')).toBeNull();
+    expect(actions.run).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a failed save without losing the draft and lets the same editor retry', async () => {
+    const fixture = create();
+    const element: HTMLElement = fixture.nativeElement;
+    actions.save.mockRejectedValueOnce(new Error('磁盘不可写')).mockResolvedValueOnce(undefined);
+    element.querySelector<HTMLButtonElement>('[title=编辑]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const form = element.querySelector('form.editor')!;
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(form.textContent).toContain('磁盘不可写');
+    expect(form.querySelector<HTMLInputElement>('[name=name]')!.value).toBe('前端');
+    form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(actions.save).toHaveBeenCalledTimes(2);
+    expect(element.querySelector('form.editor')).toBeNull();
+  });
+
+  it('keeps search and command copying available to a viewer without write controls', async () => {
+    const fixture = create();
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.querySelector('.manual-actions, .recognition-tools, .sort-handle, .more-actions')).toBeNull();
+    const controls = [...element.querySelectorAll<HTMLButtonElement>('.saved-action button')];
+    expect(controls.map((button) => button.getAttribute('aria-label'))).toEqual(['复制 前端 的命令']);
+    expect(element.querySelector('input[type=search]')).not.toBeNull();
+    element.querySelector<HTMLButtonElement>('.copy-command')!.click();
+    await fixture.whenStable();
+    expect(writeText).toHaveBeenCalledWith('npm run dev');
   });
 });

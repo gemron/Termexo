@@ -1093,6 +1093,7 @@
               @if (state.activeWorkspace(); as workspace) {
                 @defer (on immediate) {
                   <app-common-actions-dialog
+                    [readOnly]="remoteConnection.readOnly()"
                     [workspace]="workspace"
                     (recognitionRequested)="recognizeCommonActions($event)"
                     (terminalRequested)="openCommonActionTerminal($event)"

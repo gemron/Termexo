@@ -167,6 +167,24 @@ export function commonActionTerminal(
   );
 }
 
+/** Keep the first position, but prefer an entry that still controls a live console.
+ * Keep its id and terminalId together. Other terminal tabs are never closed or rebound.
+ */
+export function uniqueCommonActions(actions: CommonAction[], terminals: readonly TerminalSession[]): CommonAction[] {
+  if (actions.length < 2) return actions;
+  const bySignature = new Map<string, CommonAction>();
+  const priority = (action: CommonAction) => {
+    const terminal = commonActionTerminal(action, terminals);
+    return !terminal ? 0 : isFinishedCommonAction(terminal) ? 1 : 2;
+  };
+  for (const action of actions) {
+    const key = commonActionSignature(action);
+    const previous = bySignature.get(key);
+    if (!previous || priority(action) > priority(previous)) bySignature.set(key, action);
+  }
+  return bySignature.size === actions.length ? actions : [...bySignature.values()];
+}
+
 export type CommonActionOperation = 'run' | 'restart' | 'stop';
 export interface CommonActionTerminalRequest {
   terminalId: string;

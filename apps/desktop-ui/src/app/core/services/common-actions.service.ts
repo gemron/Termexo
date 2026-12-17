@@ -135,18 +135,23 @@ export class CommonActionsService {
       if (!selected.length) throw new Error('请选择要添加的操作。');
       const actions = [...(this.workspace(workspaceId).commonActions ?? [])];
       const initialCount = actions.length;
+      const signatures = new Set(actions.map(signature));
       for (const item of selected) {
         const action = { ...validateCommonAction(item), id: item.id };
-        if (!actions.some((saved) => signature(saved) === signature(action))) actions.push(action);
+        const key = signature(action);
+        if (signatures.has(key)) continue;
+        signatures.add(key);
+        actions.push(action);
       }
-      await this.state.saveCommonActions(workspaceId, actions);
+      if (actions.length > initialCount) await this.state.saveCommonActions(workspaceId, actions);
       this.discard(workspaceId);
       return actions.length - initialCount;
     });
   }
 
-  async save(workspaceId: string, draft: CommonAction): Promise<void> {
-    await this.exclusive(workspaceId, async () => {
+  /** Returns the retained name when this draft merged with another entry. */
+  async save(workspaceId: string, draft: CommonAction): Promise<string | undefined> {
+    return this.exclusive(workspaceId, async () => {
       const actions = [...(this.workspace(workspaceId).commonActions ?? [])];
       const index = actions.findIndex((item) => item.id === draft.id);
       const action = {
@@ -154,13 +159,38 @@ export class CommonActionsService {
         id: draft.id,
         terminalId: actions[index]?.terminalId,
       };
-      const duplicate = actions.find(
-        (item) => item.id !== draft.id && signature(item) === signature(action),
-      );
-      if (duplicate) throw new Error(`相同目录、命令和环境变量已存在于“${duplicate.name}”，请编辑已有操作。`);
+      const key = signature(action);
+      const duplicate = actions.find((item) => item.id !== draft.id && signature(item) === key);
+      if (duplicate && index < 0) return duplicate.name;
       if (index < 0) actions.push(action);
       else actions[index] = action;
       await this.state.saveCommonActions(workspaceId, actions);
+      return duplicate
+        ? this.workspace(workspaceId).commonActions?.find((item) => signature(item) === key)?.name
+        : undefined;
+    });
+  }
+
+  /** Move between visible slots only. A search or status filter must not move hidden actions. */
+  async reorder(workspaceId: string, visibleIds: readonly string[], id: string, targetId: string): Promise<void> {
+    if (id === targetId) return;
+    await this.exclusive(workspaceId, async () => {
+      const actions = this.workspace(workspaceId).commonActions ?? [];
+      const visible = new Set(visibleIds);
+      const rows = actions.filter((item) => visible.has(item.id));
+      const from = visibleIds.indexOf(id);
+      const to = visibleIds.indexOf(targetId);
+      if (from < 0 || to < 0 || rows.length !== visibleIds.length ||
+          rows.some((item, index) => item.id !== visibleIds[index])) {
+        throw new Error('操作列表已变化，请重新排序。');
+      }
+      const [moved] = rows.splice(from, 1);
+      rows.splice(to, 0, moved);
+      let index = 0;
+      await this.state.saveCommonActions(
+        workspaceId,
+        actions.map((item) => visible.has(item.id) ? rows[index++] : item),
+      );
     });
   }
 
