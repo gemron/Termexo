@@ -169,11 +169,9 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.26.0](docs/releases/v0.26.0.md)
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.26.1](docs/releases/v0.26.1.md)
 
-- **Pinned actions**. Under **New → Common actions**, use the pin beside a command to keep it above the status bar. Each workspace has its own pins. Click once to start a command or open its running terminal. Use the adjacent menu to restart, stop or unpin it.
-- **Terminal startup**. The desktop app restores visible terminals first and starts the remaining tabs in the current workspace gradually. To start saved terminals only when they become visible, choose **Settings → Window behavior → Restore terminals on startup → On demand**.
-- **Large pastes**. Paste multiple lines into an agent terminal, review or edit the text, then press Enter to send it. Pasting and editing long drafts is faster.
+- **Paste file paths**. Copy files or folders in your file manager and paste them into a desktop agent terminal. Termexo keeps the selection order, quotes paths with spaces and lets you edit the prompt before you press Enter.
 
 [Full changelog](CHANGELOG.md).
 
@@ -536,6 +534,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.24.1 | Paste images with Ctrl+V in desktop Codex terminals | [Release notes](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git repository switching and AI tasks, sortable actions, faster mobile terminal loading and PixPin paste support | [Release notes](docs/releases/v0.25.0.md) |
 | V0.25.2 | Mobile terminal screen recovery, manual refresh and scrolling to the last terminal | [Release notes](docs/releases/v0.25.2.md) |
+| V0.26.1 | Paste file and folder paths into desktop agent terminals | [Release notes](docs/releases/v0.26.1.md) |
 | V0.26.0 | Pinned actions, gradual or on-demand startup and multiline paste without automatic submission | [Release notes](docs/releases/v0.26.0.md) |
 | V0.24.0 | Amp CLI threads, Task Board runs, automatic MCP connection and cross-agent handoff | [Release notes](docs/releases/v0.24.0.md) |
 | V0.23.1 | Fix duplicate Doubao voice input in Windows desktop terminals | [Release notes](docs/releases/v0.23.1.md) |

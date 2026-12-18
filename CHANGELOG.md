@@ -2,6 +2,10 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.26.1
+
+- **Paste file paths**. Copy files or folders in your file manager and paste them into a desktop agent terminal. Termexo keeps the selection order, quotes paths with spaces and lets you edit the prompt before you press Enter.
+
 ## V0.26.0
 
 - **Pinned actions**. Under **New → Common actions**, use the pin beside a command to keep it above the status bar. Each workspace has its own pins. Click once to start a command or open its running terminal. Use the adjacent menu to restart, stop or unpin it.
