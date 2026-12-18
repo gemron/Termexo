@@ -1,6 +1,8 @@
 pub mod agent;
 pub mod assets;
 pub mod cli;
+#[cfg(feature = "desktop")]
+pub mod clipboard;
 pub mod config;
 pub mod fonts;
 pub mod git;

@@ -1,5 +1,11 @@
 import { readText, writeText } from '@tauri-apps/plugin-clipboard-manager';
+import { invoke } from './backend-bridge';
 import { isTauriRuntime } from './tauri-runtime';
+
+/** File managers put native file references on the clipboard, often without plain text. */
+export function readClipboardFilePaths(): Promise<string | null> {
+  return isTauriRuntime() ? invoke<string | null>('read_clipboard_file_paths') : Promise.resolve(null);
+}
 
 /** Desktop clipboard access must not depend on WebView2 browser permissions. */
 export async function readClipboardText(): Promise<string> {

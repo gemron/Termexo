@@ -5343,6 +5343,7 @@ name = "termexo"
 version = "0.26.0"
 dependencies = [
  "aes-gcm",
+ "arboard",
  "avt",
  "axum",
  "axum-server",

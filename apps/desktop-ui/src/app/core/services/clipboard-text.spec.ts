@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { readClipboardText, writeClipboardText } from './clipboard-text';
+import { readClipboardFilePaths, readClipboardText, writeClipboardText } from './clipboard-text';
 
 describe('clipboard text access', () => {
   const readText = vi.fn();
@@ -42,6 +42,8 @@ describe('clipboard text access', () => {
   });
 
   it('uses only the viewer clipboard in a remote browser with a desktop backend', async () => {
+    const invoke = vi.fn();
+    runtime['__TAURI_INTERNALS__'] = { invoke };
     const marker = document.createElement('meta');
     marker.name = 'termexo-remote';
     marker.content = '{"version":"0.10.11","secure":true}';
@@ -50,7 +52,9 @@ describe('clipboard text access', () => {
     const browserWrite = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { readText: browserRead, writeText: browserWrite } });
     expect(await readClipboardText()).toBe('viewer text');
+    expect(await readClipboardFilePaths()).toBeNull();
     await writeClipboardText('copied text');
+    expect(invoke).not.toHaveBeenCalled();
     expect(browserWrite).toHaveBeenCalledExactlyOnceWith('copied text');
     expect(readText).not.toHaveBeenCalled();
     expect(writeText).not.toHaveBeenCalled();

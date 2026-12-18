@@ -194,6 +194,7 @@ pub const REMOTE_DENIED: &[&str] = &[
     // The local off-thread path must not bypass the remote input queue.
     "write_terminal_bulk",
     // Only a local paste gesture can read the desktop machine's clipboard.
+    "read_clipboard_file_paths",
     "paste_windows_clipboard_image",
     // Main-window close prompts and shutdown belong to the local desktop.
     "init_window_close_prompt",
@@ -646,6 +647,7 @@ mod tests {
         assert!(!is_remote_command_allowed("plugin:dialog|open"));
         assert!(!is_remote_command_allowed("plugin:list_workspaces"));
         assert!(!is_remote_command_allowed("paste_windows_clipboard_image"));
+        assert!(!is_remote_command_allowed("read_clipboard_file_paths"));
         assert!(!is_remote_command_allowed("download_update"));
         assert!(!is_remote_command_allowed("install_downloaded_update"));
         assert!(!is_remote_command_allowed("unknown_command"));

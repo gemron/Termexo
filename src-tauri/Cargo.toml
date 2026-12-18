@@ -9,6 +9,7 @@ rust-version = "1.88"
 [features]
 default = ["desktop"]
 desktop = [
+    "dep:arboard",
     "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-clipboard-manager",
     "dep:tauri-plugin-dialog", "dep:tauri-plugin-notification",
     "dep:tauri-plugin-single-instance", "dep:tauri-winrt-notification",
@@ -24,6 +25,7 @@ tauri-build = { optional = true, version = "2.5.1", features = [] }
 
 [dependencies]
 aes-gcm = "0.10"
+arboard = { optional = true, version = "3.6.1", default-features = false }
 avt = "0.18"
 base64 = "0.22"
 axum = { version = "0.8.9", features = ["ws"] }

@@ -10,6 +10,7 @@ import { TerminalPanelComponent } from './terminal-panel';
 import type { TerminalReplayGate } from './terminal-replay-gate';
 
 const readText = vi.fn();
+const readPaths = vi.fn();
 const writeText = vi.fn();
 
 interface ClipboardHandlers {
@@ -49,6 +50,7 @@ describe('terminal clipboard interactions', () => {
     vi.resetAllMocks();
     (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {
       invoke: (command: string, args?: { text: string }) => {
+        if (command === 'read_clipboard_file_paths') return readPaths();
         if (command === 'plugin:clipboard-manager|read_text') return readText();
         if (command === 'plugin:clipboard-manager|write_text') return writeText(args?.text);
         throw new Error(`Unexpected native command: ${command}`);
@@ -57,6 +59,7 @@ describe('terminal clipboard interactions', () => {
     write.mockResolvedValue(undefined);
     pasteImage.mockResolvedValue(undefined);
     pasteWindowsClipboardImage.mockResolvedValue(true);
+    readPaths.mockResolvedValue(null);
     vi.mocked(readText).mockResolvedValue('  中文\r\nsecond line\t ');
     TestBed.configureTestingModule({
       providers: [
@@ -162,7 +165,7 @@ describe('terminal clipboard interactions', () => {
     expect(windowsPasteKey()).toBe(false);
     expect(windowsPasteKey({ repeat: true })).toBe(false);
     expect(handlers.terminal.textarea!.dispatchEvent(browserPaste('second representation'))).toBe(false);
-    expect(pasteWindowsClipboardImage).toHaveBeenCalledExactlyOnceWith(codex, 3);
+    await vi.waitFor(() => expect(pasteWindowsClipboardImage).toHaveBeenCalledExactlyOnceWith(codex, 3));
     await Promise.resolve();
     expect(readText).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
@@ -189,9 +192,80 @@ describe('terminal clipboard interactions', () => {
     await vi.waitFor(() => expect(notice).toHaveBeenCalledExactlyOnceWith('Could not paste from the clipboard: Invalid clipboard bitmap'));
     expect(handlers.imageUpload()).toBeNull();
     expect(windowsPasteKey()).toBe(false);
-    expect(pasteWindowsClipboardImage).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(pasteWindowsClipboardImage).toHaveBeenCalledTimes(2));
     expect(readText).not.toHaveBeenCalled();
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each(['codex', 'claude', 'antigravity', 'opencode', 'grok', 'pi', 'amp', 'kimi'] as const)(
+    'inserts copied Explorer paths once in %s without submitting or staging images', async agentType => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+      const agent = { ...codex, agentType };
+      openPanel(agent);
+      const paths = 'C:\\资料\\设计.png "D:\\project files\\draft.md"';
+      readPaths.mockResolvedValueOnce(paths);
+      expect(windowsPasteKey()).toBe(false);
+      expect(windowsPasteKey({ repeat: true })).toBe(false);
+      expect(handlers.terminal.textarea!.dispatchEvent(browserPaste('fallback'))).toBe(false);
+      await vi.waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith(agent, '\x1b[200~' + paths + '\x1b[201~'));
+      expect(readPaths).toHaveBeenCalledOnce();
+      expect(readText).not.toHaveBeenCalled();
+      expect(pasteWindowsClipboardImage).not.toHaveBeenCalled();
+      expect(pasteImage).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['right click', 'Ctrl+Shift+V', 'Shift+Insert', 'native file paste'])(
+    'uses the original path for %s', async gesture => {
+      openWindowsCodex();
+      readPaths.mockResolvedValueOnce('C:\\demo.png');
+      if (gesture === 'right click') handlers.handleContextMenu(new MouseEvent('contextmenu'));
+      if (gesture === 'Ctrl+Shift+V') windowsPasteKey({ shiftKey: true });
+      if (gesture === 'Shift+Insert') windowsPasteKey({ ctrlKey: false, shiftKey: true, key: 'Insert', code: 'Insert' });
+      if (gesture === 'native file paste') {
+        const file = new File(['preview'], 'demo.png', { type: 'image/png' });
+        handlers.terminal.textarea!.dispatchEvent(browserPaste('fallback', [file]));
+      }
+      await vi.waitFor(() => expect(write).toHaveBeenCalledExactlyOnceWith(codex, '\x1b[200~C:\\demo.png\x1b[201~'));
+      expect(readText).not.toHaveBeenCalled();
+      expect(pasteImage).not.toHaveBeenCalled();
+    },
+  );
+
+  it('discards file paths when the attached terminal restarts during the read', async () => {
+    openWindowsCodex();
+    let finish!: (value: string) => void;
+    readPaths.mockReturnValueOnce(new Promise<string>(resolve => { finish = resolve; }));
+    const paste = handlers.pasteFromClipboard();
+    handlers.attachedRevision = 4;
+    finish('C:\\old.md');
+    await paste;
+    expect(write).not.toHaveBeenCalled();
+    expect(readText).not.toHaveBeenCalled();
+  });
+
+  it('allows another paste after a failed file read without writing an unrelated fallback', async () => {
+    openWindowsCodex();
+    const notice = vi.fn();
+    fixture.componentInstance.interactionFailed.subscribe(notice);
+    readPaths.mockRejectedValueOnce(new Error('Clipboard is busy')).mockResolvedValueOnce('C:\\retry.txt');
+    await handlers.pasteFromClipboard();
+    expect(notice).toHaveBeenCalledExactlyOnceWith('Could not paste from the clipboard: Clipboard is busy');
+    expect(write).not.toHaveBeenCalled();
+    await handlers.pasteFromClipboard();
+    expect(write).toHaveBeenCalledExactlyOnceWith(codex, '\x1b[200~C:\\retry.txt\x1b[201~');
+    expect(readText).not.toHaveBeenCalled();
+  });
+
+  it('never queries desktop file paths for shell, account login or remote agent input', async () => {
+    await handlers.pasteFromClipboard();
+    openPanel({ ...codex, accountLogin: true });
+    await handlers.pasteFromClipboard();
+    openRemoteTerminal();
+    openPanel(codex);
+    handlers.terminal.textarea!.dispatchEvent(browserPaste('remote'));
+    expect(readPaths).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledTimes(3);
   });
 
   it('does not write a deferred Windows text paste into a restarted terminal', async () => {

@@ -30,7 +30,7 @@ import {
   TERMINAL_STATUS_META,
 } from '../core/models/workspace.models';
 import { hasTouchInput } from '../core/services/input-device';
-import { readClipboardText, writeClipboardText } from '../core/services/clipboard-text';
+import { readClipboardFilePaths, readClipboardText, writeClipboardText } from '../core/services/clipboard-text';
 import { PtyBackendService } from '../core/services/pty-backend.service';
 import { runtimeMode } from '../core/services/tauri-runtime';
 import { type ScreenSyncState, TerminalGatewayService } from '../core/services/terminal-gateway.service';
@@ -263,7 +263,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected readonly historyOpen = signal(false);
   private readonly historyButton = viewChild<ElementRef<HTMLButtonElement>>('historyButton');
   protected readonly imageUpload = signal<{ phase: 'reading' | 'sending'; percent: number | null } | null>(null);
-  private windowsPastePending = false;
+  private agentPastePending = false;
   private retryAfterReconnect = false;
   protected readonly startupVisible = signal(false);
   private startupShownAt = 0;
@@ -1605,15 +1605,15 @@ export class TerminalPanelComponent implements AfterViewInit {
       return false;
     }
     // Some Windows input methods report Ctrl+V as a control character or an unidentified key.
-    // Consume the gesture before either WebView2 or Codex tries to decode the clipboard.
+    // WebView2 may not emit a paste event at all for native file references.
     if (
-      this.windowsDesktop && this.isDesktopCodex() && event.type === 'keydown' &&
+      this.windowsDesktop && this.isAgentInput(this.session()) && event.type === 'keydown' &&
       event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey &&
       (event.key.toLowerCase() === 'v' || event.key === '\x16' || event.keyCode === 86 ||
         (event.key === 'Unidentified' && event.code === 'KeyV'))
     ) {
       event.preventDefault();
-      if (!event.repeat) void this.pasteWindowsClipboard();
+      if (!event.repeat) void this.pasteFromClipboard(this.isDesktopCodex());
       return false;
     }
     if (terminalPasteShortcut(event, this.remoteOutput)) {
@@ -1924,12 +1924,19 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (!event.clipboardData || event.defaultPrevented) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (this.windowsPastePending || this.readOnly() || isFinishedCommonAction(this.session())) return;
+    if (this.agentPastePending || this.readOnly() || isFinishedCommonAction(this.session())) return;
 
     const image = acceptsImage ? clipboardImage(event.clipboardData) : null;
+    const text = event.clipboardData.getData('text/plain');
+    // Snapshot the event before an asynchronous native read invalidates its DataTransfer.
+    if (this.desktop && this.isAgentInput(this.session()) &&
+        (!text || event.clipboardData.files.length || event.clipboardData.types?.includes('Files'))) {
+      void this.pasteFromClipboard(false, { image, text });
+      return;
+    }
     const paste = image
       ? this.pasteTerminalImage(image)
-      : this.pasteText(event.clipboardData.getData('text/plain'), this.session());
+      : this.pasteText(text, this.session());
     void paste.catch((error) => this.reportClipboardFailure('paste', error));
   };
 
@@ -1946,33 +1953,17 @@ export class TerminalPanelComponent implements AfterViewInit {
     return { session: this.session(), revision };
   }
 
-  private async pasteWindowsClipboard(): Promise<void> {
-    if (this.windowsPastePending || this.imageUpload() || this.readOnly() || isFinishedCommonAction(this.session())) return;
-    this.windowsPastePending = true;
+  private async tryPasteWindowsImage(session: TerminalSession, revision: number): Promise<boolean> {
     // Keep the image progress indicator out of ordinary text pastes.
     const progress = window.setTimeout(() => {
       this.imageUpload.set({ phase: 'reading', percent: null });
     }, 150);
     try {
-      const { session, revision } = this.imagePasteTarget();
       // Only a definite "no image" permits a text paste. Retrying a failed PTY write
       // could insert an image twice or type its accompanying text into the prompt.
-      if (await this.gateway.pasteWindowsClipboardImage(session, revision)) return;
-      window.clearTimeout(progress);
-      this.imageUpload.set(null);
-      const text = await readClipboardText();
-      if (
-        text && !this.destroyRef.destroyed && this.runtimeReady && !this.readOnly() &&
-        this.attachedRevision === revision && this.session().id === session.id &&
-        this.isDesktopCodex() && !this.appState.hasTerminalExited(session.id)
-      ) {
-        await this.pasteText(text, session);
-      }
-    } catch (error) {
-      if (!this.destroyRef.destroyed) this.reportClipboardFailure('paste', error);
+      return await this.gateway.pasteWindowsClipboardImage(session, revision);
     } finally {
       window.clearTimeout(progress);
-      this.windowsPastePending = false;
       this.imageUpload.set(null);
     }
   }
@@ -1992,21 +1983,44 @@ export class TerminalPanelComponent implements AfterViewInit {
     }
   };
 
-  /** Shortcuts without a native paste event and right-click paste read the clipboard directly. */
-  private async pasteFromClipboard(readImage = this.remoteOutput): Promise<void> {
+  private async pasteFromClipboard(
+    readImage = this.remoteOutput,
+    captured?: { image: File | null; text: string },
+  ): Promise<void> {
     const session = this.session();
-    if (this.readOnly() || isFinishedCommonAction(session)) return;
+    const revision = this.attachedRevision;
+    if (this.agentPastePending || this.readOnly() || isFinishedCommonAction(session)) return;
+    const localAgent = this.desktop && this.isAgentInput(session);
+    if (localAgent && (this.imageUpload() || !this.runtimeReady || revision === null)) return;
+    const current = () => !this.destroyRef.destroyed && !this.readOnly() &&
+      this.session().id === session.id && this.session().runtimeRevision === session.runtimeRevision &&
+      this.attachedRevision === revision && (!localAgent ||
+        (this.runtimeReady && this.isAgentInput(this.session()) && !this.appState.hasTerminalExited(session.id)));
+    if (localAgent) this.agentPastePending = true;
     try {
-      if (readImage) {
-        const image = await readBrowserClipboardImage();
-        if (image) {
-          await this.pasteTerminalImage(image);
+      if (localAgent) {
+        const paths = await readClipboardFilePaths();
+        if (!current()) return;
+        if (paths) {
+          await this.pasteText(paths, session);
           return;
         }
       }
-      await this.pasteText(await readClipboardText(), session);
+      if (readImage && this.windowsDesktop && this.isDesktopCodex() && revision !== null) {
+        if (await this.tryPasteWindowsImage(session, revision) || !current()) return;
+      } else {
+        const image = captured?.image ?? (readImage ? await readBrowserClipboardImage() : null);
+        if (image) {
+          if (current()) await this.pasteTerminalImage(image);
+          return;
+        }
+      }
+      const text = captured?.text ?? await readClipboardText();
+      if (current()) await this.pasteText(text, session);
     } catch (error) {
-      this.reportClipboardFailure('paste', error);
+      if (!this.destroyRef.destroyed) this.reportClipboardFailure('paste', error);
+    } finally {
+      if (localAgent) this.agentPastePending = false;
     }
   }
 

@@ -398,6 +398,7 @@ pub fn run() {
             commands::terminal::write_terminal,
             commands::terminal::write_terminal_bulk,
             commands::terminal::paste_terminal_image,
+            commands::clipboard::read_clipboard_file_paths,
             #[cfg(windows)]
             commands::terminal::paste_windows_clipboard_image,
             commands::terminal::resize_terminal,
