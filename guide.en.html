@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="Guide navigation">
           <a href="./">Home</a>
-          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.26.0-en.pdf">Download PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.26.1-en.pdf">Download PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="Guide language">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English" aria-current="page" class="active">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　Data &amp; security</a>
           <a href="#versions">Feature version reference</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.26.0 · English</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.26.1 · English</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="en">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>User guide</h1>
           <p class="guide-lead">Start with your first workspace. Keep your terminals, Agents and project progress together.</p>
-          <p class="guide-meta">For V0.26.0 · Updated 2026-12-18 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
+          <p class="guide-meta">For V0.26.1 · Updated 2026-12-18 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.26.0-en.pdf">Download English guide · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.26.1-en.pdf">Download English guide · PDF</a>
             <a class="button secondary" href="#quick-start">Start reading ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>The English PDF matches this page and works offline. Labels and button locations may vary by app language or version. The workbench screenshot shows the Chinese interface.</p>
@@ -129,7 +129,7 @@
           <p>Press <code>Ctrl+Shift+Space</code> for the terminal switcher. Choose All workspaces to search by tab, project or model, or Needs you to find terminals awaiting attention. Hover or use the arrows to preview, click or press Enter to switch, and press Esc to cancel. The switcher remembers your stacked or split view.</p>
           <p>Drag rows to reorder them or use <code>Ctrl+Up</code> and <code>Ctrl+Down</code>. Press <code>Alt+P</code> to pin or unpin a tab. Click an Agent icon in the workspace sidebar to open its terminal directly.</p>
           <p>Press <code>Ctrl+Shift+P</code> for the prompt library. Write a prompt or edit a copy from history. Save it as a favorite, or choose Insert to place it in the current terminal for review before sending. Hold <code>Ctrl</code> and click a file path in the output to preview it.</p>
-          <p>In desktop Codex terminals, press <code>Ctrl+V</code> to paste a screenshot and <code>Enter</code> to send it. Windows converts PixPin bitmaps to PNG (8 MiB limit). In agent terminals, edit pasted text before pressing <code>Enter</code> to send it.</p>
+          <p>Paste files or folders into a desktop agent terminal to insert their paths. Edit the prompt, then press <code>Enter</code>. In Codex, <code>Ctrl+V</code> also pastes screenshots. Windows converts PixPin bitmaps to PNG (8 MiB limit).</p>
           <h3>Appearance and readability (v0.19.0+)</h3>
           <ul>
             <li>In Settings → Appearance, choose <strong>Tide, Amber, Iris or Pine</strong>. Tide is the default, with deep blue surfaces and a mint accent. Workbench, terminals and the floating widget share the palette. You can keep a custom workspace accent.</li>
@@ -274,7 +274,7 @@
             <li>Reconnect or restart that AI app, then send the example above. Copied configuration includes your access token; keep it private. After changing the port or regenerating the token, copy again and update manual configuration.</li>
           </ol>
           <p>AI control (MCP) lets AI operate Termexo; MCP profiles connect AI to other external tools. They are separate. Automatic connection for Grok and Antigravity adds a user-level entry; disabling automatic connection or the server and applying removes Termexo-owned entries.</p>
-          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.26.0/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
+          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.26.1/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -286,7 +286,7 @@
             <li>On the host running your terminal, open More tools → Email notifications. Enter your email address and app password, then choose Test and enable. Use Advanced settings for a different recipient or custom SMTP. On a headless host, use the HTTPS workbench with control access.</li>
             <li>Alerts cover input requests, approvals, errors and rate limits. Completion is optional. With LAN HTTPS or a connected HTTPS relay, select Open terminal and reply in an alert. Review the output and use the keys or send a reply. Email replies do not reach the terminal.</li>
           </ol>
-          <p class="guide-callout">Keep the single-use link private. Whoever opens it can read and type in this terminal for up to 15 minutes from issue. Turn off quick links to revoke access. Test emails never include links. Alerts need both a running terminal and a secure remote address to include one. See the <a href="https://github.com/gemron/Termexo/tree/v0.26.0#email-alerts-and-quick-replies">email setup guide</a>.</p>
+          <p class="guide-callout">Keep the single-use link private. Whoever opens it can read and type in this terminal for up to 15 minutes from issue. Turn off quick links to revoke access. Test emails never include links. Alerts need both a running terminal and a secure remote address to include one. See the <a href="https://github.com/gemron/Termexo/tree/v0.26.1#email-alerts-and-quick-replies">email setup guide</a>.</p>
           <h3>Across networks: connect through your own relay</h3>
           <p>The desktop opens an outbound tunnel, so it needs no public IP or router port forwarding. Keep the PC on with Termexo running and connected. Terminal processes still run on the desktop.</p>
           <ol>
@@ -307,7 +307,7 @@
           <h3 id="headless">Run Termexo on a headless server</h3>
           <ol>
             <li>Choose the standalone archive for your host in <a href="https://www.termexo.com/#download">Downloads</a>. Extract it, open <code>artifacts/server</code> and run <code>./termexo-server serve</code> as an unprivileged user. On Windows use <code>.\termexo-server.exe</code>.</li>
-            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.26.0/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
+            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.26.1/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
             <li>Closing the browser leaves terminals running. Restarting the service stops them, so save your work before upgrading.</li>
           </ol>
           <h3>Install an Agent on a remote host</h3>
@@ -547,11 +547,15 @@
             <li>Pin commands per workspace and launch or open them from the bottom bar</li>
             <li>Restore terminals in batches or on demand and edit multiline pastes before sending</li>
           </ul>
+          <h3>v0.26.1</h3>
+          <ul>
+            <li>Paste file and folder paths into desktop agent terminals</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.26.0</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.26.0-en.pdf">Download PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.26.1</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.26.1-en.pdf">Download PDF</a></div>
       <div class="shell site-counter">
         <p>Website visits (PV): <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>Third-party website statistics only; “-” means unavailable.</p>
