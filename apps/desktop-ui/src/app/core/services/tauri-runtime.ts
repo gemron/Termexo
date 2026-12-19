@@ -79,5 +79,13 @@ let clientId: string | undefined;
  * own echo instead of an external edit that has to be applied again.
  */
 export function runtimeClientId(): string {
+  // A desktop-launched server workbench keeps this non-secret id across socket
+  // reconnects. The server still verifies the credentials on both connections.
+  if (!clientId && remoteRuntimeInfo()?.headless && typeof window !== 'undefined') {
+    const id = new URLSearchParams(window.location.hash.slice(1)).get('desktopWindow');
+    if (id && /^[a-zA-Z0-9_-]{24}$/.test(id)) {
+      clientId = 'tw-' + id;
+    }
+  }
   return (clientId ??= createId());
 }

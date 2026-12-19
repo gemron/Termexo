@@ -1,4 +1,4 @@
-import { hasBackend, isTauriRuntime, remoteRuntimeInfo, runtimeMode } from './tauri-runtime';
+import { hasBackend, isTauriRuntime, remoteRuntimeInfo, runtimeClientId, runtimeMode } from './tauri-runtime';
 
 describe('runtimeMode', () => {
   const runtime = globalThis as unknown as Record<string, unknown>;
@@ -45,6 +45,19 @@ describe('runtimeMode', () => {
     markRemote('{"version":"1","secure":true,"headless":true}');
     expect(remoteRuntimeInfo()?.headless).toBe(true);
     expect(runtimeMode()).toBe('remote');
+  });
+
+  it('binds an opened workbench to its desktop window across reconnects', () => {
+    const original = window.location.href;
+    try {
+      markRemote('{"version":"1","secure":true,"headless":true}');
+      window.history.replaceState(null, '', '#desktopWindow=abcdefghijklmnopqrstuvwx');
+      expect(runtimeClientId()).toBe('tw-abcdefghijklmnopqrstuvwx');
+      window.history.replaceState(null, '', original);
+      expect(runtimeClientId()).toBe('tw-abcdefghijklmnopqrstuvwx');
+    } finally {
+      window.history.replaceState(null, '', original);
+    }
   });
 
   it('reports browser preview without any marker', () => {

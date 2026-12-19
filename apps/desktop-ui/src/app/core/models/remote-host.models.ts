@@ -24,7 +24,18 @@ export interface RemoteHost {
   certificateFingerprint?: string | null;
 }
 
+export type AgentNetworkMode = 'off' | 'direct' | 'proxy';
+
+export interface AgentNetworkStatus {
+  mode: AgentNetworkMode;
+  port: number | null;
+  connecting: boolean;
+  error: 'busy' | 'localProxy' | 'connection' | 'window' | 'upgrade' | 'disconnected' | null;
+}
+
 export interface RemoteHostStatus {
+  /** Only available for an open, controllable HTTPS Termexo Server window. */
+  network?: AgentNetworkStatus | null;
   hostId: string;
   health: RemoteHostHealth;
   version: string | null;

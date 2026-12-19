@@ -9,6 +9,8 @@ import { registerTranslations, type TranslationBundle } from './i18n.service';
  */
 export const REMOTE_TRANSLATIONS: TranslationBundle = {
   en: {
+    'remote.networkActive': 'Agent proxy on',
+    'remote.networkHint': 'New Agents use another computer’s shared network. Restart existing Agents to switch.',
     'remote.title': 'Remote access',
     'remote.subtitle': 'Connect directly on a local network, or through a relay over the internet.',
     'remote.loading': 'Reading the remote access status…',
@@ -137,6 +139,8 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.badgeHint': 'Remote mode: {state}',
   },
   'zh-CN': {
+    'remote.networkActive': 'Agent 代理已开启',
+    'remote.networkHint': '新启动的 Agent 正在使用桌面端共享的网络，已有 Agent 需重启才能切换。',
     'remote.title': '远程访问',
     'remote.subtitle': '局域网直接连接，跨网络通过中继访问。',
     'remote.loading': '正在读取远程访问状态…',
@@ -253,6 +257,8 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.badgeHint': '远程模式：{state}',
   },
   es: {
+    'remote.networkActive': 'Proxy de agentes activo',
+    'remote.networkHint': 'Los agentes nuevos usan la red compartida de otro equipo. Reinicia los existentes para cambiar de red.',
     'remote.title': 'Acceso remoto',
     'remote.subtitle': 'Conecta directamente en la red local o mediante un relay por internet.',
     'remote.loading': 'Leyendo el estado del acceso remoto…',
@@ -384,6 +390,8 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.badgeHint': 'Modo remoto: {state}',
   },
   fr: {
+    'remote.networkActive': 'Proxy des agents actif',
+    'remote.networkHint': 'Les nouveaux agents utilisent le réseau partagé d’un autre ordinateur. Redémarrez les agents existants pour changer de réseau.',
     'remote.title': 'Accès à distance',
     'remote.subtitle': 'Connexion directe en réseau local ou via un relais sur Internet.',
     'remote.loading': 'Lecture de l’état de l’accès à distance…',
@@ -519,6 +527,8 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.badgeHint': 'Mode distant : {state}',
   },
   de: {
+    'remote.networkActive': 'Agent-Proxy aktiv',
+    'remote.networkHint': 'Neue Agents nutzen das freigegebene Netzwerk eines anderen Computers. Starte bestehende Agents zum Wechsel neu.',
     'remote.title': 'Fernzugriff',
     'remote.subtitle': 'Im lokalen Netzwerk direkt verbinden, über das Internet mit einem Relay.',
     'remote.loading': 'Status des Fernzugriffs wird gelesen…',
@@ -653,6 +663,8 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.badgeHint': 'Fernmodus: {state}',
   },
   ja: {
+    'remote.networkActive': 'Agent プロキシ有効',
+    'remote.networkHint': '新規 Agent は別の PC の共有ネットワークを使います。既存の Agent は再起動してください。',
     'remote.title': 'リモートアクセス',
     'remote.subtitle': 'ローカルネットワークでは直接、インターネットでは中継経由で接続します。',
     'remote.loading': 'リモートアクセスの状態を読み込んでいます…',
@@ -784,6 +796,8 @@ export const REMOTE_TRANSLATIONS: TranslationBundle = {
     'remote.badgeHint': 'リモートモード：{state}',
   },
   ko: {
+    'remote.networkActive': '에이전트 프록시 켜짐',
+    'remote.networkHint': '새 에이전트는 다른 컴퓨터의 공유 네트워크를 사용합니다. 기존 에이전트는 재시작하세요.',
     'remote.title': '원격 접속',
     'remote.subtitle': '로컬 네트워크에서는 직접, 인터넷에서는 중계를 통해 접속합니다.',
     'remote.loading': '원격 접속 상태를 불러오는 중…',

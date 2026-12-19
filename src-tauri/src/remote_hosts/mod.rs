@@ -1,6 +1,7 @@
 //! Manages saved remote Termexo hosts, their health statuses, and the windows opened for them.
 
 mod loopback;
+pub mod network;
 mod packages;
 pub mod probe;
 pub mod store;
@@ -30,6 +31,7 @@ const HOST_ID_RANDOM_BYTES: usize = 12;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteHostStatus {
+    pub network: Option<network::NetworkStatus>,
     pub host_id: String,
     pub health: RemoteHostHealth,
     pub version: Option<String>,
@@ -64,6 +66,7 @@ pub struct ProbeRemoteHostRequest {
 struct ManagerState {
     hosts: Vec<RemoteHost>,
     statuses: HashMap<String, RemoteHostStatus>,
+    network_windows: HashMap<String, network::NetworkWindow>,
 }
 
 pub struct RemoteHostManager {
@@ -81,7 +84,11 @@ impl RemoteHostManager {
             .collect();
         Arc::new(Self {
             app,
-            state: Mutex::new(ManagerState { hosts, statuses }),
+            state: Mutex::new(ManagerState {
+                hosts,
+                statuses,
+                network_windows: HashMap::new(),
+            }),
             transfers: Mutex::new(HashMap::new()),
         })
     }
@@ -128,10 +135,11 @@ impl RemoteHostManager {
             } else if provided_token.is_none() {
                 return Err("主机地址已变更，请填写新地址的访问令牌。".into());
             }
-            if (old.url != normalized.url || provided_token.is_some())
-                && window::is_window_open(&self.app, &host_id)
-            {
-                window::close_window(&self.app, &host_id)?;
+            if old.url != normalized.url || provided_token.is_some() {
+                state.network_windows.remove(&host_id);
+                if window::is_window_open(&self.app, &host_id) {
+                    window::close_window(&self.app, &host_id)?;
+                }
             }
         }
 
@@ -218,6 +226,7 @@ impl RemoteHostManager {
         if self.transfers.lock().await.contains_key(host_id) {
             return Err("请先等待安装包传输结束。".into());
         }
+        state.network_windows.remove(host_id);
         let _ = window::close_window(&self.app, host_id);
         store::delete_token(&self.app.state::<CredentialStore>(), host_id);
 
@@ -350,6 +359,7 @@ impl RemoteHostManager {
             })
             .ok_or("主机设置已变更，请重试。")?;
         current.certificate_fingerprint = Some(pin);
+        state.network_windows.remove(host_id);
         if window::is_window_open(&self.app, host_id) {
             window::close_window(&self.app, host_id)?;
         }
@@ -414,14 +424,37 @@ impl RemoteHostManager {
         {
             return Err("主机设置已变更，请重新打开。".into());
         }
-        window::open_or_focus_window(&self.app, &host, &base, &token, move || {
-            drop(bridge);
-            let manager = Arc::clone(&manager);
-            let closed_id = closed_id.clone();
-            tauri::async_runtime::spawn(async move {
-                manager.record_window_closed(&closed_id).await;
-            });
-        })?;
+        if window::focus_if_open(&self.app, host_id)? {
+            return Ok(self.build_snapshot(&state));
+        }
+        let network_id = (outcome.headless
+            && outcome.read_only == Some(false)
+            && host.url.starts_with("https://"))
+        .then(|| random_base64url(18))
+        .transpose()?;
+        let closed_window = network_id.clone();
+        window::open_or_focus_window(
+            &self.app,
+            &host,
+            &base,
+            &token,
+            network_id.as_deref(),
+            move || {
+                drop(bridge);
+                let manager = Arc::clone(&manager);
+                let closed_id = closed_id.clone();
+                tauri::async_runtime::spawn(async move {
+                    manager
+                        .record_window_closed(&closed_id, closed_window.as_deref())
+                        .await;
+                });
+            },
+        )?;
+        if let Some(id) = network_id {
+            state
+                .network_windows
+                .insert(host_id.to_string(), network::NetworkWindow::new(id));
+        }
 
         if let Some(entry) = state.hosts.iter_mut().find(|item| item.id == host_id) {
             entry.last_connected_at = Some(now_millis());
@@ -434,6 +467,7 @@ impl RemoteHostManager {
     }
 
     pub async fn close_host(&self, host_id: &str) -> Result<RemoteHostsSnapshot, String> {
+        self.state.lock().await.network_windows.remove(host_id);
         window::close_window(&self.app, host_id)?;
         let state = self.state.lock().await;
         let snapshot = self.build_snapshot(&state);
@@ -515,6 +549,14 @@ impl RemoteHostManager {
         }) {
             return;
         }
+        if outcome.read_only == Some(true)
+            || matches!(
+                outcome.health,
+                RemoteHostHealth::Unauthorized | RemoteHostHealth::UntrustedCertificate
+            )
+        {
+            state.network_windows.remove(host_id);
+        }
         if let Some(read_only) = outcome.read_only {
             if let Some(host) = state.hosts.iter_mut().find(|item| item.id == host_id) {
                 if host.read_only != read_only {
@@ -537,8 +579,11 @@ impl RemoteHostManager {
         self.emit_snapshot(&snapshot);
     }
 
-    async fn record_window_closed(&self, host_id: &str) {
+    async fn record_window_closed(&self, host_id: &str, window_id: Option<&str>) {
         let mut state = self.state.lock().await;
+        if state.network_windows.get(host_id).map(|w| w.id.as_str()) == window_id {
+            state.network_windows.remove(host_id);
+        }
         if let Some(entry) = state.hosts.iter_mut().find(|item| item.id == host_id) {
             entry.last_connected_at = Some(now_millis());
             let _ = store::store_hosts(&self.app.state::<WorkspaceDatabase>(), &state.hosts);
@@ -559,6 +604,10 @@ impl RemoteHostManager {
                     .cloned()
                     .unwrap_or_else(|| initial_status(&host.id));
                 status.open = window::is_window_open(&self.app, &host.id);
+                status.network = state
+                    .network_windows
+                    .get(&host.id)
+                    .map(|w| w.status.clone());
                 status
             })
             .collect();
@@ -577,6 +626,7 @@ impl RemoteHostManager {
 
 fn initial_status(host_id: &str) -> RemoteHostStatus {
     RemoteHostStatus {
+        network: None,
         host_id: host_id.to_string(),
         health: RemoteHostHealth::Unknown,
         version: None,

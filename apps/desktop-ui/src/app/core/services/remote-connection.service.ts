@@ -27,6 +27,7 @@ export class RemoteConnectionService {
   readonly error = this.errorValue.asReadonly();
   readonly hasStoredToken = this.storedTokenValue.asReadonly();
   readonly readOnly = signal(false);
+  readonly agentNetwork = signal(false);
 
   constructor() {
     if (this.mode !== 'remote') {
@@ -89,6 +90,9 @@ export class RemoteConnectionService {
 
   private async attach(): Promise<RemoteBridgeClient> {
     const client = await getRemoteClient();
+    client.listen<boolean>('agent-network-changed', ({ payload }) => {
+      this.agentNetwork.set(payload === true);
+    });
     client.onStateChange((state, error) => {
       if (state === 'ready') {
         const changedRole = this.establishedReadOnly !== undefined && this.establishedReadOnly !== client.readOnly;
@@ -115,6 +119,7 @@ export class RemoteConnectionService {
 
   private applyState(state: RemoteConnectionState, error: string | null): void {
     this.stateValue.set(state);
+    if (state !== 'ready') this.agentNetwork.set(false);
     this.errorValue.set(error);
     if (state === 'unauthorized') {
       // A token the server rejected is worse than no token: keeping it would retry on every reload

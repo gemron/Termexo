@@ -51,6 +51,7 @@ pub fn open_or_focus_window<F>(
     host: &RemoteHost,
     base: &str,
     token: &str,
+    network_window: Option<&str>,
     on_closed: F,
 ) -> Result<(), String>
 where
@@ -59,7 +60,7 @@ where
     if focus_if_open(app, &host.id)? {
         return Ok(());
     }
-    let target_url = build_launch_url(base, token)?;
+    let target_url = build_launch_url(base, token, network_window)?;
     let origin = target_url.origin();
     let local_base = (base != host.url).then(|| target_url.path().to_string());
     let title = format!("{} — Termexo 远程", host.name);
@@ -95,11 +96,19 @@ where
 
 /// Builds `<base>#token=<percent-encoded>`, keeping the token in the fragment so it is never sent
 /// in an HTTP request line or `Referer` header.
-pub fn build_launch_url(base_url: &str, token: &str) -> Result<Url, String> {
+pub fn build_launch_url(
+    base_url: &str,
+    token: &str,
+    network_window: Option<&str>,
+) -> Result<Url, String> {
     let mut parsed = Url::parse(base_url).map_err(|error| format!("远程主机地址无效：{error}"))?;
     let encoded_token: String =
         url::form_urlencoded::byte_serialize(token.trim().as_bytes()).collect();
-    parsed.set_fragment(Some(&format!("token={encoded_token}")));
+    let mut fragment = format!("token={encoded_token}");
+    if let Some(id) = network_window {
+        fragment.push_str(&format!("&desktopWindow={id}"));
+    }
+    parsed.set_fragment(Some(&fragment));
     Ok(parsed)
 }
 
@@ -112,12 +121,28 @@ mod tests {
         let url = build_launch_url(
             "https://relay.example.com/d/abcdefghijklmnopqrstuvwxyz/",
             "a+b/c=1",
+            None,
         )
         .expect("launch url");
 
         assert_eq!(
             url.as_str(),
             "https://relay.example.com/d/abcdefghijklmnopqrstuvwxyz/#token=a%2Bb%2Fc%3D1"
+        );
+        assert!(url.query().is_none());
+    }
+
+    #[test]
+    fn ties_network_sharing_to_one_window_without_changing_the_request_url() {
+        let url = build_launch_url(
+            "https://host.example.com/",
+            "a&b",
+            Some("abcdefghijklmnopqrstuvwx"),
+        )
+        .unwrap();
+        assert_eq!(
+            url.fragment(),
+            Some("token=a%26b&desktopWindow=abcdefghijklmnopqrstuvwx")
         );
         assert!(url.query().is_none());
     }

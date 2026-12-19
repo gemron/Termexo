@@ -679,6 +679,25 @@ async fn handle_connection(
         return;
     }
 
+    let can_share = cfg!(not(feature = "desktop")) && context.secure && !read_only && opener.is_some();
+    if client_id == super::agent_network::CLIENT {
+        if can_share {
+            if let (Some(opener), Some(sealer), Ok(socket)) = (opener, sealer, sink.reunite(stream)) {
+                let mut commands = context.commands.clone();
+                let link = super::agent_network::Link::new(socket, opener, sealer);
+                tokio::select! {
+                    _ = commands.changed() => {},
+                    _ = context.hub.agent_network.serve(link) => {},
+                }
+            }
+        }
+        return;
+    }
+    let network_window = can_share.then(|| context.hub.agent_network.register(&client_id));
+    let mut sharing = context.hub.agent_network.subscribe();
+    if *sharing.borrow() {
+        sharing.mark_changed();
+    }
     // Counted only once authenticated, so a probe cannot inflate the client count shown in the
     // settings panel.
     let _client = context.hub.register_client();
@@ -686,7 +705,7 @@ async fn handle_connection(
     // was holding at its own width can grow back for whoever is still watching.
     let _viewports = ViewportGuard {
         app: context.app.clone(),
-        client_id: if read_only { String::new() } else { client_id },
+        client_id: if read_only { String::new() } else { client_id.clone() },
     };
     let (outbound, mut outbound_rx) = mpsc::channel::<Message>(OUTBOUND_CAPACITY);
     // Command results arrive from spawned tasks, so exactly one task owns the sink — which is also
@@ -730,6 +749,12 @@ async fn handle_connection(
                     let _ = outbound.send(Message::Close(Some(frame))).await;
                     break;
                 }
+            }
+            changed = sharing.changed() => {
+                if changed.is_err() { break; }
+                let active = *sharing.borrow_and_update();
+                let frame = serde_json::json!({"type":"event","name":"agent-network-changed","payload":active});
+                if outbound.send(Message::text(frame.to_string())).await.is_err() { break; }
             }
             event = events.recv() => match event {
                 Ok(frame) => {
@@ -801,6 +826,7 @@ async fn handle_connection(
         }
     }
 
+    drop(network_window);
     drop(inputs);
     drop(outbound);
     let _ = writer.await;

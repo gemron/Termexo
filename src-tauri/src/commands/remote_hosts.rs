@@ -99,6 +99,18 @@ pub async fn cancel_remote_agent_install(
 }
 
 #[tauri::command]
+pub async fn set_remote_agent_network(
+    window: tauri::WebviewWindow,
+    request: crate::remote_hosts::network::NetworkRequest,
+    manager: State<'_, Arc<RemoteHostManager>>,
+) -> Result<RemoteHostsSnapshot, String> {
+    if window.label() != "main" {
+        return Err("仅本机主窗口可以更改网络共享。".into());
+    }
+    manager.set_network(request).await
+}
+
+#[tauri::command]
 pub async fn open_remote_host(
     host_id: String,
     manager: State<'_, Arc<RemoteHostManager>>,

@@ -266,6 +266,7 @@ pub const REMOTE_DENIED: &[&str] = &[
     "remote_agent_target",
     "install_remote_agent",
     "cancel_remote_agent_install",
+    "set_remote_agent_network",
     "trust_remote_host_certificate",
     "open_remote_host",
     "close_remote_host",
@@ -440,6 +441,7 @@ impl RemoteEvent {
 /// reorder — or briefly strand — terminal output. Publishers call [`RemoteEventHub::publish`]
 /// directly instead, inside whatever critical section already orders the data.
 pub struct RemoteEventHub {
+    pub(crate) agent_network: super::agent_network::Registry,
     pub(crate) email: crate::email::Observer,
     sender: broadcast::Sender<Arc<RemoteEvent>>,
     connected_clients: AtomicU32,
@@ -450,6 +452,7 @@ impl RemoteEventHub {
         let (sender, _) = broadcast::channel(EVENT_CHANNEL_CAPACITY);
         Self {
             sender,
+            agent_network: Default::default(),
             email: Default::default(),
             connected_clients: AtomicU32::new(0),
         }

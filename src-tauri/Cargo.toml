@@ -40,7 +40,7 @@ futures-util = { version = "0.3", default-features = false, features = [
 ] }
 hkdf = "0.12"
 hmac = "0.12"
-hyper = { version = "1", features = ["http1", "server"] }
+hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["server", "service", "tokio"] }
 if-addrs = "0.15"
 lettre = { version = "0.11.22", default-features = false, features = [

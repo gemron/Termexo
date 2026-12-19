@@ -100,6 +100,7 @@ describe('Remote host connection and package delivery', () => {
         case 'list_remote_hosts':
         case 'refresh_remote_hosts':
         case 'open_remote_host':
+        case 'set_remote_agent_network':
           return snapshot;
         case 'trust_remote_host_certificate':
           return (snapshot = {
@@ -125,6 +126,84 @@ describe('Remote host connection and package delivery', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('shares only on explicit action and reflects connection and disconnect events', async () => {
+    const off = { mode: 'off', connecting: false, port: null, error: null } as const;
+    const opened = { ...status, open: true, network: off };
+    snapshot = { hosts: [host], statuses: [opened] };
+    await render();
+    await click('network-expand');
+    expect(find('network-port')).toBeNull();
+    expect(native.invoke).not.toHaveBeenCalledWith('set_remote_agent_network', expect.anything());
+    snapshot = {
+      hosts: [host],
+      statuses: [{ ...opened, network: { ...off, mode: 'direct', connecting: true } }],
+    };
+    await click('network-start');
+    expect(native.invoke).toHaveBeenCalledWith('set_remote_agent_network', {
+      request: { hostId: host.id, url: host.url, mode: 'direct', port: null },
+    });
+    expect(find('network-stop')).toBeTruthy();
+    changed({
+      payload: { hosts: [host], statuses: [{ ...opened, network: { ...off, mode: 'direct' } }] },
+    });
+    component.detectChanges();
+    expect(find('network-start')).toBeNull();
+    changed({
+      payload: {
+        hosts: [host],
+        statuses: [{ ...opened, network: { ...off, error: 'disconnected' } }],
+      },
+    });
+    component.detectChanges();
+    expect(
+      component.nativeElement.querySelector('app-remote-agent-network [role="alert"]'),
+    ).toBeTruthy();
+    await click('network-proxy');
+    const port = find('network-port') as HTMLInputElement;
+    for (const value of ['0', '', '65536', '1e4', 'foo:7890', '-123']) {
+      port.value = value;
+      port.dispatchEvent(new Event('input'));
+      component.detectChanges();
+      expect(button('network-start').disabled).toBe(true);
+    }
+    port.value = '8901';
+    port.dispatchEvent(new Event('input'));
+    component.detectChanges();
+    snapshot = {
+      hosts: [host],
+      statuses: [{ ...opened, network: { ...off, mode: 'proxy', port: 8901 } }],
+    };
+    await click('network-start');
+    expect(native.invoke).toHaveBeenCalledWith('set_remote_agent_network', {
+      request: { hostId: host.id, url: host.url, mode: 'proxy', port: 8901 },
+    });
+    expect(component.nativeElement.textContent).toContain('127.0.0.1:8901');
+    snapshot = { hosts: [host], statuses: [opened] };
+    await click('network-stop');
+    expect(native.invoke).toHaveBeenCalledWith('set_remote_agent_network', {
+      request: { hostId: host.id, url: host.url, mode: 'off', port: null },
+    });
+    expect(find('network-expand')).toBeTruthy();
+  });
+
+  it('never offers sharing for a closed host, viewer, HTTP host or unsupported workbench', async () => {
+    await render();
+    const network = { mode: 'off', connecting: false, port: null, error: null } as const;
+    for (const payload of [
+      { hosts: [host], statuses: [{ ...status, network }] },
+      { hosts: [{ ...host, readOnly: true }], statuses: [{ ...status, open: true, network }] },
+      {
+        hosts: [{ ...host, url: 'http://example.com/' }],
+        statuses: [{ ...status, open: true, network }],
+      },
+      { hosts: [host], statuses: [{ ...status, open: true }] },
+    ]) {
+      changed({ payload });
+      component.detectChanges();
+      expect(find('network-expand')).toBeNull();
+    }
   });
 
   it('shows both fingerprints before pinning exactly the displayed certificate and opening', async () => {

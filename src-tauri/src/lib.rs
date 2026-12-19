@@ -420,6 +420,7 @@ pub fn run() {
             commands::remote_hosts::remote_agent_target,
             commands::remote_hosts::install_remote_agent,
             commands::remote_hosts::cancel_remote_agent_install,
+            commands::remote_hosts::set_remote_agent_network,
             commands::remote_hosts::trust_remote_host_certificate,
             commands::remote_hosts::open_remote_host,
             commands::remote_hosts::close_remote_host,

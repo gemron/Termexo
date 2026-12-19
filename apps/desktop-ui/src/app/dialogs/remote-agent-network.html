@@ -1,0 +1,95 @@
+@let network = status();
+@let active = network.mode !== 'off';
+@let error = failed() ? 'connection' : network.error;
+@if (active) {
+  <div class="network-row">
+    <div class="summary" role="status">
+      <strong [class.active]="!network.connecting">
+        <app-icon name="wifi" [size]="14" />
+        {{
+          (network.connecting ? 'remoteHosts.network.connecting' : 'remoteHosts.network.active') | t
+        }}
+      </strong>
+      <span>{{
+        (network.mode === 'proxy' ? 'remoteHosts.network.proxy' : 'remoteHosts.network.direct') | t
+      }}</span>
+      @if (network.port) {
+        <code>127.0.0.1:{{ network.port }}</code>
+      }
+    </div>
+    <button
+      type="button"
+      class="secondary action"
+      data-testid="network-stop"
+      [disabled]="pending()"
+      (click)="change('off')"
+    >
+      {{ (network.connecting ? 'common.cancel' : 'remoteHosts.network.stop') | t }}
+    </button>
+  </div>
+  <p>{{ 'remoteHosts.network.scope' | t }}</p>
+} @else {
+  <div class="network-row">
+    <button
+      type="button"
+      class="disclosure"
+      data-testid="network-expand"
+      [attr.aria-expanded]="expanded()"
+      (click)="expanded.set(!expanded())"
+    >
+      <app-icon name="wifi" [size]="14" />
+      {{ 'remoteHosts.network.title' | t }}
+      <app-icon [name]="expanded() ? 'chevron-up' : 'chevron-down'" [size]="12" />
+    </button>
+    @if (!expanded()) {
+      <span>{{ 'remoteHosts.network.audience' | t }}</span>
+    }
+  </div>
+  @if (expanded()) {
+    <p>{{ 'remoteHosts.network.notice' | t }} {{ 'remoteHosts.network.scope' | t }}</p>
+    <div class="network-row controls">
+      <div class="choices" role="group" [attr.aria-label]="'remoteHosts.network.title' | t">
+        @for (choice of ['direct', 'proxy']; track choice) {
+          <button
+            type="button"
+            [attr.aria-pressed]="mode() === choice"
+            [attr.data-testid]="'network-' + choice"
+            (click)="mode.set(choice === 'direct' ? 'direct' : 'proxy')"
+          >
+            {{ 'remoteHosts.network.' + choice | t }}
+          </button>
+        }
+      </div>
+      @if (mode() === 'proxy') {
+        <label class="endpoint">
+          <code>127.0.0.1:</code>
+          <input
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            spellcheck="false"
+            data-testid="network-port"
+            [attr.aria-label]="'remoteHosts.network.port' | t"
+            [attr.aria-invalid]="!validPort()"
+            [value]="port()"
+            (input)="port.set($any($event.target).value.trim())"
+          />
+        </label>
+      }
+      <button
+        type="button"
+        class="primary action"
+        data-testid="network-start"
+        [disabled]="pending() || (mode() === 'proxy' && !validPort())"
+        (click)="change(mode())"
+      >
+        {{ 'remoteHosts.network.start' | t }}
+      </button>
+    </div>
+  }
+}
+@if (!active && expanded() && mode() === 'proxy' && !validPort()) {
+  <p class="error" role="alert">{{ 'remoteHosts.network.invalidPort' | t }}</p>
+} @else if (error) {
+  <p class="error" role="alert">{{ 'remoteHosts.network.error.' + error | t }}</p>
+}

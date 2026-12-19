@@ -252,6 +252,10 @@ pub fn create_terminal(
     let rows = request.rows;
     let runtime_revision = request.runtime_revision;
     let terminal_id = request.terminal_id.clone();
+    #[cfg(not(feature = "desktop"))]
+    app.state::<std::sync::Arc<crate::remote::RemoteEventHub>>()
+        .agent_network
+        .apply(request.agent_type.as_deref(), &mut environment);
     let started = manager
         .start(request, app, environment)
         .map_err(|error| error.to_string())?;

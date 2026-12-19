@@ -37,10 +37,13 @@ export class RemoteConnectionBadgeComponent {
   private readonly i18n = inject(I18nService);
 
   protected readonly label = computed(() =>
-    this.i18n.t(STATE_LABELS[this.connection.state()] ?? 'common.notConnected'),
+    this.i18n.t(this.connection.agentNetwork() ? 'remote.networkActive' :
+      (STATE_LABELS[this.connection.state()] ?? 'common.notConnected')),
   );
 
   protected readonly tooltip = computed(
-    () => this.connection.error() ?? this.i18n.t('remote.badgeHint', { state: this.label() }),
+    () => this.connection.error() ?? (this.connection.agentNetwork()
+      ? this.i18n.t('remote.networkHint')
+      : this.i18n.t('remote.badgeHint', { state: this.label() })),
   );
 }

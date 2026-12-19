@@ -269,6 +269,14 @@ pub(super) async fn authenticate(
     target: &NormalizedHostUrl,
     token: &str,
 ) -> Result<Authenticated, Failure> {
+    authenticate_as(target, token, PROBE_CLIENT_ID).await
+}
+
+pub(super) async fn authenticate_as(
+    target: &NormalizedHostUrl,
+    token: &str,
+    client_id: &'static str,
+) -> Result<Authenticated, Failure> {
     let mut socket = connect_socket(target).await?;
     let challenge = next_server_frame(&mut socket).await?;
     let ServerHandshakeFrame::Challenge {
@@ -283,8 +291,14 @@ pub(super) async fn authenticate(
         ));
     };
 
-    let (auth_json, mut opener, sealer) =
-        build_auth_response(target.secure, protocol, sealed_required, &nonce_s, token)?;
+    let (auth_json, mut opener, sealer) = build_auth_response(
+        target.secure,
+        protocol,
+        sealed_required,
+        &nonce_s,
+        token,
+        client_id,
+    )?;
     socket
         .send(Message::Text(auth_json.into()))
         .await
@@ -312,6 +326,7 @@ fn build_auth_response(
     sealed_required: bool,
     nonce_s: &str,
     token: &str,
+    client_id: &'static str,
 ) -> Result<(String, Option<FrameOpener>, Option<FrameSealer>), Failure> {
     if protocol >= PROTOCOL_VERSION {
         let server_nonce = decode_nonce(nonce_s).ok_or_else(|| {
@@ -327,7 +342,7 @@ fn build_auth_response(
         let frame = ClientAuthFrame {
             kind: "auth",
             protocol: Some(PROTOCOL_VERSION),
-            client_id: PROBE_CLIENT_ID,
+            client_id,
             token: None,
             nonce_c: Some(&client_nonce.encoded),
             proof: Some(proof),
@@ -349,7 +364,7 @@ fn build_auth_response(
     let frame = ClientAuthFrame {
         kind: "auth",
         protocol: None,
-        client_id: PROBE_CLIENT_ID,
+        client_id,
         token: Some(token),
         nonce_c: None,
         proof: None,
@@ -521,9 +536,15 @@ mod tests {
     fn builds_a_sealed_v2_auth_frame_that_matches_the_server_verifier() {
         let challenge = HandshakeNonce::generate().expect("server nonce");
         let token = "sample-access-token";
-        let (encoded, opener, _) =
-            build_auth_response(true, PROTOCOL_VERSION, true, &challenge.encoded, token)
-                .expect("v2 auth frame");
+        let (encoded, opener, _) = build_auth_response(
+            true,
+            PROTOCOL_VERSION,
+            true,
+            &challenge.encoded,
+            token,
+            PROBE_CLIENT_ID,
+        )
+        .expect("v2 auth frame");
 
         assert!(opener.is_some());
         let parsed: serde_json::Value = serde_json::from_str(&encoded).expect("json");
@@ -541,8 +562,8 @@ mod tests {
 
     #[test]
     fn refuses_to_send_a_plaintext_token_over_a_secure_or_sealed_link() {
-        assert!(build_auth_response(true, 1, false, "", "secret").is_err());
-        assert!(build_auth_response(false, 1, true, "", "secret").is_err());
-        assert!(build_auth_response(false, 1, false, "", "secret").is_ok());
+        assert!(build_auth_response(true, 1, false, "", "secret", PROBE_CLIENT_ID).is_err());
+        assert!(build_auth_response(false, 1, true, "", "secret", PROBE_CLIENT_ID).is_err());
+        assert!(build_auth_response(false, 1, false, "", "secret", PROBE_CLIENT_ID).is_ok());
     }
 }

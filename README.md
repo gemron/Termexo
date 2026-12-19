@@ -164,6 +164,8 @@ For a host that cannot reach the package registry, choose **Install Agent** to d
 Codex CLI or Claude Code package on this computer or send a trusted offline package over HTTPS.
 The host runs the CLI under its own service account and needs its own credentials and API access.
 
+If the server cannot reach a model endpoint, open its HTTPS workbench, then choose **Share this computer’s network** on the desktop host card. Use a direct connection or a local HTTP proxy. Sharing applies to newly started Agents on that server that honor proxy environment variables. Closing the remote window or disconnecting ends forwarding.
+
 See the [deployment guide](docs/headless.md), [systemd unit](deploy/systemd/termexo-server.service)
 and [OpenWrt init script](deploy/openwrt/termexo).
 

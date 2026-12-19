@@ -1,0 +1,153 @@
+:host {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--ui-text-11);
+  line-height: 1.5;
+}
+
+.network-row,
+.summary,
+.choices,
+.endpoint,
+strong,
+button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.network-row {
+  justify-content: space-between;
+}
+.controls {
+  justify-content: flex-start;
+  gap: 10px;
+}
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+strong {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.active {
+  color: var(--color-success);
+}
+.error {
+  color: var(--color-error);
+}
+code,
+input {
+  font: var(--ui-text-11)/1.4 var(--mono);
+}
+
+button {
+  justify-content: center;
+  border-radius: var(--radius-field);
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: inherit;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.disclosure {
+  min-height: 25px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  &:hover,
+  &[aria-expanded='true'] {
+    color: var(--color-primary);
+  }
+}
+.choices {
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface-2);
+  border-radius: var(--radius-field);
+  button {
+    flex: 1 0 auto;
+    max-width: 100%;
+    border: 1px solid transparent;
+    min-height: 26px;
+    background: transparent;
+    color: var(--text-secondary);
+    &:hover {
+      color: var(--text);
+    }
+    &[aria-pressed='true'] {
+      background: var(--primary-soft);
+      color: var(--color-primary);
+      border-color: color-mix(in oklab, var(--color-primary) 45%, transparent);
+    }
+  }
+}
+.endpoint {
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 0 8px;
+  border-radius: var(--radius-field);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-inset);
+  &:focus-within {
+    border-color: var(--color-primary);
+  }
+  &:has(input[aria-invalid='true']) {
+    border-color: var(--color-error);
+  }
+  input {
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    height: 30px;
+    width: 6ch;
+    padding: 0;
+  }
+}
+.action {
+  margin-inline-start: auto;
+}
+.primary {
+  border: 1px solid color-mix(in oklab, var(--color-primary) 76%, black);
+  color: var(--color-primary-content);
+  background: var(--color-primary);
+  &:enabled:hover {
+    filter: brightness(1.08);
+  }
+}
+.secondary {
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  background: var(--surface-2);
+  &:enabled:hover {
+    color: var(--text);
+    border-color: var(--color-primary);
+  }
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+@media (max-width: 560px) {
+  .controls,
+  .choices,
+  .action {
+    width: 100%;
+  }
+  button,
+  .disclosure,
+  .choices button {
+    min-height: 36px;
+  }
+}

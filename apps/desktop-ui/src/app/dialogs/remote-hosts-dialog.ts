@@ -11,6 +11,7 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import { RemoteAgentInstallComponent } from './remote-agent-install';
+import { RemoteAgentNetworkComponent } from './remote-agent-network';
 
 import { I18nService } from '../core/i18n/i18n.service';
 import { registerRemoteHostsTranslations } from '../core/i18n/remote-hosts.i18n';
@@ -47,6 +48,7 @@ const HOST_COLORS: readonly string[] = [
     IconComponent,
     TranslatePipe,
     RemoteAgentInstallComponent,
+    RemoteAgentNetworkComponent,
   ],
   template: `
     <div class="backdrop modal modal-open" (mousedown)="cancelled.emit()">
@@ -497,6 +499,9 @@ const HOST_COLORS: readonly string[] = [
                     </button>
                   </div>
                 </div>
+                @if (status?.open && status?.network && !host.readOnly && host.url.startsWith('https://')) {
+                  <app-remote-agent-network class="host-detail" [host]="host" [status]="status.network" />
+                }
                 @if (reviewingThis && review) {
                   <section class="host-detail trust" data-testid="remote-certificate-review">
                     <strong

@@ -3,6 +3,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { I18nService } from '../i18n/i18n.service';
 import {
+  AgentNetworkMode,
   RemoteAgent,
   RemoteAgentProgress,
   RemoteAgentReceipt,
@@ -167,6 +168,17 @@ export class RemoteHostsService {
     });
     this.applySnapshot(snapshot);
     return snapshot;
+  }
+
+  async setAgentNetwork(host: RemoteHost, mode: AgentNetworkMode, port?: number): Promise<void> {
+    this.requireDesktop();
+    const previous = this.statusMap().get(host.id)?.network;
+    const snapshot = await invoke<RemoteHostsSnapshot>('set_remote_agent_network', {
+      request: { hostId: host.id, url: host.url, mode, port: mode === 'proxy' ? port : null },
+    });
+    // A quick connection failure can reach the event listener before the initial
+    // "connecting" reply. Never replace the more recent state with that reply.
+    if (this.statusMap().get(host.id)?.network === previous) this.applySnapshot(snapshot);
   }
 
   async agentTarget(hostId: string): Promise<RemoteAgentTarget> {
