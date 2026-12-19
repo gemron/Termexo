@@ -106,12 +106,12 @@ def build(output, regular_font, bold_font, language="zh"):
         "h2": ParagraphStyle("section", parent=base, fontName="GuideBold", fontSize=16, leading=24, spaceBefore=12, spaceAfter=12, keepWithNext=True),
         "h3": ParagraphStyle("heading", parent=base, fontName="GuideBold", fontSize=11, leading=18, spaceBefore=8, spaceAfter=4, keepWithNext=True),
         "meta": ParagraphStyle("meta", parent=base, fontSize=8, leading=13, textColor=colors.HexColor("#52685d")),
-        "list": ParagraphStyle("list", parent=base, leftIndent=14, firstLineIndent=-14, spaceAfter=4),
+        "list": ParagraphStyle("list", parent=base, leftIndent=14, firstLineIndent=-14, spaceAfter=3 if english else 4),
         "code": ParagraphStyle("code", parent=base, backColor=colors.HexColor("#f0f5f2"), borderPadding=10, spaceBefore=8, spaceAfter=10),
         "callout": ParagraphStyle("callout", parent=base, backColor=colors.HexColor("#f0f5f2"), borderColor=colors.HexColor("#bfd9cb"), borderWidth=.5, borderPadding=10, spaceBefore=12, spaceAfter=14),
     }
     # Short version entries need less space between headings than the main chapters.
-    styles["version"] = ParagraphStyle("version", parent=styles["h3"], spaceBefore=5)
+    styles["version"] = ParagraphStyle("version", parent=styles["h3"], leading=17, spaceBefore=4, spaceAfter=3)
     story = []
 
     def emit(node, section_id=None):

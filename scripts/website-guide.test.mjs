@@ -121,7 +121,9 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 66);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 67);
+  assert.ok(guides.zh.includes('为远程 Agent 共享本机网络'));
+  assert.ok(guides.en.includes('Share this computer’s network with remote agents'));
   assert.ok(guides.zh.includes('粘贴文件和文件夹路径'));
   assert.ok(guides.en.includes('Paste file and folder paths'));
   assert.ok(guides.zh.includes('启动时恢复终端'));

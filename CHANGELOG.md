@@ -2,6 +2,10 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.27.0
+
+- **Share this computer’s network**. Connect to Termexo Server from the desktop app and choose a direct connection or a local HTTP proxy. Once enabled, sharing applies to new agents on that server and stops when you close the workbench or disconnect. Update both ends to v0.27.0.
+
 ## V0.26.1
 
 - **Paste file paths**. Copy files or folders in your file manager and paste them into a desktop agent terminal. Termexo keeps the selection order, quotes paths with spaces and lets you edit the prompt before you press Enter.

@@ -159,9 +159,9 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.26.1 发布说明](docs/releases/v0.26.1.md)
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.27.0 发布说明](docs/releases/v0.27.0.md)
 
-- **粘贴文件路径**。在文件管理器中复制文件或文件夹，再到桌面端 Agent 终端粘贴。多选时按顺序插入路径，含空格的路径自动加引号。可以继续编辑，按 Enter 才会发送。
+- **共享本机网络**。用桌面端连接 Termexo Server 后，可为远程 Agent 选择本机直连或本机 HTTP 代理。手动开启后对该服务器上新启动的 Agent 生效，关闭远程工作台或断开连接后停止转发。两端均需更新至 v0.27.0。
 
 [完整更新记录](CHANGELOG.cn.md)。
 
@@ -504,6 +504,7 @@ flowchart LR
 | V0.24.1 | 桌面端 Codex 终端支持 Ctrl+V 粘贴图片 | [发布说明](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git 仓库切换与 AI 操作、常用操作排序、手机终端按需加载、PixPin 截图粘贴 | [发布说明](docs/releases/v0.25.0.md) |
 | V0.25.2 | 手机终端恢复时修正文字错位，支持手动刷新，可滚动到终端列表末尾 | [发布说明](docs/releases/v0.25.2.md) |
+| V0.27.0 | 通过本机直连或本机 HTTP 代理为远程 Agent 提供网络 | [发布说明](docs/releases/v0.27.0.md) |
 | V0.26.1 | 在桌面端 Agent 终端粘贴文件和文件夹路径 | [发布说明](docs/releases/v0.26.1.md) |
 | V0.26.0 | 固定常用操作、分批或按需恢复终端、多行粘贴后手动发送 | [发布说明](docs/releases/v0.26.0.md) |
 | V0.24.0 | Amp CLI 启动与续聊、任务看板、MCP 自动连接和跨 Agent 交接 | [发布说明](docs/releases/v0.24.0.md) |

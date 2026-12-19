@@ -41,7 +41,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For v0.26.1, run `npx termexo@0.26.1`.
+For v0.27.0, run `npx termexo@0.27.0`.
 
 ### GitHub Packages
 
@@ -95,6 +95,10 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.27.0
+
+- **Share this computer’s network**. Connect to Termexo Server from the desktop app and choose a direct connection or a local HTTP proxy. Once enabled, sharing applies to new agents on that server and stops when you close the workbench or disconnect. Update both ends to v0.27.0.
 
 ## Version 0.26.1
 
@@ -260,7 +264,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.26.1)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.27.0)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP
