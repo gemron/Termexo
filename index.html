@@ -49,7 +49,7 @@
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
-    <link rel="stylesheet" href="home.css?v=39751f940384" />
+    <link rel="stylesheet" href="home.css?v=6e219185d849" />
     <link rel="stylesheet" href="workshop.css?v=0d76ffe5fbe6" />
     <link rel="stylesheet" href="install.css?v=379112a033b9" />
     <noscript
@@ -79,7 +79,7 @@
         }
       </style></noscript
     >
-    <script src="app.js?v=fe296229afbb" defer></script>
+    <script src="app.js?v=83dc0b319a47" defer></script>
     <script src="signals.js?v=c7f80aba90ca" defer></script>
     <script src="workshop.js?v=da777f3b7999" defer></script>
     <script src="install.js?v=5936e467ac42" defer></script>
@@ -152,6 +152,7 @@
                 ><span data-i18n="heroDownload">Download Termexo</span> <span aria-hidden="true">↓</span></a
               >
             </div>
+            <a class="case-jump" href="#orders"><i aria-hidden="true"></i><span data-i18n="caseJump">Watch the 37 missing orders story</span><time datetime="PT44S">0:44</time></a>
             <div class="hero-meta">
               <a
                 class="platform-meta"
@@ -602,6 +603,48 @@
             <small data-i18n="stageInfo">Local example only. No commands are run.</small>
           </div>
           <span class="stage-announcement" aria-live="polite" aria-atomic="true"></span>
+        </div>
+      </section>
+      <section id="orders" class="order-story" aria-labelledby="orders-title">
+        <div class="shell order-layout">
+          <div class="order-copy">
+            <p class="eyebrow" data-i18n="caseLabel">A worked example · 37 missing orders</p>
+            <h2 id="orders-title" data-i18n="caseTitle">Your agent spent 119 minutes waiting for one answer.</h2>
+            <p data-i18n="caseHook">At 6 pm you ask why 37 orders are missing from March. A minute later, your agent asks which date counts. The orders were placed in February but paid in March. You see the question at 8.</p>
+            <p data-i18n="caseReply">With email alerts and HTTPS access set up, open the same terminal on your phone. Reply “Use the payment date.” The check continues over dinner.</p>
+            <div class="order-links">
+              <a class="text-link" href="guide.en.html#email" data-guide-chapter="email"><span data-i18n="caseSetup">Set up phone replies</span> ↗</a>
+              <a class="text-link" href="#capabilities"><span data-i18n="caseTry">Try the interactive demo</span> ↑</a>
+            </div>
+          </div>
+          <figure>
+            <div class="order-film" lang="en" id="orders-en">
+              <video controls playsinline preload="none" poster="assets/orders-en.webp?v=e874ce73c3f6" width="1440" height="810" aria-label="37 missing orders, an illustrated workflow with an email alert and phone reply">
+                <source src="assets/orders-en.mp4?v=14413712732d" type="video/mp4" />
+              </video>
+              <button type="button" class="film-start" hidden aria-describedby="order-caption">
+                <span class="film-action"><i aria-hidden="true"></i><span data-i18n="playFilm">Play</span><time datetime="PT44S">0:44</time></span>
+              </button>
+            </div>
+            <div class="order-film" lang="zh-CN" id="orders-zh">
+              <video controls playsinline preload="none" poster="assets/orders-zh.webp?v=1c0be44fd7a8" width="1440" height="810" aria-label="少了 37 笔订单，如何从邮件提醒进入原终端回复 AI">
+                <source src="assets/orders-zh.mp4?v=7aa4e0226660" type="video/mp4" />
+              </video>
+              <button type="button" class="film-start" hidden aria-describedby="order-caption">
+                <span class="film-action"><i aria-hidden="true"></i><span data-i18n="playFilm">播放</span><time datetime="PT44S">0:44</time></span>
+              </button>
+            </div>
+            <figcaption id="order-caption">
+              <span data-i18n="caseCaption">Illustrative scenario · Music and on-screen text</span>
+              <a href="assets/orders-en.mp4?v=14413712732d" lang="en">Open MP4 ↗</a>
+              <a href="assets/orders-zh.mp4?v=7aa4e0226660" lang="zh-CN">打开 MP4 ↗</a>
+            </figcaption>
+          </figure>
+          <div class="order-steps">
+            <div><a href="#handoff-guide">Termexo ↗</a><p data-i18n="caseDesk">Pass Claude Code’s findings to Codex for a second look. Review the actual changes in Git.</p></div>
+            <div><a href="guide.en.html#headless" data-guide-chapter="headless">Termexo Server ↗</a><p data-i18n="caseServer">Start the check on an always-on host. Close your browser and the terminal keeps running there.</p></div>
+            <div><a href="#fleet">Termexo Fleet ↗</a><p data-i18n="caseFleet">Prepare the same code and sample on two connected desktops. Run both exports in parallel and check that each order appears once.</p></div>
+          </div>
         </div>
       </section>
       <section id="handoff-guide" class="handoff-story shell" aria-labelledby="handoff-title">
