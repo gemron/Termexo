@@ -38,6 +38,8 @@ test("workbench tours have navigable destinations without JavaScript", () => {
     "session-handoff": "assets/handoff-tour.mp4",
     "fleet-promo": "assets/fleet-deck-tour.mp4",
     "floating-hud-promo": "assets/floating-hud-tour.mp4",
+    "orders-en": "assets/orders-en.mp4",
+    "orders-zh": "assets/orders-zh.mp4",
   };
   for (const [id, recording] of Object.entries(recordings)) {
     const start = html.lastIndexOf("<", html.indexOf(`id="${id}"`));
@@ -50,11 +52,27 @@ test("workbench tours have navigable destinations without JavaScript", () => {
     assert.equal(src?.split("?")[0], recording, id);
     assert.match(src ?? "", /\?v=[a-f0-9]{12}$/);
   }
-  assert.equal((html.match(/<button\b[^>]*class="film-start"[^>]*\bhidden\b/g) ?? []).length, 4);
+  assert.equal((html.match(/<button\b[^>]*class="film-start"[^>]*\bhidden\b/g) ?? []).length, Object.keys(recordings).length);
   assert.match(html, /id="ai-control"/);
   assert.match(html, /is%3Aopen%20no%3Aassignee%20label%3A%22good%20first%20issue%22/);
   for (const [, key] of html.matchAll(/data-i18n(?:-alt|-aria)?="([^"]+)"/g)) {
     for (const lang of ["en", "zh"]) assert.ok(dictionaries[lang][key]?.trim(), `${lang}: ${key}`);
+  }
+});
+
+test("the order story links to matching films and the setup chapters in both languages", () => {
+  assert.match(hero, /href="#orders"/);
+  const section = html.split('id="orders"')[1].split("</section>")[0];
+  for (const [lang, locale, file] of [["zh", "zh-CN", "guide.html"], ["en", "en", "guide.en.html"]]) {
+    assert.ok(section.includes(`lang="${locale}" id="orders-${lang}"`));
+    const player = section.split(`id="orders-${lang}"`)[1].split("</video>")[0];
+    assert.ok(player.includes(`poster="assets/orders-${lang}.webp?v=`));
+    assert.ok(section.includes(`href="assets/orders-${lang}.mp4?v=`));
+    const guide = readFileSync(new URL(file, site), "utf8");
+    for (const id of ["email", "headless"]) {
+      assert.ok(section.includes(`data-guide-chapter="${id}"`));
+      assert.ok(guide.includes(`id="${id}"`));
+    }
   }
 });
 
@@ -162,6 +180,7 @@ test("homepage asset versions match their content so returning visitors fetch ne
     "assets/workspace-tour.mp4", "assets/session-handoff.webp", "assets/handoff-tour.webp",
     "assets/handoff-tour.mp4", "assets/floating-hud.webp", "assets/floating-hud-tour.mp4",
     "assets/fleet-deck-tour.webp", "assets/fleet-deck-tour.mp4",
+    "assets/orders-en.webp", "assets/orders-zh.webp", "assets/orders-en.mp4", "assets/orders-zh.mp4",
   ]) {
     // Match Git's normalized text content across LF and CRLF checkouts.
     const bytes = readFileSync(new URL(asset, site));

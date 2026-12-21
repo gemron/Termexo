@@ -88,8 +88,9 @@ node --test scripts/website-guide.test.mjs
 | `#floating-hud-promo` | 从紧凑悬浮窗展开活动、查看通知并返回的操作录像。 |
 | `#fleet-promo` | Fleet 配套应用的 Mission Deck 示例，展示任务预设、路由预测和终端抽屉。 |
 | `#ai-control` | 交互式 MCP 示例，可逐步查看指令与示例输出，或打开本地连接说明。 |
+| `#orders` | 「消失的 37 笔订单」44 秒情景演示，随页面语言切换中英文短片及封面。订单与时间为示例。 |
 
-四个短片按需播放。切换演示或滚出可见区域时暂停，关闭 JavaScript 也可使用原生播放器。工作台截图同时作为中英文 README 主图与分享卡片的图片。重新录制与素材来源见[官网演示录制说明](demo-recording.md)。
+短片按需播放。切换演示或滚出可见区域时暂停，关闭 JavaScript 也可使用原生播放器。工作台截图同时作为中英文 README 主图与分享卡片的图片。重新录制与素材来源见[官网演示录制说明](demo-recording.md)。
 
 ## 校验与发布命令
 

@@ -1,5 +1,16 @@
 const translations = {
   "en": {
+    "caseJump": "Watch the 37 missing orders story",
+    "caseLabel": "A worked example · 37 missing orders",
+    "caseTitle": "Your agent spent 119 minutes waiting for one answer.",
+    "caseHook": "At 6 pm you ask why 37 orders are missing from March. A minute later, your agent asks which date counts. The orders were placed in February but paid in March. You see the question at 8.",
+    "caseReply": "With email alerts and HTTPS access set up, open the same terminal on your phone. Reply “Use the payment date.” The check continues over dinner.",
+    "caseSetup": "Set up phone replies",
+    "caseTry": "Try the interactive demo",
+    "caseCaption": "Illustrative scenario · Music and on-screen text",
+    "caseDesk": "Pass Claude Code’s findings to Codex for a second look. Review the actual changes in Git.",
+    "caseServer": "Start the check on an always-on host. Close your browser and the terminal keeps running there.",
+    "caseFleet": "Prepare the same code and sample on two connected desktops. Run both exports in parallel and check that each order appears once.",
     "skip": "Skip to content",
     "navWorkbench": "Workbench",
     "navTools": "Try it",
@@ -162,6 +173,17 @@ const translations = {
     "closeImage": "Close"
   },
   "zh": {
+    "caseJump": "看短片 · 消失的 37 笔订单",
+    "caseLabel": "情景演示 · 消失的 37 笔订单",
+    "caseTitle": "你以为 AI 干了两小时，其实它等了你 119 分钟。",
+    "caseHook": "18:00，你让 AI 查查 3 月报表为什么少了 37 笔订单。18:01，它就问了你一句“2 月下单，3 月付款，算哪个月？”可你吃完饭回来看到时，已经 20:00 了。",
+    "caseReply": "提前配好邮箱通知和 HTTPS 远程访问，点邮件里的「查看并回复」，手机就能进入原来的终端。回一句“按付款时间算”。它接着查，你接着吃。",
+    "caseSetup": "设置手机回复",
+    "caseTry": "动手试试跨设备操作",
+    "caseCaption": "情景演示 · 画面配有文字和音乐",
+    "caseDesk": "让 Claude Code 查报表逻辑，把排查结果交给 Codex 复查，再用 Git 窗口核对改动。",
+    "caseServer": "在常开的服务器上启动对账任务。关掉浏览器、合上笔记本，服务器上的终端仍在运行。",
+    "caseFleet": "在已连接的两台桌面端备好相同的代码和样本，让 Windows 和 Mac 同时导出报表，核对每笔订单只算一次。",
     "skip": "跳到主要内容",
     "navWorkbench": "工作台",
     "navTools": "互动体验",
@@ -657,6 +679,7 @@ function prepareFilm(panel) {
 }
 const startFilms = tourPanels.map(prepareFilm);
 prepareFilm(document.getElementById("fleet-promo"));
+document.querySelectorAll(".order-film").forEach(prepareFilm);
 document.querySelector("[data-play-handoff]").addEventListener("click", (event) => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
