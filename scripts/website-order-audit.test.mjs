@@ -21,10 +21,12 @@ test("the audit is discoverable and has a current share image and browser assets
 });
 
 // Exercise the real event handlers with storage unavailable, as in a restricted webview.
-function audit(lang) {
+function audit(lang, navigator = {}) {
   const element = () => ({
     classList: { toggle() {} },
     addEventListener(event, handler) { this[event] = handler; },
+    focus() { this.focused = true; },
+    select() { this.selected = true; },
     setAttribute(key, value) { this[key] = value; },
     replaceChildren(...nodes) { this.children = nodes; },
     append(child) { this.mark = child.textContent; },
@@ -48,8 +50,8 @@ function audit(lang) {
     querySelector: selector => selectors[selector],
     querySelectorAll: selector => selector === "[data-language]" ? buttons : [],
   };
-  const location = new URL("https://www.termexo.com/order-audit.html?lang=" + lang);
-  vm.runInNewContext(read("order-audit.js"), { document, URL, URLSearchParams, location });
+  const location = new URL("https://example.org/view?lang=" + lang + "&preview=1#result");
+  vm.runInNewContext(read("order-audit.js"), { document, URL, URLSearchParams, location, navigator });
   function check(value, corrected = false) {
     method.value = value;
     ids.corrected.checked = corrected;
@@ -89,4 +91,49 @@ test("switching language keeps the comparison and reset restores the original ex
   assert.equal(ids.corrected.checked, false);
   assert.equal(method.focused, true);
   assert.equal(ids.cli.textContent, "node check.mjs balanced");
+});
+
+test("sharing publishes only the canonical challenge link in the current language", async () => {
+  let data;
+  const { ids, check, buttons } = audit("en", { share: async payload => { data = payload; } });
+  check("ids", true);
+  buttons[1].click();
+  await ids.share.click();
+  assert.deepEqual(Object.keys(data).sort(), ["title", "url"]);
+  assert.equal(data.url, "https://www.termexo.com/order-audit.html?lang=zh");
+  assert.equal(ids.corrected.checked, true);
+  assert.equal(ids.share.disabled, false);
+});
+
+test("cancelling a share keeps the clipboard untouched and the control usable", async () => {
+  let writes = 0;
+  const { ids } = audit("en", {
+    share: async () => { throw Object.assign(new Error(), { name: "AbortError" }); },
+    clipboard: { writeText: async () => { writes++; } },
+  });
+  await ids.share.click();
+  assert.equal(writes, 0);
+  assert.equal(ids["share-note"].textContent, "");
+  assert.equal(ids["share-url"].hidden, true);
+  assert.equal(ids.share.disabled, false);
+});
+
+test("copy, denied clipboard and blocked native sharing have accessible results", async () => {
+  let copied;
+  const { ids } = audit("en", { clipboard: { writeText: async text => { copied = text; } } });
+  await ids.share.click();
+  assert.equal(copied, "https://www.termexo.com/order-audit.html?lang=en");
+  assert.match(ids["share-note"].textContent, /copied/);
+  const deny = async () => { throw new Error("unavailable"); };
+  for (const browser of [{}, { share: deny }, { clipboard: { writeText: deny } }]) {
+    const { ids, buttons } = audit("zh", browser);
+    await ids.share.click();
+    const field = ids["share-url"];
+    assert.equal(field.hidden, false);
+    assert.equal(field.value, "https://www.termexo.com/order-audit.html?lang=zh");
+    assert.ok(field.focused && field.selected);
+    buttons[0].click();
+    assert.equal(field.hidden, true);
+    assert.equal(ids["share-note"].textContent, "");
+  }
 });

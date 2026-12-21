@@ -18,8 +18,8 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="assets/termexo-mark.svg" />
     <link rel="stylesheet" href="home.css?v=c6c579ba57f4" />
-    <link rel="stylesheet" href="order-audit.css?v=0d9fadfe0a05" />
-    <script defer src="order-audit.js?v=b2b45d3aca78"></script>
+    <link rel="stylesheet" href="order-audit.css?v=d1df0134af04" />
+    <script defer src="order-audit.js?v=c0fbc671621f"></script>
   </head>
   <body class="audit-page">
     <header class="site-header">
@@ -40,8 +40,20 @@
       </div>
     </header>
     <main class="shell audit-main">
-      <div class="intro">
+      <div class="challenge-links">
         <a class="back" href="./#orders">← <span data-zh="回到 37 笔订单的故事">Back to the 37-order story</span></a>
+        <button id="share" type="button" hidden>
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 15V3m-5 5 5-5 5 5M5 12H3v8h18v-8h-2" />
+          </svg>
+          <span id="share-label"></span>
+        </button>
+      </div>
+      <div class="share-feedback">
+        <p id="share-note" role="status"></p>
+        <textarea id="share-url" rows="2" aria-labelledby="share-note" spellcheck="false" readonly hidden></textarea>
+      </div>
+      <div class="intro">
         <h1 data-zh="一样是 37 笔，漏了哪两单？">37 orders. Which two are missing?</h1>
         <p data-zh="3 月收到了 37 笔付款，订单号从 01 到 37，每单应出现一次。导出的报表也有 37 行。哪种检查能发现问题？">March has 37 payments, one for each order from 01 to 37. The export has 37 rows too. Which check catches the mistake?</p>
       </div>
