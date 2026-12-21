@@ -6,7 +6,7 @@ const translations = {
     "caseHook": "At 6 pm you ask why 37 orders are missing from March. A minute later, your agent asks which date counts. The orders were placed in February but paid in March. You see the question at 8.",
     "caseReply": "With email alerts and HTTPS access set up, open the same terminal on your phone. Reply “Use the payment date.” The check continues over dinner.",
     "caseSetup": "Set up phone replies",
-    "caseTry": "Try the interactive demo",
+    "caseTry": "Find two missing orders",
     "caseCaption": "Illustrative scenario · Music and on-screen text",
     "caseQuestion": "Reply preview · Which date counts?",
     "caseOrdered": "Order date",
@@ -189,7 +189,7 @@ const translations = {
     "caseHook": "18:00，你让 AI 查查 3 月报表为什么少了 37 笔订单。18:01，它就问了你一句“2 月下单，3 月付款，算哪个月？”可你吃完饭回来看到时，已经 20:00 了。",
     "caseReply": "提前配好邮箱通知和 HTTPS 远程访问，点邮件里的「查看并回复」，手机就能进入原来的终端。回一句“按付款时间算”。它接着查，你接着吃。",
     "caseSetup": "设置手机回复",
-    "caseTry": "动手试试跨设备操作",
+    "caseTry": "进阶题，找出漏掉的两单",
     "caseCaption": "情景演示 · 画面配有文字和音乐",
     "caseQuestion": "模拟回复 · 这 37 笔按哪天算？",
     "caseOrdered": "按下单时间",
@@ -384,6 +384,9 @@ function setLanguage(language) {
   });
   document.querySelectorAll("[data-guide-chapter]").forEach((link) => {
     link.href = (activeLanguage === "zh" ? "guide.html#" : "guide.en.html#") + link.dataset.guideChapter;
+  });
+  document.querySelectorAll("[data-order-lab]").forEach((link) => {
+    link.href = "order-audit.html?lang=" + activeLanguage;
   });
   document.title =
     language === "zh"
