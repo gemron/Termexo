@@ -76,6 +76,20 @@ test("the order story links to matching films and the setup chapters in both lan
   }
 });
 
+test("the order example lets visitors compare the same 37 orders without submitting a form", () => {
+  const section = html.split('id="orders"')[1].split("</section>")[0];
+  assert.match(section, /id="by-order" type="radio" name="report-date" checked/);
+  assert.match(section, /id="by-payment" type="radio" name="report-date"\s*\/>/);
+  assert.match(section, /<output for="by-order by-payment" aria-live="polite"/);
+  assert.doesNotMatch(section, /<form\b/);
+  assert.ok(section.includes('href="https://github.com/gemron/Termexo/discussions/64"'));
+  for (const lang of ["en", "zh"]) {
+    const totals = (key) => dictionaries[lang][key].match(/\d+/g).map(Number);
+    assert.deepEqual(totals("caseOrderedTotals"), lang === "zh" ? [2, 37, 3, 0] : [37, 0]);
+    assert.deepEqual(totals("casePaidTotals"), lang === "zh" ? [2, 0, 3, 37] : [0, 37]);
+  }
+});
+
 test("the introduction offers localized actions alongside three selectable tours", () => {
   assert.ok(hero.length > 0);
   const keys = [...hero.matchAll(/data-i18n="([^"]+)"/g)].map(

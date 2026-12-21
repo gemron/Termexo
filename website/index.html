@@ -49,7 +49,7 @@
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
-    <link rel="stylesheet" href="home.css?v=6e219185d849" />
+    <link rel="stylesheet" href="home.css?v=b42bc97faa9f" />
     <link rel="stylesheet" href="workshop.css?v=0d76ffe5fbe6" />
     <link rel="stylesheet" href="install.css?v=379112a033b9" />
     <noscript
@@ -79,7 +79,7 @@
         }
       </style></noscript
     >
-    <script src="app.js?v=83dc0b319a47" defer></script>
+    <script src="app.js?v=ab0a3c8d5c50" defer></script>
     <script src="signals.js?v=c7f80aba90ca" defer></script>
     <script src="workshop.js?v=da777f3b7999" defer></script>
     <script src="install.js?v=5936e467ac42" defer></script>
@@ -640,6 +640,18 @@
               <a href="assets/orders-zh.mp4?v=7aa4e0226660" lang="zh-CN">打开 MP4 ↗</a>
             </figcaption>
           </figure>
+            <div class="order-check" role="group" aria-labelledby="order-question">
+              <p id="order-question"><time datetime="18:01">18:01</time> <span data-i18n="caseQuestion">Reply preview · Which date counts?</span></p>
+              <input id="by-order" type="radio" name="report-date" checked />
+              <label for="by-order" data-i18n="caseOrdered">Order date</label>
+              <input id="by-payment" type="radio" name="report-date" />
+              <label for="by-payment" data-i18n="casePaid">Payment date</label>
+              <output for="by-order by-payment" aria-live="polite" aria-atomic="true">
+                <span class="order-count"><strong data-i18n="caseOrderedTotals">Feb 37 · Mar 0</strong><span data-i18n="caseOrderedResult">March is still short by 37.</span></span>
+                <span class="payment-count"><strong data-i18n="casePaidTotals">Feb 0 · Mar 37</strong><span data-i18n="casePaidResult">All 37 counted once in March.</span></span>
+              </output>
+              <a class="text-link" href="https://github.com/gemron/Termexo/discussions/64"><span data-i18n="caseExercise">Get the test code</span> ↗</a>
+            </div>
           <div class="order-steps">
             <div><a href="#handoff-guide">Termexo ↗</a><p data-i18n="caseDesk">Pass Claude Code’s findings to Codex for a second look. Review the actual changes in Git.</p></div>
             <div><a href="guide.en.html#headless" data-guide-chapter="headless">Termexo Server ↗</a><p data-i18n="caseServer">Start the check on an always-on host. Close your browser and the terminal keeps running there.</p></div>
