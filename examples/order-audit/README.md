@@ -2,7 +2,9 @@
 
 [简体中文](./README.cn.md) · [44-second story](https://www.termexo.com/#orders) · [Termexo](https://github.com/gemron/Termexo)
 
-All 37 orders were placed on February 28 and paid at midnight on March 1, UTC. Finance counts successful payments. Two exports both show **February 0, March 37**. One order is missing from one of them.
+All 37 orders were placed on February 28 and paid at midnight on March 1, UTC. Finance counts successful payments. Two exports both show **February 0, March 37**. One export skips an order.
+
+**[Try the harder case in your browser](https://www.termexo.com/order-audit.html?lang=en)** · Even the ID sums match. Can you find the two missing orders? No installation needed.
 
 ## Try it in two terminals
 
@@ -12,7 +14,8 @@ Save [check.mjs](./check.mjs) in an empty folder or open this directory in a che
 | --- | --- | --- |
 | A | `node check.mjs paid` | `0` |
 | B | `node check.mjs duplicate` | `1` |
-| Optional | `node check.mjs ordered` | `1` |
+| Order date | `node check.mjs ordered` | `1` |
+| Browser challenge | `node check.mjs balanced` | `1` |
 
 ```text
 February: 0 | March: 37 | Expected in March: 37
@@ -21,7 +24,9 @@ Repeated in March: 18
 FAIL: check the dates and IDs.
 ```
 
-Export B replaces order 19 with a second copy of 18. The row count survives. An ID check catches it. The third command shows what happens if you group by order date. All 37 move back to February. To run the four regression tests from a checkout, use `node --test check.test.mjs`.
+Export B replaces order 19 with a second copy of 18. The row count survives. An ID check catches it. The third command shows what happens if you group by order date. All 37 move back to February.
+
+The fourth command runs the browser challenge. Replacing 18 with 19 and 21 with 20 keeps the sum at 703. Check the frequency of each ID to catch both changes. To run all five regression tests from a checkout, use `node --test check.test.mjs`.
 
 ## Give two agents different jobs
 

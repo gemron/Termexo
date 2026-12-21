@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <title>37 orders. Which two are missing? | Termexo</title>
+    <meta name="description" content="Try three ways to check two reports with 37 rows each. See which one catches two missing orders. Run the test in your browser or in two Termexo terminals." />
+    <link rel="canonical" href="https://www.termexo.com/order-audit.html" />
+    <meta property="og:title" content="Both reports say 37. Can you spot two missing orders?" />
+    <meta property="og:description" content="Count the rows, add the IDs and compare every order. A hands-on example from Termexo." />
+    <meta property="og:url" content="https://www.termexo.com/order-audit.html" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://www.termexo.com/assets/order-audit.png?v=da93b0196247" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Both ID sums are 703, but the March export lists two order IDs twice." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/termexo-mark.svg" />
+    <link rel="stylesheet" href="home.css?v=c6c579ba57f4" />
+    <link rel="stylesheet" href="order-audit.css?v=0d9fadfe0a05" />
+    <script defer src="order-audit.js?v=b2b45d3aca78"></script>
+  </head>
+  <body class="audit-page">
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="brand" href="./#orders"><img src="assets/termexo-mark.svg" alt="" width="32" height="32" />Termexo</a>
+        <div class="header-actions">
+          <div class="language-switch" aria-label="Language / 语言">
+            <button type="button" data-language="en" class="active" aria-pressed="true">EN</button>
+            <button type="button" data-language="zh" aria-pressed="false">中文</button>
+          </div>
+          <a class="repo-link" href="https://github.com/gemron/Termexo" target="_blank" rel="noopener">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+              <path d="m12 2 3.08 6.34 6.92 1-5 4.91 1.18 6.95L12 17.9l-6.18 3.3L7 14.25 2 9.34l6.92-1Z" />
+            </svg>
+            <span data-i18n="repoStar" data-zh="去 GitHub 加星">Star on GitHub</span><span class="repo-short">GitHub</span>
+          </a>
+        </div>
+      </div>
+    </header>
+    <main class="shell audit-main">
+      <div class="intro">
+        <a class="back" href="./#orders">← <span data-zh="回到 37 笔订单的故事">Back to the 37-order story</span></a>
+        <h1 data-zh="一样是 37 笔，漏了哪两单？">37 orders. Which two are missing?</h1>
+        <p data-zh="3 月收到了 37 笔付款，订单号从 01 到 37，每单应出现一次。导出的报表也有 37 行。哪种检查能发现问题？">March has 37 payments, one for each order from 01 to 37. The export has 37 rows too. Which check catches the mistake?</p>
+      </div>
+      <noscript><p>This interactive example needs JavaScript. <a href="https://github.com/gemron/Termexo/tree/main/examples/order-audit">Read the example on GitHub ↗</a></p></noscript>
+      <section class="audit-lab" aria-labelledby="audit-heading" hidden>
+        <div class="check-panel">
+          <fieldset>
+            <legend id="audit-heading" data-zh="选一种核对方法">Choose a check</legend>
+            <label><input type="radio" name="check" value="rows" checked /><span data-zh="看行数">Row count</span></label>
+            <label><input type="radio" name="check" value="sum" /><span data-zh="编号求和">ID sum</span></label>
+            <label><input type="radio" name="check" value="ids" /><span data-zh="逐单核对">Each ID</span></label>
+          </fieldset>
+          <div class="result" role="status" aria-live="polite" aria-atomic="true">
+            <div class="readouts">
+              <div><span id="expected-label"></span><strong id="expected"></strong></div>
+              <div><span id="observed-label"></span><strong id="observed"></strong></div>
+            </div>
+            <h2 id="verdict"></h2>
+            <p id="reason"></p>
+          </div>
+        </div>
+        <div class="export">
+          <div class="export-top">
+            <h2 id="grid-title"></h2>
+            <span class="sample" data-zh="模拟数据">Sample data</span>
+          </div>
+          <div class="id-grid" aria-hidden="true"></div>
+          <p class="visually-hidden" id="export-list"></p>
+          <div class="export-controls">
+            <label><input type="checkbox" id="corrected" /><span data-zh="换成修正后的报表">Use corrected export</span></label>
+            <button type="button" id="restart" data-zh="重新开始">Reset</button>
+          </div>
+        </div>
+      </section>
+      <section class="next" aria-labelledby="audit-next">
+        <div>
+          <h2 id="audit-next" data-zh="给两个编程助手不同的任务">Give each agent a different job</h2>
+          <p data-zh="在 Termexo 开两个终端。让 Claude Code 按付款日期出报表，先别把结论告诉 Codex。让它独立检查每个编号是否只出现一次。发现分歧时，再把原会话交给 Codex，追查哪一步出了错。">Open two terminals in Termexo. Ask Claude Code to group orders by payment date. Before showing Codex the result, ask it to check each ID independently. If they disagree, hand the first session to Codex to trace the mistake.</p>
+          <div class="actions">
+            <a id="example" href="https://github.com/gemron/Termexo/tree/main/examples/order-audit"><span data-zh="获取 GitHub 示例代码">Get the code on GitHub</span> ↗</a>
+            <a href="https://www.termexo.com/demo/"><span data-zh="试用在线工作台">Try the workbench</span> ↗</a>
+          </div>
+        </div>
+        <div class="command">
+          <span data-zh="在 examples/order-audit 目录运行">Run in examples/order-audit</span>
+          <code id="cli">node check.mjs balanced</code>
+          <p data-zh="在本机用 Node.js 运行，不需要数据库或模型账号。">Runs locally with Node.js. No database or model account required.</p>
+        </div>
+      </section>
+      <details class="work-away">
+        <summary data-zh="人已经下班，助手还在等一句话怎么办？">What if your agent needs an answer after you leave?</summary>
+        <div>
+          <p><a href="guide.en.html#email" data-guide="email" data-zh="用手机回复">Reply from your phone</a> <span data-zh="先设置邮件提醒和可访问的 HTTPS 工作台。点开提醒，回到原终端，告诉助手“按付款日算”。运行终端的电脑要保持在线。">Set up email alerts and a reachable HTTPS workbench first. Open the alert and type “Use payment date” in the original terminal. Keep the host awake.</span></p>
+          <p><a href="guide.en.html#headless" data-guide="headless">Termexo Server</a> <span data-zh="想合上笔记本？出门前就在常开主机上启动任务。关掉浏览器，终端仍在那里运行。">Need to close the laptop? Start the job on an always-on host before you leave. The terminal keeps running there when you close the browser.</span></p>
+          <p><a href="./#fleet">Termexo Fleet</a> <span data-zh="想在两台电脑上复核？先在两台已接入的桌面端备好同一版示例，分别运行核对命令，比较退出码和漏单编号。">Want a second machine to verify it? Put the same example revision on two connected desktops. Run the check on each and compare exit codes and missing IDs.</span></p>
+        </div>
+      </details>
+    </main>
+  </body>
+</html>

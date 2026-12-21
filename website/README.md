@@ -3,8 +3,13 @@
 官网为静态 HTML/CSS/JavaScript；生产域名为 https://www.termexo.com/ 。
 GitHub Pages 从 `gh-pages` 分支根目录发布。仅修改 `main` 下的 `website/` 不会自动上线。
 发布时将经过验证的官网文件同步到 `gh-pages`，保留 CNAME 和 .nojekyll，等待 Pages 构建成功。
-修改首页脚本、样式或指南样式后，先运行 `node scripts/version-website-assets.mjs` 更新三个 HTML 页面引用的内容版本，
+修改首页、订单示例或指南的脚本和样式后，先运行 `node scripts/version-website-assets.mjs` 更新对应 HTML 页面引用的内容版本，
 再将这些页面与对应资源一起发布，避免回访用户拿到新页面和缓存中的旧脚本或样式。
+
+## 37 笔订单进阶题
+
+[免安装示例](https://www.termexo.com/order-audit.html?lang=zh) 只在浏览器内核对模拟订单。首页通过 `?lang=en` 和 `?lang=zh` 指定语言。
+修改数据时，同步检查 `examples/order-audit/check.mjs` 的 `balanced` 和 `paid` 两组输出。前者有 37 行、编号总和 703，却只有 35 个不同的编号。后者的 37 个编号各出现一次。
 
 ## 在线工作台 Demo
 

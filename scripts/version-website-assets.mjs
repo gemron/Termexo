@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const site = new URL("../website/", import.meta.url);
 const pages = {
+  "order-audit.html": ["home.css", "order-audit.css", "order-audit.js", "assets/order-audit.png"],
   "index.html": [
     "app.js",
     "signals.js",
