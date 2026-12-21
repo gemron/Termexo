@@ -6,6 +6,10 @@
   const byId = id => document.getElementById(id);
   const grid = document.querySelector(".id-grid");
   const corrected = byId("corrected");
+  const share = byId("share");
+  const shareNote = byId("share-note");
+  const shareUrl = byId("share-url");
+  const nativeShare = typeof navigator.share === "function";
   const copy = [...document.querySelectorAll("[data-zh]")].map(node => [node, node.textContent]);
   let language;
   const say = (en, zh) => language === "zh" ? zh : en;
@@ -64,6 +68,9 @@
     document.documentElement.lang = say("en", "zh-CN");
     for (const [node, english] of copy) node.textContent = say(english, node.dataset.zh);
     document.title = document.querySelector("h1").textContent + " | Termexo";
+    byId("share-label").textContent = nativeShare ? say("Share challenge", "分享题目") : say("Copy link", "复制题目链接");
+    shareNote.textContent = "";
+    shareUrl.hidden = true;
     document.querySelector(".repo-link").setAttribute("aria-label", say("Star Termexo on GitHub", "去 GitHub 给 Termexo 加星"));
     byId("example").href = "https://github.com/gemron/Termexo/" +
       say("tree/main/examples/order-audit", "blob/main/examples/order-audit/README.cn.md");
@@ -78,6 +85,31 @@
     render();
   }
 
+  share.addEventListener("click", async () => {
+    // Starting from the canonical address keeps current answers and other URL parameters private.
+    const lang = language;
+    const url = "https://www.termexo.com/order-audit.html?lang=" + lang;
+    share.disabled = true;
+    shareNote.textContent = "";
+    shareUrl.hidden = true;
+    try {
+      if (nativeShare) {
+        await navigator.share({ title: document.title, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        if (language === lang) shareNote.textContent = say("Challenge link copied.", "题目链接已复制。");
+      }
+    } catch (error) {
+      if (error?.name === "AbortError" || language !== lang) return;
+      shareNote.textContent = say("Copy this challenge link.", "请手动复制题目链接。");
+      shareUrl.value = url;
+      shareUrl.hidden = false;
+      shareUrl.focus();
+      shareUrl.select();
+    } finally {
+      share.disabled = false;
+    }
+  });
   document.querySelector(".audit-lab").addEventListener("change", render);
   byId("restart").addEventListener("click", () => {
     corrected.checked = false;
@@ -100,5 +132,6 @@
   const requested = new URLSearchParams(location.search).get("lang");
   const locale = [requested, preference].find(value => value === "zh" || value === "en");
   localize(locale || (navigator.language.startsWith("zh") ? "zh" : "en"));
+  share.hidden = false;
   document.querySelector(".audit-lab").hidden = false;
 })();
