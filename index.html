@@ -49,7 +49,7 @@
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
-    <link rel="stylesheet" href="home.css?v=b42bc97faa9f" />
+    <link rel="stylesheet" href="home.css?v=c6c579ba57f4" />
     <link rel="stylesheet" href="workshop.css?v=0d76ffe5fbe6" />
     <link rel="stylesheet" href="install.css?v=379112a033b9" />
     <noscript
@@ -79,7 +79,7 @@
         }
       </style></noscript
     >
-    <script src="app.js?v=ab0a3c8d5c50" defer></script>
+    <script src="app.js?v=f6272627cc55" defer></script>
     <script src="signals.js?v=c7f80aba90ca" defer></script>
     <script src="workshop.js?v=da777f3b7999" defer></script>
     <script src="install.js?v=5936e467ac42" defer></script>
@@ -105,9 +105,12 @@
             <button type="button" class="active" data-lang="en">EN</button
             ><button type="button" data-lang="zh">中文</button>
           </div>
-          <a class="repo-link" href="https://github.com/gemron/Termexo" target="_blank" rel="noopener"
-            >GitHub <span aria-hidden="true">↗</span></a
-          >
+          <a class="repo-link" href="https://github.com/gemron/Termexo" target="_blank" rel="noopener" aria-label="Star Termexo on GitHub" data-i18n-aria="repoStarLabel">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+              <path d="m12 2 3.08 6.34 6.92 1-5 4.91 1.18 6.95L12 17.9l-6.18 3.3L7 14.25 2 9.34l6.92-1Z" />
+            </svg>
+            <span data-i18n="repoStar">Star on GitHub</span><span class="repo-short" aria-hidden="true">GitHub</span>
+          </a>
           <button
             class="menu-toggle"
             type="button"
@@ -650,7 +653,11 @@
                 <span class="order-count"><strong data-i18n="caseOrderedTotals">Feb 37 · Mar 0</strong><span data-i18n="caseOrderedResult">March is still short by 37.</span></span>
                 <span class="payment-count"><strong data-i18n="casePaidTotals">Feb 0 · Mar 37</strong><span data-i18n="casePaidResult">All 37 counted once in March.</span></span>
               </output>
-              <a class="text-link" href="https://github.com/gemron/Termexo/discussions/64"><span data-i18n="caseExercise">Get the test code</span> ↗</a>
+              <div class="order-resources">
+                <a class="text-link" lang="en" href="https://github.com/gemron/Termexo/tree/main/examples/order-audit">Catch a duplicate on GitHub ↗</a>
+                <a class="text-link" lang="zh-CN" href="https://github.com/gemron/Termexo/blob/main/examples/order-audit/README.cn.md">去 GitHub 找出重复订单 ↗</a>
+                <a href="https://github.com/gemron/Termexo/discussions/64"><span data-i18n="caseExercise">Try the phone walkthrough</span> ↗</a>
+              </div>
             </div>
           <div class="order-steps">
             <div><a href="#handoff-guide">Termexo ↗</a><p data-i18n="caseDesk">Pass Claude Code’s findings to Codex for a second look. Review the actual changes in Git.</p></div>
