@@ -83,7 +83,12 @@ test("the order example lets visitors compare the same 37 orders without submitt
   assert.match(section, /<output for="by-order by-payment" aria-live="polite"/);
   assert.doesNotMatch(section, /<form\b/);
   assert.ok(section.includes('href="https://github.com/gemron/Termexo/discussions/64"'));
+  assert.ok(section.includes('lang="en" href="https://github.com/gemron/Termexo/tree/main/examples/order-audit"'));
+  assert.ok(section.includes('lang="zh-CN" href="https://github.com/gemron/Termexo/blob/main/examples/order-audit/README.cn.md"'));
+  assert.match(html, /class="repo-link" href="https:\/\/github\.com\/gemron\/Termexo"[^>]+data-i18n-aria="repoStarLabel"/);
   for (const lang of ["en", "zh"]) {
+    assert.match(dictionaries[lang].repoStarLabel, /Termexo/);
+    assert.match(dictionaries[lang].repoStar, /GitHub/);
     const totals = (key) => dictionaries[lang][key].match(/\d+/g).map(Number);
     assert.deepEqual(totals("caseOrderedTotals"), lang === "zh" ? [2, 37, 3, 0] : [37, 0]);
     assert.deepEqual(totals("casePaidTotals"), lang === "zh" ? [2, 0, 3, 37] : [0, 37]);

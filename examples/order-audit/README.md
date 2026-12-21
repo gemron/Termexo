@@ -1,0 +1,42 @@
+# Both reports say 37. Which one would you ship?
+
+[简体中文](./README.cn.md) · [44-second story](https://www.termexo.com/#orders) · [Termexo](https://github.com/gemron/Termexo)
+
+All 37 orders were placed on February 28 and paid at midnight on March 1, UTC. Finance counts successful payments. Two exports both show **February 0, March 37**. One order is missing from one of them.
+
+## Try it in two terminals
+
+Save [check.mjs](./check.mjs) in an empty folder or open this directory in a checkout. Use Node.js 22 or later. The script creates sample orders in memory. It uses no packages, network, account or database.
+
+| Terminal | Run in this directory | Exit code |
+| --- | --- | --- |
+| A | `node check.mjs paid` | `0` |
+| B | `node check.mjs duplicate` | `1` |
+| Optional | `node check.mjs ordered` | `1` |
+
+```text
+February: 0 | March: 37 | Expected in March: 37
+Missing in March: 19
+Repeated in March: 18
+FAIL: check the dates and IDs.
+```
+
+Export B replaces order 19 with a second copy of 18. The row count survives. An ID check catches it. The third command shows what happens if you group by order date. All 37 move back to February. To run the four regression tests from a checkout, use `node --test check.test.mjs`.
+
+## Give two agents different jobs
+
+Open this directory in [Termexo Desktop](https://github.com/gemron/Termexo/releases/latest). Try the first prompt in Claude Code and the second in Codex. You can also [hand off the session](https://www.termexo.com/#session-handoff) after the first answer.
+
+**Investigator**
+
+> Read check.mjs. Before running anything, ask which date decides the reporting month and wait for my answer. Then run the paid and ordered cases. Report each exit code and both monthly totals. Leave files unchanged.
+
+**Reviewer**
+
+> Run the duplicate case and compare it with the paid case. Which IDs differ? Would a test of just the two monthly totals catch this? Quote the relevant output. Leave files unchanged.
+
+Away from your desk? With [email alerts and a reachable HTTPS workbench](https://www.termexo.com/guide.en.html#email) set up, open the original terminal from the alert and type “Use payment date. Count each ID once.” Keep the link private because it allows terminal input. The host must stay awake. For an always-on machine, start the task on [Termexo Server](https://www.termexo.com/guide.en.html#headless) before leaving.
+
+With [Fleet](https://github.com/gemron/Termexo-Fleet), put the same commit on two connected **desktops** yourself. Ask both to run both cases and return the commit, Node version, commands, exit codes and differing IDs. Compare their evidence before accepting the fix.
+
+[Discuss the exercise](https://github.com/gemron/Termexo/discussions/64) · If you want to try the workflow again, [star Termexo on GitHub](https://github.com/gemron/Termexo).

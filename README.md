@@ -32,6 +32,8 @@
 
 Let Claude Code implement a change while Codex reviews the diff beside it. Termexo gives each agent a terminal in your project. Read its output, answer a question, or use local MCP to ask one agent to give another a task. The workbench supports Claude Code, Codex CLI, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI, and Amp CLI.
 
+**Would you trust two reports that both say 37?** [Run this two-terminal example](./examples/order-audit/) to catch a missing order hiding behind a duplicate. [See how to answer the agent from your phone](https://www.termexo.com/#orders) in 44 seconds.
+
 [![Switch between coding agent terminals in a Termexo workspace. Select to watch the tour.](website/assets/workspace-tour.webp)](https://www.termexo.com/#workbench-demo)
 
 *The 16-second workbench tour follows Claude Code and Codex in a split workspace. On the homepage you can also select a close-up of the handoff or watch the floating HUD in action.*

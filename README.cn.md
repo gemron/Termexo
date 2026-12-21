@@ -32,6 +32,8 @@
 
 让 Claude Code 改功能，让 Codex 在旁边审查改动。Termexo 把每个 Agent 放在项目自己的终端里。你可以查看输出、回复问题，也可以通过本地 MCP 让一个 Agent 给另一个派活。支持 Claude Code、Codex CLI、OpenCode、Pi Agent、Grok Build、Antigravity、Kimi Code CLI 和 Amp CLI。
 
+**两份报表都是 37 笔，哪一份敢交给财务？** [开两个终端试一次](./examples/order-audit/README.cn.md)，找出被重复订单掩盖的漏单。再用 [44 秒看看怎样从手机接回原终端](https://www.termexo.com/#orders)。
+
 [![在 Termexo 工作区中切换编程 Agent 终端，点击观看演示](website/assets/workspace-tour.webp)](https://www.termexo.com/#workbench-demo)
 
 *16 秒工作台实录展示了如何在分屏中切换 Claude Code 和 Codex。官网还可以单独播放会话交接的近景和桌面悬浮窗的操作。*
