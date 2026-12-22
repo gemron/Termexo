@@ -267,6 +267,7 @@ pub const REMOTE_DENIED: &[&str] = &[
     "install_remote_agent",
     "cancel_remote_agent_install",
     "set_remote_agent_network",
+    "remote_host_setup",
     "trust_remote_host_certificate",
     "open_remote_host",
     "close_remote_host",

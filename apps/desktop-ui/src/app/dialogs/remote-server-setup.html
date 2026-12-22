@@ -1,0 +1,175 @@
+@let step = phase();
+@let index = step?.stage === 'plan' ? 2 : step ? 1 : 0;
+<ol>
+  @for (name of ['host', 'identity', 'review']; track name) {
+    <li [attr.aria-current]="index === $index ? 'step' : null" [class.done]="index > $index">
+      <b>
+        @if (index > $index) {
+          ✓
+        } @else {
+          {{ $index + 1 }}
+        }</b
+      >{{ 'setup.' + name | t }}
+    </li>
+  }
+</ol>
+@if (step) {
+  <div class="host">
+    <app-icon name="shield" [size]="14" /><code>root@{{ ip() }}:{{ port() }}</code>
+    <button class="edit" type="button" [disabled]="pending()" (click)="reset()">
+      {{ 'setup.edit' | t }}
+    </button>
+  </div>
+}
+@if (!step) {
+  <form (ngSubmit)="identify()">
+    <div class="fields">
+      <label
+        >{{ 'setup.ip' | t }}
+        <input
+          data-focus
+          data-testid="setup-ip"
+          type="text"
+          required
+          autocomplete="off"
+          spellcheck="false"
+          inputmode="decimal"
+          placeholder="192.168.1.1"
+          [disabled]="pending()"
+          [value]="ip()"
+          (input)="ip.set($any($event.target).value); error.set('')"
+        />
+      </label>
+      <label
+        >{{ 'setup.port' | t }}
+        <input
+          type="text"
+          required
+          autocomplete="off"
+          inputmode="numeric"
+          [disabled]="pending()"
+          [value]="port()"
+          (input)="port.set($any($event.target).value); error.set('')"
+        />
+      </label>
+    </div>
+    <p>{{ 'setup.scope' | t }}</p>
+    @if (error()) {
+      <p class="warning" role="alert">{{ 'setup.error.' + error() | t }}</p>
+    }
+    <footer>
+      <button type="button" class="secondary" (click)="back.emit()">
+        {{ 'common.cancel' | t }}
+      </button>
+      <button class="primary" data-testid="setup-identify" [disabled]="pending() || !ip().trim()">
+        {{ (pending() ? 'setup.connecting' : 'setup.identify') | t }}
+      </button>
+    </footer>
+  </form>
+} @else if (step.stage === 'key') {
+  <form (ngSubmit)="inspect(password)">
+    <div class="panel">
+      <strong [class.valid]="step.known">{{
+        (step.known ? 'setup.known' : 'setup.unknown') | t
+      }}</strong>
+      <code>{{ step.fingerprint }}</code>
+      @if (!step.known) {
+        <label class="check"
+          ><input
+            type="checkbox"
+            data-testid="setup-check"
+            [disabled]="pending()"
+            [checked]="confirmed()"
+            (change)="confirmed.set($any($event.target).checked)"
+          />
+          {{ 'setup.confirm' | t }}</label
+        >
+      }
+    </div>
+    <label
+      >{{ 'setup.password' | t }}
+      <input
+        #password
+        data-focus
+        data-testid="setup-password"
+        type="password"
+        autocomplete="new-password"
+        [disabled]="pending()"
+        spellcheck="false"
+        required
+        (input)="hasPassword.set(!!password.value)"
+      />
+    </label>
+    <p>{{ 'setup.readOnly' | t }}</p>
+    <footer>
+      <button type="button" class="secondary" (click)="back.emit()">
+        {{ 'common.cancel' | t }}
+      </button>
+      <button
+        class="primary"
+        data-testid="setup-inspect"
+        [disabled]="pending() || (!step.known && !confirmed()) || !hasPassword()"
+      >
+        {{ (pending() ? 'setup.inspecting' : 'setup.inspect') | t }}
+      </button>
+    </footer>
+  </form>
+} @else {
+  <div class="panel">
+    <div class="version">
+      <strong>Termexo Server</strong>
+      <code
+        >{{ step.version ? 'v' + step.version : ('setup.absent' | t) }}
+        @if (step.operation !== 'pair') {
+          → v{{ step.targetVersion }}
+        }
+      </code>
+    </div>
+    <p>
+      {{ step.arch }} · {{ 'remoteHosts.freeSpace' | t: { space: step.freeMib } }} · HTTPS
+      {{ ip() }}:7420
+    </p>
+    <p>{{ 'setup.summary.' + step.operation | t }}</p>
+  </div>
+  @if (step.project === 'missing') {
+    <label class="check"
+      ><input
+        type="checkbox"
+        data-focus
+        data-testid="setup-project"
+        [checked]="create()"
+        [disabled]="pending()"
+        (change)="create.set($any($event.target).checked)"
+      />{{ 'setup.create' | t }}</label
+    >
+  } @else {
+    <p>{{ 'setup.' + step.project | t }}</p>
+  }
+  <p>{{ 'setup.pairNotice' | t }}</p>
+  @if (blocked()) {
+    <p class="warning" role="alert">{{ 'setup.error.' + blocked() | t }}</p>
+  }
+  @if (pending()) {
+    <p class="progress-note" role="status">
+      {{ (step.operation === 'pair' ? 'setup.verifying' : 'setup.transferring') | t }}
+    </p>
+  }
+  <footer>
+    <button type="button" class="secondary" [disabled]="pending()" (click)="back.emit()">
+      {{ 'common.cancel' | t }}
+    </button>
+    @if (blocked()) {
+      <button type="button" class="primary" (click)="reset()">{{ 'setup.retry' | t }}</button>
+    } @else {
+      <button
+        type="button"
+        class="primary"
+        data-testid="setup-apply"
+        [disabled]="pending()"
+        (click)="apply()"
+      >
+        {{ (pending() ? 'setup.applying' : 'setup.apply.' + step.operation) | t }}
+      </button>
+    }
+  </footer>
+}

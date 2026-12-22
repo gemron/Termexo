@@ -62,13 +62,14 @@ pub struct ProbeOutcome {
     pub error: Option<String>,
     pub presented_fingerprint: Option<String>,
     #[serde(skip)]
-    pub(super) headless: bool,
+    pub(super) headless: Option<bool>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct HealthBody {
     version: String,
+    headless: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -187,7 +188,7 @@ pub async fn check_health(target: &NormalizedHostUrl) -> ProbeOutcome {
             read_only: None,
             error: None,
             presented_fingerprint: None,
-            headless: false,
+            headless: body.headless,
         },
         _ => ProbeOutcome::failed(RemoteHostHealth::Incompatible, NOT_TERMEXO_MESSAGE.into()),
     }
@@ -203,7 +204,7 @@ pub async fn probe_with_token(target: &NormalizedHostUrl, token: &str) -> ProbeO
     match timeout(PROBE_TIMEOUT, authenticate(target, token.trim())).await {
         Ok(Ok(mut session)) => {
             outcome.read_only = Some(session.read_only);
-            outcome.headless = session.headless;
+            outcome.headless = Some(session.headless);
             let _ = session.socket.close(None).await;
             outcome
         }
@@ -214,7 +215,7 @@ pub async fn probe_with_token(target: &NormalizedHostUrl, token: &str) -> ProbeO
             read_only: None,
             error: Some(reason),
             presented_fingerprint: None,
-            headless: false,
+            headless: None,
         },
         Err(_) => ProbeOutcome {
             health: RemoteHostHealth::Offline,
@@ -223,7 +224,7 @@ pub async fn probe_with_token(target: &NormalizedHostUrl, token: &str) -> ProbeO
             read_only: None,
             error: Some(TIMEOUT_MESSAGE.into()),
             presented_fingerprint: None,
-            headless: false,
+            headless: None,
         },
     }
 }
@@ -494,7 +495,7 @@ impl ProbeOutcome {
             read_only: None,
             error: Some(error),
             presented_fingerprint: None,
-            headless: false,
+            headless: None,
         }
     }
 }

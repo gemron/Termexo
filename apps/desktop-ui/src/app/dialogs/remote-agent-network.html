@@ -1,6 +1,11 @@
 @let network = status();
 @let active = network.mode !== 'off';
-@let error = failed() ? 'connection' : network.error;
+@let error =
+  failed()
+    ? 'connection'
+    : network.error === 'localProxy' && expanded() && mode() === 'direct'
+      ? null
+      : network.error;
 @if (active) {
   <div class="network-row">
     <div class="summary" role="status">
@@ -41,10 +46,24 @@
       {{ 'remoteHosts.network.title' | t }}
       <app-icon [name]="expanded() ? 'chevron-up' : 'chevron-down'" [size]="12" />
     </button>
-    @if (!expanded()) {
+    @if (!expanded() && !open()) {
+      <button
+        type="button"
+        class="secondary action"
+        data-testid="network-quick"
+        [title]="'remoteHosts.network.notice' | t"
+        [disabled]="pending()"
+        (click)="change('direct')"
+      >
+        {{ (pending() ? 'remoteHosts.network.connecting' : 'remoteHosts.network.quick') | t }}
+      </button>
+    } @else if (!expanded()) {
       <span>{{ 'remoteHosts.network.audience' | t }}</span>
     }
   </div>
+  @if (!open() && !expanded()) {
+    <p>{{ 'remoteHosts.network.quickHint' | t }}</p>
+  }
   @if (expanded()) {
     <p>{{ 'remoteHosts.network.notice' | t }} {{ 'remoteHosts.network.scope' | t }}</p>
     <div class="network-row controls">
@@ -83,7 +102,7 @@
         [disabled]="pending() || (mode() === 'proxy' && !validPort())"
         (click)="change(mode())"
       >
-        {{ 'remoteHosts.network.start' | t }}
+        {{ (open() ? 'remoteHosts.network.start' : 'remoteHosts.network.quick') | t }}
       </button>
     </div>
   }

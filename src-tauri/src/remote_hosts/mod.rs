@@ -4,6 +4,7 @@ mod loopback;
 pub mod network;
 mod packages;
 pub mod probe;
+pub mod setup;
 pub mod store;
 pub mod transfer;
 pub mod window;
@@ -31,6 +32,7 @@ const HOST_ID_RANDOM_BYTES: usize = 12;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteHostStatus {
+    pub headless: Option<bool>,
     pub network: Option<network::NetworkStatus>,
     pub host_id: String,
     pub health: RemoteHostHealth,
@@ -70,6 +72,7 @@ struct ManagerState {
 }
 
 pub struct RemoteHostManager {
+    setup: setup::Sessions,
     app: AppHandle,
     state: Mutex<ManagerState>,
     transfers: Mutex<HashMap<String, tokio_util::sync::CancellationToken>>,
@@ -83,6 +86,7 @@ impl RemoteHostManager {
             .map(|host| (host.id.clone(), initial_status(&host.id)))
             .collect();
         Arc::new(Self {
+            setup: Default::default(),
             app,
             state: Mutex::new(ManagerState {
                 hosts,
@@ -403,8 +407,12 @@ impl RemoteHostManager {
         }
         let bridge = if normalized.fingerprint.is_some() {
             Some(
-                loopback::WindowBridge::start(self.app.clone(), normalized, outcome.headless)
-                    .await?,
+                loopback::WindowBridge::start(
+                    self.app.clone(),
+                    normalized,
+                    outcome.headless == Some(true),
+                )
+                .await?,
             )
         } else {
             None
@@ -427,7 +435,7 @@ impl RemoteHostManager {
         if window::focus_if_open(&self.app, host_id)? {
             return Ok(self.build_snapshot(&state));
         }
-        let network_id = (outcome.headless
+        let network_id = (outcome.headless == Some(true)
             && outcome.read_only == Some(false)
             && host.url.starts_with("https://"))
         .then(|| random_base64url(18))
@@ -469,11 +477,22 @@ impl RemoteHostManager {
     pub async fn close_host(&self, host_id: &str) -> Result<RemoteHostsSnapshot, String> {
         self.state.lock().await.network_windows.remove(host_id);
         window::close_window(&self.app, host_id)?;
+        self.wait_for_window_removal(host_id).await;
         let state = self.state.lock().await;
         let snapshot = self.build_snapshot(&state);
         drop(state);
         self.emit_snapshot(&snapshot);
         Ok(snapshot)
+    }
+
+    async fn wait_for_window_removal(&self, host_id: &str) {
+        // Tauri queues the close. Don't send the old "open" snapshot back after Destroyed.
+        for _ in 0..30 {
+            if !window::is_window_open(&self.app, host_id) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
     }
 
     async fn resolve_probe_inputs(
@@ -567,6 +586,9 @@ impl RemoteHostManager {
             }
         }
         if let Some(status) = state.statuses.get_mut(host_id) {
+            if outcome.headless.is_some() || status.version != outcome.version {
+                status.headless = outcome.headless;
+            }
             status.health = outcome.health;
             status.version = outcome.version;
             status.latency_ms = outcome.latency_ms;
@@ -584,6 +606,11 @@ impl RemoteHostManager {
         if state.network_windows.get(host_id).map(|w| w.id.as_str()) == window_id {
             state.network_windows.remove(host_id);
         }
+        // Stop forwarding immediately, then let Tauri retire the window before publishing
+        // the updated card. This also covers closing via the native title bar.
+        drop(state);
+        self.wait_for_window_removal(host_id).await;
+        let mut state = self.state.lock().await;
         if let Some(entry) = state.hosts.iter_mut().find(|item| item.id == host_id) {
             entry.last_connected_at = Some(now_millis());
             let _ = store::store_hosts(&self.app.state::<WorkspaceDatabase>(), &state.hosts);
@@ -626,6 +653,7 @@ impl RemoteHostManager {
 
 fn initial_status(host_id: &str) -> RemoteHostStatus {
     RemoteHostStatus {
+        headless: None,
         network: None,
         host_id: host_id.to_string(),
         health: RemoteHostHealth::Unknown,

@@ -11,6 +11,7 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import { RemoteAgentInstallComponent } from './remote-agent-install';
+import { RemoteServerSetupComponent } from './remote-server-setup';
 import { RemoteAgentNetworkComponent } from './remote-agent-network';
 
 import { I18nService } from '../core/i18n/i18n.service';
@@ -23,6 +24,9 @@ import {
   RemoteHost,
   RemoteHostHealth,
   RemoteHostStatus,
+  routerAddress,
+  supportsAgentSharing,
+  ServerSetupReply,
 } from '../core/models/remote-host.models';
 import { writeClipboardText } from '../core/services/clipboard-text';
 import { RemoteHostsService } from '../core/services/remote-hosts.service';
@@ -49,13 +53,14 @@ const HOST_COLORS: readonly string[] = [
     TranslatePipe,
     RemoteAgentInstallComponent,
     RemoteAgentNetworkComponent,
+    RemoteServerSetupComponent,
   ],
   template: `
-    <div class="backdrop modal modal-open" (mousedown)="cancelled.emit()">
+    <div class="backdrop modal modal-open" (mousedown)="dismiss()">
       <section
         class="dialog remote-hosts-dialog modal-box"
         appModal
-        (dismissModal)="cancelled.emit()"
+        (dismissModal)="dismiss()"
         role="dialog"
         aria-modal="true"
         aria-labelledby="remote-hosts-title"
@@ -65,15 +70,19 @@ const HOST_COLORS: readonly string[] = [
           <div>
             <h2 id="remote-hosts-title">
               {{
-                (editorOpen()
-                  ? editingHostId()
-                    ? 'remoteHosts.editTitle'
-                    : 'remoteHosts.addTitle'
-                  : 'remoteHosts.title'
+                (setupAddress() !== null
+                  ? 'setup.title'
+                  : editorOpen()
+                    ? editingHostId()
+                      ? 'remoteHosts.editTitle'
+                      : 'remoteHosts.addTitle'
+                    : 'remoteHosts.title'
                 ) | t
               }}
             </h2>
-            @if (!editorOpen()) {
+            @if (setupAddress() !== null) {
+              <p>{{ 'setup.subtitle' | t }}</p>
+            } @else if (!editorOpen()) {
               <p>{{ 'remoteHosts.subtitle' | t }}</p>
             }
           </div>
@@ -82,13 +91,14 @@ const HOST_COLORS: readonly string[] = [
             class="btn btn-square btn-ghost btn-sm"
             [title]="'common.close' | t"
             [attr.aria-label]="'common.close' | t"
-            (click)="cancelled.emit()"
+            [disabled]="settingUp()"
+            (click)="dismiss()"
           >
             <app-icon name="x" [size]="15" />
           </button>
         </header>
 
-        <div class="toolbar" [hidden]="editorOpen()">
+        <div class="toolbar" [hidden]="editorOpen() || setupAddress() !== null">
           <div class="search-box">
             <app-icon name="search" [size]="14" />
             <input
@@ -126,6 +136,15 @@ const HOST_COLORS: readonly string[] = [
             </button>
             <button
               type="button"
+              class="secondary"
+              data-testid="setup-ssh"
+              (click)="beginSetup('')"
+            >
+              <app-icon name="shield" [size]="13" />
+              {{ 'setup.entry' | t }}
+            </button>
+            <button
+              type="button"
               class="primary"
               data-testid="remote-hosts-add"
               (click)="startCreate()"
@@ -143,7 +162,14 @@ const HOST_COLORS: readonly string[] = [
           <div class="dialog-banner notice">{{ notice }}</div>
         }
 
-        @if (editorOpen()) {
+        @if (setupAddress() !== null) {
+          <app-remote-server-setup
+            [initialAddress]="setupAddress() ?? ''"
+            (working)="settingUp.set($event)"
+            (back)="dismiss()"
+            (completed)="finishSetup($event)"
+          />
+        } @else if (editorOpen()) {
           <form class="editor-panel" (ngSubmit)="saveEditor()">
             <div class="editor-grid">
               <label class="full">
@@ -306,7 +332,7 @@ const HOST_COLORS: readonly string[] = [
           </form>
         }
 
-        <div class="host-scroll" [hidden]="editorOpen()">
+        <div class="host-scroll" [hidden]="editorOpen() || setupAddress() !== null">
           @if (remoteHosts.loading() && remoteHosts.hosts().length === 0) {
             <p class="empty-state" role="status">{{ 'remoteHosts.statusProbing' | t }}</p>
           } @else if (filteredHosts().length === 0) {
@@ -407,6 +433,23 @@ const HOST_COLORS: readonly string[] = [
                 </div>
 
                 <div class="host-actions">
+                  @if (
+                    !status?.open &&
+                      !job?.progress &&
+                      status?.headless !== false &&
+                      (status?.health !== 'online' || !shareable(status?.version ?? null)) &&
+                      routerAddress(host);
+                    as ip
+                  ) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      data-testid="setup-host"
+                      (click)="beginSetup(ip)"
+                    >
+                      {{ 'setup.entry' | t }}
+                    </button>
+                  }
                   <button
                     type="button"
                     class="primary"
@@ -499,8 +542,36 @@ const HOST_COLORS: readonly string[] = [
                     </button>
                   </div>
                 </div>
-                @if (status?.open && status?.network && !host.readOnly && host.url.startsWith('https://')) {
-                  <app-remote-agent-network class="host-detail" [host]="host" [status]="status.network" />
+                @if (
+                  status &&
+                  !host.readOnly &&
+                  host.url.startsWith('https://') &&
+                  status.headless !== false
+                ) {
+                  @if (
+                    (status.open &&
+                      status.network &&
+                      (!status.version ||
+                        shareable(status.version) ||
+                        status.network.mode !== 'off')) ||
+                    (!status.open &&
+                      !status.network &&
+                      status.health === 'online' &&
+                      shareable(status.version))
+                  ) {
+                    <app-remote-agent-network
+                      class="host-detail"
+                      [host]="host"
+                      [open]="status.open"
+                      [status]="status.network ?? off"
+                    />
+                  } @else if (
+                    status.health === 'online' && status.version && !shareable(status.version)
+                  ) {
+                    <p class="host-detail host-warning" data-testid="remote-host-upgrade">
+                      {{ 'remoteHosts.network.version' | t }}
+                    </p>
+                  }
                 }
                 @if (reviewingThis && review) {
                   <section class="host-detail trust" data-testid="remote-certificate-review">
@@ -559,7 +630,7 @@ const HOST_COLORS: readonly string[] = [
           }
         </div>
 
-        <div class="dialog-footer" [hidden]="editorOpen()">
+        <div class="dialog-footer" [hidden]="editorOpen() || setupAddress() !== null">
           <span>
             {{
               'remoteHosts.summary'
@@ -588,7 +659,38 @@ export class RemoteHostsDialogComponent {
 
   readonly cancelled = output<void>();
 
+  protected readonly setupAddress = signal<string | null>(null);
+  protected readonly settingUp = signal(false);
+
+  protected beginSetup(address: string): void {
+    this.bannerError.set(null);
+    this.bannerNotice.set(null);
+    this.reviewing.set(null);
+    this.setupAddress.set(address);
+  }
+
+  protected dismiss(): void {
+    if (this.settingUp()) return;
+    if (this.setupAddress() !== null) this.setupAddress.set(null);
+    else this.cancelled.emit();
+  }
+
+  protected async finishSetup(
+    reply: Extract<ServerSetupReply, { stage: 'complete' }>,
+  ): Promise<void> {
+    this.settingUp.set(false);
+    this.setupAddress.set(null);
+    this.searchQuery.set('');
+    this.selectedGroup.set('');
+    this.bannerNotice.set(this.i18n.t('setup.done') + (reply.backup ? ' · ' + reply.backup : ''));
+    const host = reply.snapshot.hosts.find((h) => h.id === reply.hostId);
+    if (host) await this.openHost(host);
+  }
+
   protected readonly colors = HOST_COLORS;
+  protected readonly shareable = supportsAgentSharing;
+  protected readonly routerAddress = routerAddress;
+  protected readonly off = { mode: 'off', port: null, connecting: false, error: null } as const;
   protected readonly formatFingerprint = formatFingerprint;
   // Keep groups of eight complete bytes together, even in a narrow dialog.
   protected fingerprintGroups(pin: string): string[] {

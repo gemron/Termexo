@@ -117,7 +117,7 @@ After that, try a project task:
 
 > Use Termexo MCP to create a Claude Code task in the current project titled “Map the project.” Use its configured default model. Read the project and explain its main folders, how to run it, and its test entry points without changing files. Start the task, inspect the terminal to confirm the prompt was submitted, and summarize the actual output.
 
-Existing-terminal interaction works with all eight agents. New Task Board runs can use Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Kimi Code CLI, or Amp CLI. Start Antigravity in the workbench first, then operate its terminal through MCP. The terminal creation tool creates a Shell.
+Existing-terminal interaction and new Task Board runs work with all eight agents (Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI, and Amp CLI). The terminal creation tool creates a Shell.
 
 “Sent” and “started” do not mean “finished.” Continue reading output and task status, and check code changes and test results as the task requires. MCP is off by default and available only on the host PC; phone remote access is a separate feature, and the agent's own tool approvals still apply.
 
@@ -166,7 +166,9 @@ For a host that cannot reach the package registry, choose **Install Agent** to d
 Codex CLI or Claude Code package on this computer or send a trusted offline package over HTTPS.
 The host runs the CLI under its own service account and needs its own credentials and API access.
 
-If the server cannot reach a model endpoint, open its HTTPS workbench, then choose **Share this computer’s network** on the desktop host card. Use a direct connection or a local HTTP proxy. Sharing applies to newly started Agents on that server that honor proxy environment variables. Closing the remote window or disconnecting ends forwarding.
+On the desktop, **Remote hosts → SSH setup** can install, upgrade and pair Termexo Server on ARM64 or x64 iStoreOS and OpenWrt routers on your LAN. The wizard supports the standard procd layout and root password authentication.
+
+Choose **Open & share** on a verified HTTPS host to share this computer’s direct connection, or expand **Share this computer’s network** to select a local HTTP proxy. Sharing applies to newly started Agents on that server that honor proxy environment variables. Closing the remote window or disconnecting ends forwarding.
 
 See the [deployment guide](docs/headless.md), [systemd unit](deploy/systemd/termexo-server.service)
 and [OpenWrt init script](deploy/openwrt/termexo).
@@ -327,7 +329,7 @@ Set `TERMEXO_PI_PATH` to override the executable. Session discovery respects `PI
 | Account management       | Manage multiple isolated Claude and ChatGPT/Codex logins, defaults, authentication status, and launch-time choice  |
 | Managed CLI lifecycle    | Pick an agent to install or check for updates. Termexo chooses the installer, verifies the result, and offers recovery steps; version selection and logs stay in advanced options |
 | Allowance visibility     | Show reported quota where supported, including Grok Build's exhausted free allowance; unknown percentages remain unavailable |
-| Task board               | Organise projects and tasks with priorities and acceptance criteria, run one as a Claude/Codex/OpenCode/Pi/Grok Build/Kimi/Amp terminal, and track it from todo through executing, completed, and verified |
+| Task board               | Organise projects and tasks with priorities and acceptance criteria, run one as a Claude/Codex/OpenCode/Pi/Grok Build/Antigravity/Kimi/Amp terminal, and track it from todo through executing, completed, and verified |
 | Prompt assets            | Recover live per-terminal drafts; search, favorite, pin, delete, and reuse submitted prompts                       |
 | Session handoff          | Build redacted, token-budgeted Git/task packages; import/export documents and continue in another Agent            |
 | Git graph and diff | Follow a session or open another repository, compare branches, inspect unified or split diffs and send Git tasks to an agent. |

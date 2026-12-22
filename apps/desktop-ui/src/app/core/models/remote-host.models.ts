@@ -26,6 +26,28 @@ export interface RemoteHost {
 
 export type AgentNetworkMode = 'off' | 'direct' | 'proxy';
 
+export type ServerSetupRequest =
+  | { action: 'identify'; ip: string; port: number }
+  | { action: 'inspect'; id: string; fingerprint: string; password: string }
+  | { action: 'apply'; id: string; createProject: boolean }
+  | { action: 'cancel'; id: string };
+
+export type ServerSetupReply =
+  | { stage: 'key'; id: string; fingerprint: string; known: boolean }
+  | {
+      stage: 'plan';
+      id: string;
+      arch: string;
+      version: string | null;
+      targetVersion: string;
+      operation: 'install' | 'upgrade' | 'pair';
+      freeMib: number;
+      project: 'ready' | 'missing' | 'blocked';
+      busy: boolean;
+    }
+  | { stage: 'complete'; hostId: string; snapshot: RemoteHostsSnapshot; backup: string | null }
+  | { stage: 'cancelled' };
+
 export interface AgentNetworkStatus {
   mode: AgentNetworkMode;
   port: number | null;
@@ -34,6 +56,8 @@ export interface AgentNetworkStatus {
 }
 
 export interface RemoteHostStatus {
+  /** Older servers only identify themselves after the authenticated handshake. */
+  headless?: boolean | null;
   /** Only available for an open, controllable HTTPS Termexo Server window. */
   network?: AgentNetworkStatus | null;
   hostId: string;
@@ -44,6 +68,25 @@ export interface RemoteHostStatus {
   error: string | null;
   presentedFingerprint?: string | null;
   open: boolean;
+}
+
+export function supportsAgentSharing(version: string | null): boolean {
+  const parts = /^v?(\d+)\.(\d+)(?:\.\d+)?(?:\+.*)?$/.exec(version ?? '');
+  return !!parts && (Number(parts[1]) > 0 || Number(parts[2]) >= 27);
+}
+
+export function isRouterAddress(ip: string): boolean {
+  const parts = ip.split('.');
+  if (parts.length !== 4 || parts.some((x) => !/^(0|[1-9]\d{0,2})$/.test(x) || Number(x) > 255))
+    return false;
+  const [a, b] = parts.map(Number);
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
+export function routerAddress(host: RemoteHost): string | null {
+  if (host.kind !== 'lan' || host.readOnly || !host.url.startsWith('https://')) return null;
+  const ip = /^https:\/\/([\d.]+):7420\/?$/.exec(host.url)?.[1];
+  return ip && isRouterAddress(ip) ? ip : null;
 }
 
 export interface RemoteHostsSnapshot {

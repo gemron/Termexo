@@ -99,6 +99,18 @@ pub async fn cancel_remote_agent_install(
 }
 
 #[tauri::command]
+pub async fn remote_host_setup(
+    window: tauri::WebviewWindow,
+    request: crate::remote_hosts::setup::Request,
+    manager: State<'_, Arc<RemoteHostManager>>,
+) -> Result<crate::remote_hosts::setup::Reply, &'static str> {
+    if window.label() != "main" {
+        return Err("desktop");
+    }
+    manager.setup_server(request).await
+}
+
+#[tauri::command]
 pub async fn set_remote_agent_network(
     window: tauri::WebviewWindow,
     request: crate::remote_hosts::network::NetworkRequest,

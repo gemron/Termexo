@@ -117,7 +117,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 > 请通过 Termexo MCP，在当前项目创建一个 Claude Code 任务，标题是“梳理项目结构”。使用已配置的默认模型，先只阅读项目，说明主要目录、运行方法和测试入口，不修改文件。启动后查看终端，确认提示词已提交，再把实际输出整理给我。
 
-已有终端的交互支持上述八种 Agent。新建任务时可选 Claude Code、Codex、OpenCode、Pi Agent、Grok Build、Kimi Code CLI 和 Amp CLI。Antigravity 请先在工作台中启动，再通过 MCP 操作它的终端。普通终端创建工具创建的是 Shell。
+已有终端的交互和新建任务均支持上述八种 Agent（Claude Code、Codex、OpenCode、Pi Agent、Grok Build、Antigravity、Kimi Code CLI 和 Amp CLI）。普通终端创建工具创建的是 Shell。
 
 “已发送”和“已启动”都不代表任务完成，要继续读取输出、查看任务状态，并按任务需要检查代码和测试结果。MCP 默认关闭，仅供本机使用；它与手机远程访问独立，Agent 自身的工具审批仍生效。
 
@@ -157,7 +157,9 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 在桌面端「更多工具 → 远程主机」中核对自签名证书指纹后可直接打开工作台。远端无法访问软件仓库时，使用「安装 Agent」从本机下载匹配远端平台的 Codex CLI 或 Claude Code 官方包，也可选择可信的本地离线包，通过 HTTPS 传输并安装。远端需自行配置登录凭据和 API 访问。
 
-如果远端 Agent 无法直接访问模型服务，打开 HTTPS 工作台后，在桌面端「远程主机」的对应卡片中选择「共享本机网络」。可使用本机直连或本机 HTTP 代理。共享只影响该服务器新启动且支持代理环境变量的 Agent，断线或关闭远程窗口即停止转发。[使用方法与限制](docs/headless.md#为远程-agent-共享本机网络)
+在桌面端「远程主机 → SSH 配置」可以为局域网内的 ARM64 或 x64 iStoreOS / OpenWrt 设备[安装、升级和配对 Termexo Server](docs/headless.md#桌面端-ssh-配置)。
+
+远端 Agent 需要借用本机网络时，在 HTTPS 主机卡片点「打开并共享」即可使用本机直连，也可展开「共享本机网络」选择本机 HTTP 代理。共享只影响该服务器新启动且支持代理环境变量的 Agent，断线或关闭远程窗口即停止转发。[使用方法与限制](docs/headless.md#为远程-agent-共享本机网络)
 
 ## 最新版本
 
@@ -305,7 +307,7 @@ Termexo 将扩展写入自己的运行时目录，以 `--extension` 注入每个
 | 多账号管理         | 管理多个隔离 Claude 与 ChatGPT/Codex 登录、默认账号、认证状态和启动时选择         |
 | CLI 生命周期管理   | 选择 Agent 后一键安装或检查更新，自动选择安装方式、验证结果；缺少运行环境和下载失败时提供下一步指引，指定版本与日志收进高级选项 |
 | 余量查询           | 显示支持的供应商报告的额度，包括 Grok Build 免费额度已用尽状态；未知百分比保持不可用 |
-| 任务看板           | 按项目管理任务，带优先级与验收标准；可将一条任务跑成 Claude/Codex/OpenCode/Pi/Grok Build/Kimi/Amp 终端，并从待办跟踪到执行中、已完成、已验收 |
+| 任务看板           | 按项目管理任务，带优先级与验收标准；可将一条任务跑成 Claude/Codex/OpenCode/Pi/Grok Build/Antigravity/Kimi/Amp 终端，并从待办跟踪到执行中、已完成、已验收 |
 | 提示词资产         | 按终端恢复实时草稿；搜索、收藏、置顶、删除和复用已提交提示词                     |
 | 会话交接           | 生成带脱敏和 Token 预算的 Git/任务包；导入导出文档并交给另一个 Agent 继续         |
 | Git Graph 与 Diff | 查看会话改动或切换仓库，浏览提交图谱、分支对比和单栏或双栏 Diff，确认后可交给 AI 执行 Git 任务 |

@@ -142,6 +142,7 @@ async fn attach_no_cache(mut response: Response) -> Response {
 #[serde(rename_all = "camelCase")]
 struct HealthResponse {
     version: String,
+    headless: bool,
 }
 
 /// Unauthenticated on purpose: it only reports the version, and a client needs it to tell a
@@ -149,6 +150,7 @@ struct HealthResponse {
 async fn health(State(context): State<Arc<ServerContext>>) -> Json<HealthResponse> {
     Json(HealthResponse {
         version: context.version.clone(),
+        headless: cfg!(not(feature = "desktop")),
     })
 }
 

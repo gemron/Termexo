@@ -19,6 +19,7 @@ export class RemoteAgentNetworkComponent {
   private readonly remote = inject(RemoteHostsService);
   readonly host = input.required<RemoteHost>();
   readonly status = input.required<AgentNetworkStatus>();
+  readonly open = input(true);
 
   protected readonly expanded = signal(false);
   protected readonly mode = signal<'direct' | 'proxy'>('direct');
@@ -38,6 +39,7 @@ export class RemoteAgentNetworkComponent {
         this.host(),
         mode,
         mode === 'proxy' ? Number(this.port()) : undefined,
+        !this.open(),
       );
       this.expanded.set(mode !== 'off');
     } catch {

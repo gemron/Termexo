@@ -17,6 +17,8 @@ import {
   RemoteHostsSnapshot,
   RemoteHostStatus,
   SaveRemoteHostRequest,
+  ServerSetupReply,
+  ServerSetupRequest,
 } from '../models/remote-host.models';
 import { createId } from '../models/identifiers';
 import { invoke, listen } from './backend-bridge';
@@ -170,11 +172,44 @@ export class RemoteHostsService {
     return snapshot;
   }
 
-  async setAgentNetwork(host: RemoteHost, mode: AgentNetworkMode, port?: number): Promise<void> {
+  async setupServer(request: ServerSetupRequest): Promise<ServerSetupReply> {
+    if (!isTauriRuntime()) throw new Error('desktop');
+    const reply = await invoke<ServerSetupReply>('remote_host_setup', { request });
+    if (reply.stage === 'complete') this.applySnapshot(reply.snapshot);
+    return reply;
+  }
+
+  async setAgentNetwork(
+    host: RemoteHost,
+    mode: AgentNetworkMode,
+    port?: number,
+    open = false,
+  ): Promise<void> {
     this.requireDesktop();
+    if (open && mode !== 'off') {
+      const snapshot = await this.openHost(host.id);
+      if (
+        !snapshot.statuses.find((s) => s.hostId === host.id)?.network ||
+        !snapshot.hosts.some(
+          (h) =>
+            h.id === host.id &&
+            h.url === host.url &&
+            !h.readOnly &&
+            h.certificateFingerprint === host.certificateFingerprint,
+        )
+      ) {
+        throw new Error(this.i18n.t('remoteHosts.network.error.window'));
+      }
+    }
     const previous = this.statusMap().get(host.id)?.network;
     const snapshot = await invoke<RemoteHostsSnapshot>('set_remote_agent_network', {
-      request: { hostId: host.id, url: host.url, mode, port: mode === 'proxy' ? port : null },
+      request: {
+        hostId: host.id,
+        url: host.url,
+        mode,
+        port: mode === 'proxy' ? port : null,
+        ...(open && mode !== 'off' ? { waitForWindow: true } : {}),
+      },
     });
     // A quick connection failure can reach the event listener before the initial
     // "connecting" reply. Never replace the more recent state with that reply.

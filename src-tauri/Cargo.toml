@@ -9,6 +9,7 @@ rust-version = "1.88"
 [features]
 default = ["desktop"]
 desktop = [
+    "dep:russh",
     "dep:arboard",
     "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-clipboard-manager",
     "dep:tauri-plugin-dialog", "dep:tauri-plugin-notification",
@@ -61,6 +62,7 @@ reqwest = { version = "0.13.4", default-features = false, features = [
     "socks",
 ] }
 rusqlite = { version = "0.40.1", features = ["bundled"] }
+russh = { version = "0.61.2", optional = true, default-features = false, features = ["aws-lc-rs", "rsa"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

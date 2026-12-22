@@ -188,11 +188,191 @@ describe('Remote host connection and package delivery', () => {
     expect(find('network-expand')).toBeTruthy();
   });
 
-  it('never offers sharing for a closed host, viewer, HTTP host or unsupported workbench', async () => {
+  it('opens a closed server before sharing and only on an explicit click', async () => {
+    const network = { mode: 'off', port: null, connecting: false, error: null } as const;
+    await render();
+    expect(find('network-quick')).toBeTruthy();
+    expect(native.invoke).not.toHaveBeenCalledWith('set_remote_agent_network', expect.anything());
+    snapshot = { hosts: [host], statuses: [{ ...status, open: true, network, headless: true }] };
+    await click('network-quick');
+    expect(native.invoke).toHaveBeenCalledWith('open_remote_host', { hostId: host.id });
+    expect(native.invoke).toHaveBeenCalledWith('set_remote_agent_network', {
+      request: { hostId: host.id, url: host.url, port: null, mode: 'direct', waitForWindow: true },
+    });
+  });
+
+  it('opens with the selected local proxy without starting a direct connection first', async () => {
+    await render();
+    await click('network-expand');
+    await click('network-proxy');
+    const port = find('network-port') as HTMLInputElement;
+    port.value = '8123';
+    port.dispatchEvent(new Event('input'));
+    component.detectChanges();
+    const network = { mode: 'off', port: null, connecting: false, error: null } as const;
+    snapshot = { hosts: [host], statuses: [{ ...status, open: true, network }] };
+    await click('network-start');
+    expect(
+      native.invoke.mock.calls.filter(([name]) => name === 'set_remote_agent_network'),
+    ).toEqual([
+      [
+        'set_remote_agent_network',
+        {
+          request: {
+            hostId: host.id,
+            url: host.url,
+            mode: 'proxy',
+            port: 8123,
+            waitForWindow: true,
+          },
+        },
+      ],
+    ]);
+  });
+
+  it('does not share when the server identity changes during open', async () => {
+    await render();
+    snapshot = {
+      hosts: [{ ...host, certificateFingerprint: pin }],
+      statuses: [
+        {
+          ...status,
+          open: true,
+          network: { mode: 'off', port: null, connecting: false, error: null },
+        },
+      ],
+    };
+    await click('network-quick');
+    expect(native.invoke).not.toHaveBeenCalledWith('set_remote_agent_network', expect.anything());
+  });
+
+  it('verifies a new SSH key before inspection and pairs without enabling sharing', async () => {
+    const router = { ...host, url: 'https://192.168.1.1:7420/' };
+    snapshot = { hosts: [router], statuses: [{ ...status, version: '0.21.9' }] };
+    await render();
+    expect(find('network-quick')).toBeNull();
+    await click('setup-host');
+    expect((find('setup-ip') as HTMLInputElement).value).toBe('192.168.1.1');
+    const id = 'test-session',
+      fingerprint = 'SHA256:sample';
+    native.invoke.mockResolvedValueOnce({ stage: 'key', id, fingerprint, known: false });
+    await click('setup-identify');
+    expect(native.invoke).toHaveBeenCalledWith('remote_host_setup', {
+      request: { action: 'identify', ip: '192.168.1.1', port: 22 },
+    });
+    const password = find('setup-password') as HTMLInputElement;
+    password.value = 'fixture';
+    password.dispatchEvent(new Event('input'));
+    component.detectChanges();
+    expect(button('setup-inspect').disabled).toBe(true);
+    await click('setup-check');
+    native.invoke.mockResolvedValueOnce({
+      stage: 'plan',
+      id,
+      arch: 'aarch64',
+      version: '0.21.9',
+      targetVersion: '0.27.0',
+      freeMib: 140,
+      project: 'missing',
+      busy: false,
+      operation: 'upgrade',
+    });
+    await click('setup-inspect');
+    expect(password.value).toBe('');
+    expect(native.invoke).toHaveBeenCalledWith('remote_host_setup', {
+      request: { action: 'inspect', id, fingerprint, password: 'fixture' },
+    });
+    expect((find('setup-project') as HTMLInputElement).checked).toBe(true);
+    await click('setup-project');
+    native.invoke.mockResolvedValueOnce({
+      stage: 'complete',
+      hostId: host.id,
+      snapshot,
+      backup: '/opt/termexo/backup-test',
+    });
+    await click('setup-apply');
+    expect(native.invoke).toHaveBeenCalledWith('remote_host_setup', {
+      request: { action: 'apply', id, createProject: false },
+    });
+    expect(native.invoke).toHaveBeenCalledWith('open_remote_host', { hostId: host.id });
+    expect(native.invoke).not.toHaveBeenCalledWith('set_remote_agent_network', expect.anything());
+    expect(component.nativeElement.textContent).toContain('/opt/termexo/backup-test');
+  });
+
+  it('blocks public IPs and allows retrying a failed SSH connection', async () => {
+    await render();
+    await click('setup-ssh');
+    const ip = find('setup-ip') as HTMLInputElement;
+    ip.value = '8.8.8.8';
+    ip.dispatchEvent(new Event('input'));
+    component.detectChanges();
+    await click('setup-identify');
+    expect(native.invoke).not.toHaveBeenCalledWith('remote_host_setup', expect.anything());
+    ip.value = '192.168.1.1';
+    ip.dispatchEvent(new Event('input'));
+    component.detectChanges();
+    native.invoke.mockRejectedValueOnce('changed');
+    await click('setup-identify');
+    expect(component.nativeElement.querySelector('[role="alert"]').textContent).toContain(
+      'known_hosts',
+    );
+    expect(find('setup-password')).toBeNull();
+    native.invoke.mockResolvedValueOnce({
+      stage: 'key',
+      id: 'retry',
+      known: true,
+      fingerprint: 'SHA256:test',
+    });
+    await click('setup-identify');
+    expect(find('setup-password')).toBeTruthy();
+    expect(find('setup-check')).toBeNull();
+  });
+
+  it('blocks upgrade when remote server is busy or low on space, and cancels on destroy', async () => {
+    await render();
+    await click('setup-ssh');
+    const ip = find('setup-ip') as HTMLInputElement;
+    ip.value = '192.168.1.1';
+    ip.dispatchEvent(new Event('input'));
+    component.detectChanges();
+    native.invoke.mockResolvedValueOnce({
+      stage: 'key',
+      id: 'sess-block',
+      known: true,
+      fingerprint: 'SHA256:test',
+    });
+    await click('setup-identify');
+    const password = find('setup-password') as HTMLInputElement;
+    password.value = 'fixture';
+    password.dispatchEvent(new Event('input'));
+    component.detectChanges();
+    native.invoke.mockResolvedValueOnce({
+      stage: 'plan',
+      id: 'sess-block',
+      arch: 'aarch64',
+      version: '0.21.9',
+      targetVersion: '0.27.0',
+      freeMib: 40,
+      project: 'missing',
+      busy: true,
+      operation: 'upgrade',
+    });
+    await click('setup-inspect');
+    expect(find('setup-apply')).toBeNull();
+    expect(component.nativeElement.textContent).toContain('Stop active terminals');
+    component.destroy();
+    expect(native.invoke).toHaveBeenCalledWith('remote_host_setup', {
+      request: { action: 'cancel', id: 'sess-block' },
+    });
+  });
+
+  it('never offers sharing for a stale window, viewer, HTTP host or unsupported workbench', async () => {
     await render();
     const network = { mode: 'off', connecting: false, port: null, error: null } as const;
     for (const payload of [
       { hosts: [host], statuses: [{ ...status, network }] },
+      { hosts: [host], statuses: [{ ...status, headless: false }] },
+      { hosts: [host], statuses: [{ ...status, version: '0.26.9' }] },
       { hosts: [{ ...host, readOnly: true }], statuses: [{ ...status, open: true, network }] },
       {
         hosts: [{ ...host, url: 'http://example.com/' }],

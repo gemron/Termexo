@@ -26,6 +26,8 @@ pub struct NetworkRequest {
     url: String,
     mode: Mode,
     port: Option<u16>,
+    #[serde(default)]
+    wait_for_window: bool,
 }
 
 #[derive(Default, Debug, Clone, Serialize)]
@@ -70,6 +72,7 @@ struct Job {
     target: store::NormalizedHostUrl,
     token: String,
     upstream: Option<SocketAddr>,
+    wait_for_window: bool,
     stop: CancellationToken,
 }
 
@@ -125,6 +128,7 @@ impl RemoteHostManager {
                 target,
                 token,
                 upstream,
+                wait_for_window: request.wait_for_window,
                 stop: window.stop.clone(),
             };
             let manager = self.clone();
@@ -142,7 +146,7 @@ impl Job {
         tokio::select! {
             biased;
             _ = self.stop.cancelled() => {},
-            result = timeout(Duration::from_secs(25), self.connect()) => {
+            result = timeout(Duration::from_secs(25), self.connect_when_ready()) => {
                 let error = match result {
                     Ok(Ok((proxy, link))) => {
                         if !self.update(&manager, None).await { return; }
@@ -155,7 +159,11 @@ impl Job {
                     Ok(Err(reason)) => reason,
                     Err(_) => "connection",
                 };
-                self.update(&manager, Some(error)).await;
+                if self.update(&manager, Some(error)).await && self.wait_for_window && error != "disconnected" {
+                    if let Some(main) = manager.app.get_webview_window("main") {
+                        let _ = main.set_focus();
+                    }
+                }
             }
         }
     }
@@ -180,6 +188,20 @@ impl Job {
         drop(state);
         manager.emit_snapshot(&snapshot);
         true
+    }
+
+    // The WebView's first authenticated connection may race the native offer.
+    // Retry ONLY that explicit "not registered yet" reply. Never restart a lost lease.
+    async fn connect_when_ready(&self) -> Result<(Proxy, Link<probe::Socket>), &'static str> {
+        if self.wait_for_window {
+            for ms in [200, 400, 800, 1200, 1800, 2400] {
+                match self.connect().await {
+                    Err("window") => tokio::time::sleep(Duration::from_millis(ms)).await,
+                    result => return result,
+                }
+            }
+        }
+        self.connect().await
     }
 
     async fn connect(&self) -> Result<(Proxy, Link<probe::Socket>), &'static str> {
