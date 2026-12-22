@@ -646,7 +646,13 @@ mod tests {
         let database = root.join("data/agentdock.db");
         let grok = root.join("profile/.grok/config.toml");
         let antigravity = root.join("profile/.gemini/config/mcp_config.json");
+        let kimi = root.join("profile/.kimi-code/mcp.json");
         write_atomic(&grok, b"# Keep\n[models]\ndefault='grok-4.5'\n").unwrap();
+        write_atomic(
+            &kimi,
+            b"{\"mcpServers\":{\"mine\":{\"command\":\"kimi-tool.exe\"}}}",
+        )
+        .unwrap();
         write_atomic(
             &antigravity,
             b"{\"mcpServers\":{\"other\":{\"command\":\"user.exe\"}}}",
@@ -663,6 +669,10 @@ mod tests {
             (
                 "GROK_HOME".into(),
                 grok.parent().unwrap().to_string_lossy().into_owned(),
+            ),
+            (
+                "KIMI_CODE_HOME".into(),
+                kimi.parent().unwrap().to_string_lossy().into_owned(),
             ),
         ]);
         let mut claude = make_request("claude");
@@ -684,7 +694,7 @@ mod tests {
             .command
             .unwrap()
             .contains("mcp_servers.termexo-desktop={command="));
-        for agent in ["grok", "antigravity"] {
+        for agent in ["grok", "antigravity", "kimi"] {
             inject(
                 &mut make_request(agent),
                 &mut environment,
@@ -695,6 +705,7 @@ mod tests {
         }
         assert!(fs::read_to_string(&grok).unwrap().contains(SERVER));
         assert!(fs::read_to_string(&antigravity).unwrap().contains(SERVER));
+        assert!(fs::read_to_string(&kimi).unwrap().contains(SERVER));
         remove_global_configs(&database).unwrap();
         assert_eq!(
             fs::read_to_string(&grok).unwrap(),
@@ -704,6 +715,11 @@ mod tests {
         assert_eq!(
             config,
             json!({"mcpServers":{"other":{"command":"user.exe"}}})
+        );
+        let config: Value = serde_json::from_slice(&fs::read(&kimi).unwrap()).unwrap();
+        assert_eq!(
+            config,
+            json!({"mcpServers":{"mine":{"command":"kimi-tool.exe"}}})
         );
         assert!(registrations(&database).unwrap().is_empty());
         fs::remove_dir_all(root).unwrap();

@@ -184,11 +184,7 @@ impl McpManager {
         if !settings.enabled || !settings.auto_connect_agents {
             return Ok(());
         }
-        if !matches!(
-            request.agent_type.as_deref(),
-            Some("claude" | "codex" | "opencode" | "pi" | "grok" | "antigravity" | "amp")
-        ) || request.command.is_none()
-        {
+        if !auto_connects(request.agent_type.as_deref()) || request.command.is_none() {
             return Ok(());
         }
         if !self.ready.load(Ordering::Acquire) {
@@ -408,9 +404,36 @@ async fn action_guard<'a>(
     }
 }
 
+/// Agents whose launches receive the Termexo MCP server automatically.
+/// Keep in sync with the per-agent wiring in `agents::inject`.
+fn auto_connects(agent_type: Option<&str>) -> bool {
+    matches!(
+        agent_type,
+        Some("claude" | "codex" | "opencode" | "pi" | "grok" | "antigravity" | "kimi" | "amp")
+    )
+}
+
 #[cfg(test)]
 mod action_tests {
     use super::*;
+
+    #[test]
+    fn every_documented_agent_auto_connects() {
+        for agent in [
+            "claude",
+            "codex",
+            "opencode",
+            "pi",
+            "grok",
+            "antigravity",
+            "kimi",
+            "amp",
+        ] {
+            assert!(auto_connects(Some(agent)), "{agent} should auto-connect");
+        }
+        assert!(!auto_connects(Some("shell")));
+        assert!(!auto_connects(None));
+    }
 
     #[tokio::test]
     async fn observations_do_not_block_terminal_actions_and_mutations_serialize_with_timeout() {
