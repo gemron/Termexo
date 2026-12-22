@@ -163,9 +163,11 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.27.0 发布说明](docs/releases/v0.27.0.md)
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.28.0 发布说明](docs/releases/v0.28.0.md)
 
-- **共享本机网络**。用桌面端连接 Termexo Server 后，可为远程 Agent 选择本机直连或本机 HTTP 代理。手动开启后对该服务器上新启动的 Agent 生效，关闭远程工作台或断开连接后停止转发。两端均需更新至 v0.27.0。
+- **桌面端 SSH 部署远程服务**。在「更多工具 → 远程主机 → SSH 配置」中核对主机指纹后，可为局域网 ARM64 / x64 OpenWrt 或 iStoreOS 设备一键安装、备份升级并配对 Termexo Server；HTTPS 主机卡片新增「打开并共享」快捷入口。
+- **Windows 版 Codex 自更新自动恢复**。检测到 Codex 终端执行内置更新时自动暂停待发任务，确认进程退出后原位重连原会话；同步加固长提示词的粘贴确认与按键中断守卫。
+- **Agent 兼容性补齐**。修复 Kimi Code CLI 自动连接本地 MCP 的白名单遗漏；任务看板新增 Antigravity 选项并统一八种 Agent 的任务与 MCP 文档口径。
 
 [完整更新记录](CHANGELOG.cn.md)。
 
@@ -508,6 +510,7 @@ flowchart LR
 | V0.24.1 | 桌面端 Codex 终端支持 Ctrl+V 粘贴图片 | [发布说明](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git 仓库切换与 AI 操作、常用操作排序、手机终端按需加载、PixPin 截图粘贴 | [发布说明](docs/releases/v0.25.0.md) |
 | V0.25.2 | 手机终端恢复时修正文字错位，支持手动刷新，可滚动到终端列表末尾 | [发布说明](docs/releases/v0.25.2.md) |
+| V0.28.0 | 桌面端 SSH 部署远程服务、Windows Codex 自更新自动恢复、Kimi MCP 修复与 Antigravity 任务看板 | [发布说明](docs/releases/v0.28.0.md) |
 | V0.27.0 | 通过本机直连或本机 HTTP 代理为远程 Agent 提供网络 | [发布说明](docs/releases/v0.27.0.md) |
 | V0.26.1 | 在桌面端 Agent 终端粘贴文件和文件夹路径 | [发布说明](docs/releases/v0.26.1.md) |
 | V0.26.0 | 固定常用操作、分批或按需恢复终端、多行粘贴后手动发送 | [发布说明](docs/releases/v0.26.0.md) |

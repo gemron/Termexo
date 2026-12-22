@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.28.0
+
+- **Desktop SSH setup for Termexo Server**. Under **More tools → Remote hosts → SSH setup**, verify the SSH host key and install, upgrade with backup, or pair Termexo Server on ARM64 / x64 OpenWrt and iStoreOS routers on your LAN. Verified HTTPS host cards also add an **Open & share** shortcut.
+- **Windows Codex self-update recovery and long-prompt hardening**. Detects in-place Codex updates on Windows desktop, pauses queued startup tasks or handoffs, confirms the process exited cleanly, and relaunches the exact saved Codex session; hardens long-prompt paste verification and user-input interruption guards.
+- **Agent compatibility alignment**. Fixed the missing `kimi` entry in automatic local MCP wiring, added Antigravity to the Task Board, and aligned Task Board and MCP documentation across all eight agents.
+
 ## V0.27.0
 
 - **Share this computer’s network**. Connect to Termexo Server from the desktop app and choose a direct connection or a local HTTP proxy. Once enabled, sharing applies to new agents on that server and stops when you close the workbench or disconnect. Update both ends to v0.27.0.

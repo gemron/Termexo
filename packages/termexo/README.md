@@ -41,7 +41,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For v0.27.0, run `npx termexo@0.27.0`.
+For v0.28.0, run `npx termexo@0.28.0`.
 
 ### GitHub Packages
 
@@ -95,6 +95,12 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.28.0
+
+- **Desktop SSH setup for Termexo Server**. Under **More tools → Remote hosts → SSH setup**, verify the SSH host key and install, upgrade with backup, or pair Termexo Server on ARM64 / x64 OpenWrt and iStoreOS routers on your LAN. Verified HTTPS host cards also add an **Open & share** shortcut.
+- **Windows Codex self-update recovery and long-prompt hardening**. Detects in-place Codex updates on Windows desktop, pauses queued startup tasks or handoffs, confirms clean exit, and relaunches the exact saved Codex session; hardens long-prompt paste verification and interruption guards.
+- **Agent compatibility alignment**. Fixed the missing `kimi` entry in automatic local MCP wiring, added Antigravity to the Task Board, and aligned Task Board and MCP documentation across all eight agents.
 
 ## Version 0.27.0
 
@@ -264,7 +270,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.27.0)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.28.0)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP
@@ -284,10 +290,9 @@ Open an OpenCode terminal in the workbench, then try this from the connected AI:
 
 > Use Termexo MCP to find the running OpenCode terminal in the current workspace. Send hi, submit Enter, and read its reply. If several terminals match, list their names so I can choose.
 
-Existing-terminal interaction works with all eight agent types. Task-board
-execution supports Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Kimi Code CLI and Amp CLI. Start
-Antigravity in the workbench first, then operate its terminal. The terminal
-creation tool creates a Shell. Input delivery and task startup do not mean
+Existing-terminal interaction and Task-board execution work with all eight agent types
+(Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI and Amp CLI).
+The terminal creation tool creates a Shell. Input delivery and task startup do not mean
 completion: keep reading output and task status to check the actual result.
 
 The MCP server is off by default and listens only on localhost, separately
