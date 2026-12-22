@@ -404,6 +404,7 @@ pub fn run() {
             commands::terminal::resize_terminal,
             commands::terminal::set_terminal_palette,
             commands::terminal::close_terminal,
+            commands::terminal::finish_codex_update,
             commands::terminal::read_terminal_scrollback,
             commands::remote::get_remote_access_status,
             commands::remote::update_remote_access_settings,

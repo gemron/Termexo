@@ -3,13 +3,13 @@ use std::mem::size_of;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
 
 use windows::core::{HSTRING, PCWSTR};
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{HANDLE, WAIT_TIMEOUT};
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
     SetInformationJobObject, TerminateJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
-use windows::Win32::System::Threading::{CreateEventW, SetEvent};
+use windows::Win32::System::Threading::{CreateEventW, SetEvent, WaitForSingleObject};
 
 /// The kernel owns the descendant list, including children that detach from the console.
 pub(super) struct ProcessJob {
@@ -17,6 +17,7 @@ pub(super) struct ProcessJob {
     // Keep the named event open until the shell has had a chance to open it, including when
     // PowerShell startup is slower than the parent's assignment to the job.
     start: Option<StartEvent>,
+    codex: bool,
 }
 
 struct StartEvent {
@@ -56,18 +57,61 @@ impl ProcessJob {
         } else {
             None
         };
-        Ok(Self { job, start })
+        Ok(Self {
+            job,
+            start,
+            codex: false,
+        })
     }
 
-    pub(super) fn gate_command(&self, command: &str) -> Option<String> {
+    pub(super) fn gate_command(&mut self, command: &str, codex: bool) -> Option<String> {
+        self.codex = codex;
         self.start.as_ref().map(|start| {
+            // The startup event stays signalled after release. Only the parent PowerShell,
+            // after the foreground Codex process has actually returned successfully, resets
+            // it. Terminal text alone must never authorize replacing a running agent.
+            let run = if codex {
+                format!(
+                    "try {{ {command}; if ($? -and $LASTEXITCODE -eq 0) {{ [void]$termexoPtyStart.Reset() }} }} \
+                     finally {{ $termexoPtyStart.Dispose() }}"
+                )
+            } else {
+                format!("$termexoPtyStart.Dispose(); {command}")
+            };
             format!(
                 "try {{ $termexoPtyStart = [Threading.EventWaitHandle]::OpenExisting('{}'); \
-                 try {{ if (!$termexoPtyStart.WaitOne(15000)) {{ exit 1 }} }} \
-                 finally {{ $termexoPtyStart.Dispose() }} }} catch {{ Write-Error $_; exit 1 }}; {command}",
+                 if (!$termexoPtyStart.WaitOne(15000)) {{ exit 1 }} }} catch {{ Write-Error $_; exit 1 }}; {run}",
                 start.name,
             )
         })
+    }
+
+    pub(super) fn codex_returned(&self) -> bool {
+        // Sessions are published only after release_startup has signalled this event.
+        self.codex
+            && self.start.as_ref().is_some_and(|start| {
+                // SAFETY: the job owns this handle throughout the non-blocking check.
+                unsafe {
+                    WaitForSingleObject(HANDLE(start.event.as_raw_handle()), 0) == WAIT_TIMEOUT
+                }
+            })
+    }
+
+    pub(super) fn note_input(&mut self, data: &[u8]) {
+        if !self.codex_returned() {
+            return;
+        }
+        // xterm may reply to a focus, cursor-position or device query without a
+        // keystroke. Arrows, pasted text and other keys mean the shell is in use.
+        let reply = matches!(data, b"\x1b[I" | b"\x1b[O")
+            || (data.starts_with(b"\x1b[")
+                && matches!(data.last(), Some(b'R' | b'c'))
+                && data[2..data.len() - 1]
+                    .iter()
+                    .all(|c| c.is_ascii_digit() || matches!(c, b';' | b'?' | b'>')));
+        if !reply {
+            self.codex = false;
+        }
     }
 
     pub(super) fn attach(&self, process: RawHandle) -> io::Result<()> {
@@ -116,6 +160,42 @@ mod tests {
     }
 
     #[test]
+    fn codex_update_requires_a_clean_foreground_exit_and_an_untouched_shell() {
+        let temp = tempfile::tempdir().unwrap();
+        let shim = temp.path().join("test codex.cmd");
+        std::fs::write(
+            &shim,
+            "@echo off\r\necho Update ran successfully! Please restart Codex.\r\nexit /b %1\r\n",
+        )
+        .unwrap();
+        for (codex, code) in [(true, 0), (true, 1), (false, 0)] {
+            let mut job = ProcessJob::new(true).unwrap();
+            let command = format!("& '.\\test codex.cmd' {code}");
+            let gated = job.gate_command(&command, codex).unwrap();
+            let shell = Command::new("powershell.exe")
+                .args(["-NoProfile", "-EncodedCommand", &encoded(&gated)])
+                .current_dir(temp.path())
+                .creation_flags(CREATE_NO_WINDOW.0)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            job.attach(shell.as_raw_handle()).unwrap();
+            job.release_startup().unwrap();
+            assert!(!job.codex_returned());
+            let output = shell.wait_with_output().unwrap();
+            assert!(String::from_utf8_lossy(&output.stdout).contains("Please restart Codex."));
+            assert_eq!(job.codex_returned(), codex && code == 0);
+            job.note_input(b"\x1b[I");
+            job.note_input(b"\x1b[24;12R");
+            assert_eq!(job.codex_returned(), codex && code == 0);
+            job.note_input(b"\x1b[A");
+            assert!(!job.codex_returned());
+        }
+    }
+
+    #[test]
     fn dropping_a_terminal_job_stops_its_detached_service_and_mcp_child() {
         let temp = tempfile::tempdir().unwrap();
         let marker = temp.path().join("descendants.txt");
@@ -128,8 +208,8 @@ mod tests {
         let startup = format!(
             "{service} [Diagnostics.Process]::Start($info) | Out-Null; Start-Sleep -Seconds 60"
         );
-        let job = ProcessJob::new(true).unwrap();
-        let gated = job.gate_command(&startup).unwrap();
+        let mut job = ProcessJob::new(true).unwrap();
+        let gated = job.gate_command(&startup, false).unwrap();
         // Test the Windows job and its startup gate independently of ConPTY teardown.
         let mut child = Command::new("powershell.exe")
             .args(["-NoProfile", "-EncodedCommand", &encoded(&gated)])

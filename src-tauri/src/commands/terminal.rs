@@ -105,6 +105,7 @@ pub fn create_terminal(
                     terminal_id: request.terminal_id.clone(),
                     workspace_id: request.workspace_id.clone(),
                     session_id: request.native_session_id.clone(),
+                    require_session: false,
                     profile_id: request.profile_id.clone(),
                     account_profile_id: request.account_profile_id.clone(),
                     mcp_profile_ids: Vec::new(),
@@ -471,6 +472,24 @@ pub fn resize_terminal(
     manager
         .resize(&terminal_id, &viewer_id, cols, rows, claim, &app)
         .map_err(|error| error.to_string())
+}
+
+/// A successful CLI self-update leaves PowerShell running. Only retire that shell after
+/// verifying the original Codex launch has returned. Preserve the tab's Git baseline.
+#[crate::runtime::command(async)]
+pub fn finish_codex_update(
+    terminal_id: String,
+    runtime_revision: u64,
+    manager: State<'_, PtyManager>,
+    watcher: State<'_, RepositoryWatcher>,
+) -> Result<bool, String> {
+    let finished = manager
+        .finish_codex_update(&terminal_id, runtime_revision)
+        .map_err(|error| error.to_string())?;
+    if finished {
+        watcher.release(&terminal_id);
+    }
+    Ok(finished)
 }
 
 #[crate::runtime::command(async)]

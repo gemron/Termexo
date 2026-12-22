@@ -740,6 +740,18 @@
   button {
     flex: 0 0 auto;
   }
+
+  &.codex-update:not(.is-failed) {
+    padding: 6px 11px;
+    border-color: color-mix(in srgb, var(--color-primary) 40%, var(--border));
+    color: var(--text);
+    background: color-mix(in srgb, var(--surface-raised) 94%, var(--color-primary));
+    pointer-events: none;
+
+    app-icon {
+      color: var(--color-primary);
+    }
+  }
 }
 
 footer {
@@ -814,6 +826,24 @@ footer.touch-remote {
   flex-basis: 34px;
   .history-toggle, .screen-refresh { min-height: 33px; }
   .screen-refresh { min-width: 36px; }
+}
+
+@container terminal-panel (max-width: 560px) and (min-height: 221px) {
+  // Use the footer slot so a narrow split still shows the first lines of the update log.
+  .runtime-alert.codex-update {
+    position: static;
+    order: 1;
+    flex: none;
+    min-height: 24px;
+    max-width: none;
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+
+    &, &:not(.is-failed) { padding: 2px 8px; }
+    button { margin-left: auto; }
+    & ~ footer { display: none; }
+  }
 }
 
 @container terminal-panel (max-width: 480px) {

@@ -36,6 +36,8 @@ import { runtimeMode } from '../core/services/tauri-runtime';
 import { type ScreenSyncState, TerminalGatewayService } from '../core/services/terminal-gateway.service';
 import { AccountLoginFeedbackService } from '../core/services/account-login-feedback.service';
 import { AppStateService } from '../core/services/app-state.service';
+import { CodexUpdateDetector } from '../core/models/codex-update';
+import { CodexUpdateService } from '../core/services/codex-update.service';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { IconComponent } from '../shared/icon/icon';
 import { TerminalCompositionAnchor } from './terminal-composition-anchor';
@@ -192,6 +194,8 @@ const RUNTIME_ISSUE_NOTICE_KEYS: Readonly<
 export class TerminalPanelComponent implements AfterViewInit {
   protected readonly readOnly = inject(RemoteConnectionService).readOnly;
   private readonly gateway = inject(TerminalGatewayService);
+  protected readonly codexUpdates = inject(CodexUpdateService);
+  private updateDetector?: CodexUpdateDetector;
   private readonly appearance = inject(AppearancePreferencesService);
   private readonly loginFeedback = inject(AccountLoginFeedbackService);
   private readonly ptyBackend = inject(PtyBackendService);
@@ -584,6 +588,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       ) {
         this.runtimeReady = false;
         this.attachedRevision = null;
+        this.updateDetector = undefined;
         this.runtimeCleanup?.();
         this.runtimeCleanup = undefined;
         this.outputBuffer.reset();
@@ -2146,6 +2151,18 @@ export class TerminalPanelComponent implements AfterViewInit {
     // restoring terminals stall, and it would count the same output twice.
     if (replayed) {
       return;
+    }
+    if (this.windowsDesktop && this.isDesktopCodex() && !this.readOnly()) {
+      const phase = (this.updateDetector ??= new CodexUpdateDetector()).ingest(data);
+      if (phase) {
+        void this.codexUpdates.handle(
+          this.session(),
+          this.workspaceId(),
+          phase,
+          Math.max(this.terminal.cols, 20),
+          Math.max(this.terminal.rows, 5),
+        );
+      }
     }
     if (this.session().accountLogin) this.loginFeedback.observeOutput(this.session().id, data);
     this.outputCaptured.emit({ terminalId: this.session().id, data });

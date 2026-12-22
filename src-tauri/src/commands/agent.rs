@@ -429,6 +429,9 @@ pub struct PrepareCodexLaunchRequest {
     pub terminal_id: String,
     pub workspace_id: Option<String>,
     pub session_id: Option<String>,
+    /// Self-updates must not silently open an unrelated empty conversation.
+    #[serde(default)]
+    pub require_session: bool,
     pub model: Option<String>,
     pub profile_id: Option<String>,
     pub account_profile_id: Option<String>,
@@ -787,6 +790,9 @@ pub fn prepare_codex_launch(
             .map_err(|error| error.to_string())?,
         None => None,
     };
+    if request.require_session && resume_path.is_none() {
+        return Err("The Codex session is unavailable for this account.".into());
+    }
     let notify_config = hooks
         .codex_notify_config(&request.terminal_id, &adapter.configured_notify_command())
         .map_err(|error| error.to_string())?;

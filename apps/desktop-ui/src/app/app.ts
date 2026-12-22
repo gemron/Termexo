@@ -83,6 +83,10 @@ export type ToastTone = 'success' | 'info' | 'attention' | 'error';
 export type TabSwitcherStyle = 'stack' | 'split';
 const TAB_SWITCHER_STYLE_STORAGE_KEY = 'termexo.tabSwitcherStyle';
 import {
+  BRACKETED_PASTE_START,
+  CODEX_LONG_PROMPT_CHARS,
+  CodexPromptPaste,
+  generatedAgentPrompt,
   TERMINAL_INPUT_SETTLE_MS,
   TERMINAL_PASTE_SETTLE_MS,
   terminalPromptWrites,
@@ -117,6 +121,7 @@ import { HandoffService } from './core/services/handoff.service';
 import { GitService } from './core/services/git.service';
 import { PromptAssetService } from './core/services/prompt-asset.service';
 import { AgentStartupService } from './core/services/agent-startup.service';
+import { CodexUpdateService } from './core/services/codex-update.service';
 import { TerminalRestoreService } from './core/services/terminal-restore.service';
 import { TodoService } from './core/services/todo.service';
 import { RemoteConnectionService } from './core/services/remote-connection.service';
@@ -432,6 +437,7 @@ export class App {
   );
   protected readonly preview = inject(ProjectPreviewService);
   private pendingCommonActionLaunch: string | null = null;
+  private readonly pendingCodexPastes = new Map<string, CodexPromptPaste>();
   private readonly returnToCommonActionReview = signal<{ workspaceId: string; requestId: string } | null>(null);
   protected readonly agents = inject(AgentService);
   private readonly loginFeedback = inject(AccountLoginFeedbackService);
@@ -465,6 +471,7 @@ export class App {
   protected readonly git = inject(GitService);
   protected readonly todos = inject(TodoService);
   protected readonly agentStartup = inject(AgentStartupService);
+  private readonly codexUpdates = inject(CodexUpdateService);
   private readonly handledEventKeys = new Set<string>();
   private readonly handledPlanAlertKeys = new Set<string>();
   private readonly preferredTerminalIds = signal<Record<string, string[]>>({});
@@ -1648,6 +1655,9 @@ export class App {
     if (!terminalEventMatchesSession(event, terminal)) {
       return;
     }
+    // This intentional exit belongs to the updater, not to the waiting task or session.
+    if (event.intentional && this.codexUpdates.ownsIntentionalExit(terminal)) return;
+    this.codexUpdates.forget(terminal.id);
     const loggingInProfileId = this.pendingAccountLogins.get(event.terminalId);
     if (loggingInProfileId !== undefined) {
       this.pendingAccountLogins.delete(event.terminalId);
@@ -1764,7 +1774,7 @@ export class App {
     ]);
     if (!matchesGitTask(task, repository)) throw new Error(this.i18n.t('git.ui.taskChanged'));
     if (live.get(terminalId) !== revision) throw new Error(this.i18n.t('git.ui.agentUnavailable'));
-    await this.deliverTerminalPrompt(terminalId, task.prompt, true, checkTarget);
+    await this.deliverTerminalPrompt(terminalId, task.prompt, true, () => { checkTarget(); });
     this.showToast(this.i18n.t('git.ui.taskSent', { name: terminal.name }));
   }
 
@@ -1815,17 +1825,22 @@ export class App {
     this.revealCreatedTerminal(terminalId);
   }
 
-  private async submitCommonActionRecognition(workspaceId: string, terminalId: string, requestId: string): Promise<void> {
-    const review = this.commonActions.reviews()[workspaceId];
-    if (!review?.waiting || review.requestId !== requestId) return;
-    const workspace = this.state.workspaces().find((item) => item.id === workspaceId);
-    if (!workspace) return;
+  private async submitCommonActionRecognition(
+    workspaceId: string, terminalId: string, requestId: string, revision: number,
+  ): Promise<void> {
+    const isWaiting = () => {
+      const review = this.commonActions.reviews()[workspaceId];
+      return !!review?.waiting && review.requestId === requestId && review.terminalId === terminalId;
+    };
+    if (!isWaiting()) return;
     const { recognitionPrompt } = await import('./core/models/common-action-recognition');
-    // Cancellation may happen while the prompt module is loading.
-    const current = this.commonActions.reviews()[workspaceId];
-    if (!current?.waiting || current.requestId !== requestId) return;
+    if (!isWaiting()) return;
+    const { workspace, terminal } = this.promptRecipient(terminalId, revision, workspaceId);
     this.commonActions.updateRecognition(workspaceId, requestId, { phase: 'reading' });
-    await this.deliverTerminalPrompt(terminalId, recognitionPrompt(workspace.projectPath, workspaceId, requestId), true);
+    const prompt = generatedAgentPrompt(
+      terminal.agentType, recognitionPrompt(workspace.projectPath, workspaceId, requestId),
+    );
+    await this.deliverTerminalPrompt(terminalId, prompt, true, isWaiting);
   }
 
   protected async recognizeCommonActions(request: {
@@ -1847,8 +1862,9 @@ export class App {
         throw new Error('请选择当前项目已就绪的空闲 Agent。');
       requestId = this.commonActions.beginRecognition(request.workspaceId, request.terminalId);
       const live = await this.terminalGateway.liveTerminals();
-      if (!live.has(request.terminalId)) throw new Error('Agent 已断开，请先重新启动。');
-      await this.submitCommonActionRecognition(request.workspaceId, request.terminalId, requestId);
+      const revision = located.terminal.runtimeRevision ?? 0;
+      if (live.get(request.terminalId) !== revision) throw new Error('Agent 已断开，请先重新启动。');
+      await this.submitCommonActionRecognition(request.workspaceId, request.terminalId, requestId, revision);
     } catch (error) {
       if (requestId) this.commonActions.updateRecognition(request.workspaceId, requestId, { waiting: false, error: this.errorMessage(error) });
       this.reportFailure(this.errorMessage(error));
@@ -2776,6 +2792,7 @@ export class App {
   }
 
   private removeClosedTerminal(terminalId: string): void {
+    this.codexUpdates.forget(terminalId);
     this.pendingAccountLogins.delete(terminalId);
     this.loginFeedback.forget(terminalId);
     const workspace = this.state.activeWorkspace();
@@ -2842,6 +2859,7 @@ export class App {
   }
 
   protected handleTerminalInput(event: { terminalId: string; data: string }): void {
+    this.pendingCodexPastes.get(event.terminalId)?.userInput(event.data);
     const located = this.findTerminal(event.terminalId);
     if (located) {
       this.promptAssets.captureInput(located.workspace, located.terminal, event.data);
@@ -2849,6 +2867,7 @@ export class App {
   }
 
   protected handleTerminalOutput(event: { terminalId: string; data: string }): void {
+    this.pendingCodexPastes.get(event.terminalId)?.observe(event.data);
     this.handoffs.captureOutput(event.terminalId, event.data);
     this.todos.captureTerminalOutput(event.terminalId, event.data);
     this.agentStartup.ingest(event.terminalId, event.data);
@@ -3280,7 +3299,7 @@ export class App {
       this.handoffSending.set(true);
       const saved = await this.persistHandoff(request.handoff);
       const { continuationPrompt } = await import('./core/models/handoff');
-      const prompt = continuationPrompt(saved);
+      const prompt = generatedAgentPrompt(terminal.agentType, continuationPrompt(saved));
       this.rememberPromptDraft(workspace, terminal, prompt);
       await this.deliverTerminalPrompt(terminal.id, prompt, true);
       this.promptAssets.captureInput(workspace, terminal, '\r');
@@ -6047,7 +6066,10 @@ export class App {
                   workspaceId: workspace.id,
                   workingDirectory,
                   sessionId,
-                  model: task.modelName || undefined,
+                  model:
+                    task.modelName === ANTIGRAVITY_DEFAULT_MODEL
+                      ? undefined
+                      : task.modelName || undefined,
                 })
               : task.agentType === 'amp'
                 ? await this.agents.prepareAmpLaunch({
@@ -6267,32 +6289,48 @@ export class App {
    * with the account that was picked. Task dispatch has always answered these; a plain launch
    * needs the same, only without a prompt to submit afterwards.
    */
-  private armStartupDialogs(terminalId: string, gitTask: GitTask | null = null): void {
+  private armStartupDialogs(terminalId: string, gitTask: GitTask | null = null, initialPrompt?: string): void {
     const located = this.findTerminal(terminalId);
-    const revision = located?.terminal.runtimeRevision ?? 0;
-    const resumeRecognition = !gitTask && this.pendingCommonActionLaunch === located?.workspace.id;
+    if (!located) return;
+    let revision = located.terminal.runtimeRevision ?? 0;
+    let pendingInitialPrompt = false;
+    const resumeRecognition = !gitTask && this.pendingCommonActionLaunch === located.workspace.id;
     const requestId = resumeRecognition
-      ? this.commonActions.beginRecognition(located!.workspace.id, terminalId, 'starting')
+      ? this.commonActions.beginRecognition(located.workspace.id, terminalId, 'starting')
       : undefined;
     if (resumeRecognition) {
       this.pendingCommonActionLaunch = null;
       this.openWorkspaceTool('common-actions');
     }
-    const isOpenCode = located?.terminal.agentType === 'opencode';
-    this.agentStartup.arm(terminalId, {
-      confirm: (writes) => this.writeTerminalSequence(terminalId, writes),
+    const isOpenCode = located.terminal.agentType === 'opencode';
+    const isCurrent = this.agentStartup.arm(terminalId, {
+      initialPrompt,
+      afterCodexUpdate: (next, handled) => {
+        revision = next;
+        pendingInitialPrompt = !!initialPrompt && !handled;
+      },
+      confirm: (writes) => this.writeTerminalSequence(terminalId, writes, isCurrent),
       submit: gitTask
         ? () => this.submitGitTask(gitTask, terminalId, revision)
         : requestId
-          ? () => this.submitCommonActionRecognition(located!.workspace.id, terminalId, requestId)
-          : async () => undefined,
+          ? () => this.submitCommonActionRecognition(located.workspace.id, terminalId, requestId, revision)
+          : async () => {
+              if (!pendingInitialPrompt || !initialPrompt || !isCurrent()) return;
+              this.promptRecipient(terminalId, revision, located.workspace.id);
+              await this.deliverTerminalPrompt(
+                terminalId,
+                generatedAgentPrompt('codex', initialPrompt),
+                true,
+                isCurrent,
+              );
+            },
       shouldRetryAfterSubmit:
         requestId && isOpenCode
           ? (frame) => this.shouldRetryOpenCodePrompt(terminalId, frame)
           : undefined,
       onFailed: (message) => {
-        if (gitTask) this.showToast(message, 'attention');
-        if (requestId) this.commonActions.updateRecognition(located!.workspace.id, requestId, { waiting: false, error: message });
+        if (gitTask || initialPrompt) this.showToast(message, 'attention');
+        if (requestId) this.commonActions.updateRecognition(located.workspace.id, requestId, { waiting: false, error: message });
       },
     });
     if (['RUNNING', 'IDLE'].includes(this.findTerminal(terminalId)?.terminal.status ?? '')) {
@@ -6349,7 +6387,7 @@ export class App {
         this.rememberPromptDraft(located.workspace, located.terminal, prompt);
       }
       if (targetAgent !== 'grok' && targetAgent !== 'pi' && targetAgent !== 'amp') {
-        this.armStartupDialogs(terminalId);
+        this.armStartupDialogs(terminalId, null, targetAgent === 'codex' ? prompt : undefined);
       }
       return;
     }
@@ -6365,17 +6403,27 @@ export class App {
     prompt: string,
     labels: { sourceLabel: string; targetLabel: string },
   ): void {
-    const agent = this.findTerminal(terminalId)?.terminal.agentType;
+    const target = this.findTerminal(terminalId);
+    if (!target) return;
+    const agent = target.terminal.agentType;
+    let runtimeRevision = target.terminal.runtimeRevision ?? 0;
+    const message = generatedAgentPrompt(agent, prompt);
+    const checkTarget = (): boolean => {
+      if (!isCurrent()) return false;
+      this.promptRecipient(terminalId, runtimeRevision, target.workspace.id);
+      return true;
+    };
     const isOpenCode = agent === 'opencode';
-    this.agentStartup.arm(terminalId, {
+    const isCurrent = this.agentStartup.arm(terminalId, {
+      afterCodexUpdate: (next) => { runtimeRevision = next; },
       startupError: agent === 'amp' ? (frame) => this.ampStartupMessage(frame) : undefined,
-      confirm: (writes) => this.writeTerminalSequence(terminalId, writes),
+      confirm: (writes) => this.writeTerminalSequence(terminalId, writes, checkTarget),
       submit: async () => {
-        const located = this.findTerminal(terminalId);
-        if (!located) return;
-        this.rememberPromptDraft(located.workspace, located.terminal, prompt);
-        await this.deliverTerminalPrompt(terminalId, prompt, true);
-        this.promptAssets.captureInput(located.workspace, located.terminal, '\r');
+        if (!checkTarget()) return;
+        this.rememberPromptDraft(target.workspace, target.terminal, message);
+        await this.deliverTerminalPrompt(terminalId, message, true, isCurrent);
+        if (!checkTarget()) return;
+        this.promptAssets.captureInput(target.workspace, target.terminal, '\r');
         this.state.updateTerminalStatus(terminalId, 'THINKING');
         this.showToast(
           this.i18n.t('sessionResume.handoffSent', {
@@ -6467,38 +6515,68 @@ export class App {
     return key && this.i18n.t(key);
   }
 
+  /** A delayed Enter must never land in a restarted terminal, login prompt or shell. */
+  private promptRecipient(terminalId: string, revision: number, workspaceId: string) {
+    const target = this.findTerminal(terminalId);
+    if (!target || target.workspace.id !== workspaceId || this.remoteConnection.readOnly() ||
+        (target.terminal.runtimeRevision ?? 0) !== revision || this.state.hasTerminalExited(terminalId) ||
+        target.terminal.accountLogin || target.terminal.agentType === 'shell' || this.codexUpdates.current(target.terminal) ||
+        ['STOPPED', 'FAILED', 'DISCONNECTED', 'WAITING_APPROVAL'].includes(target.terminal.status)) {
+      throw new Error(this.i18n.t('terminalPrompt.unavailable'));
+    }
+    return target;
+  }
+
   private async deliverTerminalPrompt(
     terminalId: string,
     content: string,
     submit: boolean,
-    beforeWrite?: () => void,
+    beforeWrite?: () => boolean | void,
   ): Promise<void> {
     // Reused terminals can already be waiting for login before a task is assigned.
-    const terminal = this.findTerminal(terminalId)?.terminal;
-    if (terminal?.agentType === 'amp' && !terminal.nativeSessionId) {
+    const target = this.findTerminal(terminalId);
+    if (!target) throw new Error(this.i18n.t('terminalPrompt.unavailable'));
+    const { terminal, workspace } = target;
+    if (terminal.agentType === 'amp' && !terminal.nativeSessionId) {
       const output = await this.terminalGateway.readScreenPreview(terminalId);
       const message = this.ampStartupMessage(normalizeStartupFrame('', output ?? ''));
       if (message) throw new Error(message);
     }
-    return this.writeTerminalSequence(terminalId, terminalPromptWrites(content, submit), beforeWrite);
+    const paste = terminal.agentType === 'codex' && submit && content.length >= CODEX_LONG_PROMPT_CHARS
+      ? new CodexPromptPaste(content) : undefined;
+    const checkTarget = () => {
+      if (beforeWrite?.() === false) return false;
+      if (submit) this.promptRecipient(terminalId, terminal.runtimeRevision ?? 0, workspace.id);
+      return true;
+    };
+    return this.writeTerminalSequence(terminalId, terminalPromptWrites(content, submit), checkTarget, paste);
   }
 
   /** @see terminalPromptWrites for why the keys cannot travel in a single write. */
   private async writeTerminalSequence(
     terminalId: string,
     writes: readonly string[],
-    beforeWrite?: () => void,
+    beforeWrite?: () => boolean | void,
+    paste?: CodexPromptPaste,
   ): Promise<void> {
-    for (const [index, data] of writes.entries()) {
-      if (index > 0) {
-        await this.settleTerminalInput(
-          writes[index - 1].startsWith('\x1b[200~')
-            ? TERMINAL_PASTE_SETTLE_MS
-            : TERMINAL_INPUT_SETTLE_MS,
-        );
+    if (paste) this.pendingCodexPastes.set(terminalId, paste);
+    try {
+      for (const [index, data] of writes.entries()) {
+        if (beforeWrite?.() === false || paste?.state === 'submitted') return;
+        if (paste && (paste.state === 'interrupted' || this.pendingCodexPastes.get(terminalId) !== paste)) {
+          throw new Error(this.i18n.t('terminalPrompt.inputChanged'));
+        }
+        const pasting = data.startsWith(BRACKETED_PASTE_START);
+        // A live PTY can echo before the IPC call resolves.
+        if (pasting) paste?.beginPaste();
+        await this.writeToTerminal(terminalId, data);
+        if (index + 1 === writes.length) return;
+        const delay = this.settleTerminalInput(pasting ? TERMINAL_PASTE_SETTLE_MS : TERMINAL_INPUT_SETTLE_MS);
+        if (pasting && paste) await Promise.all([delay, paste.settle()]);
+        else await delay;
       }
-      beforeWrite?.();
-      await this.writeToTerminal(terminalId, data);
+    } finally {
+      if (paste && this.pendingCodexPastes.get(terminalId) === paste) this.pendingCodexPastes.delete(terminalId);
     }
   }
 

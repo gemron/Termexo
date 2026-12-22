@@ -65,7 +65,7 @@ const DECLINING_CHOICE = /\bno\b|\bnot\b|don'?t|exit|quit|cancel|拒绝|退出|�
  * CLI that is still loading produces just as readily.
  */
 const READY_PHRASES: readonly RegExp[] = [
-  /\?\s*for shortcuts/i,
+  /\?\s*for\s*shortcuts/i,
   /esc\s+to\s+interrupt/i,
   /ctrl\s*\+?\s*c\s+to\s+(?:quit|exit)/i,
   /ctrl\s*\+?\s*p\s+commands/i,

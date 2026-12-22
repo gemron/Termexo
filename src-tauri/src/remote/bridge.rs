@@ -193,6 +193,8 @@ pub const REMOTE_DENIED: &[&str] = &[
     "inspect_claude_background_sessions",
     // The local off-thread path must not bypass the remote input queue.
     "write_terminal_bulk",
+    // Only the desktop coordinates Codex self-updates across attached viewers.
+    "finish_codex_update",
     // Only a local paste gesture can read the desktop machine's clipboard.
     "read_clipboard_file_paths",
     "paste_windows_clipboard_image",

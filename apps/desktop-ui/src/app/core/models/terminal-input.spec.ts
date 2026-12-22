@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { TerminalPromptCapture } from './prompt-assets';
 import {
+  CodexPromptPaste,
   TERMINAL_CLEAR_INPUT_KEY,
   TERMINAL_SUBMIT_KEY,
   bracketedPaste,
@@ -63,5 +64,22 @@ describe('terminalPromptWrites', () => {
   it('normalizes line endings and drops control characters the input cannot represent', () => {
     expect(bracketedPaste('lineone\r\nline two')).toBe(bracketedPaste('lineone\nline two'));
     expect(bracketedPaste(`kept${TERMINAL_CLEAR_INPUT_KEY}text`)).toContain('kepttext');
+  });
+});
+
+describe('CodexPromptPaste', () => {
+  it('ignores terminal query replies while interrupting on arrow, delete, and alt keys', () => {
+    for (const reply of ['\x1b[I', '\x1b[O', '\x1b[12;34R', '\x1b[?62;1c', '\x1b[>0;276;0c']) {
+      const paste = new CodexPromptPaste('a'.repeat(400));
+      paste.beginPaste();
+      paste.userInput(reply);
+      expect(paste.state).toBe('pasting');
+    }
+    for (const key of ['\x1b[A', '\x1b[3~', '\x1b[13;2u', '\x1ba', '\x1b', '\x1b[200~extra']) {
+      const paste = new CodexPromptPaste('a'.repeat(400));
+      paste.beginPaste();
+      paste.userInput(key);
+      expect(paste.state).toBe('interrupted');
+    }
   });
 });

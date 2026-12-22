@@ -691,6 +691,18 @@ export class TerminalGatewayService {
     await invoke('open_directory', { path });
   }
 
+  /** Only the local host can verify PowerShell's exit signal. Never fall back to a blind close. */
+  async finishCodexUpdate(terminalId: string, runtimeRevision: number): Promise<boolean> {
+    if (runtimeMode() !== 'desktop' || this.remoteConnection.readOnly() ||
+        this.closing.has(terminalId) || this.starting.has(terminalId)) return false;
+    const finished = await invoke<boolean>('finish_codex_update', { terminalId, runtimeRevision });
+    if (finished) {
+      const connection = this.connections.get(terminalId);
+      if (connection?.runtimeRevision === runtimeRevision) this.detach(connection);
+    }
+    return finished;
+  }
+
   close(terminalId: string, preserveRepositoryBaseline = false): Promise<void> {
     if (this.remoteConnection.readOnly()) return Promise.resolve();
     const pending = this.closing.get(terminalId);

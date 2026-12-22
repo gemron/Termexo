@@ -161,7 +161,23 @@
   @if (!readOnly() && session().accountLogin) {
     <app-account-login-code [session]="session()" (retryRequested)="accountLoginRetryRequested.emit($event)" />
   }
-  @if (connectionNotice() || runtimeNotice(); as notice) {
+  @if (codexUpdates.current(session()); as update) {
+    <div class="runtime-alert codex-update" [class.is-failed]="update.phase === 'failed'" role="status">
+      <app-icon name="activity" [size]="14" />
+      <span>{{ update.message }}</span>
+      @if (update.phase === 'failed') {
+        <button
+          type="button"
+          class="btn btn-square btn-ghost btn-xs"
+          [attr.aria-label]="'terminal.closeNotice' | t"
+          [title]="'terminal.closeNotice' | t"
+          (click)="$event.stopPropagation(); codexUpdates.clear(session().id)"
+        >
+          <app-icon name="x" [size]="12" />
+        </button>
+      }
+    </div>
+  } @else if (connectionNotice() || runtimeNotice(); as notice) {
     <div class="runtime-alert" role="alert">
       <app-icon name="activity" [size]="13" />
       <span>{{ notice }}</span>

@@ -11,8 +11,13 @@ import {
   normalizeStartupFrame,
   startupConfirmationWrites,
 } from '../models/agent-startup';
+import { isCodexUpdatePicker } from '../models/codex-update';
 
 export interface AgentStartupRequest {
+  /** Rebind a queued prompt to a verified replacement for this same Codex launch. */
+  afterCodexUpdate?: (revision: number, initialPromptHandled: boolean) => void;
+  /** A launch argument skipped when the updater ran before the CLI opened. */
+  initialPrompt?: string;
   /** A blocking screen must cancel both the normal delivery and the deadline fallback. */
   startupError?: (frame: string) => string | undefined;
   /** Answers a startup dialog by sending the keys that select and accept the option to proceed. */
@@ -31,6 +36,8 @@ export interface AgentStartupRequest {
 }
 
 interface PendingStartup extends AgentStartupRequest {
+  codexUpdate?: 'choosing' | 'installing';
+  requireReadyMessage?: string;
   frame: string;
   postSubmitFrame: string;
   confirmations: number;
@@ -63,9 +70,10 @@ export class AgentStartupService {
   /** Terminals still waiting for their prompt, so callers can explain the delay. */
   readonly awaitingTerminalIds = this.pendingIds.asReadonly();
 
-  arm(terminalId: string, request: AgentStartupRequest): void {
+  /** The returned check also detects cancellation and rearming during an async write. */
+  arm(terminalId: string, request: AgentStartupRequest): () => boolean {
     this.cancel(terminalId);
-    this.pending.set(terminalId, {
+    const entry: PendingStartup = {
       ...request,
       frame: '',
       postSubmitFrame: '',
@@ -73,18 +81,27 @@ export class AgentStartupService {
       submitting: false,
       submitted: false,
       retried: false,
-    });
+    };
+    this.pending.set(terminalId, entry);
     this.publishPendingIds();
+    return () => this.pending.get(terminalId) === entry;
   }
 
   /** Starts the clocks once the PTY is up; ignored for terminals with no prompt waiting. */
   markRuntimeStarted(terminalId: string): void {
     const entry = this.pending.get(terminalId);
-    if (!entry || entry.startedAt !== undefined) return;
+    if (!entry || entry.codexUpdate || entry.startedAt !== undefined) return;
     entry.startedAt = Date.now();
     // An agent that never paints a recognisable frame still has to receive its prompt eventually.
     entry.deadlineTimer = window.setTimeout(
-      () => this.submit(terminalId),
+      () => {
+        if (entry.requireReadyMessage) {
+          this.cancel(terminalId);
+          entry.onFailed(entry.requireReadyMessage);
+        } else {
+          this.submit(terminalId);
+        }
+      },
       AGENT_STARTUP_TIMEOUT_MS,
     );
     // Output that arrived while the PTY was still starting has had no check scheduled for it.
@@ -95,13 +112,31 @@ export class AgentStartupService {
 
   ingest(terminalId: string, data: string): void {
     const entry = this.pending.get(terminalId);
-    if (!entry) return;
+    if (!entry || entry.codexUpdate === 'installing') return;
     entry.frame = normalizeStartupFrame(entry.frame, data);
     if (entry.submitted) {
       entry.postSubmitFrame = normalizeStartupFrame(entry.postSubmitFrame, data);
       return;
     }
-    const error = !entry.submitting && entry.startupError?.(entry.frame);
+    // A slow paste can repaint long enough to look like another startup dialog.
+    if (entry.submitting) return;
+    // Codex paints a composer *before* asking about upgrades. Neither that old
+    // composer nor the numbered picker should receive an automatic keypress.
+    if (isCodexUpdatePicker(entry.frame)) {
+      this.clearTimers(entry);
+      entry.codexUpdate = 'choosing';
+      entry.frame = '';
+      return;
+    }
+    if (entry.codexUpdate === 'choosing') {
+      // A skipped update repaints the composer or continues to a trust dialog.
+      // Choosing to install instead is handled by pauseForCodexUpdate.
+      if (!isAgentReadyForPrompt(entry.frame) && !isStartupConfirmation(entry.frame)) return;
+      entry.codexUpdate = undefined;
+      entry.startedAt = undefined;
+      this.markRuntimeStarted(terminalId);
+    }
+    const error = entry.startupError?.(entry.frame);
     if (error) {
       this.cancel(terminalId);
       entry.onFailed(error);
@@ -111,6 +146,42 @@ export class AgentStartupService {
     if (entry.startedAt !== undefined) {
       this.scheduleSettledCheck(terminalId, entry);
     }
+  }
+
+  /** An npm update can exceed the entire startup deadline. Never send keys to the installer. */
+  pauseForCodexUpdate(terminalId: string): (() => void) | undefined {
+    const entry = this.pending.get(terminalId);
+    if (!entry || entry.submitting || entry.submitted) return;
+    this.clearTimers(entry);
+    entry.codexUpdate = 'installing';
+    entry.frame = '';
+    // A close, permission change or manual relaunch can supersede an in-flight update.
+    return () => {
+      if (entry.codexUpdate === 'installing' && this.pending.get(terminalId) === entry) this.cancel(terminalId);
+    };
+  }
+
+  pendingCodexPrompt(terminalId: string): string | undefined {
+    const entry = this.pending.get(terminalId);
+    return entry?.codexUpdate === 'installing' ? entry.initialPrompt : undefined;
+  }
+
+  resumeAfterCodexUpdate(terminalId: string, revision: number, timeoutMessage: string, initialPromptHandled: boolean): boolean {
+    const entry = this.pending.get(terminalId);
+    if (entry?.codexUpdate !== 'installing') return false;
+    entry.afterCodexUpdate?.(revision, initialPromptHandled);
+    entry.codexUpdate = undefined;
+    entry.startedAt = undefined;
+    entry.confirmations = 0;
+    entry.requireReadyMessage = timeoutMessage;
+    return true;
+  }
+
+  failCodexUpdate(terminalId: string, message: string): void {
+    const entry = this.pending.get(terminalId);
+    if (!entry?.codexUpdate && !entry?.requireReadyMessage) return;
+    this.cancel(terminalId);
+    entry.onFailed(message);
   }
 
   cancel(terminalId: string): void {
@@ -132,7 +203,7 @@ export class AgentStartupService {
 
   private handleSettledFrame(terminalId: string): void {
     const entry = this.pending.get(terminalId);
-    if (!entry) return;
+    if (!entry || entry.codexUpdate) return;
 
     if (
       isStartupConfirmation(entry.frame) &&
@@ -151,7 +222,12 @@ export class AgentStartupService {
     // A composer on screen is proof the agent reads stdin; anything else is only silence, which a
     // CLI still loading produces just as readily, so it has to outlast the floor first.
     const elapsed = Date.now() - (entry.startedAt ?? Date.now());
-    if (isAgentReadyForPrompt(entry.frame) || elapsed >= AGENT_STARTUP_SETTLE_FLOOR_MS) {
+    if (isAgentReadyForPrompt(entry.frame)) {
+      this.submit(terminalId);
+      return;
+    }
+    if (entry.requireReadyMessage) return;
+    if (elapsed >= AGENT_STARTUP_SETTLE_FLOOR_MS) {
       this.submit(terminalId);
       return;
     }
@@ -160,7 +236,7 @@ export class AgentStartupService {
 
   private submit(terminalId: string): void {
     const entry = this.pending.get(terminalId);
-    if (!entry || entry.submitting) return;
+    if (!entry || entry.codexUpdate || entry.submitting) return;
     entry.submitting = true;
     entry.postSubmitFrame = '';
     this.clearTimers(entry);
@@ -209,6 +285,8 @@ export class AgentStartupService {
       await action();
       return true;
     } catch (error) {
+      // A cancelled delivery may finish after the same tab has armed a new Agent.
+      if (this.pending.get(terminalId) !== entry) return false;
       this.cancel(terminalId);
       entry.onFailed(error instanceof Error ? error.message : String(error));
       return false;

@@ -877,11 +877,14 @@ impl PtyManager {
         let initial_command = request.command.as_deref().filter(|value| !value.is_empty());
         let hidden_command = initial_command.filter(|_| request.hide_initial_command);
         #[cfg(windows)]
-        let job =
+        let mut job =
             windows_lifecycle::ProcessJob::new(hidden_command.is_some() && is_powershell(&shell))
                 .map_err(PtyError::Spawn)?;
         #[cfg(windows)]
-        let gated_command = hidden_command.and_then(|command| job.gate_command(command));
+        let gated_command = hidden_command.and_then(|command| {
+            let codex = request.agent_type.as_deref() == Some("codex") && !request.account_login;
+            job.gate_command(command, codex)
+        });
         #[cfg(windows)]
         let hidden_command = gated_command.as_deref().or(hidden_command);
         let command_started_without_echo = configure_shell(&mut command, &shell, hidden_command);
@@ -1002,12 +1005,18 @@ impl PtyManager {
     ) -> Result<(), PtyError> {
         // Keep this particular writer alive, without blocking the entire sessions map
         // while waiting for the application on the other end of a slow pipe.
-        let writer = lock_recovering(&self.sessions)
-            .get(terminal_id)
-            .filter(|session| runtime_revision.is_none_or(|r| session.runtime_revision == r))
-            .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?
-            .writer
-            .clone();
+        let writer = {
+            let mut sessions = lock_recovering(&self.sessions);
+            let session = sessions
+                .get_mut(terminal_id)
+                .filter(|session| runtime_revision.is_none_or(|r| session.runtime_revision == r))
+                .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?;
+            #[cfg(windows)]
+            if let Some(job) = &mut session.job {
+                job.note_input(data);
+            }
+            session.writer.clone()
+        };
         let mut writer = lock_recovering(&writer);
         writer.write_all(data)?;
         writer.flush()?;
@@ -1072,9 +1081,9 @@ impl PtyManager {
             clipboard_image::stage_image(directory.path(), &bytes)?
         };
 
-        let sessions = lock_recovering(&self.sessions);
+        let mut sessions = lock_recovering(&self.sessions);
         let session = sessions
-            .get(terminal_id)
+            .get_mut(terminal_id)
             .filter(|session| Arc::ptr_eq(&session.clipboard_images, &images))
             .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?;
         let bracketed = lock_recovering(&session.history)
@@ -1083,6 +1092,10 @@ impl PtyManager {
             .contains(&2004);
         let data = clipboard_image::paste_sequence(&staged, shell_argument, bracketed)?;
         staged.keep().map_err(|error| error.error)?;
+        #[cfg(windows)]
+        if let Some(job) = &mut session.job {
+            job.note_input(data.as_bytes());
+        }
         // A large text paste may still own this writer. Do not block unrelated terminals.
         let writer = session.writer.clone();
         drop(sessions);
@@ -1191,10 +1204,38 @@ impl PtyManager {
     }
 
     pub fn close(&self, terminal_id: &str) -> Result<(), PtyError> {
+        self.close_matching(terminal_id, None).map(|_| ())
+    }
+
+    /// Claim a completed Codex launch without ever closing a replacement PTY.
+    pub(crate) fn finish_codex_update(
+        &self,
+        terminal_id: &str,
+        revision: u64,
+    ) -> Result<bool, PtyError> {
+        self.close_matching(terminal_id, Some(revision))
+    }
+
+    fn close_matching(
+        &self,
+        terminal_id: &str,
+        update_revision: Option<u64>,
+    ) -> Result<bool, PtyError> {
         let mut sessions = lock_recovering(&self.sessions);
         let Some(session) = sessions.get_mut(terminal_id) else {
-            return Ok(());
+            return Ok(false);
         };
+        if let Some(revision) = update_revision {
+            if session.runtime_revision != revision {
+                return Ok(false);
+            }
+            #[cfg(windows)]
+            if !session.job.as_ref().is_some_and(|job| job.codex_returned()) {
+                return Ok(false);
+            }
+            #[cfg(not(windows))]
+            return Ok(false);
+        }
         let was_stopping = session.stop_requested.swap(true, Ordering::AcqRel);
         if let Err(error) = session.stop() {
             session
@@ -1206,7 +1247,7 @@ impl PtyManager {
         // ConPTY cleanup can wait for its output reader; never hold the global map while it does.
         drop(sessions);
         drop(closed);
-        Ok(())
+        Ok(true)
     }
 
     #[cfg(windows)]
@@ -1646,6 +1687,80 @@ mod tests {
             active_viewport: None,
             applied_viewport: None,
         }
+    }
+
+    #[test]
+    fn codex_update_never_reclaims_an_unverified_process() {
+        let manager = PtyManager::new(Arc::new(RemoteEventHub::new()));
+        let calls = Arc::default();
+        let process = close_test_process(ClosingKiller {
+            calls: Arc::clone(&calls),
+            fail_once: Arc::default(),
+        });
+        lock_recovering(&manager.sessions).insert("codex".into(), process);
+        assert!(!manager.finish_codex_update("codex", 0).unwrap());
+        assert!(manager.attachment("codex").unwrap().is_some());
+        assert_eq!(calls.load(Ordering::Acquire), 0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn codex_update_retires_only_the_matching_powershell_after_the_shim_exits() {
+        let temp = tempfile::tempdir().unwrap();
+        std::fs::write(
+            temp.path().join("test codex.cmd"),
+            "@echo off\r\necho Updating Codex via `npm install -g @openai/codex`...\r\n\
+             echo npm WARN cleanup EPERM\r\necho Update ran successfully! Please restart Codex.\r\nexit /b 0\r\n",
+        ).unwrap();
+        let manager = PtyManager::new(Arc::new(RemoteEventHub::new()));
+        let mut job = windows_lifecycle::ProcessJob::new(true).unwrap();
+        let gated = job.gate_command("& '.\\test codex.cmd'", true).unwrap();
+        let shell = "powershell.exe";
+        let mut cmd = CommandBuilder::new(shell);
+        cmd.cwd(temp.path());
+        assert!(configure_shell(&mut cmd, shell, Some(&gated)));
+        let pair = native_pty_system().openpty(PtySize::default()).unwrap();
+        let mut child = pair.slave.spawn_command(cmd).unwrap();
+        job.attach(child.as_raw_handle().unwrap()).unwrap();
+        drop(pair.slave);
+        let mut reader = pair.master.try_clone_reader().unwrap();
+        let output = std::thread::spawn(move || {
+            let mut data = Vec::new();
+            let _ = reader.read_to_end(&mut data);
+            String::from_utf8_lossy(&data).into_owned()
+        });
+        let writer = pair.master.take_writer().unwrap();
+        job.release_startup().unwrap();
+        let start = std::time::Instant::now();
+        while !job.codex_returned() && start.elapsed().as_secs() < 10 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(job.codex_returned());
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "PowerShell must remain open"
+        );
+        lock_recovering(&manager.sessions).insert(
+            "codex".into(),
+            PtyProcess {
+                job: Some(job),
+                master: pair.master,
+                writer: Arc::new(Mutex::new(writer)),
+                killer: child.clone_killer(),
+                stop_requested: Arc::new(AtomicBool::new(false)),
+                runtime_revision: 5,
+                history: Arc::new(Mutex::new(OutputHistory::new(80, 24))),
+                clipboard_images: Arc::default(),
+                active_viewport: None,
+                applied_viewport: None,
+            },
+        );
+        assert!(!manager.finish_codex_update("codex", 4).unwrap());
+        assert!(manager.finish_codex_update("codex", 5).unwrap());
+        assert!(!manager.finish_codex_update("codex", 5).unwrap());
+        child.wait().unwrap();
+        let output = output.join().unwrap();
+        assert!(output.contains("Please restart Codex."), "{output:?}");
     }
 
     #[test]

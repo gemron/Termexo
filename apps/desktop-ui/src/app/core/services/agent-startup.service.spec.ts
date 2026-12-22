@@ -75,6 +75,20 @@ describe('AgentStartupService', () => {
     expect(handlers.calls).toEqual(['submit']);
   });
 
+  it('ignores the pre-update composer, leaves the installer choice alone and resumes after Skip', async () => {
+    const service = new AgentStartupService();
+    const handlers = trace();
+    service.arm('codex', handlers);
+    service.markRuntimeStarted('codex');
+    service.ingest('codex', 'OpenAI Codex ... ? for shortcuts\r\nUpdate available! › 1. Update now ');
+    service.ingest('codex', '(runs npm install -g @openai/codex)\r\n  2.Skip\r\n3.Skipuntilnextversion');
+    await vi.advanceTimersByTimeAsync(AGENT_STARTUP_TIMEOUT_MS * 2);
+    expect(handlers.calls).toEqual([]);
+    service.ingest('codex', 'Run npm install -g @openai/codex to update.\n› Ask Codex to do anything\n?forshortcuts');
+    await vi.advanceTimersByTimeAsync(AGENT_STARTUP_QUIET_MS);
+    expect(handlers.calls).toEqual(['submit']);
+  });
+
   it('answers the folder trust dialog before handing over the prompt', async () => {
     const service = new AgentStartupService();
     const handlers = trace();
@@ -91,6 +105,45 @@ describe('AgentStartupService', () => {
     await vi.advanceTimersByTimeAsync(AGENT_STARTUP_QUIET_MS);
     expect(handlers.calls).toEqual(['confirm', 'submit']);
     expect(service.awaitingTerminalIds()).toEqual([]);
+  });
+
+  it('does not treat a slow prompt echo as a second startup picker', async () => {
+    const service = new AgentStartupService();
+    const handlers = trace();
+    handlers.submit.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 2 * AGENT_STARTUP_QUIET_MS));
+      return undefined;
+    });
+    service.arm('terminal-1', handlers);
+    service.markRuntimeStarted('terminal-1');
+    service.ingest('terminal-1', READY_PROMPT);
+    await vi.advanceTimersByTimeAsync(AGENT_STARTUP_QUIET_MS);
+    expect(handlers.submit).toHaveBeenCalledOnce();
+    service.ingest('terminal-1', '\n' + UNKNOWN_PICKER);
+    await vi.advanceTimersByTimeAsync(AGENT_STARTUP_QUIET_MS);
+    expect(handlers.confirm).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(AGENT_STARTUP_TIMEOUT_MS);
+    expect(service.awaitingTerminalIds()).toEqual([]);
+    expect(handlers.submit).toHaveBeenCalledOnce();
+  });
+
+  it('does not cancel a new launch when a previous write rejects late', async () => {
+    const service = new AgentStartupService();
+    const first = trace();
+    first.submit.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 100));
+      throw new Error('previous terminal closed');
+    });
+    const current = service.arm('terminal-1', first);
+    service.markRuntimeStarted('terminal-1');
+    service.ingest('terminal-1', READY_PROMPT);
+    await vi.advanceTimersByTimeAsync(AGENT_STARTUP_QUIET_MS);
+    expect(first.submit).toHaveBeenCalledOnce();
+    const next = service.arm('terminal-1', trace());
+    await vi.advanceTimersByTimeAsync(100);
+    expect(current()).toBe(false);
+    expect(next()).toBe(true);
+    expect(first.onFailed).not.toHaveBeenCalled();
   });
 
   it('answers a numbered startup picker whose wording it does not recognise', async () => {

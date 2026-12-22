@@ -288,6 +288,8 @@ export interface CodexLaunchRequest {
   terminalId: string;
   workspaceId?: string;
   sessionId?: string;
+  /** A self-update must not silently replace an existing conversation with a new one. */
+  requireSession?: boolean;
   model?: string;
   profileId?: string;
   accountProfileId?: string;

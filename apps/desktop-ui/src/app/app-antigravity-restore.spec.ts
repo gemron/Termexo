@@ -3,10 +3,15 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from './app';
+import { AGENT_STARTUP_QUIET_MS } from './core/models/agent-startup';
 import type { AgentEvent, AgentSession, AntigravityLaunchRequest } from './core/models/agent.models';
+import { TERMINAL_INPUT_SETTLE_MS, TERMINAL_PASTE_SETTLE_MS, terminalPromptWrites } from './core/models/terminal-input';
 import { ANTIGRAVITY_DEFAULT_MODEL } from './core/models/workspace.models';
+import { AgentStartupService } from './core/services/agent-startup.service';
 import { AgentService } from './core/services/agent.service';
 import { AppStateService } from './core/services/app-state.service';
+import { CodexUpdateService } from './core/services/codex-update.service';
+import { TerminalGatewayService } from './core/services/terminal-gateway.service';
 import { WorkspaceRepository } from './core/services/workspace.repository';
 import type { ResumeSessionValue } from './dialogs/session-center-dialog';
 
@@ -16,6 +21,7 @@ describe('Antigravity session restore and resume', () => {
     resumeAgent(value: ResumeSessionValue): Promise<boolean>;
     openTerminalHandoff(terminalId: string): void;
     confirmTerminalHandoff(value: ResumeSessionValue): Promise<void>;
+    handleTerminalOutput(event: { terminalId: string; data: string }): void;
     terminalHandoffError(): string | null;
     terminalHandoff(): { session: ResumeSessionValue['session'] } | null;
   };
@@ -58,10 +64,13 @@ describe('Antigravity session restore and resume', () => {
           useValue: {
             sessions: sessions.asReadonly(),
             events: events.asReadonly(),
+            providerQuotas: signal([]).asReadonly(),
+            refreshProviderQuotas: vi.fn().mockResolvedValue(undefined),
             modelProfiles: signal([]).asReadonly(),
             accountProfiles: signal([]).asReadonly(),
             prepareAntigravityLaunch,
             prepareCodexLaunch,
+            detectCodex: vi.fn().mockResolvedValue(undefined),
             prepareSessionContextHandoff,
           },
         },
@@ -74,7 +83,10 @@ describe('Antigravity session restore and resume', () => {
     await state.createWorkspace('Termexo', 'D:\\devlop\\Termexo');
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('automatically resumes a restored Antigravity terminal by its saved conversation id', async () => {
     const workspace = state.activeWorkspace()!;
@@ -205,6 +217,138 @@ describe('Antigravity session restore and resume', () => {
     expect(created.nativeSessionId).toBe('conv-history');
     expect(created.model).toBe(ANTIGRAVITY_DEFAULT_MODEL);
     expect(created.command).toBe("agy --conversation 'conv-history'");
+  });
+
+  describe('cross-Agent prompt delivery', () => {
+    const prompt = '请阅读 handoff.md。\r\n' + '最近的会话摘录。'.repeat(120) + '\n接手当前进度并等待下一步指令。';
+
+    async function handoff(
+      route: 'terminal' | 'history', targetAgentType: 'codex' | 'antigravity' = 'codex', upgrade = false,
+    ) {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const startup = TestBed.inject(AgentStartupService);
+      const write = vi.spyOn(TestBed.inject(TerminalGatewayService), 'write').mockResolvedValue(undefined);
+      prepareSessionContextHandoff.mockResolvedValue({ prompt, hasTranscript: true, documentPath: 'handoff.md' });
+      const agentType = targetAgentType === 'codex' ? 'antigravity' : 'codex';
+      const nativeSessionId = 'source-conversation';
+      if (route === 'terminal') {
+        const source = state.createTerminal({ agentType, name: 'Source', nativeSessionId })!;
+        app.openTerminalHandoff(source.id);
+        await app.confirmTerminalHandoff({ session: app.terminalHandoff()!.session, targetAgentType });
+        expect(state.activeWorkspace()!.terminals[0].id).toBe(source.id);
+      } else {
+        await app.resumeAgent({
+          session: {
+            id: 'history', agentType, nativeSessionId, projectPath: 'D:\\devlop\\Termexo',
+            title: 'History', status: 'HISTORICAL', messageCount: 3, transcriptPath: 'transcript.jsonl',
+            createdAt: 1_700_000_000_000, lastUsedAt: 1_700_000_100_000,
+          },
+          targetAgentType,
+        });
+      }
+      expect(prepareSessionContextHandoff).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        sourceAgentType: agentType, nativeSessionId, targetAgentType,
+        reason: route === 'terminal' ? 'terminal_handoff' : 'cross_agent',
+      }));
+      const terminal = state.activeWorkspace()!.terminals.at(-1)!;
+      expect(terminal.agentType).toBe(targetAgentType);
+      expect(terminal.nativeSessionId).toBeUndefined();
+      const launch = targetAgentType === 'codex' ? prepareCodexLaunch : prepareAntigravityLaunch;
+      expect(launch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: undefined, initialPrompt: prompt }));
+      const terminalId = terminal.id;
+      const output = (data: string) => app.handleTerminalOutput({ terminalId, data });
+      expect(write).not.toHaveBeenCalled();
+      state.updateTerminalStatus(terminalId, 'IDLE');
+      startup.markRuntimeStarted(terminalId);
+      if (upgrade) {
+        const gateway = TestBed.inject(TerminalGatewayService);
+        const updates = TestBed.inject(CodexUpdateService);
+        const workspaceId = state.activeWorkspace()!.id;
+        vi.spyOn(gateway, 'finishCodexUpdate').mockResolvedValue(true);
+        const start = vi.spyOn(gateway, 'start').mockImplementation(async (next, cols, rows) => ({
+          runtimeRevision: next.runtimeRevision!, cols, rows, attached: false,
+        }));
+        await updates.handle(terminal, workspaceId, 'installing', 93, 31);
+        await vi.advanceTimersByTimeAsync(75_000);
+        expect(write).not.toHaveBeenCalled();
+        const finished = updates.handle(terminal, workspaceId, 'restarting', 93, 31);
+        await vi.advanceTimersByTimeAsync(100);
+        await finished;
+        expect(start).toHaveBeenCalledOnce();
+        expect(start.mock.calls[0][0].runtimeRevision).toBe((terminal.runtimeRevision ?? 0) + 1);
+        expect(write).not.toHaveBeenCalled();
+      }
+      output('? for shortcuts');
+      await vi.advanceTimersByTimeAsync(AGENT_STARTUP_QUIET_MS + TERMINAL_INPUT_SETTLE_MS);
+      return { terminalId, output, startup, write, writes: () => write.mock.calls.map(([, data]) => data) };
+    }
+
+    it.each(['terminal', 'history'] as const)('submits a delayed Codex paste only to the new terminal via %s', async (route) => {
+      const { terminalId, output, write, writes } = await handoff(route);
+      const message = prompt.replace(/\r?\n/g, ' ');
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(writes()).toEqual(terminalPromptWrites(message, false));
+      output(route === 'terminal' ? '[Pasted Content 1004 chars]' : message.slice(-20));
+      await vi.advanceTimersByTimeAsync(TERMINAL_INPUT_SETTLE_MS);
+      expect(writes()).toEqual(terminalPromptWrites(message, true));
+      expect(write.mock.calls.every(([target]) => target.id === terminalId)).toBe(true);
+      expect(state.activeWorkspace()!.terminals.at(-1)!.status).toBe('THINKING');
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(write).toHaveBeenCalledTimes(3);
+    });
+
+    it('delivers a queued handoff to the upgraded Codex runtime only once', async () => {
+      const { output, writes, write } = await handoff('terminal', 'codex', true);
+      const message = prompt.replace(/\r?\n/g, ' ');
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(writes()).toEqual(terminalPromptWrites(message, false));
+      output('[Pasted Content 1004 chars]');
+      await vi.advanceTimersByTimeAsync(65_000);
+      expect(writes()).toEqual(terminalPromptWrites(message, true));
+      const current = state.activeWorkspace()!.terminals.at(-1)!;
+      expect(write.mock.calls.every(([target]) => target.runtimeRevision === current.runtimeRevision)).toBe(true);
+    });
+
+    it('passes a native handoff through an upgrade without an extra paste or saved prompt', async () => {
+      prepareCodexLaunch.mockResolvedValue({ command: 'codex once', baseCommand: 'codex', initialPromptHandled: true });
+      const { write } = await handoff('history', 'codex', true);
+      expect(prepareCodexLaunch).toHaveBeenLastCalledWith(expect.objectContaining({ initialPrompt: prompt }));
+      expect(state.activeWorkspace()!.terminals.at(-1)!.command).toBe('codex');
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    it('never pastes or sends another Enter when the launch already includes the context', async () => {
+      prepareCodexLaunch.mockResolvedValue({ command: 'codex once', baseCommand: 'codex', initialPromptHandled: true });
+      const { write } = await handoff('history');
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(write).not.toHaveBeenCalled();
+      expect(state.activeWorkspace()!.terminals.at(-1)!.command).toBe('codex');
+    });
+
+    it('keeps the original multiline handoff when switching from Codex to Antigravity', async () => {
+      const { writes } = await handoff('terminal', 'antigravity');
+      await vi.advanceTimersByTimeAsync(TERMINAL_PASTE_SETTLE_MS);
+      expect(writes()).toEqual(terminalPromptWrites(prompt, true));
+    });
+
+    it('does not submit into a replacement runtime or mark it as thinking', async () => {
+      const { terminalId, writes } = await handoff('terminal');
+      state.adoptTerminalRuntime(terminalId, 42);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(writes()).toHaveLength(2);
+      expect(state.activeWorkspace()!.terminals.at(-1)!.status).not.toBe('THINKING');
+    });
+
+    it('does not finish an obsolete handoff after the same terminal is rearmed', async () => {
+      const { terminalId, startup, writes } = await handoff('history');
+      const next = { submit: vi.fn(), confirm: vi.fn(), onFailed: vi.fn() };
+      startup.arm(terminalId, next);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(writes()).toHaveLength(2);
+      expect(startup.awaitingTerminalIds()).toEqual([terminalId]);
+      expect(next.onFailed).not.toHaveBeenCalled();
+      expect(state.activeWorkspace()!.terminals.at(-1)!.status).not.toBe('THINKING');
+    });
   });
 
   it('keeps a failed handoff open, redacts credentials and creates just one terminal on retry', async () => {
