@@ -16,7 +16,8 @@
 | Pi Agent | 支持 | 支持 | 支持 |
 | Grok Build | 支持 | 支持 | 支持 |
 | Amp CLI | 支持 | 支持 | 支持，先在 Amp 中登录 |
-| Antigravity CLI | 支持 | 支持 | 暂不支持；先在工作台中启动终端 |
+| Antigravity CLI | 支持 | 支持 | 支持 |
+| Kimi Code CLI | 支持 | 支持 | 支持 |
 
 **发起操作的 AI 要连接 Termexo MCP 并获准使用相应工具；目标 Agent 要运行在 Termexo 的终端中。** 终端交互按实际终端 ID 操作，因此可以让 Codex 给 Claude Code 发任务，也可以让 Claude Code 读取 OpenCode 的回复。普通 Shell 也可以创建、发送命令和读取输出。
 
@@ -42,7 +43,7 @@
 
 ### 2. 在 Termexo 中启动 AI
 
-新开一个 Claude Code、Codex、OpenCode、Grok Build 或 Antigravity AI 终端。**已经打开的 AI 会话要重新启动**，才能载入连接；Claude attach 会话要重启原来的 Claude 进程。
+新开一个 Claude Code、Codex、OpenCode、Pi Agent、Grok Build、Antigravity、Kimi Code CLI 或 Amp CLI 终端。**已经打开的 AI 会话要重新启动**，才能载入连接；Claude attach 会话要重启原来的 Claude 进程。
 
 从 Termexo 启动的 AI 会自动接入，无需填写地址、复制令牌或修改配置文件。使用期间保持 Termexo 桌面窗口打开。
 
@@ -83,7 +84,7 @@ Claude Code、Codex、Grok Build 和 Antigravity 的已有终端可以用同样�
 
 > 请通过 Termexo MCP，在当前项目创建一个 Claude Code 任务，标题是“梳理项目结构”。使用已配置的默认模型，先只阅读项目，说明主要目录、运行方法和测试入口，不修改文件。启动后查看终端，确认提示词已提交，再把实际输出整理给我。
 
-任务看板应出现该任务，并打开对应的 Agent 终端。让 AI 继续查看终端输出和任务状态，直到能报告实际结果；成功启动只说明任务开始了。也可使用 Codex、OpenCode、Pi Agent 或 Grok Build 执行任务。Antigravity 请先在工作台中打开，再通过上一节的终端交互方式发送需求。
+任务看板应出现该任务，并打开对应的 Agent 终端。让 AI 继续查看终端输出和任务状态，直到能报告实际结果；成功启动只说明任务开始了。也可使用 Codex、OpenCode、Pi Agent、Grok Build、Antigravity、Kimi Code CLI 或 Amp CLI 执行任务。
 
 需要改代码时，把预期结果、验收条件和允许修改的范围写进需求。多个 Agent 同时改一个项目时，可以使用不同目录或 Git worktree；完成后检查 diff 和相关测试，再决定是否接受结果。
 
@@ -111,7 +112,6 @@ Claude Code、Codex、Grok Build 和 Antigravity 的已有终端可以用同样�
 | 有工具，但提示没有访问权限 | 勾选对应的终端、任务或设置权限，点击「应用」，重新连接 AI 以刷新工具列表。AI 客户端自己的工具审批也需要在那里处理。 |
 | Claude 提示 Login expired | 输入 `/login`，按提示重新登录，再发送原来的消息。这是 AI 账号的问题。 |
 | AI 说已发送，但还没有结果 | 请它继续读取终端输出或任务状态；提示词还在输入框时，需要提交回车。 |
-| 想给 Antigravity 新建任务，但任务执行失败 | 任务工具目前只支持 Claude Code、Codex、OpenCode、Pi Agent 和 Grok Build。先在工作台启动 Antigravity，再让 AI 操作已有终端。 |
 | 操作超时 | 先让 AI 查询当前终端或任务状态，再决定是否重试，避免重复创建或执行。 |
 | 浏览器里的云端 AI 连不上 | 此地址仅供本机使用。使用支持本机 MCP 的 AI 客户端；仅粘贴本机地址不能让云端服务访问你的电脑。 |
 
@@ -136,8 +136,9 @@ Claude Code、Codex、Grok Build 和 Antigravity 的已有终端可以用同样�
 | Grok Build | 合并到当前 `GROK_HOME`（默认 `~/.grok`）的 `config.toml`，保留已有条目和注释 |
 | Amp CLI | 通过本次启动的 `--mcp-config` 传入 Termexo 服务配置，由 Amp 与已有 MCP 服务合并 |
 | Antigravity CLI | 合并到 `~/.gemini/config/mcp_config.json`，保留其他服务 |
+| Kimi Code CLI | 合并到当前 `KIMI_CODE_HOME`（默认 `~/.kimi-code`）的 `mcp.json`，保留其他服务 |
 
-Grok 和 Antigravity 没有适用的单次启动 MCP 覆盖选项，因此在首次启动时写入用户配置；同一配置下在 Termexo 外启动的客户端也能看到该条目。关闭自动连接或关闭服务并应用后，Termexo 移除自己添加的条目。已经存在的同名自定义条目及无效配置不会被覆盖，启动时会提示错误。[Grok MCP 配置文档](https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/07-mcp-servers.md)和 [Antigravity MCP 文档](https://antigravity.google/docs/mcp)说明了它们的配置格式和位置。
+Grok、Antigravity 和 Kimi 没有适用的单次启动 MCP 覆盖选项，因此在首次启动时写入用户配置；同一配置下在 Termexo 外启动的客户端也能看到该条目。关闭自动连接或关闭服务并应用后，Termexo 移除自己添加的条目。已经存在的同名自定义条目及无效配置不会被覆盖，启动时会提示错误。[Grok MCP 配置文档](https://raw.githubusercontent.com/xai-org/grok-build/main/crates/codegen/xai-grok-pager/docs/user-guide/07-mcp-servers.md)和 [Antigravity MCP 文档](https://antigravity.google/docs/mcp)说明了它们的配置格式和位置。
 
 OpenCode V2 的配置和禁用字段与 V1 不同，参见 [OpenCode V2 MCP 文档](https://opencode.ai/v2/docs/mcp-servers)。
 

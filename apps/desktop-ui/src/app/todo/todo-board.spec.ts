@@ -138,6 +138,39 @@ describe('TodoBoardComponent verification', () => {
     ]);
   });
 
+  it('creates an Antigravity task without a Termexo model profile', async () => {
+    await render([]);
+    fixture.componentRef.setInput('antigravityAvailable', true);
+    fixture.detectChanges();
+    click('[data-testid="task-create-button"]');
+    click('.settings-toggle');
+
+    const title = root.querySelector<HTMLInputElement>('[data-testid="task-title-input"]')!;
+    title.value = 'Review with Antigravity';
+    title.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const selection = root.querySelector<HTMLSelectElement>('[data-testid="task-model-select"]')!;
+    expect(selection.querySelector('option[value="antigravity|"]')).toBeTruthy();
+    selection.value = 'antigravity|';
+    selection.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const model = root.querySelector<HTMLInputElement>('[data-testid="task-antigravity-model"]')!;
+    model.value = 'gemini-3-pro';
+    model.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    click('[data-testid="task-save-button"]');
+
+    expect(todos.tasksFor(WORKSPACE.id)).toEqual([
+      expect.objectContaining({
+        agentType: 'antigravity',
+        profileId: '',
+        modelName: 'gemini-3-pro',
+        title: 'Review with Antigravity',
+      }),
+    ]);
+  });
+
   it('creates an Amp task with a CLI mode and clears models from the previous agent', async () => {
     await render([]);
     fixture.componentRef.setInput('ampAvailable', true);

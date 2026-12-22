@@ -62,6 +62,7 @@ type AgentTerminal = TerminalSession & { agentType: TodoTask['agentType'] };
 const OPENCODE_OPTION_KEY = 'opencode|';
 const GROK_OPTION_KEY = 'grok|';
 const PI_OPTION_KEY = 'pi|';
+const ANTIGRAVITY_OPTION_KEY = 'antigravity|';
 const KIMI_OPTION_KEY = 'kimi|';
 const AMP_OPTION_KEY = 'amp|';
 
@@ -69,6 +70,7 @@ const CLI_MODEL_KEYS: Partial<Record<TodoTask['agentType'], string>> = {
   opencode: 'openCode',
   grok: 'grok',
   pi: 'pi',
+  antigravity: 'antigravity',
   kimi: 'kimi',
   amp: 'amp',
 };
@@ -192,6 +194,7 @@ export class TodoBoardComponent {
   readonly openCodeAvailable = input(false);
   readonly grokAvailable = input(false);
   readonly piAvailable = input(false);
+  readonly antigravityAvailable = input(false);
   readonly kimiAvailable = input(false);
   readonly ampAvailable = input(false);
   readonly busyTaskId = input<string | null>(null);
@@ -512,6 +515,15 @@ export class TodoBoardComponent {
         profileId: '',
         modelName: '',
         label: this.i18n.t('taskBoard.taskDialog.grokModelOption'),
+      });
+    }
+    if (this.antigravityAvailable()) {
+      profileOptions.push({
+        key: ANTIGRAVITY_OPTION_KEY,
+        agentType: 'antigravity',
+        profileId: '',
+        modelName: '',
+        label: this.i18n.t('taskBoard.taskDialog.antigravityModelOption'),
       });
     }
     if (this.kimiAvailable()) {

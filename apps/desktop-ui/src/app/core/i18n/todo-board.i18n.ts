@@ -210,6 +210,11 @@ export const TODO_BOARD_TRANSLATIONS: TranslationBundle = {
     'taskBoard.taskDialog.grokModelLabel': 'Grok Build model (optional)',
     'taskBoard.taskDialog.grokModelPlaceholder': 'Leave blank for the Grok Build default',
     'taskBoard.taskDialog.grokModelHint': 'Login and model defaults are managed by Grok Build.',
+    'taskBoard.taskDialog.antigravityModelOption': 'Antigravity · own model configuration',
+    'taskBoard.taskDialog.antigravityModelLabel': 'Antigravity model (optional)',
+    'taskBoard.taskDialog.antigravityModelPlaceholder': 'Leave blank for the Antigravity default',
+    'taskBoard.taskDialog.antigravityModelHint':
+      'Login and model defaults are managed by Antigravity.',
     'taskBoard.taskDialog.kimiModelOption': 'Kimi Code · own model configuration',
     'taskBoard.taskDialog.kimiModelLabel': 'Kimi Code model (optional)',
     'taskBoard.taskDialog.kimiModelPlaceholder': 'Leave blank for the Kimi Code default',
@@ -445,6 +450,10 @@ export const TODO_BOARD_TRANSLATIONS: TranslationBundle = {
     'taskBoard.taskDialog.grokModelLabel': 'Grok Build 模型（可选）',
     'taskBoard.taskDialog.grokModelPlaceholder': '留空使用 Grok Build 默认模型',
     'taskBoard.taskDialog.grokModelHint': '登录状态和默认模型由 Grok Build 自身管理。',
+    'taskBoard.taskDialog.antigravityModelOption': 'Antigravity · 自有模型配置',
+    'taskBoard.taskDialog.antigravityModelLabel': 'Antigravity 模型（可选）',
+    'taskBoard.taskDialog.antigravityModelPlaceholder': '留空使用 Antigravity 默认模型',
+    'taskBoard.taskDialog.antigravityModelHint': '登录状态和默认模型由 Antigravity 自身管理。',
     'taskBoard.taskDialog.kimiModelOption': 'Kimi Code · 自有模型配置',
     'taskBoard.taskDialog.kimiModelLabel': 'Kimi Code 模型（可选）',
     'taskBoard.taskDialog.kimiModelPlaceholder': '留空使用 Kimi Code 默认模型',
@@ -663,6 +672,12 @@ export const TODO_BOARD_TRANSLATIONS: TranslationBundle = {
       'provider/model; déjalo vacío para usar el modelo predeterminado de OpenCode',
     'taskBoard.taskDialog.openCodeModelHint':
       'Las credenciales y los proveedores se configuran en OpenCode; Termexo no los gestiona.',
+    'taskBoard.taskDialog.antigravityModelOption': 'Antigravity · configuración de modelo propia',
+    'taskBoard.taskDialog.antigravityModelLabel': 'Modelo de Antigravity (opcional)',
+    'taskBoard.taskDialog.antigravityModelPlaceholder':
+      'Déjalo vacío para usar el modelo predeterminado de Antigravity',
+    'taskBoard.taskDialog.antigravityModelHint':
+      'El inicio de sesión y los modelos predeterminados los gestiona Antigravity.',
     'taskBoard.taskDialog.directoryPlaceholder':
       'Directorio en el que se inicia el terminal del Agent',
     'taskBoard.taskDialog.directoryHint':
@@ -878,6 +893,12 @@ export const TODO_BOARD_TRANSLATIONS: TranslationBundle = {
       'provider/model ; laissez vide pour utiliser le modèle par défaut d’OpenCode',
     'taskBoard.taskDialog.openCodeModelHint':
       'Les identifiants et les fournisseurs sont configurés dans OpenCode, et non gérés par Termexo.',
+    'taskBoard.taskDialog.antigravityModelOption': 'Antigravity · configuration de modèle propre',
+    'taskBoard.taskDialog.antigravityModelLabel': 'Modèle Antigravity (facultatif)',
+    'taskBoard.taskDialog.antigravityModelPlaceholder':
+      'Laissez vide pour le modèle par défaut d’Antigravity',
+    'taskBoard.taskDialog.antigravityModelHint':
+      'La connexion et les modèles par défaut sont gérés par Antigravity.',
     'taskBoard.taskDialog.directoryPlaceholder': 'Dossier de démarrage du terminal de l’Agent',
     'taskBoard.taskDialog.directoryHint':
       'Par défaut, le dossier du projet ; vous pouvez en définir un autre pour cette tâche.',
@@ -1098,6 +1119,12 @@ export const TODO_BOARD_TRANSLATIONS: TranslationBundle = {
       'provider/model; leer lassen, um das Standardmodell von OpenCode zu verwenden',
     'taskBoard.taskDialog.openCodeModelHint':
       'Anmeldedaten und Anbieter werden in OpenCode konfiguriert, nicht von Termexo verwaltet.',
+    'taskBoard.taskDialog.antigravityModelOption': 'Antigravity · eigene Modellkonfiguration',
+    'taskBoard.taskDialog.antigravityModelLabel': 'Antigravity-Modell (optional)',
+    'taskBoard.taskDialog.antigravityModelPlaceholder':
+      'Leer lassen für das Standardmodell von Antigravity',
+    'taskBoard.taskDialog.antigravityModelHint':
+      'Anmeldung und Standardmodelle werden von Antigravity verwaltet.',
     'taskBoard.taskDialog.directoryPlaceholder': 'Verzeichnis, in dem das Agent-Terminal startet',
     'taskBoard.taskDialog.directoryHint':
       'Standardmäßig das Projektverzeichnis; für diese Aufgabe kannst du ein anderes festlegen.',
@@ -1305,6 +1332,12 @@ export const TODO_BOARD_TRANSLATIONS: TranslationBundle = {
       'provider/model。空欄の場合は OpenCode の既定モデルを使用',
     'taskBoard.taskDialog.openCodeModelHint':
       '認証情報とプロバイダーは OpenCode 側で設定し、Termexo では管理しません。',
+    'taskBoard.taskDialog.antigravityModelOption': 'Antigravity · 独自のモデル設定',
+    'taskBoard.taskDialog.antigravityModelLabel': 'Antigravity モデル（任意）',
+    'taskBoard.taskDialog.antigravityModelPlaceholder':
+      '空欄の場合は Antigravity の既定モデルを使用',
+    'taskBoard.taskDialog.antigravityModelHint':
+      'ログインと既定モデルは Antigravity 側で管理されます。',
     'taskBoard.taskDialog.directoryPlaceholder': 'Agent ターミナルの起動ディレクトリ',
     'taskBoard.taskDialog.directoryHint':
       '既定ではプロジェクトのディレクトリを使用します。このタスク専用に別のディレクトリを指定することもできます。',
@@ -1512,6 +1545,12 @@ export const TODO_BOARD_TRANSLATIONS: TranslationBundle = {
       'provider/model 형식, 비워 두면 OpenCode 기본 모델을 사용합니다',
     'taskBoard.taskDialog.openCodeModelHint':
       '자격 증명과 공급자는 Termexo가 아닌 OpenCode에서 구성하고 관리합니다.',
+    'taskBoard.taskDialog.antigravityModelOption': 'Antigravity · 자체 모델 구성',
+    'taskBoard.taskDialog.antigravityModelLabel': 'Antigravity 모델 (선택 사항)',
+    'taskBoard.taskDialog.antigravityModelPlaceholder':
+      '비워 두면 Antigravity 기본 모델을 사용합니다',
+    'taskBoard.taskDialog.antigravityModelHint':
+      '로그인과 기본 모델은 Antigravity에서 관리합니다.',
     'taskBoard.taskDialog.directoryPlaceholder': 'Agent 터미널이 시작될 디렉터리',
     'taskBoard.taskDialog.directoryHint':
       '기본값은 프로젝트 디렉터리이며, 이 작업에만 다른 디렉터리를 지정할 수 있습니다.',
