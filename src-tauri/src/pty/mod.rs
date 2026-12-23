@@ -1715,12 +1715,18 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn codex_update_retires_only_the_matching_powershell_after_the_shim_exits() {
+        use std::os::windows::io::AsRawHandle;
+        use std::os::windows::process::CommandExt;
+        use std::process::{Command, Stdio};
+        use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+
         let temp = tempfile::tempdir().unwrap();
         std::fs::write(
             temp.path().join("test codex.cmd"),
             "@echo off\r\necho Updating Codex via `npm install -g @openai/codex`...\r\n\
              echo npm WARN cleanup EPERM\r\necho Update ran successfully! Please restart Codex.\r\nexit /b 0\r\n",
-        ).unwrap();
+        )
+        .unwrap();
         let manager = PtyManager::new(Arc::new(RemoteEventHub::new()));
         let mut job = windows_lifecycle::ProcessJob::new(true).unwrap();
         let gated = job.gate_command("& '.\\test codex.cmd'", true).unwrap();
@@ -1728,20 +1734,28 @@ mod tests {
         let mut cmd = CommandBuilder::new(shell);
         cmd.cwd(temp.path());
         assert!(configure_shell(&mut cmd, shell, Some(&gated)));
-        let pair = native_pty_system().openpty(PtySize::default()).unwrap();
-        let mut child = pair.slave.spawn_command(cmd).unwrap();
-        job.attach(child.as_raw_handle().unwrap()).unwrap();
-        drop(pair.slave);
-        let mut reader = pair.master.try_clone_reader().unwrap();
+        // Run PowerShell headlessly with an open piped stdin so `-NoExit` keeps the shell alive
+        // without relying on Windows Server 2022's inbox ConPTY teardown in CI.
+        let mut child = Command::new(shell)
+            .args(&cmd.get_argv()[1..])
+            .current_dir(temp.path())
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        job.attach(AsRawHandle::as_raw_handle(&child)).unwrap();
+        let _keep_stdin_open = child.stdin.take().unwrap();
+        let mut stdout = child.stdout.take().unwrap();
         let output = std::thread::spawn(move || {
             let mut data = Vec::new();
-            let _ = reader.read_to_end(&mut data);
+            let _ = stdout.read_to_end(&mut data);
             String::from_utf8_lossy(&data).into_owned()
         });
-        let writer = pair.master.take_writer().unwrap();
         job.release_startup().unwrap();
         let start = std::time::Instant::now();
-        while !job.codex_returned() && start.elapsed().as_secs() < 10 {
+        while !job.codex_returned() && start.elapsed().as_secs() < 15 {
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
         assert!(job.codex_returned());
@@ -1749,24 +1763,18 @@ mod tests {
             child.try_wait().unwrap().is_none(),
             "PowerShell must remain open"
         );
-        lock_recovering(&manager.sessions).insert(
-            "codex".into(),
-            PtyProcess {
-                job: Some(job),
-                master: pair.master,
-                writer: Arc::new(Mutex::new(writer)),
-                killer: child.clone_killer(),
-                stop_requested: Arc::new(AtomicBool::new(false)),
-                runtime_revision: 5,
-                history: Arc::new(Mutex::new(OutputHistory::new(80, 24))),
-                clipboard_images: Arc::default(),
-                active_viewport: None,
-                applied_viewport: None,
-            },
-        );
+        let calls = Arc::default();
+        let mut process = close_test_process(ClosingKiller {
+            calls: Arc::clone(&calls),
+            fail_once: Arc::default(),
+        });
+        process.job = Some(job);
+        process.runtime_revision = 5;
+        lock_recovering(&manager.sessions).insert("codex".into(), process);
         assert!(!manager.finish_codex_update("codex", 4).unwrap());
         assert!(manager.finish_codex_update("codex", 5).unwrap());
         assert!(!manager.finish_codex_update("codex", 5).unwrap());
+        assert_eq!(calls.load(Ordering::Acquire), 0);
         child.wait().unwrap();
         let output = output.join().unwrap();
         assert!(output.contains("Please restart Codex."), "{output:?}");

@@ -92,6 +92,7 @@ jobs:
         run: npm --prefix apps/desktop-ui ci
 
       - name: Run native Rust tests
+        timeout-minutes: 25
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib --locked --target "$env:TARGET" -- --quiet
 
       - name: Clean cached desktop bundles
