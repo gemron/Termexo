@@ -121,4 +121,115 @@ describe('resolveTerminalQuotaIds', () => {
     ]);
     expect(resolveTerminalQuotaIds({ agentType: 'shell', model: '' })).toEqual([]);
   });
+
+  it('does not attach account subscription quota ids to Pi or Kimi terminals, and scopes custom Grok/OpenCode accounts', () => {
+    const accounts: AccountProfile[] = [
+      ...ACCOUNT_PROFILES,
+      {
+        id: 'grok-system',
+        name: 'System Grok',
+        agentType: 'grok',
+        isDefault: true,
+        isSystem: true,
+        authenticated: true,
+        diagnostic: '',
+      },
+      {
+        id: 'grok-work',
+        name: 'Work Grok',
+        agentType: 'grok',
+        isDefault: false,
+        isSystem: false,
+        authenticated: true,
+        diagnostic: '',
+      },
+      {
+        id: 'opencode-system',
+        name: 'System OpenCode',
+        agentType: 'opencode',
+        isDefault: true,
+        isSystem: true,
+        authenticated: true,
+        diagnostic: '',
+      },
+      {
+        id: 'opencode-work',
+        name: 'Work OpenCode',
+        agentType: 'opencode',
+        isDefault: false,
+        isSystem: false,
+        authenticated: true,
+        diagnostic: '',
+      },
+      {
+        id: 'pi-system',
+        name: 'System Pi',
+        agentType: 'pi',
+        isDefault: true,
+        isSystem: true,
+        authenticated: true,
+        diagnostic: '',
+      },
+      {
+        id: 'kimi-system',
+        name: 'System Kimi Code',
+        agentType: 'kimi',
+        isDefault: true,
+        isSystem: true,
+        authenticated: true,
+        diagnostic: '',
+      },
+    ];
+
+    expect(
+      resolveTerminalQuotaIds(
+        { agentType: 'pi', model: 'pi-default', accountProfileId: 'pi-system' },
+        MODEL_PROFILES,
+        accounts,
+      ),
+    ).toEqual([]);
+    expect(
+      resolveTerminalQuotaIds(
+        { agentType: 'kimi', model: 'kimi-k2', accountProfileId: 'kimi-system' },
+        MODEL_PROFILES,
+        accounts,
+      ),
+    ).toEqual([]);
+    expect(
+      resolveTerminalQuotaIds(
+        { agentType: 'grok', model: 'Grok Build', accountProfileId: 'grok-system' },
+        MODEL_PROFILES,
+        accounts,
+      ),
+    ).toEqual([GROK_QUOTA_ID]);
+    expect(
+      resolveTerminalQuotaIds(
+        { agentType: 'grok', model: 'Grok Build', accountProfileId: 'grok-work' },
+        MODEL_PROFILES,
+        accounts,
+      ),
+    ).toEqual(['agent:grok-work']);
+    expect(
+      resolveTerminalQuotaIds(
+        {
+          agentType: 'opencode',
+          model: 'openai/gpt-5.2-codex',
+          accountProfileId: 'opencode-work',
+        },
+        MODEL_PROFILES,
+        accounts,
+      ),
+    ).toEqual(['agent:opencode-work:codex']);
+    expect(
+      resolveTerminalQuotaIds(
+        {
+          agentType: 'opencode',
+          model: OPENCODE_DEFAULT_MODEL,
+          accountProfileId: 'opencode-system',
+        },
+        MODEL_PROFILES,
+        accounts,
+      ),
+    ).toEqual([OPENCODE_CODEX_QUOTA_ID, OPENCODE_GO_QUOTA_ID]);
+  });
 });

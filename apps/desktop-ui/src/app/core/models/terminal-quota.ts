@@ -60,22 +60,41 @@ export function resolveTerminalQuotaIds(
     }
   };
 
+  const effectiveAccountId =
+    isAccountAgentType(terminal.agentType) && accountProfiles.length > 0
+      ? (resolveAccountProfileId(accountProfiles, terminal.agentType, terminal.accountProfileId) ??
+        terminal.accountProfileId)
+      : terminal.accountProfileId;
+  const effectiveAccount = effectiveAccountId
+    ? accountProfiles.find(
+        (profile) => profile.id === effectiveAccountId && profile.agentType === terminal.agentType,
+      )
+    : undefined;
+  const customAccountId =
+    effectiveAccount && !effectiveAccount.isSystem ? effectiveAccount.id : undefined;
+
   if (terminal.agentType === 'opencode') {
+    const codexId = customAccountId
+      ? `${ACCOUNT_QUOTA_PREFIX}${customAccountId}:codex`
+      : OPENCODE_CODEX_QUOTA_ID;
+    const goId = customAccountId
+      ? `${ACCOUNT_QUOTA_PREFIX}${customAccountId}:go`
+      : OPENCODE_GO_QUOTA_ID;
     const model = terminal.model.trim().toLowerCase();
     if (model.startsWith('openai/')) {
-      ids.add(OPENCODE_CODEX_QUOTA_ID);
+      ids.add(codexId);
     } else if (model.startsWith('opencode-go/')) {
-      ids.add(OPENCODE_GO_QUOTA_ID);
+      ids.add(goId);
     } else {
       // OpenCode resolves an omitted or unknown provider itself, so either subscription may pay.
-      ids.add(OPENCODE_CODEX_QUOTA_ID);
-      ids.add(OPENCODE_GO_QUOTA_ID);
+      ids.add(codexId);
+      ids.add(goId);
     }
     return [...ids];
   }
 
   if (terminal.agentType === 'grok') {
-    ids.add(GROK_QUOTA_ID);
+    ids.add(customAccountId ? `${ACCOUNT_QUOTA_PREFIX}${customAccountId}` : GROK_QUOTA_ID);
     return [...ids];
   }
 
@@ -85,11 +104,10 @@ export function resolveTerminalQuotaIds(
     return [...ids];
   }
 
-  const effectiveAccountId =
-    isAccountAgentType(terminal.agentType) && accountProfiles.length > 0
-      ? (resolveAccountProfileId(accountProfiles, terminal.agentType, terminal.accountProfileId) ??
-        terminal.accountProfileId)
-      : terminal.accountProfileId;
+  if (terminal.agentType === 'pi' || terminal.agentType === 'kimi' || terminal.agentType === 'amp') {
+    addProfileId(terminal.profileId);
+    return [...ids];
+  }
 
   if (terminal.agentType === 'claude' || terminal.agentType === 'codex') {
     if (terminal.profileId === CLI_NATIVE_PROFILE_ID) {
@@ -115,6 +133,8 @@ export function resolveTerminalQuotaIds(
 
   // Keep restored legacy terminals useful when their old model profile no longer exists.
   addProfileId(terminal.profileId);
-  addAccountQuotaId(effectiveAccountId);
+  if (terminal.agentType === 'claude' || terminal.agentType === 'codex') {
+    addAccountQuotaId(effectiveAccountId);
+  }
   return [...ids];
 }

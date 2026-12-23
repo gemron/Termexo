@@ -159,6 +159,8 @@ pub fn is_official(provider: &str) -> bool {
         AGENT_CLAUDE_LABEL,
         AGENT_CODEX_LABEL,
         AGENT_GROK_LABEL,
+        AGENT_PI_LABEL,
+        AGENT_KIMI_LABEL,
         AGENT_ANTIGRAVITY_LABEL,
         OPENCODE_PROVIDER_LABEL,
     ]
@@ -469,6 +471,8 @@ fn minimax_window(
 pub const AGENT_CLAUDE_LABEL: &str = "Claude Code";
 pub const AGENT_CODEX_LABEL: &str = "Codex";
 pub const AGENT_GROK_LABEL: &str = "Grok Build";
+pub const AGENT_PI_LABEL: &str = "Pi";
+pub const AGENT_KIMI_LABEL: &str = "Kimi Code";
 pub const AGENT_ANTIGRAVITY_LABEL: &str = "Antigravity";
 pub const GROK_QUOTA_ID: &str = "agent:grok";
 pub const OPENCODE_PROVIDER_LABEL: &str = "OpenCode";
@@ -494,10 +498,21 @@ const CLAUDE_USER_AGENT: &str = "claude-code/2.0.0";
 pub fn agent_display_name(agent_type: &str) -> &'static str {
     match agent_type.trim() {
         "claude" => AGENT_CLAUDE_LABEL,
+        "codex" => AGENT_CODEX_LABEL,
         "grok" => AGENT_GROK_LABEL,
+        "opencode" => OPENCODE_PROVIDER_LABEL,
+        "pi" => AGENT_PI_LABEL,
+        "kimi" => AGENT_KIMI_LABEL,
         "antigravity" => AGENT_ANTIGRAVITY_LABEL,
-        _ => AGENT_CODEX_LABEL,
+        _ => "Unknown Agent",
     }
+}
+
+/// Only Claude Code and Codex accounts use the generic OAuth subscription quota route.
+/// Other account types either have their own dedicated credential store and endpoint (Grok,
+/// OpenCode) or do not expose a subscription allowance API (Pi, Kimi Code).
+pub fn supports_agent_subscription_quota(agent_type: &str) -> bool {
+    matches!(agent_type.trim(), "claude" | "codex")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -514,6 +529,24 @@ pub struct OpenCodeCredentials {
 
 /// Reads only the two credentials needed for allowance requests from OpenCode's own auth store.
 pub fn read_opencode_credentials() -> Result<OpenCodeCredentials, String> {
+    read_opencode_credentials_in(None)
+}
+
+/// Reads OpenCode credentials from an isolated account directory (`$XDG_DATA_HOME/opencode/auth.json`)
+/// when `config_dir` is provided, or from the system OpenCode location when `None`.
+pub fn read_opencode_credentials_in(
+    config_dir: Option<&str>,
+) -> Result<OpenCodeCredentials, String> {
+    if let Some(directory) = config_dir.map(str::trim).filter(|dir| !dir.is_empty()) {
+        let path = Path::new(directory).join("opencode").join("auth.json");
+        let auth = match fs::read_to_string(&path) {
+            Ok(content) => serde_json::from_str::<Value>(&content)
+                .map_err(|error| format!("OpenCode 登录凭据解析失败：{error}"))?,
+            Err(error) if error.kind() == ErrorKind::NotFound => Value::Object(Map::new()),
+            Err(error) => return Err(format!("无法读取 OpenCode 登录凭据：{error}")),
+        };
+        return parse_opencode_credentials(&auth, None);
+    }
     let fallback_go_api_key = std::env::var("OPENCODE_API_KEY").ok();
     let injected = std::env::var("OPENCODE_AUTH_CONTENT")
         .ok()
@@ -620,34 +653,44 @@ fn chatgpt_account_id(token: &str) -> Option<String> {
 /// An account profile carries its own directory (exported to the agent as `CLAUDE_CONFIG_DIR` or
 /// `CODEX_HOME`), so each signed-in account is read separately. The default profile has none and
 /// falls back to the CLI's own location.
-fn agent_home(agent_type: &str, config_dir: Option<&str>) -> PathBuf {
+fn agent_home(agent_type: &str, config_dir: Option<&str>) -> Result<PathBuf, String> {
+    let (variable, default_directory) = match agent_type.trim() {
+        "claude" => ("CLAUDE_CONFIG_DIR", ".claude"),
+        "codex" => ("CODEX_HOME", ".codex"),
+        _ => {
+            return Err(format!(
+                "{} 暂不支持账号订阅余量查询",
+                agent_display_name(agent_type)
+            ))
+        }
+    };
     if let Some(directory) = config_dir
         .map(str::trim)
         .filter(|directory| !directory.is_empty())
     {
-        return PathBuf::from(directory);
+        return Ok(PathBuf::from(directory));
     }
-    let (variable, default_directory) = if agent_type == "claude" {
-        ("CLAUDE_CONFIG_DIR", ".claude")
-    } else {
-        ("CODEX_HOME", ".codex")
-    };
     if let Some(configured) = std::env::var_os(variable) {
-        return PathBuf::from(configured);
+        return Ok(PathBuf::from(configured));
     }
-    crate::platform::home_dir()
+    Ok(crate::platform::home_dir()
         .unwrap_or_default()
-        .join(default_directory)
+        .join(default_directory))
 }
 
 /// Reads the OAuth access token an agent CLI stored when it signed in.
 pub fn read_agent_token(agent_type: &str, config_dir: Option<&str>) -> Result<String, String> {
-    let home = agent_home(agent_type, config_dir);
-    let (file, path_to_token): (&str, [&str; 2]) = if agent_type == "claude" {
-        (".credentials.json", ["claudeAiOauth", "accessToken"])
-    } else {
-        ("auth.json", ["tokens", "access_token"])
+    let (file, path_to_token): (&str, [&str; 2]) = match agent_type.trim() {
+        "claude" => (".credentials.json", ["claudeAiOauth", "accessToken"]),
+        "codex" => ("auth.json", ["tokens", "access_token"]),
+        _ => {
+            return Err(format!(
+                "{} 暂不支持账号订阅余量查询",
+                agent_display_name(agent_type)
+            ))
+        }
     };
+    let home = agent_home(agent_type, config_dir)?;
     let path = home.join(file);
     let value = read_json(&path)?;
     value
@@ -670,9 +713,10 @@ pub struct GrokCredential {
     pub user_id: String,
 }
 
-/// Reuses the Grok CLI's signed-in account without copying its refresh token.
-pub fn read_grok_credential() -> Result<GrokCredential, String> {
-    let home = grok_home().ok_or_else(|| "无法找到 Grok Build 配置目录".to_owned())?;
+/// Reuses a Grok CLI account's signed-in credential (from an isolated account directory when
+/// provided, or the system Grok home otherwise) without copying its refresh token.
+pub fn read_grok_credential_in(config_dir: Option<&str>) -> Result<GrokCredential, String> {
+    let home = grok_home_for(config_dir).ok_or_else(|| "无法找到 Grok Build 配置目录".to_owned())?;
     let auth = read_json(&home.join("auth.json"))?;
     parse_grok_credential(&auth)
 }
@@ -685,10 +729,18 @@ fn grok_home() -> Option<PathBuf> {
         })
 }
 
+fn grok_home_for(config_dir: Option<&str>) -> Option<PathBuf> {
+    config_dir
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .or_else(grok_home)
+}
+
 /// The free plan omits its percentage even after it runs out. Grok's own limit error is the only
 /// local evidence that this period is exhausted; an older period's error must not count.
-pub fn latest_grok_free_usage_exhaustion() -> Option<i64> {
-    latest_grok_free_usage_exhaustion_in(&grok_home()?.join("logs/unified.jsonl"))
+pub fn latest_grok_free_usage_exhaustion_for(config_dir: Option<&str>) -> Option<i64> {
+    latest_grok_free_usage_exhaustion_in(&grok_home_for(config_dir)?.join("logs/unified.jsonl"))
 }
 
 fn latest_grok_free_usage_exhaustion_in(path: &Path) -> Option<i64> {
@@ -857,18 +909,18 @@ fn read_json(path: &Path) -> Result<Value, String> {
     serde_json::from_str(&text).map_err(|error| format!("登录凭据解析失败：{error}"))
 }
 
-pub fn build_agent_request(agent_type: &str, token: &str) -> QuotaRequest {
-    if agent_type == "claude" {
-        QuotaRequest {
+pub fn build_agent_request(agent_type: &str, token: &str) -> Option<QuotaRequest> {
+    match agent_type.trim() {
+        "claude" => Some(QuotaRequest {
             url: CLAUDE_USAGE_URL.to_owned(),
             headers: vec![
                 (AUTHORIZATION, format!("Bearer {token}")),
                 ("anthropic-beta", CLAUDE_OAUTH_BETA.to_owned()),
                 ("User-Agent", CLAUDE_USER_AGENT.to_owned()),
             ],
-        }
-    } else {
-        QuotaRequest::bearer(CODEX_USAGE_URL.to_owned(), token)
+        }),
+        "codex" => Some(QuotaRequest::bearer(CODEX_USAGE_URL.to_owned(), token)),
+        _ => None,
     }
 }
 
@@ -1424,7 +1476,27 @@ mod tests {
         assert_eq!(agent_display_name("claude"), AGENT_CLAUDE_LABEL);
         assert_eq!(agent_display_name("codex"), AGENT_CODEX_LABEL);
         assert_eq!(agent_display_name("grok"), AGENT_GROK_LABEL);
+        assert_eq!(agent_display_name("opencode"), OPENCODE_PROVIDER_LABEL);
+        assert_eq!(agent_display_name("pi"), AGENT_PI_LABEL);
+        assert_eq!(agent_display_name("kimi"), AGENT_KIMI_LABEL);
         assert_eq!(agent_display_name("antigravity"), AGENT_ANTIGRAVITY_LABEL);
+        assert!(!is_official(AGENT_PI_LABEL));
+        assert!(!is_official(AGENT_KIMI_LABEL));
+    }
+
+    #[test]
+    fn non_codex_agents_never_fall_back_to_codex_credentials_or_endpoint() {
+        assert!(supports_agent_subscription_quota("claude"));
+        assert!(supports_agent_subscription_quota("codex"));
+        for agent in ["grok", "opencode", "pi", "kimi", "antigravity", "amp"] {
+            assert!(!supports_agent_subscription_quota(agent));
+            assert!(build_agent_request(agent, "token").is_none());
+            assert!(read_agent_token(agent, None).is_err());
+        }
+        assert_eq!(
+            build_agent_request("codex", "codex-token").unwrap().url,
+            CODEX_USAGE_URL
+        );
     }
 
     #[test]
@@ -1550,7 +1622,7 @@ mod tests {
 
     #[test]
     fn sends_the_headers_the_claude_usage_endpoint_requires() {
-        let request = build_agent_request("claude", "test-token");
+        let request = build_agent_request("claude", "test-token").unwrap();
 
         assert_eq!(request.url, CLAUDE_USAGE_URL);
         assert_eq!(

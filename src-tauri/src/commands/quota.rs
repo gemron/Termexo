@@ -71,7 +71,7 @@ enum QuotaParser {
     Agent(String),
     OpenCodeCodex,
     OpenCodeGo,
-    Grok,
+    Grok { config_dir: Option<String> },
 }
 
 #[crate::runtime::command]
@@ -105,21 +105,71 @@ pub async fn get_provider_quotas(
     }
 
     // Claude Code and Codex authenticate with a subscription, so their allowance hangs off the
-    // signed-in account rather than off any model profile.
+    // signed-in account rather than off any model profile. Isolated Grok and OpenCode accounts
+    // read their own directories; system Grok/OpenCode accounts are resolved under their canonical
+    // IDs below, and agents without a subscription quota endpoint (Pi, Kimi Code) are skipped so
+    // they can never fall through to Codex/ChatGPT.
     let accounts = database
         .list_account_profiles()
         .map_err(|error| error.to_string())?;
     for account in accounts {
-        let cache_key = format!("{AGENT_CACHE_PREFIX}{}", account.id);
-        if !force {
-            if let Some(cached) = cache.fresh(&cache_key, now, AGENT_CACHE_TTL) {
-                resolved.push(cached);
-                continue;
+        match account.agent_type.as_str() {
+            "claude" | "codex" => {
+                let cache_key = format!("{AGENT_CACHE_PREFIX}{}", account.id);
+                if !force {
+                    if let Some(cached) = cache.fresh(&cache_key, now, AGENT_CACHE_TTL) {
+                        resolved.push(cached);
+                        continue;
+                    }
+                }
+                match resolve_agent(&account, &cache_key, now, &data.active) {
+                    Ok(query) => pending.push(query),
+                    Err(unavailable) => resolved.push(unavailable),
+                }
             }
-        }
-        match resolve_agent(&account, &cache_key, now, &data.active) {
-            Ok(query) => pending.push(query),
-            Err(unavailable) => resolved.push(unavailable),
+            "grok" if !account.is_system => {
+                let cache_key = format!("{AGENT_CACHE_PREFIX}{}", account.id);
+                if !force {
+                    if let Some(cached) = cache.fresh(&cache_key, now, AGENT_CACHE_TTL) {
+                        resolved.push(cached);
+                        continue;
+                    }
+                }
+                match resolve_grok_for_account(&account, &cache_key, now) {
+                    Ok(query) => pending.push(query),
+                    Err(unavailable) => resolved.push(unavailable),
+                }
+            }
+            "opencode" if !account.is_system => {
+                let credentials =
+                    quota::read_opencode_credentials_in(account.config_dir.as_deref());
+                for source in [OpenCodeSource::Codex, OpenCodeSource::Go] {
+                    if credentials
+                        .as_ref()
+                        .is_ok_and(|creds| !source.is_configured(creds))
+                    {
+                        continue;
+                    }
+                    let id = source.account_id(&account.id);
+                    if !force {
+                        if let Some(cached) = cache.fresh(&id, now, OPENCODE_CACHE_TTL) {
+                            resolved.push(cached);
+                            continue;
+                        }
+                    }
+                    match resolve_opencode_for(
+                        source,
+                        &id,
+                        &source.account_profile_name(&account.name),
+                        credentials.as_ref(),
+                        now,
+                    ) {
+                        Ok(query) => pending.push(query),
+                        Err(unavailable) => resolved.push(unavailable),
+                    }
+                }
+            }
+            _ => {}
         }
     }
 
@@ -252,6 +302,15 @@ fn resolve_agent(
     data_directory: &std::path::Path,
 ) -> Result<PendingQuery, ProviderQuota> {
     let provider = quota::agent_display_name(&account.agent_type);
+    if !quota::supports_agent_subscription_quota(&account.agent_type) {
+        return Err(ProviderQuota::unavailable(
+            cache_key,
+            &account.name,
+            provider,
+            now,
+            format!("{provider} 暂不支持账号订阅余量查询"),
+        ));
+    }
     #[cfg(target_os = "macos")]
     if account.agent_type == "claude" {
         return Err(claude_status_quota(account, cache_key, now, data_directory));
@@ -261,12 +320,21 @@ fn resolve_agent(
         .map_err(|reason| {
             ProviderQuota::unavailable(cache_key, &account.name, provider, now, reason)
         })?;
+    let request = quota::build_agent_request(&account.agent_type, &token).ok_or_else(|| {
+        ProviderQuota::unavailable(
+            cache_key,
+            &account.name,
+            provider,
+            now,
+            format!("{provider} 暂不支持账号订阅余量查询"),
+        )
+    })?;
     Ok(PendingQuery {
         profile_id: cache_key.to_owned(),
         profile_name: account.name.clone(),
         provider: provider.to_owned(),
         parser: QuotaParser::Agent(account.agent_type.clone()),
-        request: quota::build_agent_request(&account.agent_type, &token),
+        request,
     })
 }
 
@@ -337,6 +405,20 @@ impl OpenCodeSource {
             Self::Go => credentials.go_api_key.is_some(),
         }
     }
+
+    fn account_id(self, account_id: &str) -> String {
+        match self {
+            Self::Codex => format!("{AGENT_CACHE_PREFIX}{account_id}:codex"),
+            Self::Go => format!("{AGENT_CACHE_PREFIX}{account_id}:go"),
+        }
+    }
+
+    fn account_profile_name(self, account_name: &str) -> String {
+        match self {
+            Self::Codex => format!("{account_name} · Codex"),
+            Self::Go => format!("{account_name} · Go"),
+        }
+    }
 }
 
 fn resolve_opencode(
@@ -344,10 +426,20 @@ fn resolve_opencode(
     credentials: Result<&quota::OpenCodeCredentials, &String>,
     now: i64,
 ) -> Result<PendingQuery, ProviderQuota> {
+    resolve_opencode_for(source, source.id(), source.profile_name(), credentials, now)
+}
+
+fn resolve_opencode_for(
+    source: OpenCodeSource,
+    profile_id: &str,
+    profile_name: &str,
+    credentials: Result<&quota::OpenCodeCredentials, &String>,
+    now: i64,
+) -> Result<PendingQuery, ProviderQuota> {
     let unavailable = |reason: String| {
         ProviderQuota::unavailable(
-            source.id(),
-            source.profile_name(),
+            profile_id,
+            profile_name,
             quota::OPENCODE_PROVIDER_LABEL,
             now,
             reason,
@@ -377,8 +469,8 @@ fn resolve_opencode(
         }
     };
     Ok(PendingQuery {
-        profile_id: source.id().to_owned(),
-        profile_name: source.profile_name().to_owned(),
+        profile_id: profile_id.to_owned(),
+        profile_name: profile_name.to_owned(),
         provider: quota::OPENCODE_PROVIDER_LABEL.to_owned(),
         parser,
         request,
@@ -386,10 +478,27 @@ fn resolve_opencode(
 }
 
 fn resolve_grok(now: i64) -> Result<PendingQuery, ProviderQuota> {
+    resolve_grok_entry(quota::GROK_QUOTA_ID, quota::AGENT_GROK_LABEL, None, now)
+}
+
+fn resolve_grok_for_account(
+    account: &AccountProfile,
+    cache_key: &str,
+    now: i64,
+) -> Result<PendingQuery, ProviderQuota> {
+    resolve_grok_entry(cache_key, &account.name, account.config_dir.as_deref(), now)
+}
+
+fn resolve_grok_entry(
+    profile_id: &str,
+    profile_name: &str,
+    config_dir: Option<&str>,
+    now: i64,
+) -> Result<PendingQuery, ProviderQuota> {
     let unavailable = |reason: String| {
         ProviderQuota::unavailable(
-            quota::GROK_QUOTA_ID,
-            quota::AGENT_GROK_LABEL,
+            profile_id,
+            profile_name,
             quota::AGENT_GROK_LABEL,
             now,
             reason,
@@ -401,13 +510,15 @@ fn resolve_grok(now: i64) -> Result<PendingQuery, ProviderQuota> {
     if !installation.installed {
         return Err(unavailable("未检测到 Grok Build CLI".into()));
     }
-    let credential = quota::read_grok_credential().map_err(unavailable)?;
+    let credential = quota::read_grok_credential_in(config_dir).map_err(unavailable)?;
     let proxy_base_url = std::env::var("GROK_CLI_CHAT_PROXY_BASE_URL").ok();
     Ok(PendingQuery {
-        profile_id: quota::GROK_QUOTA_ID.into(),
-        profile_name: quota::AGENT_GROK_LABEL.into(),
+        profile_id: profile_id.into(),
+        profile_name: profile_name.into(),
         provider: quota::AGENT_GROK_LABEL.into(),
-        parser: QuotaParser::Grok,
+        parser: QuotaParser::Grok {
+            config_dir: config_dir.map(str::to_owned),
+        },
         request: quota::build_grok_request(
             &credential,
             installation.version.as_deref(),
@@ -554,7 +665,7 @@ async fn execute(client: reqwest::Client, query: PendingQuery) -> ProviderQuota 
         Ok(response) => response,
         Err(error) => return unavailable(format!("请求余量接口失败：{error}")),
     };
-    if matches!(&query.parser, QuotaParser::Grok)
+    if matches!(&query.parser, QuotaParser::Grok { .. })
         && (response.status() == reqwest::StatusCode::UNAUTHORIZED
             || response.status() == reqwest::StatusCode::FORBIDDEN)
     {
@@ -573,12 +684,14 @@ async fn execute(client: reqwest::Client, query: PendingQuery) -> ProviderQuota 
         QuotaParser::Agent(agent_type) => quota::parse_agent_response(agent_type, &body),
         QuotaParser::OpenCodeCodex => quota::parse_opencode_codex_response(&body),
         QuotaParser::OpenCodeGo => quota::parse_opencode_go_response(&body),
-        QuotaParser::Grok => match quota::latest_grok_free_usage_exhaustion() {
-            Some(exhausted_at) => {
-                quota::parse_grok_response_with_exhaustion(&body, Some(exhausted_at))
+        QuotaParser::Grok { config_dir } => {
+            match quota::latest_grok_free_usage_exhaustion_for(config_dir.as_deref()) {
+                Some(exhausted_at) => {
+                    quota::parse_grok_response_with_exhaustion(&body, Some(exhausted_at))
+                }
+                None => quota::parse_grok_response(&body),
             }
-            None => quota::parse_grok_response(&body),
-        },
+        }
     };
     match parsed {
         Ok(entries) => ProviderQuota {
@@ -731,5 +844,73 @@ mod tests {
         assert_eq!(query.profile_name, quota::OPENCODE_GO_PROFILE_NAME);
         assert_eq!(query.provider, quota::OPENCODE_PROVIDER_LABEL);
         assert!(matches!(query.parser, QuotaParser::OpenCodeGo));
+    }
+
+    #[test]
+    fn resolve_agent_rejects_grok_opencode_pi_and_kimi_instead_of_reading_codex() {
+        let dir = std::env::temp_dir();
+        for (id, name, agent_type, expected_provider) in [
+            ("grok-system", "系统 Grok 账号", "grok", quota::AGENT_GROK_LABEL),
+            (
+                "opencode-system",
+                "系统 OpenCode 账号",
+                "opencode",
+                quota::OPENCODE_PROVIDER_LABEL,
+            ),
+            ("pi-system", "系统 Pi 账号", "pi", quota::AGENT_PI_LABEL),
+            (
+                "kimi-system",
+                "系统 Kimi Code 账号",
+                "kimi",
+                quota::AGENT_KIMI_LABEL,
+            ),
+        ] {
+            let account = AccountProfile {
+                id: id.into(),
+                name: name.into(),
+                agent_type: agent_type.into(),
+                login_method: crate::config::AccountLoginMethod::default(),
+                config_dir: None,
+                is_default: true,
+                is_system: true,
+                authenticated: true,
+                diagnostic: String::new(),
+            };
+            let unavailable = resolve_agent(&account, &format!("agent:{id}"), 123, &dir)
+                .err()
+                .expect("non-claude/codex account must not build a Codex/ChatGPT quota request");
+            assert_eq!(unavailable.provider, expected_provider);
+            assert!(unavailable.entries.is_empty());
+            assert!(unavailable
+                .diagnostic
+                .as_deref()
+                .unwrap_or_default()
+                .contains("暂不支持"));
+        }
+    }
+
+    #[test]
+    fn custom_opencode_account_resolves_its_own_identity_and_label() {
+        let credentials = quota::OpenCodeCredentials {
+            codex: Some(quota::OpenCodeCodexCredential {
+                access_token: "token".to_owned(),
+                account_id: None,
+            }),
+            go_api_key: None,
+        };
+        let id = OpenCodeSource::Codex.account_id("opencode-work");
+        let name = OpenCodeSource::Codex.account_profile_name("Work OpenCode");
+        let query = resolve_opencode_for(
+            OpenCodeSource::Codex,
+            &id,
+            &name,
+            Ok(&credentials),
+            42,
+        )
+        .unwrap();
+
+        assert_eq!(query.profile_id, "agent:opencode-work:codex");
+        assert_eq!(query.profile_name, "Work OpenCode · Codex");
+        assert_eq!(query.provider, quota::OPENCODE_PROVIDER_LABEL);
     }
 }
