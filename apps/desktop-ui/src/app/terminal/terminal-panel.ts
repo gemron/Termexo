@@ -100,9 +100,12 @@ import {
 } from './terminal-runtime-diagnostics';
 import {
   cursorScrollSequence,
+  isUnpressedMouseMoveReport,
+  mouseWheelTargetPoint,
   ScrollRowAccumulator,
   TerminalScrollRoute,
   terminalScrollRoute,
+  type ViewportPoint,
   wheelScrollRows,
 } from './terminal-scroll-route';
 import {
@@ -147,6 +150,8 @@ const MOBILE_VIEWPORT_OCCLUSION_PX = 100;
 const REMOTE_REPLAY_CHUNK_CHARS = 24 * 1024;
 /** Delay before compiling WebGL shaders so the first visible paint settles without main-thread jank. */
 const GPU_RENDERER_DEFER_MS = 180;
+/** Bottom rows in Codex CLI occupied by the composer, quota notice and status bar, which ignore wheel reports. */
+const CODEX_COMPOSER_AVOID_ROWS = 9;
 
 /** Splits a large replay payload into newline-aligned chunks so ANSI escapes are never cut mid-sequence. */
 export function splitReplayChunks(data: string, maxChars = REMOTE_REPLAY_CHUNK_CHARS): string[] {
@@ -265,6 +270,14 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected readonly hasHistory = signal(false);
   protected readonly alternateScreen = signal(false);
   protected readonly historyOpen = signal(false);
+  private scrollbackHydrated = false;
+  private hydratingScrollback = false;
+  private hydrateAwaitingOutput = false;
+  private hydrateEnqueued = false;
+  private hydrateWriteId: number | null = null;
+  private replayWriteId = 0;
+  private hydrateBaseYBefore = 0;
+  private pendingHydrateScrollRows = 0;
   private readonly historyButton = viewChild<ElementRef<HTMLButtonElement>>('historyButton');
   protected readonly imageUpload = signal<{ phase: 'reading' | 'sending'; percent: number | null } | null>(null);
   private agentPastePending = false;
@@ -593,6 +606,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.runtimeCleanup = undefined;
         this.outputBuffer.reset();
         this.cancelPendingReplayChunks();
+        this.resetScrollbackHydration();
         this.terminal.reset();
         if (!this.remoteOutput || this.visible()) void this.initializeRuntime();
       }
@@ -690,7 +704,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       capture: true,
       passive: true,
     });
-    terminalContainer.addEventListener('wheel', this.stopWheelPropagation, { passive: true });
+    terminalContainer.addEventListener('wheel', this.handleHostWheel, { passive: false });
     // Not passive: a drag that scrolls the buffer must stop the page from panning as well.
     terminalContainer.addEventListener('touchstart', this.handleTouchStart, { passive: true });
     terminalContainer.addEventListener('touchmove', this.handleTouchMove, { passive: false });
@@ -751,7 +765,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       terminalContainer.removeEventListener('pointerdown', this.claimOnFocus);
       terminalContainer.removeEventListener('focusout', this.endComposition);
       terminalContainer.removeEventListener('wheel', this.prepareWheelInteraction, true);
-      terminalContainer.removeEventListener('wheel', this.stopWheelPropagation);
+      terminalContainer.removeEventListener('wheel', this.handleHostWheel);
       terminalContainer.removeEventListener('touchstart', this.handleTouchStart);
       terminalContainer.removeEventListener('touchmove', this.handleTouchMove);
       terminalContainer.removeEventListener('touchend', this.handleTouchEnd);
@@ -763,6 +777,9 @@ export class TerminalPanelComponent implements AfterViewInit {
     // History being redrawn, not the user typing: xterm is answering a query the replayed
     // scrollback still carried, and sending that answer would type it into the program.
     if (this.replayGate.replaying) return;
+    // Agents using crossterm (e.g. Codex CLI) enable DECSET 1003 (`any` mouse motion). Forwarding
+    // bare hover movement over remote WebSockets floods the ordered write queue and stalls scrolls.
+    if (this.remoteOutput && isUnpressedMouseMoveReport(data)) return;
     await this.writeUserInput(data);
   }
 
@@ -779,6 +796,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     });
     const submitted = isSubmission(data);
     if (submitted) {
+      this.pendingHydrateScrollRows = 0;
       this.terminal.scrollToBottom();
       this.lastRuntimeIssue = null;
       this.outputTail = '';
@@ -1025,6 +1043,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     this.screenSync.set('ready');
     this.historyOpen.set(false);
     this.hasHistory.set(false);
+    this.resetScrollbackHydration();
     this.runtimeCleanup?.();
     this.runtimeCleanup = undefined;
     let unlisten: (() => void) | undefined;
@@ -1049,6 +1068,9 @@ export class TerminalPanelComponent implements AfterViewInit {
             // The replacement covers both. Match the host locally without claiming its PTY.
             this.outputBuffer.reset();
             this.cancelPendingReplayChunks();
+            if (!this.hydratingScrollback) {
+              this.resetScrollbackHydration();
+            }
             if (grid) {
               this.applyDimensions(grid.cols, grid.rows);
               if (this.terminal.cols !== grid.cols || this.terminal.rows !== grid.rows) {
@@ -1368,8 +1390,59 @@ export class TerminalPanelComponent implements AfterViewInit {
     });
   }
 
-  private readonly stopWheelPropagation = (event: WheelEvent): void => {
+  private readonly handleHostWheel = (event: WheelEvent): void => {
     event.stopPropagation();
+    const host = this.terminalHostElement();
+    const xtermElement = this.terminal.element;
+    // When a shared PTY grid is smaller than the remote browser window, wheel events in the
+    // surrounding margin miss `.xterm` completely. Forward them unless `.terminal-host` itself
+    // still has room to pan vertically in that direction.
+    if (
+      !event.isTrusted ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.deltaY === 0 ||
+      !host ||
+      !xtermElement ||
+      (event.target instanceof Node && xtermElement.contains(event.target))
+    ) {
+      return;
+    }
+    const maxHostScroll = host.scrollHeight - host.clientHeight;
+    if (
+      maxHostScroll > 1 &&
+      (event.deltaY < 0 ? host.scrollTop > 0 : host.scrollTop < maxHostScroll - 1)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const route = this.scrollRoute();
+    if (route === 'mouseReport') {
+      this.reportWheel(Math.sign(event.deltaY), { x: event.clientX, y: event.clientY });
+      return;
+    }
+    if (route === 'cursorKeys') {
+      const rows = this.wheelRows.take(wheelScrollRows(event, this.terminal.rows));
+      if (rows !== 0) {
+        this.sendCursorScroll(rows);
+      }
+      return;
+    }
+    if (
+      this.remoteOutput &&
+      event.deltaY < 0 &&
+      this.terminal.buffer.active.viewportY === 0 &&
+      this.hasHistory() &&
+      !this.scrollbackHydrated
+    ) {
+      const rows = Math.min(-1, Math.trunc(wheelScrollRows(event, this.terminal.rows)) || -3);
+      this.hydrateRemoteScrollback(rows);
+      return;
+    }
+    const rows = this.wheelRows.take(wheelScrollRows(event, this.terminal.rows));
+    if (rows !== 0) {
+      this.terminal.scrollLines(rows);
+    }
   };
 
   private readonly prepareWheelInteraction = (event: WheelEvent): void => {
@@ -1392,8 +1465,9 @@ export class TerminalPanelComponent implements AfterViewInit {
   private readonly handleCustomWheel = (event: WheelEvent): boolean => {
     if (this.remoteOutput && event.deltaY < 0 && !event.shiftKey && !event.ctrlKey &&
         this.scrollRoute() === 'viewport' && this.terminal.buffer.active.viewportY === 0 &&
-        this.hasHistory() && !this.terminalHostElement()?.scrollTop) {
-      this.zone.run(() => this.openHistory());
+        this.hasHistory() && !this.scrollbackHydrated && !this.terminalHostElement()?.scrollTop) {
+      const rows = Math.min(-1, Math.trunc(wheelScrollRows(event, this.terminal.rows)) || -3);
+      this.hydrateRemoteScrollback(rows);
       return false;
     }
     // Shift makes a wheel horizontal, which is not a scroll the buffer underneath can answer.
@@ -1521,11 +1595,102 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.sendCursorScroll(remainingRows);
       return;
     }
-    if (remainingRows < 0 && this.terminal.buffer.active.viewportY === 0 && this.hasHistory()) {
-      this.openHistory();
+    if (remainingRows < 0 && this.remoteOutput && this.terminal.buffer.active.viewportY === 0 &&
+        this.hasHistory() && !this.scrollbackHydrated) {
+      this.hydrateRemoteScrollback(remainingRows);
       return;
     }
     this.terminal.scrollLines(remainingRows);
+  }
+
+  private resetScrollbackHydration(): void {
+    this.scrollbackHydrated = false;
+    this.hydratingScrollback = false;
+    this.hydrateAwaitingOutput = false;
+    this.hydrateEnqueued = false;
+    this.hydrateWriteId = null;
+    this.hydrateBaseYBefore = 0;
+    this.pendingHydrateScrollRows = 0;
+  }
+
+  /**
+   * Loads the host's ANSI scrollback into the live terminal the first time a remote viewer scrolls
+   * past the top of a screen-only replay, instead of covering the terminal with a plain-text modal.
+   */
+  private hydrateRemoteScrollback(rows: number): void {
+    if (
+      !this.remoteOutput ||
+      !this.runtimeReady ||
+      this.terminal.buffer.active.type === 'alternate'
+    ) {
+      return;
+    }
+    this.pendingHydrateScrollRows += rows;
+    if (this.hydratingScrollback) {
+      return;
+    }
+    this.hydratingScrollback = true;
+    this.hydrateAwaitingOutput = true;
+    this.hydrateEnqueued = false;
+    this.hydrateWriteId = null;
+    this.hydrateBaseYBefore = this.terminal.buffer.active.baseY;
+    const sessionId = this.session().id;
+    const revision = this.attachedRevision;
+    void this.gateway.loadScrollback(sessionId).then(
+      (loaded) => {
+        if (
+          this.destroyRef.destroyed ||
+          this.session().id !== sessionId ||
+          this.attachedRevision !== revision
+        ) {
+          return;
+        }
+        this.hydratingScrollback = false;
+        if (!loaded || !this.hydrateEnqueued) {
+          this.hydrateAwaitingOutput = false;
+          this.hydrateEnqueued = false;
+          this.hydrateWriteId = null;
+          this.pendingHydrateScrollRows = 0;
+          return;
+        }
+        this.scrollbackHydrated = true;
+        if (!this.hydrateAwaitingOutput && this.hydrateWriteId === null) {
+          this.applyPendingHydrateScroll();
+        }
+      },
+      () => {
+        this.hydratingScrollback = false;
+        this.hydrateAwaitingOutput = false;
+        this.hydrateEnqueued = false;
+        this.hydrateWriteId = null;
+        this.pendingHydrateScrollRows = 0;
+      },
+    );
+  }
+
+  private finishReplayWrite(writeId: number): void {
+    if (this.hydrateWriteId !== writeId) return;
+    this.hydrateWriteId = null;
+    if (!this.hydratingScrollback) {
+      this.applyPendingHydrateScroll();
+    }
+  }
+
+  private applyPendingHydrateScroll(): void {
+    if (this.pendingHydrateScrollRows === 0) return;
+    const delta = this.pendingHydrateScrollRows;
+    this.pendingHydrateScrollRows = 0;
+    if (this.terminal.buffer.active.type !== 'normal') return;
+    const buffer = this.terminal.buffer.active;
+    if (buffer.baseY > 0) {
+      const target = Math.max(0, buffer.baseY - this.hydrateBaseYBefore + delta);
+      this.terminal.scrollToLine(target);
+      return;
+    }
+    // Older hosts ignore `includeScrollback` and reply with the visible screen alone.
+    if (delta < 0 && buffer.viewportY === 0 && this.hasHistory()) {
+      this.zone.run(() => this.openHistory());
+    }
   }
 
   private scrollRoute(): TerminalScrollRoute {
@@ -1544,23 +1709,32 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   /**
-   * Hands the drag to an agent that tracks the mouse, as the wheel it expects.
+   * Hands a drag or host-margin wheel turn to an agent that tracks the mouse.
    *
-   * xterm reports one wheel event per turn of the wheel and the agent scrolls by its own step, so
-   * the damping that holds the other routes back lands close to the finger's own speed here.
+   * Uses `DOM_DELTA_LINE` so xterm skips its `<50px` pixel-trackpad 0.3x damping (which swallowed
+   * single-row finger drags), and clamps the target cell into the rendered grid — staying above
+   * Codex CLI's bottom composer/status region, where wheel reports are ignored.
    */
-  private reportWheel(rows: number): void {
-    const target = this.terminal.element?.querySelector<HTMLElement>('.xterm-viewport');
-    if (!target) {
+  private reportWheel(rows: number, pointer: ViewportPoint = this.touchPoint): void {
+    if (rows === 0) {
       return;
     }
+    const target = this.terminal.element?.querySelector<HTMLElement>('.xterm-viewport');
+    const screen = this.terminal.element?.querySelector<HTMLElement>('.xterm-screen');
+    if (!target || !screen) {
+      return;
+    }
+    const point = mouseWheelTargetPoint(screen.getBoundingClientRect(), pointer, {
+      avoidBottomRows: this.session().agentType === 'codex' ? CODEX_COMPOSER_AVOID_ROWS : 0,
+      rowHeight: this.rowHeight(),
+    });
     target.dispatchEvent(
       new WheelEvent('wheel', {
         // Negative rows mean older output, which is also the direction a negative deltaY scrolls.
-        deltaY: rows * this.rowHeight(),
-        deltaMode: WheelEvent.DOM_DELTA_PIXEL,
-        clientX: this.touchPoint.x,
-        clientY: this.touchPoint.y,
+        deltaY: rows,
+        deltaMode: WheelEvent.DOM_DELTA_LINE,
+        clientX: point.x,
+        clientY: point.y,
         bubbles: true,
         cancelable: true,
       }),
@@ -2144,6 +2318,9 @@ export class TerminalPanelComponent implements AfterViewInit {
       // drawn again once the view is on screen with a grid of its own.
       this.wroteWhileHidden = true;
     }
+    if (replayed && this.hydrateAwaitingOutput) {
+      this.hydrateEnqueued = true;
+    }
     if (this.remoteOutput) this.outputBuffer.enqueue(data, replayed);
     else this.writeOutput(data, replayed);
     // Replayed scrollback was already analysed when it first arrived. Feeding a whole terminal's
@@ -2176,14 +2353,22 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.pendingAfterReplay.push({ data, replayed });
       return;
     }
-    if (replayed && this.remoteOutput && data.length > REMOTE_REPLAY_CHUNK_CHARS) {
-      this.writeChunkedReplay(data);
-      return;
-    }
     if (replayed) {
+      const writeId = ++this.replayWriteId;
+      if (this.hydrateAwaitingOutput) {
+        this.hydrateAwaitingOutput = false;
+        this.hydrateWriteId = writeId;
+      }
+      if (this.remoteOutput && data.length > REMOTE_REPLAY_CHUNK_CHARS) {
+        this.writeChunkedReplay(data, writeId);
+        return;
+      }
       // The callback runs after this complete history update has been parsed.
       this.replayGate.begin();
-      this.terminal.write(data, () => this.replayGate.end());
+      this.terminal.write(data, () => {
+        this.replayGate.end();
+        this.finishReplayWrite(writeId);
+      });
     } else {
       this.terminal.write(data);
     }
@@ -2193,7 +2378,7 @@ export class TerminalPanelComponent implements AfterViewInit {
    * Feeds a large remote scrollback snapshot across animation frames so a 600-row ANSI log
    * never blocks touch gestures or UI interactions on mobile browsers.
    */
-  private writeChunkedReplay(data: string): void {
+  private writeChunkedReplay(data: string, writeId: number): void {
     const chunks = splitReplayChunks(data, REMOTE_REPLAY_CHUNK_CHARS);
     this.activeReplayChunks = chunks;
     this.replayGate.begin();
@@ -2216,6 +2401,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         if (this.activeReplayChunks !== chunks) return;
         this.activeReplayChunks = undefined;
         this.replayGate.end();
+        this.finishReplayWrite(writeId);
         const queued = this.pendingAfterReplay.splice(0);
         for (const pending of queued) {
           if (!this.destroyRef.destroyed) {

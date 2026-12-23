@@ -60,7 +60,8 @@ export interface TerminalStartResult {
 export type ScreenSyncState = 'loading' | 'ready' | 'retrying' | 'failed';
 
 type ScreenRequest =
-  | { kind: 'screen' | 'history' }
+  | { kind: 'screen'; includeScrollback?: boolean }
+  | { kind: 'history' }
   | { kind: 'resume'; stream: string; sequence: number };
 
 /** The output a terminal has produced so far, plus the point that snapshot reaches. */
@@ -163,7 +164,7 @@ interface TerminalConnection {
   replaying: boolean;
   lastSequence: number;
   /** The redraw this terminal is already doing, so a second signal joins it rather than repeating it. */
-  replayInFlight?: Promise<void>;
+  replayInFlight?: Promise<boolean>;
   remote?: {
     visible: boolean;
     initialized: boolean;
@@ -351,6 +352,17 @@ export class TerminalGatewayService {
       }
       await this.replay(connection, true);
     }
+  }
+
+  /** Loads the host's full ANSI scrollback into the live remote terminal on demand. */
+  async loadScrollback(terminalId: string): Promise<boolean> {
+    const connection = this.connections.get(terminalId);
+    if (!connection?.remote?.visible || !connection.remote.initialized || this.pageHidden) {
+      return false;
+    }
+    connection.remote.stream = undefined;
+    this.cancelReplay(connection);
+    return this.replay(connection, true, false, 0, true);
   }
 
   /**
@@ -855,14 +867,20 @@ export class TerminalGatewayService {
    * one's history, and each writes its own `lastSequence`, which decides what is dropped as
    * already-seen.
    */
-  private replay(connection: TerminalConnection, clearScreen: boolean, resume = false, attempt = 0): Promise<void> {
+  private replay(
+    connection: TerminalConnection,
+    clearScreen: boolean,
+    resume = false,
+    attempt = 0,
+    includeScrollback = false,
+  ): Promise<boolean> {
     const remote = connection.remote;
-    if (remote && (this.pageHidden || !remote.visible || !remote.initialized)) return Promise.resolve();
+    if (remote && (this.pageHidden || !remote.visible || !remote.initialized)) return Promise.resolve(false);
     if (connection.replayInFlight) {
       if (remote && resume) remote.syncAgain = true;
       return connection.replayInFlight;
     }
-    const operation = this.replayOnce(connection, clearScreen, resume, attempt).finally(() => {
+    const operation = this.replayOnce(connection, clearScreen, resume, attempt, includeScrollback).finally(() => {
       if (connection.replayInFlight !== operation) return;
       connection.replayInFlight = undefined;
       if (remote?.syncAgain) {
@@ -879,7 +897,8 @@ export class TerminalGatewayService {
     clearScreen: boolean,
     resume: boolean,
     attempt: number,
-  ): Promise<void> {
+    includeScrollback = false,
+  ): Promise<boolean> {
     const remote = connection.remote;
     const controller = new AbortController();
     let releaseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -887,7 +906,9 @@ export class TerminalGatewayService {
     const initialGrid = remote?.view?.grid();
     const request: ScreenRequest = resume && remote?.stream
       ? { kind: 'resume', stream: remote.stream, sequence: base }
-      : { kind: 'screen' };
+      : includeScrollback
+        ? { kind: 'screen', includeScrollback: true }
+        : { kind: 'screen' };
     connection.replaying = true;
     if (remote) {
       clearTimeout(remote.retryTimer);
@@ -908,10 +929,10 @@ export class TerminalGatewayService {
         remote ? REMOTE_READ_TIMEOUTS[attempt] : REPLAY_TIMEOUT_MS,
         controller,
       );
-      if (!current()) return;
+      if (!current()) return false;
       if (screen.runtimeRevision !== connection.runtimeRevision) {
         remote?.onSync?.('failed');
-        return;
+        return false;
       }
       const newStream = !screen.delta && screen.stream && screen.stream !== remote?.stream;
       const older = screen.sequence < connection.lastSequence;
@@ -927,7 +948,9 @@ export class TerminalGatewayService {
         // A delta needs its original grid, even when the delta is empty. Also avoid rolling
         // back a resize that overtook this read. The fresh snapshot covers buffered output.
         if (!sameGrid(screen.grid, currentGrid) && (screen.delta || !sameGrid(initialGrid, currentGrid))) {
-          return this.redraw(connection.id);
+          return includeScrollback
+            ? this.loadScrollback(connection.id)
+            : this.redraw(connection.id).then(() => false);
         }
       }
       const replace = !screen.delta && (clearScreen || (remote && advancedWhileWaiting));
@@ -948,11 +971,12 @@ export class TerminalGatewayService {
         remote.stream = screen.stream;
         remote.onSync?.('ready', screen.historyRows);
       }
+      return true;
     } catch (error) {
-      if (!current()) return;
+      if (!current()) return false;
       if (!remote) {
         console.warn('Unable to replay terminal scrollback.', error);
-        return;
+        return false;
       }
       remote.stream = undefined;
       const delay = REMOTE_RETRY_DELAYS[attempt];
@@ -966,6 +990,7 @@ export class TerminalGatewayService {
           }
         }, delay);
       }
+      return false;
     } finally {
       clearTimeout(releaseTimer);
       if (current()) {

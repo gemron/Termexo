@@ -109,3 +109,79 @@ export class ScrollRowAccumulator {
     this.carried = 0;
   }
 }
+
+const MOUSE_MOTION_BIT = 32;
+const MOUSE_BUTTON_MASK = 3;
+const MOUSE_NO_BUTTON = 3;
+const MOUSE_NON_POINTER_MASK = 64 | 128;
+const SGR_MOUSE_MOTION = /^\x1b\[<(\d+);\d+;\d+M$/;
+
+function isUnpressedMotionCode(code: number): boolean {
+  return (
+    code >= 0 &&
+    (code & MOUSE_MOTION_BIT) !== 0 &&
+    (code & MOUSE_BUTTON_MASK) === MOUSE_NO_BUTTON &&
+    (code & MOUSE_NON_POINTER_MASK) === 0
+  );
+}
+
+/**
+ * Whether `data` is a bare mouse-hover movement report emitted under DECSET 1003 (`any` mode).
+ *
+ * Agents built on crossterm (including Codex CLI) enable `?1003;1006h` by default even though they
+ * only act on clicks, drags and wheel reports. Forwarding every cell-crossing hover over a remote
+ * WebSocket floods the ordered `write_terminal` queue and stalls real wheel reports behind it.
+ * Clicks, drags (buttons 0-2) and wheel events (bit 64) are never matched here.
+ */
+export function isUnpressedMouseMoveReport(data: string): boolean {
+  const sgr = SGR_MOUSE_MOTION.exec(data);
+  if (sgr) {
+    return isUnpressedMotionCode(Number(sgr[1]));
+  }
+  if (data.length === 6 && data.startsWith('\x1b[M')) {
+    return isUnpressedMotionCode(data.charCodeAt(3) - 32);
+  }
+  return false;
+}
+
+export interface ScreenBounds {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ViewportPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface WheelTargetOptions {
+  /** Rows at the bottom of the screen that ignore wheel reports (e.g. Codex's composer/status bar). */
+  readonly avoidBottomRows?: number;
+  readonly rowHeight?: number;
+}
+
+/**
+ * Clamps a pointer position into the terminal's rendered grid so synthetic wheel events always
+ * report valid cells — and, when requested, stay above a fixed bottom input bar.
+ */
+export function mouseWheelTargetPoint(
+  screen: ScreenBounds,
+  pointer: ViewportPoint,
+  options?: WheelTargetOptions,
+): ViewportPoint {
+  const minX = screen.left + Math.min(1, screen.width / 2);
+  const maxX = screen.left + Math.max(0, screen.width - 1);
+  const minY = screen.top + Math.min(1, screen.height / 2);
+  const avoidRows = Math.max(0, options?.avoidBottomRows ?? 0);
+  const rowHeight = Math.max(0, options?.rowHeight ?? 0);
+  const reserved = avoidRows > 0 && rowHeight > 0
+    ? Math.min(avoidRows * rowHeight, screen.height * 0.45)
+    : 0;
+  const maxY = screen.top + Math.max(0, screen.height - reserved - 1);
+  return {
+    x: Math.min(Math.max(pointer.x, minX), Math.max(minX, maxX)),
+    y: Math.min(Math.max(pointer.y, minY), Math.max(minY, maxY)),
+  };
+}

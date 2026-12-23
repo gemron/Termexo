@@ -409,6 +409,29 @@ describe('TerminalGatewayService attachment', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       expect(read).toHaveBeenCalledTimes(2);
     });
+
+    it('hydrates full ANSI scrollback on demand while keeping delta resume working afterwards', async () => {
+      const grid = { cols: 120, rows: 30 };
+      const read = vi.fn()
+        .mockResolvedValueOnce({ ...frame, grid })
+        .mockResolvedValueOnce({ ...frame, grid, data: 'history\r\nscreen', stream: 'grid-b', sequence: 9 })
+        .mockResolvedValueOnce({ ...frame, grid, delta: true, data: '\r\nmore', stream: 'grid-b', sequence: 10 });
+      commandHandler = read;
+      await service.connect('terminal-1', 3, write, state, {
+        grid: () => grid, prepareSnapshot: vi.fn(), refresh: vi.fn(),
+      });
+      await service.replayInitial('terminal-1');
+      await expect(service.loadScrollback('terminal-1')).resolves.toBe(true);
+      expect(read).toHaveBeenNthCalledWith(2, 'read_terminal_scrollback', {
+        terminalId: 'terminal-1', request: { kind: 'screen', includeScrollback: true },
+      });
+      expect(write).toHaveBeenLastCalledWith(reset + 'history\r\nscreen', true);
+      await service.replayAll();
+      expect(read).toHaveBeenNthCalledWith(3, 'read_terminal_scrollback', {
+        terminalId: 'terminal-1', request: { kind: 'resume', stream: 'grid-b', sequence: 9 },
+      });
+      expect(write).toHaveBeenLastCalledWith('\r\nmore', true);
+    });
   });
 
   it('waits for a pending spawn before closing and coalesces repeated operations', async () => {

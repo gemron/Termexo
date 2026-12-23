@@ -122,7 +122,10 @@ struct TerminalExitEvent {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ScrollbackRequest {
-    Screen,
+    Screen {
+        #[serde(default, rename = "includeScrollback")]
+        include_scrollback: bool,
+    },
     Resume { stream: String, sequence: u64 },
     History,
 }
@@ -540,8 +543,14 @@ impl OutputHistory {
         }
         // Read dimensions under the same history lock as the cursor, content and sequence.
         // Plain history and the legacy desktop replay keep their existing wire format.
-        let screen_only = request.is_some();
-        if screen_only {
+        let remote_envelope = request.is_some();
+        let screen_only = matches!(
+            request,
+            Some(ScrollbackRequest::Screen {
+                include_scrollback: false
+            }) | Some(ScrollbackRequest::Resume { .. })
+        );
+        if remote_envelope {
             result.grid = Some(TerminalViewport {
                 cols: self.cols,
                 rows: self.rows,
@@ -572,7 +581,7 @@ impl OutputHistory {
             )
         }) {
             result.data = data.unwrap_or_default();
-            if screen_only {
+            if remote_envelope {
                 if self.resume.is_none() {
                     self.resume = ResumeWindow::new();
                 }
@@ -2177,7 +2186,12 @@ mod tests {
     fn remote_screen_skips_old_rows_but_preserves_grid_and_cursor() {
         let mut history = OutputHistory::new(20, 3);
         history.push(b"one\r\n\x1b[31mtwo\x1b[0m\r\nthree\r\nfour\r\nfive");
-        let screen = history.read(3, Some(ScrollbackRequest::Screen));
+        let screen = history.read(
+            3,
+            Some(ScrollbackRequest::Screen {
+                include_scrollback: false,
+            }),
+        );
         assert_eq!(screen.history_rows, Some(2));
         assert_eq!(
             serde_json::to_value(&screen).unwrap()["grid"],
@@ -2197,6 +2211,46 @@ mod tests {
     }
 
     #[test]
+    fn remote_screen_can_hydrate_ansi_scrollback_while_keeping_resume_stream() {
+        let screen_only: ScrollbackRequest = serde_json::from_str(r#"{"kind":"screen"}"#).unwrap();
+        assert!(matches!(
+            screen_only,
+            ScrollbackRequest::Screen {
+                include_scrollback: false
+            }
+        ));
+        let with_scrollback: ScrollbackRequest =
+            serde_json::from_str(r#"{"kind":"screen","includeScrollback":true}"#).unwrap();
+        assert!(matches!(
+            with_scrollback,
+            ScrollbackRequest::Screen {
+                include_scrollback: true
+            }
+        ));
+
+        let mut history = OutputHistory::new(20, 3);
+        history.push(b"one\r\n\x1b[31mtwo\x1b[0m\r\nthree\r\nfour\r\nfive");
+        let hydrated = history.read(3, Some(with_scrollback));
+        assert_eq!(hydrated.history_rows, Some(2));
+        assert_eq!(hydrated.grid, Some(TerminalViewport { cols: 20, rows: 3 }));
+        assert!(hydrated.stream.is_some());
+        assert!(!hydrated.delta);
+
+        let client = replay_into(&hydrated.data, 20, 3);
+        let lines: Vec<String> = client
+            .lines()
+            .map(|line| line.text().trim_end().to_owned())
+            .collect();
+        assert_eq!(lines, ["one", "two", "three", "four", "five"]);
+
+        history.push(b"\r\nsix");
+        let delta = history.read(3, resume_from(&hydrated));
+        assert!(delta.delta);
+        assert_eq!(delta.data, "\r\nsix");
+        assert_eq!(delta.stream, hydrated.stream);
+    }
+
+    #[test]
     fn remote_first_screen_cost_is_independent_of_scrollback_depth() {
         let mut history = OutputHistory::new(160, 40);
         let row = (0..20)
@@ -2209,7 +2263,12 @@ mod tests {
             history.push(row.as_bytes());
         }
         let full = history.snapshot(1);
-        let first = history.read(1, Some(ScrollbackRequest::Screen));
+        let first = history.read(
+            1,
+            Some(ScrollbackRequest::Screen {
+                include_scrollback: false,
+            }),
+        );
         assert_eq!(first.history_rows, Some(600));
         assert_eq!(
             visible_grid(&replay_into(&first.data, 160, 40)),
@@ -2237,7 +2296,12 @@ mod tests {
         let mut history = OutputHistory::new(20, 3);
         history.push(b"before");
         assert!(history.resume.is_none());
-        let base = history.read(1, Some(ScrollbackRequest::Screen));
+        let base = history.read(
+            1,
+            Some(ScrollbackRequest::Screen {
+                include_scrollback: false,
+            }),
+        );
         let unchanged = history.read(1, resume_from(&base));
         assert!(unchanged.delta && unchanged.data.is_empty());
         assert_eq!(unchanged.grid, base.grid);
@@ -2273,7 +2337,12 @@ mod tests {
     #[test]
     fn a_phone_missing_a_resize_rejoins_at_the_grid_that_encoded_the_screen() {
         let mut history = OutputHistory::new(49, 36);
-        let phone = history.read(1, Some(ScrollbackRequest::Screen));
+        let phone = history.read(
+            1,
+            Some(ScrollbackRequest::Screen {
+                include_scrollback: false,
+            }),
+        );
         assert_eq!(phone.grid, Some(TerminalViewport { cols: 49, rows: 36 }));
         history.resize(120, 24);
         history.push("\x1b[3;52H从顶部滚到底，成功选中第14个终端。".as_bytes());
@@ -2302,7 +2371,12 @@ mod tests {
     #[test]
     fn remote_resume_falls_back_when_either_bound_would_leave_a_gap() {
         let mut history = OutputHistory::new(20, 3);
-        let base = history.read(1, Some(ScrollbackRequest::Screen));
+        let base = history.read(
+            1,
+            Some(ScrollbackRequest::Screen {
+                include_scrollback: false,
+            }),
+        );
         for _ in 0..=MAX_RESUME_CHUNKS {
             history.push(b"x");
         }

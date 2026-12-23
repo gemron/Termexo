@@ -31,6 +31,7 @@ describe('terminal view attachment', () => {
     replayInitial: vi.fn(),
     setVisible: vi.fn(),
     redraw: vi.fn(),
+    loadScrollback: vi.fn(),
     resize: vi.fn(),
     setPalette: vi.fn(),
     onReconnected: vi.fn(),
@@ -64,6 +65,7 @@ describe('terminal view attachment', () => {
     gateway.start.mockResolvedValue({ attached: true, runtimeRevision: 0, cols: 80, rows: 24 });
     gateway.replayInitial.mockResolvedValue(undefined);
     gateway.redraw.mockResolvedValue(undefined);
+    gateway.loadScrollback.mockResolvedValue(false);
     gateway.resize.mockResolvedValue(undefined);
     gateway.write.mockResolvedValue(undefined);
     gateway.onReconnected.mockImplementation((handler) => {
@@ -680,5 +682,135 @@ describe('terminal view attachment', () => {
       else Reflect.deleteProperty(window, 'visualViewport');
       if (windowHeightDescriptor) Object.defineProperty(window, 'innerHeight', windowHeightDescriptor);
     }
+  });
+
+  it('hydrates remote ANSI scrollback on wheel-up instead of opening the history snapshot modal', async () => {
+    remotePanel();
+    fixture.componentRef.setInput('session', { ...session, agentType: 'antigravity', status: 'IDLE' });
+    fixture.detectChanges();
+    const panel = fixture.componentInstance as unknown as AttachmentHandlers & {
+      handleCustomWheel(event: WheelEvent): boolean;
+      historyOpen(): boolean;
+    };
+    await panel.initializeRuntime();
+    const [, , output, onSync, view] = gateway.connect.mock.calls[0] as Parameters<TerminalGatewayService['connect']>;
+    onSync?.('ready', 40);
+
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+    gateway.loadScrollback.mockImplementationOnce(async () => {
+      view!.prepareSnapshot({ cols: 80, rows: 24 });
+      const lines = Array.from({ length: 60 }, (_, idx) => `line ${idx + 1}`).join('\r\n');
+      output('\x18\x1bc' + lines, true);
+      return true;
+    });
+
+    const wheelUp = new WheelEvent('wheel', { deltaY: -100, deltaMode: WheelEvent.DOM_DELTA_PIXEL });
+    expect(panel.handleCustomWheel(wheelUp)).toBe(false);
+    expect(gateway.loadScrollback).toHaveBeenCalledExactlyOnceWith(session.id);
+    expect(panel.historyOpen()).toBe(false);
+
+    await Promise.resolve();
+    while (frames.length) frames.shift()?.(0);
+    await vi.waitFor(() => {
+      const buffer = panel.terminal.buffer.active;
+      expect(buffer.baseY).toBeGreaterThan(20);
+      expect(buffer.viewportY).toBe(buffer.baseY - 3);
+    });
+    expect(panel.historyOpen()).toBe(false);
+
+    // Once hydrated, reaching the very top of scrollback stays in the live terminal.
+    panel.terminal.scrollToTop();
+    expect(panel.handleCustomWheel(wheelUp)).toBe(true);
+    expect(gateway.loadScrollback).toHaveBeenCalledTimes(1);
+    expect(panel.historyOpen()).toBe(false);
+  });
+
+  it('suppresses unpressed DECSET 1003 hover reports on remote while keeping wheel and drag input', async () => {
+    remotePanel();
+    fixture.componentRef.setInput('session', { ...session, agentType: 'codex', status: 'IDLE' });
+    fixture.detectChanges();
+    const panel = fixture.componentInstance as unknown as AttachmentHandlers & {
+      handleUserInput(data: string): Promise<void>;
+    };
+    const captured = vi.fn();
+    fixture.componentInstance.inputCaptured.subscribe(captured);
+
+    await panel.handleUserInput('\x1b[<35;40;12M');
+    await panel.handleUserInput('\x1b[<39;41;12M');
+    expect(gateway.write).not.toHaveBeenCalled();
+    expect(captured).not.toHaveBeenCalled();
+
+    await panel.handleUserInput('\x1b[<64;40;12M');
+    await panel.handleUserInput('\x1b[<32;40;12M');
+    await panel.handleUserInput('\x1b[<0;40;12M');
+    expect(gateway.write).toHaveBeenCalledTimes(3);
+    expect(gateway.write).toHaveBeenNthCalledWith(1, expect.objectContaining({ id: session.id }), '\x1b[<64;40;12M');
+    expect(gateway.write).toHaveBeenNthCalledWith(2, expect.objectContaining({ id: session.id }), '\x1b[<32;40;12M');
+    expect(gateway.write).toHaveBeenNthCalledWith(3, expect.objectContaining({ id: session.id }), '\x1b[<0;40;12M');
+  });
+
+  it('reports line-mode wheel events above the Codex composer and forwards host-margin wheels', () => {
+    remotePanel();
+    fixture.componentRef.setInput('session', { ...session, agentType: 'codex', status: 'IDLE' });
+    fixture.detectChanges();
+    const panel = fixture.componentInstance as unknown as AttachmentHandlers & {
+      reportWheel(rows: number, pointer?: { x: number; y: number }): void;
+      handleHostWheel(event: WheelEvent): void;
+      container(): { nativeElement: HTMLElement };
+    };
+
+    const host = document.createElement('div');
+    const xterm = document.createElement('div');
+    const viewport = document.createElement('div');
+    viewport.className = 'xterm-viewport';
+    const screen = document.createElement('div');
+    screen.className = 'xterm-screen';
+    Object.defineProperty(screen, 'clientHeight', { configurable: true, value: 270 });
+    vi.spyOn(screen, 'getBoundingClientRect').mockReturnValue({
+      left: 10, top: 20, width: 480, height: 270, right: 490, bottom: 290, x: 10, y: 20, toJSON: () => ({}),
+    });
+    xterm.append(viewport, screen);
+    host.append(xterm);
+    vi.spyOn(panel.terminal, 'element', 'get').mockReturnValue(xterm);
+    vi.spyOn(panel.terminal, 'rows', 'get').mockReturnValue(18);
+    vi.spyOn(panel.terminal, 'modes', 'get').mockReturnValue({
+      ...panel.terminal.modes, mouseTrackingMode: 'any',
+    });
+    vi.spyOn(panel, 'container').mockReturnValue({ nativeElement: host });
+
+    const dispatched: WheelEvent[] = [];
+    viewport.addEventListener('wheel', (event) => dispatched.push(event));
+
+    // Touch wheel originating over Codex's bottom composer clamps upward and uses DOM_DELTA_LINE.
+    panel.reportWheel(-1, { x: 200, y: 280 });
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0].deltaMode).toBe(WheelEvent.DOM_DELTA_LINE);
+    expect(dispatched[0].deltaY).toBe(-1);
+    expect(dispatched[0].clientX).toBe(200);
+    expect(dispatched[0].clientY).toBeLessThan(180);
+
+    // A trusted wheel landing in the surrounding `.terminal-host` margin still reaches the terminal.
+    let prevented = false;
+    let stopped = false;
+    const marginWheel = {
+      isTrusted: true,
+      target: host,
+      deltaX: 0,
+      deltaY: -120,
+      deltaMode: WheelEvent.DOM_DELTA_PIXEL,
+      clientX: 700,
+      clientY: 400,
+      preventDefault: () => { prevented = true; },
+      stopPropagation: () => { stopped = true; },
+    } as unknown as WheelEvent;
+    panel.handleHostWheel(marginWheel);
+    expect(prevented).toBe(true);
+    expect(stopped).toBe(true);
+    expect(dispatched).toHaveLength(2);
+    expect(dispatched[1].deltaMode).toBe(WheelEvent.DOM_DELTA_LINE);
+    expect(dispatched[1].deltaY).toBe(-1);
+    expect(dispatched[1].clientX).toBe(489);
+    expect(dispatched[1].clientY).toBeLessThan(180);
   });
 });

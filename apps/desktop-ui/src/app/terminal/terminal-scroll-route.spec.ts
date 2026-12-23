@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   cursorScrollSequence,
+  isUnpressedMouseMoveReport,
+  mouseWheelTargetPoint,
   ScrollRowAccumulator,
   terminalScrollRoute,
   wheelScrollRows,
@@ -100,5 +102,50 @@ describe('ScrollRowAccumulator', () => {
 
     expect(rows.take(Number.NaN)).toBe(0);
     expect(rows.take(1)).toBe(1);
+  });
+});
+
+describe('isUnpressedMouseMoveReport', () => {
+  it('matches bare SGR and VT200 hover motion reports from DECSET 1003', () => {
+    expect(isUnpressedMouseMoveReport('\x1b[<35;12;8M')).toBe(true);
+    expect(isUnpressedMouseMoveReport('\x1b[<39;12;8M')).toBe(true); // Shift + hover
+    expect(isUnpressedMouseMoveReport('\x1b[<51;12;8M')).toBe(true); // Ctrl + hover
+    expect(isUnpressedMouseMoveReport('\x1b[MC!!')).toBe(true); // VT200 hover (35 + 32 = 67 = 'C')
+  });
+
+  it('preserves wheel reports, clicks, button drags and ordinary input', () => {
+    expect(isUnpressedMouseMoveReport('\x1b[<64;12;8M')).toBe(false); // Wheel up
+    expect(isUnpressedMouseMoveReport('\x1b[<65;12;8M')).toBe(false); // Wheel down
+    expect(isUnpressedMouseMoveReport('\x1b[<0;12;8M')).toBe(false); // Left press
+    expect(isUnpressedMouseMoveReport('\x1b[<0;12;8m')).toBe(false); // Left release
+    expect(isUnpressedMouseMoveReport('\x1b[<32;12;8M')).toBe(false); // Left drag
+    expect(isUnpressedMouseMoveReport('\x1b[<34;12;8M')).toBe(false); // Right drag
+    expect(isUnpressedMouseMoveReport('\x1b[M`!!')).toBe(false); // VT200 wheel up (64 + 32 = 96 = '`')
+    expect(isUnpressedMouseMoveReport('\x1b[A')).toBe(false);
+    expect(isUnpressedMouseMoveReport('hello')).toBe(false);
+  });
+});
+
+describe('mouseWheelTargetPoint', () => {
+  const screen = { left: 10, top: 20, width: 480, height: 270 };
+
+  it('clamps points outside the terminal grid into the rendered screen', () => {
+    expect(mouseWheelTargetPoint(screen, { x: 900, y: 600 })).toEqual({ x: 489, y: 289 });
+    expect(mouseWheelTargetPoint(screen, { x: 0, y: 0 })).toEqual({ x: 11, y: 21 });
+  });
+
+  it('keeps synthetic Codex wheel targets above the bottom composer/status area', () => {
+    const clamped = mouseWheelTargetPoint(screen, { x: 200, y: 275 }, {
+      avoidBottomRows: 9,
+      rowHeight: 15,
+    });
+    expect(clamped.x).toBe(200);
+    // 270 * 0.45 = 121.5 reserved -> maxY = 20 + 270 - 121.5 - 1 = 167.5 (inside transcript rows).
+    expect(clamped.y).toBeCloseTo(167.5);
+    // A pointer already inside the transcript area stays put.
+    expect(mouseWheelTargetPoint(screen, { x: 200, y: 90 }, {
+      avoidBottomRows: 9,
+      rowHeight: 15,
+    })).toEqual({ x: 200, y: 90 });
   });
 });

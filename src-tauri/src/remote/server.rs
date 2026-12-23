@@ -54,6 +54,8 @@ const AUTH_TIMEOUT: Duration = Duration::from_secs(5);
 const IDLE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Enough for a burst of terminal output without letting a stalled socket buffer without bound.
 const OUTBOUND_CAPACITY: usize = 256;
+/// Enough headroom for rapid wheel or paste bursts without stalling the socket's event loop.
+const INPUT_QUEUE_CAPACITY: usize = 256;
 
 /// WebSocket close codes. 1001 is the standard "going away"; the 44xx values are application
 /// specific and the frontend maps them onto its own reconnect behaviour.
@@ -978,7 +980,7 @@ fn seal_message(message: Message, sealer: &mut FrameSealer) -> Message {
 type InputQueue = mpsc::Sender<BoxFuture<'static, ()>>;
 
 fn terminal_input_queue() -> InputQueue {
-    let (sender, mut receiver) = mpsc::channel::<BoxFuture<'static, ()>>(32);
+    let (sender, mut receiver) = mpsc::channel::<BoxFuture<'static, ()>>(INPUT_QUEUE_CAPACITY);
     crate::runtime::async_runtime::spawn(async move {
         while let Some(write) = receiver.recv().await {
             write.await;
