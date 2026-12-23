@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.28.1
+
+- **Remote access scrolling fixes**. Scrolling up past the top of a normal-buffer terminal (such as Antigravity) now hydrates full ANSI scrollback inside the live terminal on demand instead of popping the plain-text history snapshot overlay; alternate-screen terminals such as Codex now suppress unpressed `?1003h` hover floods over remote links, dispatch line-mode wheel events above the composer, forward margin wheel events from `.terminal-host`, and use a 256-slot remote input queue.
+- **Provider allowance account routing fix**. Fixed system Grok, Kimi Code, OpenCode, and Pi accounts falling back to `~/.codex/auth.json` and showing ChatGPT/Codex subscription allowance; isolated Grok and OpenCode accounts now read their own directories.
+- **Direct MCP common-action management**. Added `common_action_create` and `common_action_update` MCP tools and made `requestId` optional on `common_action_propose`, allowing agents to add or edit saved project actions at any time without entering recognition mode (saved actions never auto-run).
+
 ## V0.28.0
 
 - **Desktop SSH setup for Termexo Server**. Under **More tools → Remote hosts → SSH setup**, verify the SSH host key and install, upgrade with backup, or pair Termexo Server on ARM64 / x64 OpenWrt and iStoreOS routers on your LAN. Verified HTTPS host cards also add an **Open & share** shortcut.

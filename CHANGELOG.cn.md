@@ -2,6 +2,12 @@
 
 按版本倒序记录每个版本的变更。当前版本的要点见 [README.cn.md](README.cn.md)。
 
+## V0.28.1
+
+- **远程访问滚动体验修复**。在普通缓冲区（如 Antigravity）滚到顶部继续上翻时，按需在实时终端内回填完整 ANSI 滚回历史而不再误弹纯文本历史快照；同时修复 Codex 等备用屏幕终端在远程访问中无法滚动或被 `?1003h` 悬停事件阻塞的问题（过滤未按键悬停上报、改为行级滚轮上报并避开底部输入区、转发容器空白区滚轮并将远程输入队列扩容至 256）。
+- **供应商余量账号路由修复**。修复系统 Grok、Kimi Code、OpenCode、Pi 账号被错误路由到 Codex/ChatGPT 订阅接口并显示 ChatGPT 余量的问题；同步支持隔离 Grok 与 OpenCode 账号按各自目录独立查询余量。
+- **Agent 随时添加与修改常用操作**。新增 `common_action_create` 与 `common_action_update` MCP 工具，并将 `common_action_propose` 的 `requestId` 改为可选，Agent 无需等待界面进入「识别状态」即可随时校验、去重并直接保存或修改常用操作（保存后不自动运行）。
+
 ## V0.28.0
 
 - **桌面端 SSH 部署远程服务**。在「更多工具 → 远程主机 → SSH 配置」中核对主机指纹后，可为局域网 ARM64 / x64 OpenWrt 或 iStoreOS 设备一键安装、备份升级并配对 Termexo Server；HTTPS 主机卡片新增「打开并共享」快捷入口。

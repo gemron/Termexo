@@ -41,7 +41,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For v0.28.0, run `npx termexo@0.28.0`.
+For v0.28.1, run `npx termexo@0.28.1`.
 
 ### GitHub Packages
 
@@ -95,6 +95,12 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.28.1
+
+- **Remote access scrolling fixes**. Scrolling up at the top of a normal-buffer terminal (such as Antigravity) now hydrates full ANSI scrollback inside the live terminal on demand instead of opening the plain-text history snapshot; alternate-screen terminals such as Codex suppress remote `?1003h` hover floods, send line-mode wheel reports above the composer, forward host-margin wheel events, and expand the remote input queue.
+- **Provider allowance account routing fix**. Fixed system Grok, Kimi Code, OpenCode, and Pi accounts falling back to ChatGPT/Codex credentials; isolated Grok and OpenCode accounts now read their own directories.
+- **Direct MCP common-action management**. Added `common_action_create` and `common_action_update` MCP tools and made `requestId` optional on `common_action_propose` so agents can add or edit saved project actions at any time without entering recognition mode.
 
 ## Version 0.28.0
 

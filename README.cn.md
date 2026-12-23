@@ -163,11 +163,11 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.28.0 发布说明](docs/releases/v0.28.0.md)
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.28.1 发布说明](docs/releases/v0.28.1.md)
 
-- **桌面端 SSH 部署远程服务**。在「更多工具 → 远程主机 → SSH 配置」中核对主机指纹后，可为局域网 ARM64 / x64 OpenWrt 或 iStoreOS 设备一键安装、备份升级并配对 Termexo Server；HTTPS 主机卡片新增「打开并共享」快捷入口。
-- **Windows 版 Codex 自更新自动恢复**。检测到 Codex 终端执行内置更新时自动暂停待发任务，确认进程退出后原位重连原会话；同步加固长提示词的粘贴确认与按键中断守卫。
-- **Agent 兼容性补齐**。修复 Kimi Code CLI 自动连接本地 MCP 的白名单遗漏；任务看板新增 Antigravity 选项并统一八种 Agent 的任务与 MCP 文档口径。
+- **远程访问滚动体验修复**。在普通缓冲区（如 Antigravity）滚到顶部继续上翻时，按需在实时终端内回填完整 ANSI 历史而不再误弹纯文本快照；同时修复 Codex 等备用屏幕终端在远程访问下滚轮失效或被 `?1003h` 悬停上报阻塞的问题。
+- **供应商余量账号路由修复**。修复系统 Grok、Kimi Code、OpenCode、Pi 账号误显示 ChatGPT/Codex 余量的问题，并支持隔离 Grok 与 OpenCode 账号按各自目录查询余量。
+- **Agent 随时添加与修改常用操作**。新增 `common_action_create`、`common_action_update` 并放宽 `common_action_propose` 的 `requestId` 约束，Agent 无需先进入识别状态即可随时直接新增或修改已保存的常用操作（保存后不自动运行）。
 
 [完整更新记录](CHANGELOG.cn.md)。
 
@@ -510,6 +510,7 @@ flowchart LR
 | V0.24.1 | 桌面端 Codex 终端支持 Ctrl+V 粘贴图片 | [发布说明](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git 仓库切换与 AI 操作、常用操作排序、手机终端按需加载、PixPin 截图粘贴 | [发布说明](docs/releases/v0.25.0.md) |
 | V0.25.2 | 手机终端恢复时修正文字错位，支持手动刷新，可滚动到终端列表末尾 | [发布说明](docs/releases/v0.25.2.md) |
+| V0.28.1 | 远程访问终端滚动修复、供应商余量多账号路由修复、Agent 随时直添与修改常用操作 | [发布说明](docs/releases/v0.28.1.md) |
 | V0.28.0 | 桌面端 SSH 部署远程服务、Windows Codex 自更新自动恢复、Kimi MCP 修复与 Antigravity 任务看板 | [发布说明](docs/releases/v0.28.0.md) |
 | V0.27.0 | 通过本机直连或本机 HTTP 代理为远程 Agent 提供网络 | [发布说明](docs/releases/v0.27.0.md) |
 | V0.26.1 | 在桌面端 Agent 终端粘贴文件和文件夹路径 | [发布说明](docs/releases/v0.26.1.md) |
