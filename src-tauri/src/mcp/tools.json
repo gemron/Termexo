@@ -651,7 +651,7 @@
   {
     "name": "common_action_list",
     "group": "terminal",
-    "description": "List the absolute projectPath, saved project actions (including workingDirectory and environment), and pending recognition request. Only the user can confirm proposals in the desktop UI.",
+    "description": "List the absolute projectPath, saved project actions (including workingDirectory and environment), and any pending recognition request. Agents can add or modify saved actions at any time with common_action_create, common_action_update, or common_action_propose without requestId.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -672,9 +672,131 @@
     }
   },
   {
+    "name": "common_action_create",
+    "group": "terminal",
+    "description": "Create and save one or more project common actions immediately without requiring a recognition session. Provide either single-action fields (name and command, with optional workingDirectory, description, category, environmentJson, pinned) or a batch actionsJson array. Resolves relative workingDirectory against projectPath, skips duplicates already saved in the project, persists immediately, and never runs commands automatically.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "workingDirectory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Optional host directory for the command. Defaults to the workspace projectPath; relative paths are resolved against projectPath."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["develop", "test", "build", "quality", "tools", "custom"]
+        },
+        "environmentJson": {
+          "type": "string",
+          "maxLength": 100000,
+          "description": "Optional JSON object string mapping environment variable names to literal string values (e.g. '{\"PORT\":\"4300\"}')."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Optional. Pin the added action(s) to the workbench quick bar."
+        },
+        "actionsJson": {
+          "type": "string",
+          "maxLength": 100000,
+          "description": "Optional JSON array of up to 20 action objects ({name, command, workingDirectory?, environment?, description?, category?}) to add in one call. Mutually exclusive with single-action fields."
+        }
+      },
+      "required": ["workspaceId"],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "common_action_update",
+    "group": "terminal",
+    "description": "Update an existing saved project common action by actionId without requiring a recognition session. Only supplied fields are changed; omitted fields keep their current values. Resolves relative workingDirectory against projectPath, preserves any existing terminal binding, persists immediately, and never starts or restarts commands automatically.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "actionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "workingDirectory": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Optional host directory for the command; relative paths are resolved against projectPath."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["develop", "test", "build", "quality", "tools", "custom"]
+        },
+        "environmentJson": {
+          "type": "string",
+          "maxLength": 100000,
+          "description": "Optional JSON object string replacing the action's environment variables (pass '{}' to clear them)."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Optional. Pin or unpin the action on the workbench quick bar."
+        }
+      },
+      "required": ["workspaceId", "actionId"],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "common_action_propose",
     "group": "terminal",
-    "description": "Submit suggestions with automatically identified working directories and environment variables for USER REVIEW ONLY. Never saves or runs commands. Use the projectPath and requestId from common_action_list or the recognition prompt.",
+    "description": "Submit project common actions. When requestId is provided (from an active recognition session), stages suggestions in the desktop review tab for user confirmation. When requestId is omitted, validates, deduplicates, and saves the actions directly into the workspace without requiring a recognition session. Never runs commands automatically.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -686,15 +808,16 @@
         "requestId": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 256
+          "maxLength": 256,
+          "description": "Optional. Pass the active recognition requestId to stage suggestions for review; omit to save actions directly without starting recognition."
         },
         "actionsJson": {
           "type": "string",
           "maxLength": 100000,
-          "description": "JSON array of objects with name, command, absolute workingDirectory, environment, description, and optional category. Automatically determine each directory from the actual project/subproject config. environment is an object of literal string values (e.g. PORT must be a string); explicitly use {} if no extra variables are identified. Extract only evidenced non-sensitive values from public README/scripts/config/examples; never guess defaults, read real .env secrets, or insert unresolved placeholders. Move outer cd/env assignments into workingDirectory/environment, keep the normal project script invocation, and cite sources or missing required values in description. Empty array if no reliable suggestions."
+          "description": "JSON array of objects with name, command, absolute or project-relative workingDirectory, environment, description, and optional category. Automatically determine each directory from the actual project/subproject config. environment is an object of literal string values (e.g. PORT must be a string); explicitly use {} if no extra variables are identified. Extract only evidenced non-sensitive values from public README/scripts/config/examples; never guess defaults, read real .env secrets, or insert unresolved placeholders. Move outer cd/env assignments into workingDirectory/environment, keep the normal project script invocation, and cite sources or missing required values in description. Empty array if no reliable suggestions."
         }
       },
-      "required": ["workspaceId", "requestId", "actionsJson"],
+      "required": ["workspaceId", "actionsJson"],
       "additionalProperties": false
     },
     "annotations": {

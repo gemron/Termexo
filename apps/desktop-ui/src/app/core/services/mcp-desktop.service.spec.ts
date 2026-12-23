@@ -179,26 +179,103 @@ describe('McpDesktopService', () => {
     })) as { id: string };
   }
 
-  it('lets AI propose actions for review, but exposes no confirmation or save tool', async () => {
+  it('lets AI add common actions directly at any time while keeping recognition review gated by requestId', async () => {
     const common = TestBed.inject(CommonActionsService);
-    const requestId = common.beginRecognition('w1');
     expect(await service.execute('common_action_list', { workspaceId: 'w1' })).toMatchObject({ projectPath: 'D:/project' });
+
+    // Direct creation without entering recognition state (single-action ergonomic fields).
+    const created = (await service.execute('common_action_create', {
+      workspaceId: 'w1',
+      name: 'Web',
+      command: 'npm run dev',
+      workingDirectory: './web',
+      environmentJson: JSON.stringify({ NODE_ENV: 'development', PORT: '4300' }),
+      category: 'develop',
+      description: 'scripts.dev',
+      pinned: true,
+    })) as { added: { id: string; workingDirectory: string; environment?: Record<string, string>; pinned?: boolean }[]; skippedDuplicates: number; totalActions: number };
+    expect(created.added).toHaveLength(1);
+    expect(created.skippedDuplicates).toBe(0);
+    expect(created.totalActions).toBe(1);
+    expect(created.added[0]).toMatchObject({
+      workingDirectory: 'D:/project/web',
+      environment: { NODE_ENV: 'development', PORT: '4300' },
+      pinned: true,
+    });
+    expect(state.workspaces()[0].commonActions).toHaveLength(1);
+    expect(gateway.start).not.toHaveBeenCalled();
+
+    // Direct batch creation via common_action_propose without requestId (no recognition needed).
+    const directBatch = (await service.execute('common_action_propose', {
+      workspaceId: 'w1',
+      actionsJson: JSON.stringify([
+        { name: 'Duplicate Web', command: 'npm run dev', workingDirectory: './web', environment: { NODE_ENV: 'development', PORT: '4300' } },
+        { name: 'Unit Tests', command: 'npm test', category: 'test' },
+      ]),
+    })) as { added: { name: string }[]; skippedDuplicates: number; totalActions: number };
+    expect(directBatch.added.map((item) => item.name)).toEqual(['Unit Tests']);
+    expect(directBatch.skippedDuplicates).toBe(1);
+    expect(directBatch.totalActions).toBe(2);
+    expect(state.workspaces()[0].commonActions).toHaveLength(2);
+    expect(gateway.start).not.toHaveBeenCalled();
+
+    // Updating an existing saved action by actionId without recognition state.
+    const updated = (await service.execute('common_action_update', {
+      workspaceId: 'w1',
+      actionId: created.added[0].id,
+      name: 'Web Dev (Vite)',
+      command: 'pnpm dev',
+      workingDirectory: './apps/web',
+      environmentJson: '{}',
+      pinned: false,
+    })) as { action: { id: string; name: string; command: string; workingDirectory: string; environment?: Record<string, string>; pinned?: boolean }; merged: boolean };
+    expect(updated.merged).toBe(false);
+    expect(updated.action).toMatchObject({
+      id: created.added[0].id,
+      name: 'Web Dev (Vite)',
+      command: 'pnpm dev',
+      workingDirectory: 'D:/project/apps/web',
+    });
+    expect(updated.action.environment).toBeUndefined();
+    expect(updated.action.pinned).toBeUndefined();
+    expect(gateway.start).not.toHaveBeenCalled();
+
+    await expect(
+      service.execute('common_action_update', { workspaceId: 'w1', actionId: created.added[0].id }),
+    ).rejects.toThrow('at least one field');
+    await expect(
+      service.execute('common_action_update', { workspaceId: 'w1', actionId: 'missing', name: 'X' }),
+    ).rejects.toThrow('不存在');
+    await expect(
+      service.execute('common_action_update', { workspaceId: 'w1', actionId: created.added[0].id, environmentJson: '{bad' }),
+    ).rejects.toThrow('environmentJson');
+
+    // Reject conflicting or malformed common_action_create inputs.
+    await expect(
+      service.execute('common_action_create', { workspaceId: 'w1', name: 'A', command: 'echo 1', actionsJson: '[]' }),
+    ).rejects.toThrow('not both');
+    await expect(
+      service.execute('common_action_create', { workspaceId: 'w1', name: 'A', command: 'echo 1', environmentJson: '{bad' }),
+    ).rejects.toThrow('environmentJson');
+    await expect(service.execute('common_action_create', { workspaceId: 'w1' })).rejects.toThrow('name');
+
+    // Explicit recognition sessions with requestId still stage suggestions for review and reject cancelled requests.
+    const requestId = common.beginRecognition('w1');
     const proposal = (await service.execute('common_action_propose', {
       workspaceId: 'w1',
       requestId,
       actionsJson: JSON.stringify([
         {
-          name: 'Web',
-          command: 'npm run dev',
+          name: 'Build',
+          command: 'npm run build',
           workingDirectory: './web',
-          environment: { NODE_ENV: 'development', PORT: '4300' },
-          description: 'scripts.dev',
+          description: 'scripts.build',
         },
       ]),
-    })) as { suggestions: { id: string }[] };
+    })) as { suggestions: { id: string; workingDirectory: string }[] };
     expect(proposal.suggestions).toHaveLength(1);
-    expect(proposal.suggestions[0]).toMatchObject({ workingDirectory: 'D:/project/web', environment: { NODE_ENV: 'development', PORT: '4300' } });
-    expect(state.workspaces()[0].commonActions).toBeUndefined();
+    expect(proposal.suggestions[0]).toMatchObject({ workingDirectory: 'D:/project/web' });
+    expect(state.workspaces()[0].commonActions).toHaveLength(2);
     expect(gateway.start).not.toHaveBeenCalled();
     await expect(service.execute('common_action_confirm', { workspaceId: 'w1' })).rejects.toThrow(
       'Unknown MCP tool',

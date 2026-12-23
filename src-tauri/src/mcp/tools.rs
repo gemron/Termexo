@@ -116,19 +116,18 @@ mod tests {
             ..Default::default()
         };
         let list = list(&settings);
-        assert_eq!(list["tools"].as_array().unwrap().len(), 13);
+        assert_eq!(list["tools"].as_array().unwrap().len(), 15);
         for tool in list["tools"].as_array().unwrap() {
             assert!(tool.get("group").is_none());
         }
     }
 
     #[test]
-    fn project_tools_respect_terminal_permissions_and_cannot_confirm_proposals() {
+    fn project_tools_respect_terminal_permissions_and_allow_direct_common_action_creation() {
         let catalog = catalog();
         assert!(!catalog
             .iter()
-            .any(|tool| tool["name"] == "common_action_confirm"
-                || tool["name"] == "common_action_save"));
+            .any(|tool| tool["name"] == "common_action_confirm"));
         let settings = McpSettings {
             terminal_access: false,
             ..Default::default()
@@ -140,6 +139,7 @@ mod tests {
         }) {
             assert!(!allowed(tool, &settings));
         }
+
         let proposal = catalog
             .iter()
             .find(|tool| tool["name"] == "common_action_propose")
@@ -147,6 +147,84 @@ mod tests {
         assert!(validate_arguments(
             &proposal["inputSchema"],
             &json!({ "workspaceId": "w", "actionsJson": "[]" })
+        )
+        .is_ok());
+        assert!(validate_arguments(
+            &proposal["inputSchema"],
+            &json!({ "workspaceId": "w", "requestId": "req-1", "actionsJson": "[]" })
+        )
+        .is_ok());
+        assert!(validate_arguments(
+            &proposal["inputSchema"],
+            &json!({ "workspaceId": "w", "requestId": "", "actionsJson": "[]" })
+        )
+        .is_err());
+
+        let create = catalog
+            .iter()
+            .find(|tool| tool["name"] == "common_action_create")
+            .unwrap();
+        assert!(validate_arguments(
+            &create["inputSchema"],
+            &json!({
+                "workspaceId": "w",
+                "name": "Dev server",
+                "command": "npm run dev",
+                "workingDirectory": "./web",
+                "category": "develop",
+                "environmentJson": "{\"PORT\":\"4300\"}",
+                "pinned": true
+            })
+        )
+        .is_ok());
+        assert!(validate_arguments(
+            &create["inputSchema"],
+            &json!({ "workspaceId": "w", "actionsJson": "[{\"name\":\"Dev\",\"command\":\"npm run dev\"}]" })
+        )
+        .is_ok());
+        assert!(validate_arguments(
+            &create["inputSchema"],
+            &json!({ "workspaceId": "w", "name": "Dev", "command": "npm run dev", "category": "invalid" })
+        )
+        .is_err());
+        assert!(validate_arguments(
+            &create["inputSchema"],
+            &json!({ "workspaceId": "w", "terminalId": "t1" })
+        )
+        .is_err());
+
+        let update = catalog
+            .iter()
+            .find(|tool| tool["name"] == "common_action_update")
+            .unwrap();
+        assert!(validate_arguments(
+            &update["inputSchema"],
+            &json!({
+                "workspaceId": "w",
+                "actionId": "act-1",
+                "name": "Dev server v2",
+                "command": "pnpm dev",
+                "workingDirectory": "./apps/web",
+                "description": "",
+                "category": "develop",
+                "environmentJson": "{}",
+                "pinned": false
+            })
+        )
+        .is_ok());
+        assert!(validate_arguments(
+            &update["inputSchema"],
+            &json!({ "workspaceId": "w", "name": "Missing id" })
+        )
+        .is_err());
+        assert!(validate_arguments(
+            &update["inputSchema"],
+            &json!({ "workspaceId": "w", "actionId": "act-1", "category": "invalid" })
+        )
+        .is_err());
+        assert!(validate_arguments(
+            &update["inputSchema"],
+            &json!({ "workspaceId": "w", "actionId": "act-1", "terminalId": "t1" })
         )
         .is_err());
     }

@@ -460,4 +460,131 @@ describe('CommonActionsService confirmation and execution boundaries', () => {
     await state.initialize();
     expect(state.activeWorkspace()?.terminals[0].status).toBe('COMPLETED');
   });
+
+  it('adds validated actions directly without a recognition session, deduplicating and never auto-starting', async () => {
+    const first = await service.addActions(
+      'w',
+      JSON.stringify([
+        {
+          id: 'ai-supplied-id',
+          terminalId: 'agent-terminal',
+          name: '前端开发',
+          command: 'pnpm dev',
+          workingDirectory: './web',
+          environment: { PORT: '4300' },
+          category: 'develop',
+          description: 'web/package.json scripts.dev',
+        },
+        {
+          name: '重复项',
+          command: 'pnpm dev',
+          workingDirectory: './web',
+          environment: { PORT: '4300' },
+        },
+      ]),
+      { pinned: true },
+    );
+
+    expect(first.added).toHaveLength(1);
+    expect(first.skippedDuplicates).toBe(1);
+    expect(first.totalActions).toBe(1);
+    expect(first.added[0]).toMatchObject({
+      name: '前端开发',
+      command: 'pnpm dev',
+      workingDirectory: 'D:/项目 with spaces/web',
+      environment: { PORT: '4300' },
+      category: 'develop',
+      pinned: true,
+    });
+    expect(first.added[0].id).not.toBe('ai-supplied-id');
+    expect(first.added[0].terminalId).toBeUndefined();
+    expect(state.activeWorkspace()?.commonActions).toHaveLength(1);
+    expect(repository.save).toHaveBeenCalledTimes(1);
+    expect(repository.flush).toHaveBeenCalledTimes(1);
+    expect(gateway.start).not.toHaveBeenCalled();
+
+    const second = await service.addActions(
+      'w',
+      JSON.stringify([
+        {
+          name: '前端开发副本',
+          command: 'pnpm dev',
+          workingDirectory: './web',
+          environment: { PORT: '4300' },
+        },
+        {
+          name: '后端测试',
+          command: 'cargo test',
+        },
+      ]),
+    );
+    expect(second.added).toHaveLength(1);
+    expect(second.added[0].workingDirectory).toBe('D:/项目 with spaces');
+    expect(second.added[0].pinned).toBeUndefined();
+    expect(second.skippedDuplicates).toBe(1);
+    expect(second.totalActions).toBe(2);
+    expect(gateway.start).not.toHaveBeenCalled();
+  });
+
+  it('updates an existing saved action in place while preserving its terminal binding and resolving relative paths', async () => {
+    (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'] = {};
+    const { added } = await service.addActions(
+      'w',
+      JSON.stringify([
+        {
+          name: '前端开发',
+          command: 'npm run dev',
+          workingDirectory: './web',
+          environment: { PORT: '4300', NODE_ENV: 'development' },
+          category: 'develop',
+          description: 'initial',
+        },
+        {
+          name: '后端测试',
+          command: 'cargo test',
+          category: 'test',
+        },
+      ]),
+      { pinned: true },
+    );
+    const id = added[0].id;
+    const runningTerminalId = await service.run('w', id);
+    gateway.start.mockClear();
+    gateway.close.mockClear();
+
+    const updated = await service.updateAction('w', id, {
+      name: '前端开发 (Vite)',
+      command: 'pnpm dev',
+      workingDirectory: './apps/web',
+      environment: {},
+      description: 'switched to pnpm',
+      pinned: false,
+    });
+    expect(updated.merged).toBe(false);
+    expect(updated.action).toMatchObject({
+      id,
+      terminalId: runningTerminalId,
+      name: '前端开发 (Vite)',
+      command: 'pnpm dev',
+      workingDirectory: 'D:/项目 with spaces/apps/web',
+      category: 'develop',
+      description: 'switched to pnpm',
+    });
+    expect(updated.action.environment).toBeUndefined();
+    expect(updated.action.pinned).toBeUndefined();
+    expect(gateway.start).not.toHaveBeenCalled();
+    expect(gateway.close).not.toHaveBeenCalled();
+
+    // Updating to match an existing duplicate merges cleanly without losing the surviving action.
+    const merged = await service.updateAction('w', added[1].id, {
+      command: 'pnpm dev',
+      workingDirectory: './apps/web',
+      environment: {},
+    });
+    expect(merged.merged).toBe(true);
+    expect(merged.action.id).toBe(id);
+    expect(state.activeWorkspace()?.commonActions).toHaveLength(1);
+
+    await expect(service.updateAction('w', 'missing', { name: 'X' })).rejects.toThrow('不存在');
+  });
 });

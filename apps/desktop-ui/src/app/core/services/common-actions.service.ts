@@ -7,7 +7,7 @@ import {
   parseActionSuggestions,
   validateCommonAction,
 } from '../models/common-action';
-import type { CommonAction, Workspace } from '../models/workspace.models';
+import type { CommonAction, CommonActionCategory, Workspace } from '../models/workspace.models';
 import { AppStateService } from './app-state.service';
 import { TerminalGatewayService } from './terminal-gateway.service';
 import { hasBackend } from './tauri-runtime';
@@ -24,6 +24,27 @@ export interface ActionReview {
   phase?: 'starting' | 'reading';
   error?: string;
   duplicateCount?: number;
+}
+
+export interface CommonActionBatchResult {
+  added: CommonAction[];
+  skippedDuplicates: number;
+  totalActions: number;
+}
+
+export interface CommonActionUpdatePatch {
+  name?: string;
+  command?: string;
+  workingDirectory?: string;
+  description?: string;
+  category?: CommonActionCategory;
+  environment?: Record<string, string>;
+  pinned?: boolean;
+}
+
+export interface CommonActionUpdateResult {
+  action: CommonAction;
+  merged: boolean;
 }
 
 const DEFAULT_TERMINAL_COLS = 120;
@@ -82,7 +103,7 @@ export class CommonActionsService {
     });
   }
 
-  /** AI can stage proposals; it has no API for confirming or persisting them. */
+  /** Stages proposals for an active recognition session in the review tab. */
   propose(workspaceId: string, requestId: string, actionsJson: string): ActionReview {
     const workspace = this.workspace(workspaceId);
     const current = this.reviews()[workspaceId];
@@ -109,6 +130,99 @@ export class CommonActionsService {
     };
     this.reviews.update((items) => ({ ...items, [workspaceId]: review }));
     return review;
+  }
+
+  /**
+   * Validates, deduplicates, and immediately persists one or more actions from an agent without
+   * requiring an active recognition session. Never starts any command.
+   */
+  async addActions(
+    workspaceId: string,
+    actionsJson: string,
+    options?: { pinned?: boolean },
+  ): Promise<CommonActionBatchResult> {
+    return this.exclusive(workspaceId, async () => {
+      const workspace = this.workspace(workspaceId);
+      const candidates = parseActionSuggestions(actionsJson, workspace.projectPath);
+      const actions = [...(workspace.commonActions ?? [])];
+      const signatures = new Set(actions.map(signature));
+      const added: CommonAction[] = [];
+      for (const candidate of candidates) {
+        const action: CommonAction = {
+          ...candidate,
+          id: createId(),
+          ...(options?.pinned ? { pinned: true } : {}),
+        };
+        const key = signature(action);
+        if (signatures.has(key)) continue;
+        signatures.add(key);
+        actions.push(action);
+        added.push(action);
+      }
+      if (added.length > 0) {
+        await this.state.saveCommonActions(workspaceId, actions);
+        await this.repository.flush();
+      }
+      return {
+        added,
+        skippedDuplicates: candidates.length - added.length,
+        totalActions: actions.length,
+      };
+    });
+  }
+
+  /**
+   * Updates an existing saved action in place, preserving its id and terminal binding.
+   * Resolves relative working directories against the workspace root and never starts or stops
+   * any terminal process.
+   */
+  async updateAction(
+    workspaceId: string,
+    actionId: string,
+    patch: CommonActionUpdatePatch,
+  ): Promise<CommonActionUpdateResult> {
+    return this.exclusive(workspaceId, async () => {
+      const workspace = this.workspace(workspaceId);
+      const actions = [...(workspace.commonActions ?? [])];
+      const index = actions.findIndex((item) => item.id === actionId);
+      if (index < 0) throw new Error('常用操作不存在。');
+      const existing = actions[index];
+      const category = patch.category ?? existing.category;
+      const environment = patch.environment !== undefined ? patch.environment : existing.environment;
+      const [validated] = parseActionSuggestions(
+        JSON.stringify([
+          {
+            name: patch.name ?? existing.name,
+            command: patch.command ?? existing.command,
+            workingDirectory: patch.workingDirectory ?? existing.workingDirectory,
+            description: patch.description ?? existing.description,
+            ...(category !== undefined ? { category } : {}),
+            ...(environment !== undefined ? { environment } : {}),
+          },
+        ]),
+        workspace.projectPath,
+      );
+      const pinned = patch.pinned !== undefined ? patch.pinned : !!existing.pinned;
+      const updated: CommonAction = {
+        ...validated,
+        id: existing.id,
+        ...(existing.terminalId !== undefined ? { terminalId: existing.terminalId } : {}),
+        ...(pinned ? { pinned: true } : {}),
+      };
+      const key = signature(updated);
+      const duplicate = actions.find((item) => item.id !== actionId && signature(item) === key);
+      actions[index] = updated;
+      await this.state.saveCommonActions(workspaceId, actions);
+      await this.repository.flush();
+      const saved =
+        this.workspace(workspaceId).commonActions?.find((item) => item.id === actionId) ??
+        this.workspace(workspaceId).commonActions?.find((item) => signature(item) === key) ??
+        updated;
+      return {
+        action: saved,
+        merged: !!duplicate,
+      };
+    });
   }
 
   editSuggestion(workspaceId: string, id: string, patch: Partial<ActionSuggestion>): void {

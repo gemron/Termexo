@@ -1,6 +1,7 @@
 import { WechatNotificationsService } from './wechat-notifications.service';
 import { ProjectPreviewService } from './project-preview.service';
-import { CommonActionsService } from './common-actions.service';
+import { CommonActionsService, type CommonActionUpdatePatch } from './common-actions.service';
+import { validateActionEnvironment } from '../models/common-action';
 import { CLI_NATIVE_PROFILE_ID } from '../models/launch-model-choice';
 import { DestroyRef, inject, Injectable, InjectionToken, type WritableSignal } from '@angular/core';
 
@@ -21,7 +22,7 @@ import {
 import type { DesktopPreferences, McpToolRequest } from '../models/mcp-server.models';
 import type { TodoTask, TodoTaskDraft } from '../models/todo.models';
 import { stripTerminalControl } from '../models/terminal-output';
-import type { TerminalSession, Workspace } from '../models/workspace.models';
+import type { CommonActionCategory, TerminalSession, Workspace } from '../models/workspace.models';
 import { AgentService } from './agent.service';
 import { AppStateService } from './app-state.service';
 import { invoke, listen, type UnlistenFn } from './backend-bridge';
@@ -208,12 +209,74 @@ export class McpDesktopService {
           review: this.commonActions.reviews()[workspace.id] ?? null,
         };
       }
-      case 'common_action_propose':
-        return this.commonActions.propose(
-          String(args['workspaceId']),
-          String(args['requestId']),
-          String(args['actionsJson']),
-        );
+      case 'common_action_create': {
+        const workspaceId = String(args['workspaceId']);
+        const pinned = Boolean(args['pinned']);
+        if (args['actionsJson'] !== undefined) {
+          const singleFields = ['name', 'command', 'workingDirectory', 'description', 'category', 'environmentJson'];
+          if (singleFields.some((key) => args[key] !== undefined)) {
+            throw new Error('Provide either actionsJson or single-action fields (name/command), not both');
+          }
+          return this.commonActions.addActions(workspaceId, String(args['actionsJson']), { pinned });
+        }
+        if (args['name'] === undefined && args['command'] === undefined) {
+          throw new Error('Provide actionsJson or both name and command');
+        }
+        const environment =
+          args['environmentJson'] !== undefined
+            ? this.parseActionEnvironmentJson(String(args['environmentJson']))
+            : undefined;
+        const single = {
+          name: args['name'],
+          command: args['command'],
+          ...(args['workingDirectory'] !== undefined ? { workingDirectory: args['workingDirectory'] } : {}),
+          ...(args['description'] !== undefined ? { description: args['description'] } : {}),
+          ...(args['category'] !== undefined ? { category: args['category'] } : {}),
+          ...(environment !== undefined ? { environment } : {}),
+        };
+        return this.commonActions.addActions(workspaceId, JSON.stringify([single]), { pinned });
+      }
+      case 'common_action_update': {
+        const workspaceId = String(args['workspaceId']);
+        const actionId = String(args['actionId']);
+        const updatableFields = [
+          'name',
+          'command',
+          'workingDirectory',
+          'description',
+          'category',
+          'environmentJson',
+          'pinned',
+        ];
+        if (!updatableFields.some((key) => args[key] !== undefined)) {
+          throw new Error('Provide at least one field to update');
+        }
+        const patch: CommonActionUpdatePatch = {
+          ...(args['name'] !== undefined ? { name: String(args['name']) } : {}),
+          ...(args['command'] !== undefined ? { command: String(args['command']) } : {}),
+          ...(args['workingDirectory'] !== undefined
+            ? { workingDirectory: String(args['workingDirectory']) }
+            : {}),
+          ...(args['description'] !== undefined ? { description: String(args['description']) } : {}),
+          ...(args['category'] !== undefined
+            ? { category: args['category'] as CommonActionCategory }
+            : {}),
+          ...(args['environmentJson'] !== undefined
+            ? { environment: this.parseActionEnvironmentJson(String(args['environmentJson'])) }
+            : {}),
+          ...(args['pinned'] !== undefined ? { pinned: Boolean(args['pinned']) } : {}),
+        };
+        return this.commonActions.updateAction(workspaceId, actionId, patch);
+      }
+      case 'common_action_propose': {
+        const workspaceId = String(args['workspaceId']);
+        const actionsJson = String(args['actionsJson']);
+        const requestId = typeof args['requestId'] === 'string' ? args['requestId'].trim() : '';
+        if (requestId) {
+          return this.commonActions.propose(workspaceId, requestId, actionsJson);
+        }
+        return this.commonActions.addActions(workspaceId, actionsJson);
+      }
       case 'common_action_run':
       case 'common_action_restart': {
         const workspace = this.workspace(String(args['workspaceId']));
@@ -453,6 +516,18 @@ export class McpDesktopService {
     this.actions!.terminalCreated(workspace.id, terminal.id);
     await this.repository.flush();
     return terminal;
+  }
+
+  private parseActionEnvironmentJson(rawValue: string): Record<string, string> {
+    const raw = rawValue.trim();
+    if (!raw) return {};
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error('environmentJson must be a valid JSON object string');
+    }
+    return validateActionEnvironment(parsed);
   }
 
   private workspace(id: string): Workspace {

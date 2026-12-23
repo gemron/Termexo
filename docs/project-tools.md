@@ -41,12 +41,14 @@
 
 ## MCP 工具
 
-这些工具使用现有 MCP 的「终端」权限；没有新增保存确认或文件编辑工具。
+这些工具使用现有 MCP 的「终端」权限；保存常用操作后不会自动运行，也没有文件编辑工具。
 
 | 工具 | 用途 |
 | --- | --- |
 | `common_action_list` | 列出项目已保存操作及当前待审核识别请求 |
-| `common_action_propose` | 按 `workspaceId`、`requestId`、`actionsJson` 提交待审核建议，禁止自动保存/运行 |
+| `common_action_create` | 无需进入识别状态，随时直接校验、去重并保存一项或多项常用操作（支持单条参数或 `actionsJson` 批量数组），保存后不会自动运行 |
+| `common_action_update` | 按 `workspaceId` 与 `actionId` 随时修改已有常用操作的名称、命令、工作目录、说明、分类、环境变量或固定状态，保留终端绑定且不自动重启/运行 |
+| `common_action_propose` | 按 `workspaceId`、`actionsJson` 提交常用操作；传入当前识别会话的 `requestId` 时暂存至「识别建议」待审核，省略 `requestId` 时直接去重保存，均不自动运行 |
 | `common_action_run` / `common_action_restart` / `common_action_stop` | 按项目及已保存的操作 ID 运行、重启或停止；启动返回终端 ID |
 | `terminal_read` | 读取上述终端的输出，沿用现有工具 |
 | `project_preview_open` | 按 `workspaceId` 及文件 `path` 新建只读预览标签，可带 `line`、`column`；也可打开项目内目录；返回实际 `tabId`。可传入该 ID 更新指定标签 |
