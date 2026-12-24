@@ -175,11 +175,11 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.28.1](docs/releases/v0.28.1.md)
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.29.0](docs/releases/v0.29.0.md)
 
-- **Remote access scrolling fixes**. Scrolling up at the top of a normal-buffer terminal (such as Antigravity) now hydrates full ANSI scrollback inside the live terminal on demand instead of popping the plain-text history snapshot; alternate-screen terminals such as Codex now suppress remote `?1003h` hover floods, send line-mode wheel reports above the composer, forward host-margin wheel events, and expand the remote input queue.
-- **Provider allowance account routing fix**. Fixed system Grok, Kimi Code, OpenCode, and Pi accounts showing ChatGPT/Codex allowance; isolated Grok and OpenCode accounts now read their own directories.
-- **Direct MCP common-action management**. Added `common_action_create` and `common_action_update` MCP tools and made `requestId` optional on `common_action_propose`, so agents can add or modify saved project actions at any time without entering recognition mode (never auto-running).
+- **Check an agent’s changes without leaving Termexo.** Open the folder button in the tab bar to search by filename or path and preview files read-only. Pin the tree beside the workbench or locate the current file from its preview.
+- **Windows terminal recovery and input.** Eight agents can reuse their original launcher in PowerShell after an interruption. This release also addresses lost English text on Shift commit with some IMEs and accidental window restores when dragging the maximized tab bar.
+- **Claude permissions.** Auto stays available and can still prompt for approval. The separate high-risk option to skip permission checks requires explicit confirmation and applies to one launch only.
 
 [Full changelog](CHANGELOG.md).
 
@@ -542,6 +542,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.24.1 | Paste images with Ctrl+V in desktop Codex terminals | [Release notes](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git repository switching and AI tasks, sortable actions, faster mobile terminal loading and PixPin paste support | [Release notes](docs/releases/v0.25.0.md) |
 | V0.25.2 | Mobile terminal screen recovery, manual refresh and scrolling to the last terminal | [Release notes](docs/releases/v0.25.2.md) |
+| V0.29.0 | Pinnable project tree, Windows session recovery and input fixes, and Claude permission choices | [Release notes](docs/releases/v0.29.0.md) |
 | V0.28.1 | Remote access scrolling fixes, provider allowance account routing fix, and direct MCP common-action creation & editing | [Release notes](docs/releases/v0.28.1.md) |
 | V0.28.0 | Desktop SSH setup for Termexo Server, Windows Codex self-update recovery, Kimi MCP fix, and Antigravity Task Board support | [Release notes](docs/releases/v0.28.0.md) |
 | V0.27.0 | Share a direct connection or local HTTP proxy with remote agents | [Release notes](docs/releases/v0.27.0.md) |

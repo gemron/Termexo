@@ -163,11 +163,11 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.28.1 发布说明](docs/releases/v0.28.1.md)
+**[最新稳定版和安装包](https://github.com/gemron/Termexo/releases/latest)**。[查看 v0.29.0 发布说明](docs/releases/v0.29.0.md)
 
-- **远程访问滚动体验修复**。在普通缓冲区（如 Antigravity）滚到顶部继续上翻时，按需在实时终端内回填完整 ANSI 历史而不再误弹纯文本快照；同时修复 Codex 等备用屏幕终端在远程访问下滚轮失效或被 `?1003h` 悬停上报阻塞的问题。
-- **供应商余量账号路由修复**。修复系统 Grok、Kimi Code、OpenCode、Pi 账号误显示 ChatGPT/Codex 余量的问题，并支持隔离 Grok 与 OpenCode 账号按各自目录查询余量。
-- **Agent 随时添加与修改常用操作**。新增 `common_action_create`、`common_action_update` 并放宽 `common_action_propose` 的 `requestId` 约束，Agent 无需先进入识别状态即可随时直接新增或修改已保存的常用操作（保存后不自动运行）。
+- **点开项目文件，随手核对 Agent 的改动**。点击标签栏的文件夹按钮，按文件名或路径搜索并只读预览。点图钉可将文件树固定到内容区左侧，预览中也能一键定位当前文件。
+- **Windows 终端恢复与输入**。修复部分输入法按 Shift 提交英文时丢字、拖动顶部空白处误还原最大化窗口的问题。八款 Agent 在 PowerShell 中可复用原启动程序，减少中断后手动恢复会话时遇到的脚本策略报错。
+- **Claude 权限选项**。保留 Auto，说明模型可能仍要求手动确认。新增的高风险选项「跳过权限检查」需单独确认，仅对本次启动生效。
 
 [完整更新记录](CHANGELOG.cn.md)。
 
@@ -510,6 +510,7 @@ flowchart LR
 | V0.24.1 | 桌面端 Codex 终端支持 Ctrl+V 粘贴图片 | [发布说明](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git 仓库切换与 AI 操作、常用操作排序、手机终端按需加载、PixPin 截图粘贴 | [发布说明](docs/releases/v0.25.0.md) |
 | V0.25.2 | 手机终端恢复时修正文字错位，支持手动刷新，可滚动到终端列表末尾 | [发布说明](docs/releases/v0.25.2.md) |
+| V0.29.0 | 浮动与固定项目文件树、Windows 会话恢复与输入修复、Claude 权限选项 | [发布说明](docs/releases/v0.29.0.md) |
 | V0.28.1 | 远程访问终端滚动修复、供应商余量多账号路由修复、Agent 随时直添与修改常用操作 | [发布说明](docs/releases/v0.28.1.md) |
 | V0.28.0 | 桌面端 SSH 部署远程服务、Windows Codex 自更新自动恢复、Kimi MCP 修复与 Antigravity 任务看板 | [发布说明](docs/releases/v0.28.0.md) |
 | V0.27.0 | 通过本机直连或本机 HTTP 代理为远程 Agent 提供网络 | [发布说明](docs/releases/v0.27.0.md) |

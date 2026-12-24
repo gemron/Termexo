@@ -121,7 +121,9 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 73);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 76);
+  assert.ok(guides.zh.includes('将文件树固定到内容区左侧'));
+  assert.ok(guides.en.includes('Pin the tree on the left'));
   assert.ok(guides.zh.includes('直接添加与修改常用操作'));
   assert.ok(guides.en.includes('create and update saved common actions directly'));
   assert.ok(guides.zh.includes('桌面端 SSH 配置向导'));

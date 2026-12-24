@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.29.0
+
+- **Check an agent’s changes without leaving Termexo.** Open the folder button in the tab bar to search by filename or path and preview files read-only. Pin the tree beside the workbench or locate the current file from its preview.
+- **Windows terminal recovery and input.** Eight agents can reuse their original launcher in PowerShell after an interruption. This release also addresses lost English text on Shift commit with some IMEs and accidental window restores when dragging the maximized tab bar.
+- **Claude permissions.** Auto stays available and can still prompt for approval. The separate high-risk option to skip permission checks requires explicit confirmation and applies to one launch only.
+
 ## V0.28.1
 
 - **Remote access scrolling fixes**. Scrolling up past the top of a normal-buffer terminal (such as Antigravity) now hydrates full ANSI scrollback inside the live terminal on demand instead of popping the plain-text history snapshot overlay; alternate-screen terminals such as Codex now suppress unpressed `?1003h` hover floods over remote links, dispatch line-mode wheel events above the composer, forward margin wheel events from `.terminal-host`, and use a 256-slot remote input queue.
