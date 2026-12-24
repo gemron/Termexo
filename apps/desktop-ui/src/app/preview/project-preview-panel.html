@@ -4,6 +4,13 @@
     ><span class="readonly-badge">只读</span>
   </div>
   <div class="header-actions">
+    @if (preview.file()) {
+      <button type="button" class="icon-button" [attr.aria-label]="'files.reveal' | t"
+        [title]="'files.reveal' | t" data-testid="preview-reveal-in-tree"
+        (click)="browserOpen.set(false); revealRequested.emit()">
+        <app-icon name="locate" [size]="15" />
+      </button>
+    }
     <button
       type="button"
       class="icon-button"
@@ -36,7 +43,7 @@
     [title]="preview.root()"
     (click)="toggleBrowser()"
   >
-    <app-icon name="folder" [size]="15" /><span>{{ browserOpen() ? '收起文件' : '项目文件' }}</span>
+    <app-icon name="folder" [size]="15" /><span>{{ browserOpen() ? '收起目录' : '浏览目录' }}</span>
   </button>
   <form class="address" (ngSubmit)="navigate()">
     <input
@@ -75,7 +82,7 @@
   @if (browserOpen()) {
     <aside [id]="browserId()" class="file-browser" aria-label="项目文件">
       <div class="browser-heading">
-        <strong>项目文件</strong>
+        <strong>当前目录</strong>
         <div class="browser-actions">
           <button
             type="button"

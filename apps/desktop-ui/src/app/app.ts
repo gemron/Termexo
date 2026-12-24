@@ -241,6 +241,7 @@ import { TerminalCloseConfirmComponent } from './terminal/terminal-close-confirm
 import type { CloseConfirmAnchor } from './terminal/terminal-close-request';
 import { TodoBoardComponent } from './todo/todo-board';
 import { CLI_NATIVE_PROFILE_ID, explicitCliModel, matchesRunningModel } from './core/models/launch-model-choice';
+import { ProjectFilesComponent } from './workspace/project-files';
 import { WorkspaceSidebarComponent } from './workspace/workspace-sidebar';
 import { GitWorkbenchComponent } from './git/git-workbench';
 
@@ -293,6 +294,9 @@ const WORKSPACE_SIDEBAR_AUTO_COLLAPSE_WIDTH = 760;
  * that only steer splitting leave the toolbar to the tab strip.
  */
 const PHONE_LAYOUT_MAX_WIDTH = 640;
+// Leave room for the file tree and a usable terminal after both sidebars are measured.
+const FILES_DOCK_MIN_WIDTH = 580;
+const FILES_PIN_KEY = 'termexo.projectFilesPinned';
 const TAB_DRAG_EDGE_PX = 32;
 /** How often the repository is re-read while a view that shows it is open and unwatched. */
 const GIT_POLL_INTERVAL_MS = 3_000;
@@ -422,6 +426,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     TranslatePipe,
     WebviewUpgradeDialogComponent,
     WindowCloseDialogComponent,
+    ProjectFilesComponent,
     WorkspaceSidebarComponent,
   ],
   templateUrl: './app.html',
@@ -517,6 +522,22 @@ export class App {
   });
   protected readonly workspaceToolTabs = WORKSPACE_TOOL_TABS;
   private readonly tabStrip = viewChild<ElementRef<HTMLElement>>('tabStrip');
+  private readonly workspaceMain = viewChild<ElementRef<HTMLElement>>('workspaceMain');
+  protected readonly filesButton = viewChild<ElementRef<HTMLButtonElement>>('filesButton');
+  private readonly workspaceMainWidth = signal(0);
+  private readonly filesPinned = signal(readStoredBoolean(FILES_PIN_KEY, false));
+  private readonly filesHidden = signal(false);
+  protected readonly canDockFiles = computed(() =>
+    !this.phoneLayout() && this.workspaceMainWidth() >= FILES_DOCK_MIN_WIDTH,
+  );
+  protected readonly filesDocked = computed(() =>
+    this.filesPinned() && !this.filesHidden() && this.canDockFiles() &&
+    !!this.workspaceTabScope() && !this.terminalFocusMode(),
+  );
+  protected readonly filesFloating = linkedSignal({
+    source: () => this.filesDocked() || this.terminalFocusMode() ? null : this.workspaceTabScope(),
+    computation: () => false,
+  });
   private readonly sessionCenter = viewChild<SessionCenterDialogComponent>('sessionCenter');
   private readonly toolSlots = viewChildren<ElementRef<HTMLElement>>('toolSlot');
   private readonly terminalStripWidth = signal(0);
@@ -1173,6 +1194,13 @@ export class App {
   });
 
   constructor() {
+    effect((onCleanup) => {
+      const main = this.workspaceMain()?.nativeElement;
+      if (!main || typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(() => this.workspaceMainWidth.set(main.clientWidth));
+      observer.observe(main);
+      onCleanup(() => observer.disconnect());
+    });
     effect(() => {
       // Only committed selections update recency. Hover previews and running tasks never reorder tabs.
       const id = this.activeTerminalId();
@@ -1731,6 +1759,35 @@ export class App {
     this.agentMenuOpen.set(false);
     if (!workspace) return;
     await this.preview.browse(workspace.id);
+  }
+
+  protected showProjectFiles(): void {
+    this.closeTabRecents(false);
+    this.agentMenuOpen.set(false);
+    if (this.phoneLayout()) this.closeOverlayPanels();
+    if (this.canDockFiles()) this.filesHidden.set(false);
+    if (!this.filesDocked()) this.filesFloating.set(true);
+  }
+
+  protected toggleProjectFiles(): void {
+    if (this.filesDocked()) this.filesHidden.set(true);
+    else if (this.filesFloating()) this.filesFloating.set(false);
+    else this.showProjectFiles();
+  }
+
+  protected pinProjectFiles(pinned: boolean): void {
+    if (pinned && !this.canDockFiles()) return;
+    this.filesHidden.set(false);
+    this.filesPinned.set(pinned);
+    this.storePreference(FILES_PIN_KEY, pinned);
+    this.filesFloating.set(!pinned);
+  }
+
+  protected revealProjectFile(tab: ProjectPreviewSession): void {
+    const path = tab.file()?.path;
+    if (!path || tab.workspaceId() !== this.state.activeWorkspace()?.id) return;
+    this.showProjectFiles();
+    this.preview.revealInTree.set({ workspaceId: tab.workspaceId(), path });
   }
 
   protected readonly sendGitTask = async (task: GitTask): Promise<void> => {
@@ -2398,6 +2455,7 @@ export class App {
         mcpProfileId: value.mcpProfileId,
         accountProfileId: value.accountProfileId,
         autoConfirm: value.autoConfirm,
+        ...(value.skipPermissions && { skipPermissions: true }),
         context1m: value.context1m,
         effort: value.effort,
       });
@@ -2585,6 +2643,7 @@ export class App {
               mcpProfileId: value.mcpProfileId,
               accountProfileId: targetAccountId,
               autoConfirm: value.autoConfirm,
+              ...(value.skipPermissions && { skipPermissions: true }),
               forkSession: reclaim.forkSession,
               attachShortId: reclaim.attachShortId,
               initialPrompt,
@@ -3769,7 +3828,7 @@ export class App {
   }
 
   protected hoverTabRecents(event: PointerEvent): void {
-    if (event.pointerType !== 'mouse' || this.remoteConnection.readOnly()) return;
+    if (event.pointerType !== 'mouse' || this.remoteConnection.readOnly() || this.filesFloating()) return;
     this.stopTabRecentsHover();
     if (this.tabMenuOpen()) return;
     this.recentsHoverTimer = window.setTimeout(() => this.openTabRecents(true), 120);

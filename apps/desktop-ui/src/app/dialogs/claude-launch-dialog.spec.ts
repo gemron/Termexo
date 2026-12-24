@@ -38,6 +38,24 @@ describe('Claude launch model selection', () => {
     choose('custom'); root.querySelector<HTMLButtonElement>('footer .primary')!.click();
     expect(launches[1].profileId).toBe('custom'); expect(launches[1].model).toBeUndefined();
   });
+  it('requires a separate confirmation and clears it after a model change', () => {
+    const launches: ClaudeLaunchDialogValue[] = [];
+    fixture.componentInstance.launched.subscribe(value => launches.push(value));
+    const mode = root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
+    const launch = root.querySelector<HTMLButtonElement>('footer .primary')!;
+    mode.value = 'review';
+    mode.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(launch.disabled).toBe(true);
+    root.querySelector<HTMLInputElement>('[data-testid="claude-skip-ack"]')!.click();
+    fixture.detectChanges();
+    launch.click();
+    expect(launches[0].skipPermissions).toBe(true);
+    expect(launches[0].autoConfirm).toBeUndefined();
+    choose('official:claude-current');
+    launch.click();
+    expect(launches[1].skipPermissions).toBeUndefined();
+  });
   it('starts through the CLI default with no saved profile', async () => {
     fixture.componentRef.setInput('profiles', []); fixture.detectChanges(); await fixture.whenStable();
     const launches: ClaudeLaunchDialogValue[] = [];

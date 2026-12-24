@@ -240,7 +240,10 @@ describe('SessionCenterDialogComponent', () => {
     account.dispatchEvent(new Event('change'));
     profile.value = THIRD_PARTY_PROFILE.id;
     profile.dispatchEvent(new Event('change'));
-    root.querySelector<HTMLInputElement>('[data-testid="resume-auto-confirm"]')!.click();
+    fixture.detectChanges();
+    const mode = root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
+    mode.value = 'auto';
+    mode.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await confirmResumeModal();
     fixture.detectChanges();
@@ -511,6 +514,29 @@ describe('SessionCenterDialogComponent', () => {
         accountProfileId: 'claude-default-acct',
       }),
     );
+  });
+
+  it('discards confirmed Claude bypass on agent changes and offers no fake Pi permission switch', async () => {
+    await openResumeModalFor('完善会话中心');
+    const mode = () => root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
+    mode().value = 'review';
+    mode().dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const submit = root.querySelector<HTMLButtonElement>('[data-testid="resume-confirm-button"]')!;
+    expect(submit.disabled).toBe(true);
+    root.querySelector<HTMLInputElement>('[data-testid="claude-skip-ack"]')!.click();
+    fixture.detectChanges();
+    expect(submit.disabled).toBe(false);
+    for (const agent of ['pi', 'antigravity', 'claude']) {
+      root.querySelector<HTMLButtonElement>(`.agent-chip[data-agent="${agent}"]`)!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(root.querySelector('[data-testid="claude-skip-ack"]')).toBeNull();
+      const toggle = root.querySelector<HTMLInputElement>('[data-testid="resume-auto-confirm"]');
+      if (agent === 'antigravity') expect(toggle?.checked).toBe(false);
+      else expect(toggle).toBeNull();
+    }
+    expect(mode().value).toBe('default');
   });
 
   it('supports cross-agent resume and resets model/account to the target agent defaults', async () => {

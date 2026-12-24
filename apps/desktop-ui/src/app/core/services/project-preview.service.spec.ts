@@ -21,6 +21,29 @@ describe('ProjectPreviewService', () => {
     delete (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];
   });
 
+  it('reuses an existing file at its current line and preserves manually opened tabs', async () => {
+    invoke.mockImplementation((_name, {path}) => Promise.resolve({ path, kind: 'text', content: 'text', mime: 'text/plain' }));
+    const pinned = await service.openFile('w', 'D:/项目/a.ts', undefined, 34, 6);
+    const web = service.openUrl('https://example.com/', 'w');
+    await service.openFromTree('w', 'D:/项目/a.ts');
+    expect(service.activeTab()).toBe(pinned);
+    expect(service.location()).toEqual({ line: 34, column: 6 });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await service.openFromTree('w', 'D:/项目/b.ts');
+    const tree = service.activeTab()!;
+    await service.openFromTree('w', 'D:/项目/c.ts');
+    expect(service.activeTab()).toBe(tree);
+    expect(pinned.file()?.path).toBe('D:/项目/a.ts');
+    expect(web.url()).toBe('https://example.com/');
+    await service.openFromTree('w', 'D:/项目/c.ts', true);
+    expect(service.tabs()).toHaveLength(4);
+    expect(service.activeTab()).not.toBe(tree);
+    tree.openUrl('https://example.org/', 'w');
+    await service.openFromTree('w', 'D:/项目/d.ts');
+    expect(tree.url()).toBe('https://example.org/');
+    expect(service.tabs()).toHaveLength(5);
+  });
+
   it('reads relative terminal paths against their working directory, preserving requested line/column', async () => {
     vi.mocked(invoke).mockResolvedValue({
       path: 'D:/项目/web/src/main.ts',

@@ -120,6 +120,7 @@ import { createTerminalTheme } from './terminal-theme';
 import { AppearancePreferencesService } from '../core/services/appearance-preferences.service';
 import { decayInertia, TerminalTouchScroller } from './terminal-touch-scroll';
 import { installWebKitIme } from './terminal-webkit-ime';
+import { installWindowsIme } from './terminal-windows-ime';
 
 /** `MouseEvent.button` value for the right button. */
 const RIGHT_MOUSE_BUTTON = 2;
@@ -684,6 +685,9 @@ export class TerminalPanelComponent implements AfterViewInit {
     this.zone.runOutsideAngular(() => {
       this.terminal.open(terminalContainer);
       const textarea = this.terminal.textarea;
+      if (textarea && this.windowsDesktop && !this.touchInput) {
+        this.destroyRef.onDestroy(installWindowsIme(textarea, this.terminal));
+      }
       if (textarea && this.desktop && /\bLinux\b/.test(navigator.userAgent)) {
         this.destroyRef.onDestroy(installWebKitIme(textarea, (text) => this.terminal.input(text)));
       }

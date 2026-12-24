@@ -106,7 +106,7 @@ export interface GrokLaunchDialogValue {
           />
           <span>
             <strong>{{ 'launch.autoConfirm' | t }}</strong>
-            <small>{{ 'launch.autoConfirmHelp' | t }}</small>
+            <small>{{ 'launch.grokAutoConfirmHelp' | t }}</small>
           </span>
         </label>
       </div>

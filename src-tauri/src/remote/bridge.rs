@@ -181,6 +181,7 @@ remote_commands! {
     terminal::close_terminal,
     terminal::read_terminal_scrollback,
     preview::list_project_directory,
+    preview::search_project_files,
     preview::read_project_preview,
     remote::get_remote_access_status,
     remote::render_remote_access_qr,
@@ -302,6 +303,7 @@ pub fn is_read_only_command_allowed(command: &str) -> bool {
             | "get_repository_revision_diff"
             | "get_repository_diff"
             | "list_project_directory"
+            | "search_project_files"
             | "read_project_preview"
             | "list_todo_snapshots"
             | "list_agent_events"

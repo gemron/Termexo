@@ -408,6 +408,9 @@ pub struct PrepareClaudeLaunchRequest {
     pub account_profile_id: Option<String>,
     #[serde(default)]
     pub auto_confirm: bool,
+    /// Explicitly confirmed for this launch. Never infer this from a saved Auto preference.
+    #[serde(default)]
+    pub skip_permissions: bool,
     /// Branches the resumed conversation instead of reusing its id, for a session still running.
     #[serde(default)]
     pub fork_session: bool,
@@ -543,6 +546,8 @@ pub struct PrepareAccountLoginRequest {
     pub account_profile_id: String,
 }
 
+const CLAUDE_SKIP_PERMISSIONS: &str = "--dangerously-skip-permissions";
+
 /// Stash an initial prompt only when this CLI advertises the required syntax.
 fn record_agent_launch(
     store: &LaunchEnvironmentStore,
@@ -551,6 +556,7 @@ fn record_agent_launch(
     mut spec: AgentLaunchSpec,
     help_arguments: &[&str],
     prompt_argument: &str,
+    once_flag: Option<&str>,
 ) -> Result<AgentLaunchSpec, String> {
     let mut one_shot_arguments = None;
     if let Some(base) = spec.base_command.take() {
@@ -570,6 +576,13 @@ fn record_agent_launch(
             spec.command = base;
             spec.initial_prompt_handled = false;
         }
+    }
+    // Keep the flag out of both serialized commands. The PTY consumes this suffix once,
+    // after MCP setup and before the optional positional prompt, for this exact command.
+    if let Some(flag) = once_flag {
+        let (_, suffix) =
+            one_shot_arguments.get_or_insert_with(|| (spec.command.clone(), String::new()));
+        suffix.insert_str(0, &format!(" {flag}"));
     }
     store
         .put_launch(terminal_id, environment, one_shot_arguments)
@@ -662,6 +675,9 @@ pub fn prepare_claude_launch(
     let claude_config_dir = environment.get("CLAUDE_CONFIG_DIR").map(PathBuf::from);
     log_proxy_environment(&environment);
 
+    if request.skip_permissions && (request.auto_confirm || request.attach_short_id.is_some()) {
+        return Err("跳过权限检查不能与自动确认或连接已有进程同时使用。".into());
+    }
     let adapter = claude_config_dir
         .map(ClaudeCodeAdapter::with_config_dir)
         .unwrap_or_else(ClaudeCodeAdapter::new);
@@ -686,6 +702,7 @@ pub fn prepare_claude_launch(
         spec,
         &[],
         "[prompt]",
+        request.skip_permissions.then_some(CLAUDE_SKIP_PERMISSIONS),
     )
 }
 
@@ -878,6 +895,7 @@ pub fn prepare_codex_launch(
         spec,
         help_arguments,
         "[PROMPT]",
+        None,
     )
 }
 
@@ -956,6 +974,7 @@ pub fn prepare_opencode_launch(
         spec,
         &[],
         "--prompt",
+        None,
     )
 }
 
@@ -1440,6 +1459,7 @@ pub fn prepare_antigravity_launch(
         spec,
         &[],
         "--prompt-interactive",
+        None,
     )
 }
 
@@ -2083,6 +2103,37 @@ fn anthropic_profile_environment(
 mod tests {
     use super::*;
     use crate::config::NetworkProfile;
+
+    #[test]
+    fn claude_skip_permissions_is_consumed_once_and_never_saved() {
+        let store = LaunchEnvironmentStore::default();
+        let base = "claude --resume abc";
+        for flag in [Some(CLAUDE_SKIP_PERMISSIONS), None] {
+            let spec = record_agent_launch(
+                &store,
+                "tab".into(),
+                HashMap::new(),
+                AgentLaunchSpec {
+                    command: base.into(),
+                    executable_path: "claude".into(),
+                    base_command: None,
+                    initial_prompt_handled: false,
+                },
+                &[],
+                "[prompt]",
+                flag,
+            )
+            .unwrap();
+            assert_eq!(spec.command, base);
+            assert!(spec.base_command.is_none());
+            let launch = store.take("tab").unwrap().unwrap();
+            assert_eq!(
+                launch.one_shot_arguments,
+                flag.map(|f| (base.into(), format!(" {f}")))
+            );
+            assert!(store.take("tab").unwrap().is_none());
+        }
+    }
 
     #[test]
     fn official_model_selection_cannot_fall_back_to_custom_default_credentials_or_provider() {

@@ -160,6 +160,29 @@ describe('Windows terminal IME', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('forwards Shift-committed Latin text once (cleared textarea: %s)', cleared => {
+    openPanel();
+    composition('compositionstart');
+    update('test');
+    keydown('Shift', 16);
+    if (cleared) update('');
+    composition('compositionend', cleared ? '' : 'test');
+    vi.advanceTimersByTime(2);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, 'test');
+  });
+
+  it('does not revive an English draft on blur after Shift', () => {
+    openPanel();
+    composition('compositionstart');
+    update('test');
+    keydown('Shift', 16);
+    textarea.dispatchEvent(new FocusEvent('blur'));
+    update('');
+    composition('compositionend');
+    vi.advanceTimersByTime(2);
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('keeps two deliberate identical commits and a following Enter', () => {
     openPanel();
     for (let i = 0; i < 2; i++) {

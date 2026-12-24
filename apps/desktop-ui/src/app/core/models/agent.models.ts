@@ -255,6 +255,7 @@ export interface ClaudeLaunchRequest {
   mcpProfileIds?: string[];
   accountProfileId?: string;
   autoConfirm?: boolean;
+  skipPermissions?: boolean;
   /** Branches the resumed conversation instead of reusing an id the CLI still has running. */
   forkSession?: boolean;
   /** Reconnects to a session the CLI still has running instead of starting a new process. */

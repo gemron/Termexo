@@ -1,0 +1,221 @@
+@if (docked()) {
+  <aside id="project-files" class="panel" [attr.aria-label]="'files.title' | t">
+    <ng-container *ngTemplateOutlet="content" />
+  </aside>
+} @else if (floating()) {
+  <div
+    id="project-files"
+    class="panel floating"
+    role="dialog"
+    aria-modal="false"
+    [attr.aria-label]="'files.title' | t"
+    [appAnchoredMenu]="anchor()"
+    (dismissed)="dismissed.emit()"
+  >
+    <ng-container *ngTemplateOutlet="content" />
+  </div>
+}
+<ng-template #content>
+  <div class="heading">
+    <div class="tree-title" [title]="projectPath()">
+      <app-icon name="folder-tree" [size]="15" class="heading-icon" />
+      <span>{{ 'files.title' | t }}</span>
+    </div>
+    @if (connected()) {
+      @if (!query()) {
+        <button
+          type="button"
+          class="action collapse-all"
+          [title]="'files.collapse' | t"
+          [attr.aria-label]="'files.collapse' | t"
+          [disabled]="branches().size < 2"
+          (click)="collapseAll()"
+        >
+          <app-icon name="collapse-all" [size]="14" />
+        </button>
+      }
+      <button
+        type="button"
+        class="action reload"
+        [title]="'files.refresh' | t"
+        [attr.aria-label]="'files.refresh' | t"
+        [disabled]="refreshing() || (query() ? matches()?.loading : branches().get('')?.loading)"
+        (click)="refresh()"
+      >
+        <app-icon name="refresh" [size]="13" [class.spinning]="refreshing()" />
+      </button>
+      @if (canDock()) {
+        @let pinLabel = (docked() ? 'files.unpin' : 'files.pin') | t;
+        <button
+          type="button"
+          class="action pin"
+          [attr.aria-pressed]="docked()"
+          [title]="pinLabel"
+          [attr.aria-label]="pinLabel"
+          (click)="pinChanged.emit(!docked())"
+        >
+          <app-icon [name]="docked() ? 'pin-off' : 'pin'" [size]="14" />
+        </button>
+      }
+    }
+    <button
+      type="button"
+      class="action close-files"
+      [title]="'files.close' | t"
+      [attr.aria-label]="'files.close' | t"
+      (click)="close()"
+    >
+      <app-icon name="x" [size]="14" />
+    </button>
+  </div>
+  @if (connected()) {
+    <div class="filter-box" [title]="'files.searchHint' | t">
+      <app-icon name="search" [size]="13" />
+      <input
+        #search
+        [attr.autofocus]="canDock() && floating() ? '' : null"
+        type="text"
+        inputmode="search"
+        autocomplete="off"
+        spellcheck="false"
+        maxlength="128"
+        [attr.aria-label]="'files.search' | t"
+        [placeholder]="'files.search' | t"
+        [value]="filter()"
+        (input)="filterBy(search.value)"
+        (keydown)="searchKey($event)"
+      />
+      @if (filter()) {
+        <button
+          type="button"
+          class="action"
+          [attr.aria-label]="'common.clearSearch' | t"
+          [title]="'common.clearSearch' | t"
+          (click)="clearSearch()"
+        >
+          <app-icon name="x" [size]="12" />
+        </button>
+      }
+    </div>
+    @if (query() && matches()?.rows?.length) {
+      <div class="result-count" aria-live="polite">
+        {{ 'files.results' | t: { count: matches()?.rows?.length ?? 0 } }}
+      </div>
+    }
+    <div #tree class="tree" [attr.aria-label]="'files.title' | t" role="tree">
+      <ng-container *ngTemplateOutlet="branch; context: { $implicit: '', level: 0 }" />
+    </div>
+    @if (message()) {
+      <small class="message" role="alert">{{ message() }}</small>
+    }
+    @if (copied()) {
+      <span class="sr-only" role="status">{{ 'files.copied' | t }}</span>
+    }
+  } @else {
+    <small>{{ 'preview.desktopOnly' | t }}</small>
+  }
+</ng-template>
+
+<ng-template #branch let-path let-level="level">
+  @if (query() ? matches() : branches().get(path); as state) {
+    @for (entry of state.rows ?? []; track entry.path) {
+      @let openFolder = branches().has(entry.path);
+      @let isCopied = copied() === entry.path;
+      <div
+        class="row"
+        [class.active]="entry.path === selected()"
+        [class.folder-open]="openFolder"
+        [class.result]="!!query()"
+        [style.--depth]="level"
+        role="none"
+      >
+        <button
+          type="button"
+          class="entry"
+          role="treeitem"
+          [title]="entry.path"
+          [attr.data-parent]="path"
+          [attr.aria-label]="query() ? entry.name + ' · ' + entry.parent : entry.name"
+          [attr.aria-description]="entry.directory ? null : ('files.openHint' | t)"
+          [attr.aria-level]="level + 1"
+          [attr.aria-expanded]="entry.directory ? openFolder : null"
+          [attr.aria-selected]="entry.path === selected()"
+          [attr.aria-keyshortcuts]="'Control+c Meta+c'"
+          [attr.tabindex]="(focused() || first()) === entry.path ? 0 : -1"
+          (focus)="focused.set(entry.path)"
+          (keydown)="navigate($event, entry, path)"
+          (click)="
+            entry.directory
+              ? toggle(entry.path)
+              : open(entry.path, $event.ctrlKey || $event.metaKey)
+          "
+          (auxclick)="!entry.directory && $event.button === 1 && open(entry.path, true)"
+        >
+          @if (entry.directory) {
+            <app-icon name="chevron-down" [class.folded]="!openFolder" [size]="11" class="arrow" />
+          }
+          <app-icon
+            [name]="openFolder ? 'tree-folder-open' : entry.icon"
+            [attr.data-tone]="entry.tone"
+            [class.file]="!entry.directory"
+            [size]="15"
+          />
+          <span
+            class="caption"
+            [attr.title]="entry.directory ? null : entry.path + '\n' + ('files.openHint' | t)"
+          >
+            <span class="name"
+              ><span class="stem">{{ entry.stem }}</span
+              ><span class="extension">{{ entry.suffix }}</span></span
+            >
+            @if (query()) {
+              <span class="parent" dir="rtl"
+                ><bdi>{{ entry.parent }}</bdi></span
+              >
+            }
+          </span>
+        </button>
+        <button
+          type="button"
+          class="copy action"
+          tabindex="-1"
+          [class.copied]="isCopied"
+          [title]="(isCopied ? 'files.copied' : 'files.copy') | t"
+          [attr.aria-label]="('files.copy' | t) + ' ' + entry.name"
+          (click)="copy(entry.path)"
+        >
+          <app-icon [name]="isCopied ? 'check' : 'copy'" [size]="13" />
+        </button>
+      </div>
+      @if (entry.directory && openFolder) {
+        <ng-container
+          *ngTemplateOutlet="branch; context: { $implicit: entry.path, level: level + 1 }"
+        />
+      }
+    }
+    @if (state.loading && !state.rows) {
+      <small class="notice" role="status"
+        ><span class="loading loading-spinner loading-xs"></span>{{ 'common.loading' | t }}…</small
+      >
+    } @else if (state.error) {
+      <small class="notice error" role="alert"
+        >{{ state.error }}
+        <button
+          type="button"
+          class="retry"
+          (click)="query() ? findFiles(workspaceId(), query()) : load(path)"
+        >
+          {{ 'common.retry' | t }}
+        </button>
+      </small>
+    } @else if (!state.rows?.length) {
+      <small class="notice" [style.--depth]="level">
+        <app-icon [name]="query() ? 'search' : 'tree-folder-open'" [size]="14" />
+        {{ (query() ? 'files.noMatches' : 'files.empty') | t }}
+      </small>
+    }
+    @if (state.truncated) {
+      <small>{{ (query() ? 'files.partial' : 'files.truncated') | t }}</small>
+    }
+  }
+</ng-template>

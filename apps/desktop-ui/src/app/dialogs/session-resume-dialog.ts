@@ -42,6 +42,7 @@ import { ModelCatalogService } from '../core/services/model-catalog.service';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { IconComponent } from '../shared/icon/icon';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
+import { ClaudePermissionsComponent, type ClaudePermissionChoice } from './claude-permissions';
 
 export type TerminalHandoffSource = Pick<
   AgentSession,
@@ -59,6 +60,7 @@ export interface ResumeSessionValue {
   accountProfileId?: string;
   model?: string;
   autoConfirm?: boolean;
+  skipPermissions?: boolean;
 }
 
 /** Profiles and launch settings a previous run of a session used, or null when it never ran here. */
@@ -83,7 +85,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
 
 @Component({
   selector: 'app-session-resume-dialog',
-  imports: [FormsModule, IconComponent, ModalFocusDirective, TranslatePipe],
+  imports: [FormsModule, IconComponent, ModalFocusDirective, TranslatePipe, ClaudePermissionsComponent],
   template: `
     <div class="backdrop modal modal-open" (mousedown)="!busy() && cancelled.emit()">
       <section
@@ -291,12 +293,16 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
             </div>
           }
 
-          @if (targetAgent() !== 'amp') {
+          @if (targetAgent() === 'claude') {
+            <app-claude-permissions [choice]="claudePermission()" [busy]="busy()"
+              (changed)="claudePermission.set($event)" />
+          } @else if (targetAgent() !== 'amp' && targetAgent() !== 'pi') {
             <div class="auto-confirm-section">
               <label class="auto-confirm-card" [class.enabled]="autoConfirm()" [class.disabled]="busy()">
                 <span class="auto-confirm-copy">
                   <strong>{{ 'launch.autoConfirm' | t }}</strong>
-                  <small>{{ 'launch.autoConfirmHelp' | t }}</small>
+                  <small>{{ (targetAgent() === 'antigravity' ? 'launch.antigravityAutoConfirmHelp' :
+                    targetAgent() === 'grok' ? 'launch.grokAutoConfirmHelp' : 'launch.autoConfirmHelp') | t }}</small>
                 </span>
                 <input
                   type="checkbox"
@@ -1006,9 +1012,25 @@ export class SessionResumeDialogComponent {
   protected readonly freeformModel = signal<string>('');
   protected readonly selectedAccountProfileId = signal<string>('');
   protected readonly selectedMcpProfileId = signal<string>('');
+  // Permission flags have different meanings across CLIs. Never carry an Auto
+  // preference across an agent change (it could become a full bypass).
   protected readonly autoConfirm = linkedSignal({
-    source: this.session,
-    computation: () => untracked(() => Boolean(this.previousProfiles()?.autoConfirm)),
+    source: () => ({ session: this.session(), target: this.targetAgent() }),
+    computation: ({ session, target }) =>
+      target === session.agentType && untracked(() => Boolean(this.previousProfiles()?.autoConfirm)),
+  });
+  protected readonly claudePermission = linkedSignal({
+    source: () => ({
+      session: this.session(), target: this.targetAgent(), profile: this.profileChoice(),
+      account: this.resolvedAccountProfileId(), mcp: this.selectedMcpProfileId(),
+    }),
+    computation: (source, previous): ClaudePermissionChoice => {
+      if (previous?.source.session === source.session && previous.source.target === source.target) {
+        return previous.value === 'auto' ? 'auto' : 'default';
+      }
+      return source.session.agentType === 'claude' && untracked(() => this.previousProfiles()?.autoConfirm)
+        ? 'auto' : 'default';
+    },
   });
 
   private readonly codexModels = signal<Array<{ id: string; name: string }>>([]);
@@ -1150,7 +1172,8 @@ export class SessionResumeDialogComponent {
   });
 
   protected readonly canConfirm = computed(
-    () => !this.readOnly() && this.isAgentHealthy(this.targetAgent()),
+    () => !this.readOnly() && this.isAgentHealthy(this.targetAgent()) &&
+      (this.targetAgent() !== 'claude' || this.claudePermission() !== 'review'),
   );
 
   constructor() {
@@ -1299,7 +1322,8 @@ export class SessionResumeDialogComponent {
     const sess = this.session();
     const target = this.targetAgent();
     const accountId = this.supportsAccounts() ? this.resolvedAccountProfileId() || undefined : undefined;
-    const autoConfirm = target === 'amp' ? undefined : this.autoConfirm() || undefined;
+    const autoConfirm = target === 'claude' ? this.claudePermission() === 'auto' || undefined
+      : target === 'amp' || target === 'pi' ? undefined : this.autoConfirm() || undefined;
 
     if (target === 'claude' || target === 'codex') {
       const choice = this.profileChoice();
@@ -1314,6 +1338,7 @@ export class SessionResumeDialogComponent {
         accountProfileId: accountId,
         model,
         autoConfirm,
+        ...(target === 'claude' && this.claudePermission() === 'skip' && { skipPermissions: true }),
       });
       return;
     }

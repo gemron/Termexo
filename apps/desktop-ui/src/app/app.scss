@@ -131,6 +131,19 @@ app-inspector-panel {
     'status';
   grid-template-rows: auto minmax(0, 1fr) auto var(--statusbar-height);
   background: var(--surface-0);
+
+  &.files-docked {
+    grid-template-columns: clamp(218px, 26%, 304px) minmax(0, 1fr);
+    grid-template-areas:
+      'attention attention'
+      'files workbench'
+      'files pinned-actions'
+      'status status';
+
+    > app-project-files {
+      grid-area: files;
+    }
+  }
 }
 
 // macOS window controls overlay the leftmost header.
@@ -757,6 +770,11 @@ app-inspector-panel {
 
   > .menu-anchor {
     flex: none;
+  }
+
+  .add-tab.files-button {
+    width: 28px;
+    padding: 0;
   }
 
   .add-tab {
@@ -1425,6 +1443,20 @@ app-inspector-panel {
   // The switcher still lists every open tab. Preserve a useful active tab in a crowded row.
   .tab-strip:has(> .terminal-tab-slot.is-active) .tab-slot:not(.is-active) {
     display: none;
+  }
+
+  // Keep a one-click return to the terminal without squeezing out the filename.
+  .tab-strip:has(> .preview-tab-slot.is-active) .terminal-tab-slot:not(.tab-editing) {
+    flex: 0 0 32px;
+
+    .tab {
+      justify-content: center;
+      padding: 0;
+    }
+
+    :is(.tab-caption, .tab-pin-mark, .tab-pane-index, .tab-close) {
+      display: none;
+    }
   }
 }
 
@@ -3657,16 +3689,18 @@ app-inspector-panel {
 @container terminal-tabs (max-width: 420px) {
   .tab-strip .terminal-tab-slot:has(.tab-close) .tab { padding-inline-end: 6px; }
   .tab-strip .terminal-tab-slot > .tab-close { display: none; }
-}
 
-// More tools already opens Work status in the phone layout.
-.phone-tab-row .inspector-reveal { display: none; }
+  .tab-bar {
+    gap: 3px;
+  }
 
-@container terminal-tabs (max-width: 340px) {
   .tab-row-brand > .app-brand {
     display: none;
   }
 }
+
+// More tools already opens Work status in the phone layout.
+.phone-tab-row .inspector-reveal { display: none; }
 
 @media (max-height: 560px) {
   .app-shell {

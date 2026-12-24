@@ -47,6 +47,7 @@ describe('read-only project preview and code references', () => {
     preview.openFile.mockReset();
     vi.stubGlobal('navigator', {
       userAgent: 'Test browser',
+      language: 'zh-CN',
       clipboard: { writeText: clipboardWrite },
     });
     TestBed.configureTestingModule({
@@ -86,6 +87,20 @@ describe('read-only project preview and code references', () => {
     expect(clipboardWrite).toHaveBeenLastCalledWith(`${path}:2:3`);
     await click('复制代码及位置');
     expect(clipboardWrite).toHaveBeenLastCalledWith(`${path}:2:1-2:11\n第二行 😀 text`);
+  });
+
+  it('reveals the current file without reopening it or leaving two directory panes open', () => {
+    preview.directory.set({ path: 'D:/代码 project/src', entries: [], truncated: false });
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    const reveal = vi.fn();
+    fixture.componentInstance.revealRequested.subscribe(reveal);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-testid="preview-reveal-in-tree"]').click();
+    fixture.detectChanges();
+    expect(reveal).toHaveBeenCalledOnce();
+    expect(fixture.nativeElement.querySelector('.file-browser')).toBeNull();
+    expect(fixture.nativeElement.querySelector('textarea').value).toBe(content);
+    expect(preview.openFile).not.toHaveBeenCalled();
   });
 
   it('quotes the first empty line at its real location without a selection', async () => {

@@ -231,6 +231,8 @@ export class ProjectPreviewService {
   readonly tabs = signal<ProjectPreviewSession[]>([]);
   readonly activeTabId = signal<string | null>(null);
   readonly activation = signal(0);
+  readonly revealInTree = signal<{ workspaceId: string; path: string } | null>(null);
+  private readonly treePaths = new WeakMap<ProjectPreviewSession, string>();
   private nextNumber = 1;
   readonly liveTabs = computed(() => {
     const workspaceIds = new Set(this.state.workspaces().map((workspace) => workspace.id));
@@ -319,6 +321,31 @@ export class ProjectPreviewService {
     const tab = this.createTab(workspaceId);
     await tab.browse(workspaceId, path);
     return tab;
+  }
+
+  /** A tree click never replaces an independently opened preview or a tab navigated elsewhere. */
+  async openFromTree(workspaceId: string, path: string, newTab = false): Promise<void> {
+    const tabs = this.liveTabs().filter(tab => tab.workspaceId() === workspaceId);
+    const active = this.activeTab();
+    const showing = active?.workspaceId() === workspaceId && active.file()?.path === path
+      ? active
+      : tabs.find(tab => tab.file()?.path === path || (tab.loading() && tab.failedPath() === path));
+    if (!newTab && showing) {
+      this.activate(showing.id);
+      return;
+    }
+    const reusable = !newTab && tabs.find(tab => {
+      const previous = this.treePaths.get(tab);
+      return previous && !tab.url() && !tab.directory() &&
+        (tab.file()?.path === previous || tab.failedPath() === previous);
+    });
+    const tab = reusable || this.createTab(workspaceId);
+    if (reusable) this.activate(tab.id);
+    if (!newTab) this.treePaths.set(tab, path);
+    // The preview panel owns file errors, retry and external-open actions.
+    await tab.openFile(workspaceId, path).catch(error => {
+      if (!tab.error()) throw error;
+    });
   }
 
   async openFile(

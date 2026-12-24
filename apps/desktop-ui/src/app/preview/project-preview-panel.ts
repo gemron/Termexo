@@ -6,6 +6,7 @@ import {
   ElementRef,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -14,6 +15,7 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 
 import { writeClipboardText } from '../core/services/clipboard-text';
+import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
   codePosition,
   codeReference,
@@ -36,13 +38,14 @@ import {
 
 @Component({
   selector: 'app-project-preview-panel',
-  imports: [FormsModule, IconComponent],
+  imports: [FormsModule, IconComponent, TranslatePipe],
   templateUrl: './project-preview-panel.html',
   styleUrl: './project-preview-panel.scss',
   host: { '(keydown)': 'handleKeydown($event)' },
 })
 export class ProjectPreviewPanelComponent {
   readonly session = input<ProjectPreviewSession | null>(null);
+  readonly revealRequested = output<void>();
   private readonly previewService = inject(ProjectPreviewService);
   protected get preview() {
     return this.session() ?? this.previewService;

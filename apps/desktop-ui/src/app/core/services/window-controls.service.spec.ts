@@ -6,6 +6,37 @@ import { vi } from 'vitest';
 import { WindowControlsService } from './window-controls.service';
 
 describe('WindowControlsService', () => {
+  it('keeps maximized Windows title bars steady but preserves double-click, controls and tabs', async () => {
+    const browser = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+    mockWindows('main');
+    mockIPC((command) => command === 'plugin:window|is_maximized', { shouldMockEvents: true });
+    try {
+      const service = TestBed.inject(WindowControlsService);
+      await vi.waitFor(() => expect(service.maximized()).toBe(true));
+      const header = document.createElement('header');
+      header.dataset['tauriDragRegion'] = 'deep';
+      header.innerHTML = '<span></span><button></button><div draggable="true"></div>';
+      header.addEventListener('mousedown', event => service.guardMaximizedDrag(event));
+      const parent = document.createElement('div');
+      parent.append(header);
+      const nativeHandler = vi.fn();
+      parent.addEventListener('mousedown', nativeHandler);
+      const press = (selector: string, detail = 1) => header.querySelector(selector)!.dispatchEvent(
+        new MouseEvent('mousedown', { bubbles: true, detail }),
+      );
+      press('span');
+      expect(nativeHandler).not.toHaveBeenCalled();
+      press('span', 2);
+      press('button');
+      press('div');
+      expect(nativeHandler).toHaveBeenCalledTimes(3);
+    } finally {
+      browser.mockRestore();
+      clearMocks();
+      delete (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];
+    }
+  });
+
   it('stays inert outside the desktop runtime so the browser preview keeps working', async () => {
     const service = TestBed.inject(WindowControlsService);
 

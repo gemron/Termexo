@@ -385,6 +385,7 @@ pub fn run() {
             commands::open::open_terminal_path,
             commands::open::open_directory,
             commands::preview::list_project_directory,
+            commands::preview::search_project_files,
             commands::preview::read_project_preview,
             commands::storage::read_storage_overview,
             commands::storage::relocate_application_data,

@@ -8,6 +8,9 @@ use serde::Serialize;
 use crate::database::WorkspaceDatabase;
 
 const MAX_DIRECTORY_ENTRIES: usize = 500;
+const MAX_SEARCH_ENTRIES: usize = 25_000;
+const MAX_SEARCH_RESULTS: usize = 100;
+const SEARCH_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(800);
 const MAX_TEXT_LINES: usize = 30_000;
 const MAX_TEXT_BYTES: u64 = 1024 * 1024;
 const MAX_MEDIA_BYTES: u64 = 24 * 1024 * 1024;
@@ -128,6 +131,120 @@ fn list_directory(root: &Path, path: &str) -> Result<ProjectDirectory, String> {
 }
 
 #[crate::runtime::command(async)]
+pub fn search_project_files(
+    workspace_id: String,
+    query: String,
+    database: State<'_, WorkspaceDatabase>,
+) -> Result<ProjectDirectory, String> {
+    search_files(&project_root(&database, &workspace_id)?, &query)
+}
+
+/// Name-only search. The query is never treated as an OS path. Walk breadth-first so
+/// a large dependency tree cannot crowd out the project's top-level source folders.
+fn search_files(root: &Path, query: &str) -> Result<ProjectDirectory, String> {
+    let needle = query.trim().replace('\\', "/").to_lowercase();
+    if needle.is_empty() || needle.len() > 512 {
+        return Err("请输入有效的文件名或相对路径。".into());
+    }
+    let start = std::time::Instant::now();
+    let mut pending = std::collections::VecDeque::from([root.to_path_buf()]);
+    let mut visited = 0;
+    let mut matches = Vec::new();
+    let mut truncated = false;
+    'folders: while let Some(folder) = pending.pop_front() {
+        if start.elapsed() >= SEARCH_TIMEOUT {
+            truncated = true;
+            break;
+        }
+        // Check again when dequeued. A directory may have been replaced since listing.
+        if !folder
+            .canonicalize()
+            .is_ok_and(|path| path == folder && path.starts_with(root))
+        {
+            truncated = true;
+            continue;
+        }
+        let items = match std::fs::read_dir(&folder) {
+            Ok(items) => items,
+            Err(_) if folder == root => return Err("无法读取此文件夹。".into()),
+            Err(_) => {
+                truncated = true;
+                continue;
+            }
+        };
+        for item in items {
+            visited += 1;
+            if visited > MAX_SEARCH_ENTRIES || start.elapsed() >= SEARCH_TIMEOUT {
+                truncated = true;
+                break 'folders;
+            }
+            let Ok(item) = item else { continue };
+            let Ok(kind) = item.file_type() else { continue };
+            if kind.is_symlink() {
+                continue;
+            }
+            let name = item.file_name().to_string_lossy().into_owned();
+            if kind.is_dir() {
+                if !matches!(
+                    name.as_str(),
+                    ".git"
+                        | ".svn"
+                        | ".hg"
+                        | "node_modules"
+                        | "target"
+                        | "dist"
+                        | ".venv"
+                        | ".angular"
+                        | ".next"
+                        | "__pycache__"
+                ) {
+                    pending.push_back(item.path());
+                }
+                continue;
+            }
+            if !kind.is_file() {
+                continue;
+            }
+            let path = item.path();
+            let Ok(relative) = path.strip_prefix(root) else {
+                continue;
+            };
+            let relative = relative.to_string_lossy().replace('\\', "/").to_lowercase();
+            if !relative.contains(&needle) {
+                continue;
+            }
+            let file = name.to_lowercase();
+            // Exact names, prefixes and partial names precede directory-only matches.
+            let rank = (
+                file != needle,
+                !file.starts_with(&needle),
+                !file.contains(&needle),
+            );
+            matches.push((
+                rank,
+                relative,
+                ProjectEntry {
+                    name,
+                    path: display_path(&path),
+                    directory: false,
+                },
+            ));
+        }
+    }
+    matches.sort_unstable_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    truncated |= matches.len() > MAX_SEARCH_RESULTS;
+    Ok(ProjectDirectory {
+        path: display_path(root),
+        entries: matches
+            .into_iter()
+            .take(MAX_SEARCH_RESULTS)
+            .map(|item| item.2)
+            .collect(),
+        truncated,
+    })
+}
+
+#[crate::runtime::command(async)]
 pub fn read_project_preview(
     workspace_id: String,
     path: String,
@@ -231,6 +348,40 @@ fn read_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_search_ranks_names_supports_relative_paths_and_skips_dependencies() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for file in [
+            "src/main.ts",
+            "src/Main.tsx",
+            "src/示例/main.ts",
+            "node_modules/main.ts",
+        ] {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, []).unwrap();
+        }
+        let hits = search_files(&root, "MAIN.ts").unwrap();
+        assert_eq!(hits.entries.len(), 3);
+        assert_eq!(hits.entries[2].name, "Main.tsx");
+        assert_eq!(search_files(&root, "示例\\main").unwrap().entries.len(), 1);
+        assert!(search_files(&root, "../").unwrap().entries.is_empty());
+        assert!(search_files(&root, " ").is_err());
+    }
+
+    #[test]
+    fn file_search_is_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for n in 0..=MAX_SEARCH_RESULTS {
+            std::fs::write(root.join(format!("{n}.ts")), []).unwrap();
+        }
+        let results = search_files(&root, ".ts").unwrap();
+        assert!(results.truncated);
+        assert_eq!(results.entries.len(), MAX_SEARCH_RESULTS);
+    }
 
     #[test]
     fn previews_are_bounded_and_cannot_escape_the_project() {

@@ -19,6 +19,13 @@ interface PreviewFlow {
   closeWorkspaceTool(tool: 'common-actions' | 'tasks' | 'git' | 'sessions'): void;
   selectTerminal(id: string): void;
   openProjectPreview(): Promise<void>;
+  workspaceMainWidth: WritableSignal<number>;
+  workspaceSidebarOpen: WritableSignal<boolean>;
+  filesFloating: WritableSignal<boolean>;
+  filesDocked(): boolean;
+  pinProjectFiles(pinned: boolean): void;
+  toggleProjectFiles(): void;
+  revealProjectFile(tab: ReturnType<ProjectPreviewService['createTab']>): void;
   handleWindowKeydown(event: KeyboardEvent): void;
 }
 
@@ -28,6 +35,7 @@ describe('content preview tab', () => {
   let state: AppStateService;
   let preview: ProjectPreviewService;
   beforeEach(async () => {
+    localStorage.removeItem('termexo.projectFilesPinned');
     localStorage.removeItem(workspaceToolsStorageKey);
     vi.spyOn(App.prototype as unknown as { initialize(): Promise<void> }, 'initialize')
       .mockResolvedValue(undefined);
@@ -43,8 +51,47 @@ describe('content preview tab', () => {
     TestBed.tick();
   });
   afterEach(() => {
+    localStorage.removeItem('termexo.projectFilesPinned');
     localStorage.removeItem(workspaceToolsStorageKey);
     vi.restoreAllMocks();
+  });
+
+  it('floats by default, remembers docking, and only docks when the workbench has room', () => {
+    flow.workspaceMainWidth.set(900);
+    expect(flow.filesDocked()).toBe(false);
+    expect(flow.filesFloating()).toBe(false);
+    flow.toggleProjectFiles();
+    expect(flow.filesFloating()).toBe(true);
+    flow.pinProjectFiles(true);
+    expect(flow.filesDocked()).toBe(true);
+    expect(flow.filesFloating()).toBe(false);
+    expect(localStorage.getItem('termexo.projectFilesPinned')).toBe('true');
+    flow.workspaceMainWidth.set(460);
+    expect(flow.filesDocked()).toBe(false);
+    flow.toggleProjectFiles();
+    expect(flow.filesFloating()).toBe(true);
+    flow.filesFloating.set(false);
+    flow.workspaceMainWidth.set(900);
+    expect(flow.filesDocked()).toBe(true);
+    flow.toggleProjectFiles();
+    expect(flow.filesDocked()).toBe(false);
+    flow.toggleProjectFiles();
+    expect(flow.filesDocked()).toBe(true);
+    flow.pinProjectFiles(false);
+    expect(flow.filesFloating()).toBe(true);
+    expect(flow.filesDocked()).toBe(false);
+    expect(localStorage.getItem('termexo.projectFilesPinned')).toBe('false');
+  });
+
+  it('reveals a file in the popover without reopening the workspace sidebar', () => {
+    const tab = preview.createTab(state.activeWorkspace()!.id);
+    const path = 'D:/project/src/main.ts';
+    tab.file.set({ path, kind: 'text', content: '', mime: 'text/plain' });
+    flow.workspaceSidebarOpen.set(false);
+    flow.revealProjectFile(tab);
+    expect(flow.workspaceSidebarOpen()).toBe(false);
+    expect(flow.filesFloating()).toBe(true);
+    expect(preview.revealInTree()).toEqual({ workspaceId: tab.workspaceId(), path });
   });
 
   it('activates explicit opens, keeps multiple tabs, and closes each independently', async () => {

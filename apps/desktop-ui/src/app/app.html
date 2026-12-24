@@ -8,6 +8,7 @@
   [class.terminal-focus-mode]="terminalFocusMode()"
   [class.native-traffic-lights]="windowControls.nativeChrome"
   [class.is-resizing]="resizingSidebar()"
+  (mousedown)="windowControls.guardMaximizedDrag($event)"
   [style.--workspace-sidebar-width.px]="workspaceSidebarWidth()"
   [style.--inspector-width.px]="inspectorWidth()"
 >
@@ -531,7 +532,7 @@
             @for (tab of preview.workspaceTabs(); track tab.id) {
               @let previewActive = workspaceView() === 'preview' && preview.activeTab()?.id === tab.id;
               <div
-                class="tab-slot"
+                class="tab-slot preview-tab-slot"
                 [class.is-active]="previewActive"
                 [hidden]="!visibleTabs.has(workbenchTabId('preview', tab.id))"
               >
@@ -625,6 +626,24 @@
           </div>
         }
         @if (!terminalFocusMode()) {
+        @if (currentWorkspace) {
+          <button
+            #filesButton
+            type="button"
+            class="add-tab files-button"
+            data-testid="project-files-toggle"
+            [class.active]="filesDocked() || filesFloating()"
+            [attr.aria-label]="'files.title' | t"
+            [title]="'files.title' | t"
+            [attr.aria-expanded]="filesDocked() || filesFloating()"
+            [attr.aria-haspopup]="filesDocked() ? null : 'dialog'"
+            [attr.aria-controls]="filesDocked() || filesFloating() ? 'project-files' : null"
+            (click)="toggleProjectFiles()"
+            (keydown.arrowdown)="$event.preventDefault(); showProjectFiles()"
+          >
+            <app-icon [name]="filesDocked() || filesFloating() ? 'tree-folder-open' : 'folder'" [size]="15" />
+          </button>
+        }
         <div #newTabAnchor class="menu-anchor">
           <button
             #newTerminalButton
@@ -997,7 +1016,21 @@
     }
   </header>
 
-  <section class="workspace-main">
+  <section #workspaceMain class="workspace-main" [class.files-docked]="filesDocked()">
+    @let anchor = filesButton()?.nativeElement;
+    @if (currentWorkspace && anchor) {
+      <app-project-files
+        [workspaceId]="currentWorkspace.id"
+        [projectPath]="currentWorkspace.projectPath"
+        [anchor]="anchor"
+        [floating]="filesFloating()"
+        [docked]="filesDocked()"
+        [canDock]="canDockFiles()"
+        (pinChanged)="pinProjectFiles($event)"
+        (dismissed)="filesFloating.set(false)"
+        (closed)="toggleProjectFiles()"
+      />
+    }
 
     @if (attentionBanner(); as banner) {
       <div
@@ -1150,7 +1183,7 @@
               role="tabpanel"
               [attr.aria-labelledby]="'content-preview-tab-' + tab.id"
             >
-              <app-project-preview-panel [session]="tab" />
+              <app-project-preview-panel [session]="tab" (revealRequested)="revealProjectFile(tab)" />
             </div>
           }
         }

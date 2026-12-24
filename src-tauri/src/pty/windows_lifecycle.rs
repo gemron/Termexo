@@ -25,6 +25,43 @@ struct StartEvent {
     event: OwnedHandle,
 }
 
+/// After Ctrl+C PowerShell stays alive. An npm-installed CLI's bare name may then
+/// resolve to a blocked .ps1 instead of the .cmd we just used. Keep the exact
+/// launcher available in this PTY only, without changing execution policy or PATH.
+pub(super) fn agent_shell_command(command: &str, agent: &str) -> Option<String> {
+    let name = match agent {
+        "antigravity" => "agy",
+        "claude" | "codex" | "opencode" | "grok" | "kimi" | "amp" | "pi" => agent,
+        _ => return None,
+    };
+    // Only accept the single-quoted executable emitted by platform::shell_invoke.
+    // Never turn a model, prompt or another argument into an alias.
+    let mut chars = command.strip_prefix("& '")?.chars().peekable();
+    let mut executable = String::new();
+    loop {
+        let ch = chars.next()?;
+        if ch == '\'' && chars.next_if_eq(&'\'').is_none() {
+            break;
+        }
+        executable.push(ch);
+    }
+    let path = std::path::Path::new(&executable);
+    if !path.is_absolute()
+        || !path.file_stem()?.to_str()?.eq_ignore_ascii_case(name)
+        || !matches!(
+            path.extension()?.to_str()?.to_ascii_lowercase().as_str(),
+            "cmd" | "exe"
+        )
+        || !path.with_extension("ps1").is_file()
+    {
+        return None;
+    }
+    Some(format!(
+        "Set-Alias -Scope Global -Name {name} -Value {} -ErrorAction SilentlyContinue; {command}",
+        crate::platform::shell_quote(&executable)
+    ))
+}
+
 impl ProcessJob {
     pub(super) fn new(gate_startup: bool) -> Result<Self, String> {
         // SAFETY: the unnamed job and optional event are created with non-inheritable handles.
@@ -157,6 +194,58 @@ mod tests {
             "$info = [Diagnostics.ProcessStartInfo]::new('powershell.exe', '-NoProfile -EncodedCommand {encoded}'); \
              $info.UseShellExecute = $false; $info.CreateNoWindow = $true;"
         )
+    }
+
+    #[test]
+    fn manual_resume_uses_the_same_shim_in_a_restricted_powershell() {
+        let temp = tempfile::Builder::new()
+            .prefix("agent's bin ")
+            .tempdir()
+            .unwrap();
+        let mut script = String::new();
+        for agent in [
+            "claude",
+            "codex",
+            "opencode",
+            "grok",
+            "kimi",
+            "amp",
+            "pi",
+            "antigravity",
+        ] {
+            let name = if agent == "antigravity" { "agy" } else { agent };
+            let shim = temp.path().join(format!("{name}.cmd"));
+            std::fs::write(&shim, "@echo off\r\necho %1\r\n").unwrap();
+            let launch = crate::platform::shell_invoke(shim.to_str().unwrap());
+            assert!(agent_shell_command(&launch, agent).is_none());
+            std::fs::write(shim.with_extension("ps1"), "throw 'wrong launcher'").unwrap();
+            assert!(agent_shell_command(&launch, "shell").is_none());
+            assert!(agent_shell_command(&format!("echo {launch}"), agent).is_none());
+            let wrapped = agent_shell_command(&format!("{launch} first"), agent).unwrap();
+            script.push_str(&format!("{wrapped}; {name} --resume; "));
+        }
+        let output = Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-ExecutionPolicy",
+                "Restricted",
+                "-EncodedCommand",
+                &encoded(&script),
+            ])
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .collect::<Vec<_>>(),
+            ["first", "--resume"].repeat(8)
+        );
     }
 
     #[test]

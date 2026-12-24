@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { I18nService } from '../core/i18n/i18n.service';
@@ -17,6 +17,7 @@ import {
 import { AGENT_ICONS } from '../core/models/workspace.models';
 import { IconComponent } from '../shared/icon/icon';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
+import { ClaudePermissionsComponent, type ClaudePermissionChoice } from './claude-permissions';
 import { ModelCatalogService } from '../core/services/model-catalog.service';
 import { launchProfileId, officialModelId, OFFICIAL_MODEL_PREFIX } from '../core/models/launch-model-choice';
 
@@ -27,6 +28,7 @@ export interface ClaudeLaunchDialogValue {
   mcpProfileId?: string;
   accountProfileId?: string;
   autoConfirm?: boolean;
+  skipPermissions?: boolean;
   /** Overrides the profile's settings for this launch only; omitted keeps what it stores. */
   context1m?: boolean;
   effort?: string;
@@ -41,7 +43,7 @@ const CONTEXT_1M_OFF = 'off';
 
 @Component({
   selector: 'app-claude-launch-dialog',
-  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe],
+  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ClaudePermissionsComponent],
   template: `
     <app-launch-dialog-shell
       [icon]="agentIcon"
@@ -165,17 +167,8 @@ const CONTEXT_1M_OFF = 'off';
             <option [value]="contextOff">{{ 'launch.context1mOff' | t }}</option>
           </select>
         </label>
-        <label class="wide checkbox-control auto-confirm-control">
-          <input
-            type="checkbox"
-            [ngModel]="autoConfirm()"
-            (ngModelChange)="autoConfirm.set($event)"
-          />
-          <span>
-            <strong>{{ 'launch.autoConfirm' | t }}</strong>
-            <small>{{ 'launch.autoConfirmHelp' | t }}</small>
-          </span>
-        </label>
+        <app-claude-permissions [choice]="permission()" [busy]="launching()"
+          (changed)="permission.set($event)" />
       </div>
     </app-launch-dialog-shell>
   `,
@@ -212,7 +205,11 @@ export class ClaudeLaunchDialogComponent {
   protected readonly profileId = signal('');
   protected readonly mcpProfileId = signal('');
   protected readonly accountProfileId = signal('');
-  protected readonly autoConfirm = signal(false);
+  protected readonly permission = linkedSignal({
+    source: () => [this.workingDirectory(), this.resolvedAccountProfileId(), this.resolvedProfileId(), this.mcpProfileId()],
+    computation: (_, previous): ClaudePermissionChoice =>
+      previous?.value === 'auto' ? 'auto' : 'default',
+  });
   protected readonly effort = signal('');
   protected readonly context1m = signal('');
   protected readonly effortLevels = CLAUDE_EFFORT_LEVELS;
@@ -238,10 +235,11 @@ export class ClaudeLaunchDialogComponent {
       OFFICIAL_MODEL_PREFIX,
   );
   protected readonly canLaunch = computed(
-    () => Boolean(this.installation()?.healthy) && Boolean(this.resolvedProfileId()),
+    () => Boolean(this.installation()?.healthy) && Boolean(this.resolvedProfileId()) &&
+      this.permission() !== 'review',
   );
   protected readonly blockedReason = computed(() => {
-    if (this.canLaunch()) {
+    if (this.canLaunch() || this.permission() === 'review') {
       return '';
     }
     const installation = this.installation();
@@ -269,7 +267,8 @@ export class ClaudeLaunchDialogComponent {
       model: officialModelId(this.resolvedProfileId()) || undefined,
       mcpProfileId: this.mcpProfileId() || undefined,
       accountProfileId: this.resolvedAccountProfileId() || undefined,
-      autoConfirm: this.autoConfirm() || undefined,
+      autoConfirm: this.permission() === 'auto' || undefined,
+      ...(this.permission() === 'skip' && { skipPermissions: true }),
       context1m: this.selectedContext1m(),
       effort: this.effort() || undefined,
     });

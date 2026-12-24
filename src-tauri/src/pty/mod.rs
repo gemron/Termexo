@@ -886,6 +886,15 @@ impl PtyManager {
         let initial_command = request.command.as_deref().filter(|value| !value.is_empty());
         let hidden_command = initial_command.filter(|_| request.hide_initial_command);
         #[cfg(windows)]
+        let agent_command = hidden_command.and_then(|command| {
+            if request.account_login || !is_powershell(&shell) {
+                return None;
+            }
+            windows_lifecycle::agent_shell_command(command, request.agent_type.as_deref()?)
+        });
+        #[cfg(windows)]
+        let hidden_command = agent_command.as_deref().or(hidden_command);
+        #[cfg(windows)]
         let mut job =
             windows_lifecycle::ProcessJob::new(hidden_command.is_some() && is_powershell(&shell))
                 .map_err(PtyError::Spawn)?;

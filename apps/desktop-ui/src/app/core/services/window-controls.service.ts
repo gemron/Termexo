@@ -35,6 +35,7 @@ export class WindowControlsService {
    */
   readonly nativeChrome = this.appWindow !== null && /Mac/i.test(navigator.userAgent);
   readonly available = this.appWindow !== null && !this.nativeChrome;
+  private readonly windowsDesktop = this.available && /\bWindows\b/.test(navigator.userAgent);
   readonly maximized = this.maximizedState.asReadonly();
   readonly canSetCloseBehavior = this.appWindow?.label === 'main';
   readonly closeBehavior = this.behaviorState.asReadonly();
@@ -58,6 +59,18 @@ export class WindowControlsService {
 
   async minimize(): Promise<void> {
     await this.appWindow?.minimize();
+  }
+
+  /** Tauri handles a first press as a native drag and the second as maximize/restore.
+   * Keep maximized Windows panes in place when grabbing an empty part of the tab bar.
+   * Native double-click, tab reordering and controls still receive their events. */
+  guardMaximizedDrag(event: MouseEvent): void {
+    if (!this.windowsDesktop || !this.maximized() || event.button !== 0 || event.detail !== 1) return;
+    if (!(event.target instanceof Element)) return;
+    const region = event.target.closest(
+      '[data-tauri-drag-region], button, input, select, textarea, a, label, [role="tab"], [role="button"], [draggable="true"], [tabindex]',
+    );
+    if (region?.getAttribute('data-tauri-drag-region') === 'deep') event.stopPropagation();
   }
 
   async toggleMaximize(): Promise<void> {
