@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="Guide navigation">
           <a href="./">Home</a>
-          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.27.0-en.pdf">Download PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.30.0-en.pdf">Download PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="Guide language">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English" aria-current="page" class="active">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　Data &amp; security</a>
           <a href="#versions">Feature version reference</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.27.0 · English</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.30.0 · English</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="en">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>User guide</h1>
           <p class="guide-lead">Start with your first workspace. Keep your terminals, Agents and project progress together.</p>
-          <p class="guide-meta">For V0.27.0 · Updated 2026-12-19 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
+          <p class="guide-meta">For V0.30.0 · Updated 2026-12-25 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.27.0-en.pdf">Download English guide · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.30.0-en.pdf">Download English guide · PDF</a>
             <a class="button secondary" href="#quick-start">Start reading ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>The English PDF matches this page and works offline. Labels and button locations may vary by app language or version. The workbench screenshot shows the Chinese interface.</p>
@@ -97,6 +97,7 @@
           <p class="guide-callout">Start with a small check, such as: "Read this project and explain how to run its tests. Do not change any files yet." Confirm the folder, account and connection before assigning code changes.</p>
           <h3>Update Termexo (v0.15.0+)</h3>
           <ul>
+            <li>Stable is the default. Beta checks both channels and offers the newest version. Switching back to Stable never downgrades the app.</li>
             <li>From an update notice choose View update, or go to Settings → App updates to check the current version and release notes.</li>
             <li>Download first and install when ready. You can work while the download runs and follow verification in Settings. On Windows choose Quit and install. On macOS or Debian-based Linux, open the downloaded installer.</li>
             <li>Choose Automatic, Mainland China acceleration or Official as the download source. Automatic prefers the accelerated mirror for Simplified Chinese. Termexo falls back to the official source if the mirror is out of date or validation fails.</li>
@@ -221,6 +222,7 @@
           </ul>
           <p>Automatic redaction cannot guarantee removal of every secret. Before sharing, manually check for API keys, access tokens, internal addresses, customer data and source-code access restrictions. A handoff is a context document, not a lossless conversion of a native session file.</p>
           <h3>Content previews and saved project actions</h3>
+          <p>Click the folder in the tab bar to search by name or path. Selecting a file closes the popover. Pin the tree on the left or right. Right-click to copy a relative or absolute path. Select lines in a code preview and right-click to insert a reference in the terminal. Ctrl-click or Command-click opens a new preview tab.</p>
           <p>Preview files, images or websites in resizable tabs. Code previews preserve line breaks and indentation. Agents can also open previews through MCP.</p>
           <p>Saved actions show names and controls. Details show commands, folders and status. Drag a handle or focus it and press Up or Down to reorder. Identical commands, folders and environments merge. Live terminals stay open.</p>
           <p>In New → Common actions, pin commands above the status bar. Each workspace keeps its own pins in list order. Click to start or open a running terminal. Use the adjacent menu to restart, stop or unpin.</p>
@@ -274,7 +276,7 @@
             <li>Reconnect or restart that AI app, then send the example above. Copied configuration includes your access token; keep it private. After changing the port or regenerating the token, copy again and update manual configuration.</li>
           </ol>
           <p>AI control (MCP) lets AI operate Termexo; MCP profiles connect AI to other external tools. They are separate. Automatic connection for Grok and Antigravity adds a user-level entry; disabling automatic connection or the server and applying removes Termexo-owned entries.</p>
-          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.27.0/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
+          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.30.0/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -286,7 +288,7 @@
             <li>On the host running your terminal, open More tools → Email notifications. Enter your email address and app password, then choose Test and enable. Use Advanced settings for a different recipient or custom SMTP. On a headless host, use the HTTPS workbench with control access.</li>
             <li>Alerts cover input requests, approvals, errors and rate limits. Completion is optional. With LAN HTTPS or a connected HTTPS relay, select Open terminal and reply in an alert. Review the output and use the keys or send a reply. Email replies do not reach the terminal.</li>
           </ol>
-          <p class="guide-callout">Keep the single-use link private. Whoever opens it can read and type in this terminal for up to 15 minutes from issue. Turn off quick links to revoke access. Test emails never include links. Alerts need both a running terminal and a secure remote address to include one. See the <a href="https://github.com/gemron/Termexo/tree/v0.27.0#email-alerts-and-quick-replies">email setup guide</a>.</p>
+          <p class="guide-callout">Keep the single-use link private. Whoever opens it can read and type in this terminal for up to 15 minutes from issue. Turn off quick links to revoke access. Test emails never include links. Alerts need both a running terminal and a secure remote address to include one. See the <a href="https://github.com/gemron/Termexo/tree/v0.30.0#email-alerts-and-quick-replies">email setup guide</a>.</p>
           <h3>Across networks: connect through your own relay</h3>
           <p>The desktop opens an outbound tunnel, so it needs no public IP or router port forwarding. Keep the PC on with Termexo running and connected. Terminal processes still run on the desktop.</p>
           <ol>
@@ -307,7 +309,7 @@
           <h3 id="headless">Run Termexo on a headless server</h3>
           <ol>
             <li>Choose the standalone archive for your host in <a href="https://www.termexo.com/#download">Downloads</a>. Extract it, open <code>artifacts/server</code> and run <code>./termexo-server serve</code> as an unprivileged user. On Windows use <code>.\termexo-server.exe</code>.</li>
-            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.27.0/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
+            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.30.0/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
             <li>Closing the browser leaves terminals running. Restarting the service stops them, so save your work before upgrading.</li>
           </ol>
           <h3>Install an Agent on a remote host</h3>
@@ -557,11 +559,36 @@
           <ul>
             <li>Share a direct connection or local HTTP proxy with remote agents</li>
           </ul>
+          <h3>v0.28.0</h3>
+          <ul>
+            <li>Desktop SSH setup wizard to install, upgrade and pair OpenWrt / iStoreOS servers on your LAN, plus an Open &amp; share shortcut</li>
+            <li>Automatic Windows Codex self-update recovery and hardened long-prompt paste delivery</li>
+            <li>Fixed Kimi Code CLI automatic MCP wiring and added Antigravity to the Task Board</li>
+          </ul>
+          <h3>v0.28.1</h3>
+          <ul>
+            <li>On-demand remote ANSI scrollback hydration and alternate-screen wheel &amp; hover-flood fixes for Codex</li>
+            <li>Fixed provider allowance account routing so system Grok, Kimi Code, OpenCode and Pi accounts no longer display ChatGPT quota</li>
+            <li>Added MCP tools so agents can create and update saved common actions directly without entering recognition mode</li>
+          </ul>
+          <h3>v0.29.0</h3>
+          <ul>
+            <li>Open or pin the project tree, search paths and locate a file from its preview</li>
+            <li>Improved Windows IME input, maximized window dragging and PowerShell session recovery</li>
+            <li>Claude keeps Auto and requires separate confirmation to skip permission checks for one launch</li>
+          </ul>
+          <h3>v0.30.0</h3>
+          <ul>
+            <li>Shared tabs and panes, separate desktop windows and remote tabs that hide without closing terminals</li>
+            <li>Pin files on the right, insert selected line references and copy selected text with Ctrl+C</li>
+            <li>Improved Shift input, agent permissions and stable or beta update channels</li>
+            <li>Read-only previews for development ports approved individually on the host</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.27.0</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.27.0-en.pdf">Download PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.30.0</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.30.0-en.pdf">Download PDF</a></div>
       <div class="shell site-counter">
         <p>Website visits (PV): <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>Third-party website statistics only; “-” means unavailable.</p>
