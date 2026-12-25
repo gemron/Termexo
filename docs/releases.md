@@ -1,8 +1,27 @@
 # GitHub Actions 自动发布
 
 工作流：`.github/workflows/release.yml`（**Release desktop and npm**）。
-推送稳定版本标签 `vX.Y.Z` 后自动执行；也可在 Actions 选择同一个版本标签手动重试。
+推送测试版标签 `vX.Y.Z-beta.N` 或正式版标签 `vX.Y.Z` 后自动执行。也可在 Actions 选择同一标签重试。
 在分支上手动运行会被版本校验拒绝。
+
+## 发布与更新渠道
+
+默认发布测试版。只有明确要求“正式版”时才发布正式版。
+
+| 渠道 | Git 标签示例 | GitHub Release | npm 和 GitHub Packages |
+| --- | --- | --- | --- |
+| 测试版 | `v0.30.0-beta.1` | Pre-release | `beta` |
+| 正式版 | `v0.30.0` | Latest | `latest` |
+
+用户在「设置 → 应用更新 → 更新渠道」中选择。新用户和没有渠道配置的旧用户默认只接收正式版。
+选择测试版会同时检查两个渠道，按版本号取最新。例如 `0.30.0-beta.10` 高于 `0.30.0-beta.2`，
+同版本的 `0.30.0` 正式版又高于所有 `0.30.0-beta.N`。转正后保留渠道偏好。
+切回正式版只影响后续检查。如果最新正式版较旧，保留已安装的测试版，直到同版本或更高的正式版发布。
+选择渠道后会立即检查，下载和安装仍需用户主动操作。下载源和自动检查偏好独立保存。
+
+官网默认链接和 `npx termexo` 继续指向正式版。可用 `npx termexo@beta` 直接启动测试版。
+MSI 内部使用数字主版本号，如 `0.30.0`。Debian 包内部用 `0.30.0~beta.1` 保证转正顺序。
+发布文件名、应用显示版本和 Git 标签统一使用完整的 `0.30.0-beta.1` 形式。
 
 ## 发布内容
 
@@ -36,7 +55,7 @@ Linux 构建记录与两个压缩包的校验和参与联合发布验证，npm �
 设置中的「应用更新」可以检查新版本、查看发布说明和后台下载安装包。Windows 在用户选择
 「退出并安装」后才关闭应用。macOS 和 Linux 可打开对应安装包，按系统提示安装。
 
-选择「中国大陆加速」会优先使用 npmmirror 下载同版本的 npm 归档。稳定版发布任务会把
+选择「中国大陆加速」会优先使用 npmmirror 下载同版本的 npm 归档。两个渠道的发布任务都会把
 NSIS、MSI、两种 macOS DMG 和 Linux DEB 与原生载荷一同放入 npm 归档，并在 npm 官方
 元数据中发布安装包的 SHA-256。应用只从官方源读取校验信息，校验 npm 归档的 SHA-512
 和安装包的 SHA-256，镜像暂未同步或校验失败时会尝试官方源。
@@ -61,22 +80,26 @@ GitHub 仓库的 `npm` environment 应只允许 `v*` 标签部署。
 
 ## GitHub Packages 同步
 
-稳定版 Release 公开后，`github-packages.yml` 核对 Release 的 SHA-256 和 npm 官网的 SHA-512，
+两个渠道的 Release 公开后，`github-packages.yml` 核对 Release 的 SHA-256 和 npm 官网的 SHA-512，
 将同一份归档改为 `@gemron/termexo` 后发布，再从 GitHub Packages 下载校验。该任务使用
 仓库 Actions 的 `GITHUB_TOKEN`，权限为 `contents: read` 和 `packages: write`。
 
-补发或重试时，在默认分支运行 **Publish GitHub npm package**，填写当前最新稳定 Release 的
+补发或重试时，在默认分支运行 **Publish GitHub npm package**，填写对应渠道当前最新 Release 的
 标签。已存在的版本会下载比对。安装方式见 [GitHub Packages](../packages/termexo/README.md#github-packages)。
 
 ## 每次发布
 
-1. 同步根目录、前端、npm 包、Tauri 和 Cargo 的版本及锁文件。
-2. 更新中英文 changelog，并新增 `docs/releases/vX.Y.Z.md` 发布说明。
-3. 提交并推送源码，再创建并推送同版本标签，例如：
+先在仓库根目录按渠道选择一条准备命令。
+
+- 测试版运行 `npm run release:prepare`，同步应用、npm、Tauri、Cargo 及锁文件。从正式版开始默认增加一个补丁版本并生成 `-beta.1`，从测试版继续则递增序号。指定目标可用 `npm run release:prepare -- 0.30.0`，结果仍是测试版。追加 `--dry-run` 可先预览。
+- 仅在明确发布正式版时运行 `npm run release:prepare -- --stable`。从测试版转正时去掉后缀，从正式版开始默认增加一个补丁版本。也可以显式指定目标，如 `npm run release:prepare -- 0.30.0 --stable`。
+
+1. 为本次发布更新中英文 changelog，按完整版本号添加发布说明，如 `docs/releases/v0.30.0-beta.1.md`。测试版保留官网正式版下载入口。正式版同步更新官网和指南并运行 `node --test scripts/website-guide.test.mjs`。
+2. 核对版本、测试并提交推送源码。准备命令不会创建或推送标签。按准备结果推送同名标签，例如测试版可执行
 
 ```bash
-git tag -a v0.12.1 -m "Termexo v0.12.1"
-git push origin v0.12.1
+git tag -a v0.30.0-beta.1 -m "Termexo v0.30.0-beta.1"
+git push origin v0.30.0-beta.1
 ```
 
 失败后可重跑失败任务。已发布的 npm 版本无法覆盖；重试只接受校验值完全相同的包。

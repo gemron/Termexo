@@ -7,6 +7,8 @@ const types: Record<string, [string, string]> = {
   jsx: ['file-code', 'gold'],
   vue: ['file-code', 'green'],
   py: ['file-code', 'blue'],
+  php: ['file-code', 'violet'],
+  phtml: ['file-code', 'violet'],
   go: ['file-code', 'blue'],
   rs: ['file-code', 'orange'],
   java: ['file-code', 'orange'],

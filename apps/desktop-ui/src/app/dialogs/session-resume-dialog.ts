@@ -42,7 +42,8 @@ import { ModelCatalogService } from '../core/services/model-catalog.service';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { IconComponent } from '../shared/icon/icon';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
-import { ClaudePermissionsComponent, type ClaudePermissionChoice } from './claude-permissions';
+import type { ClaudePermissionMode } from '../core/models/workspace.models';
+import { ClaudePermissionsComponent, type ClaudePermissionChoice, savedClaudeChoice, claudeLaunchPermissions } from './claude-permissions';
 
 export type TerminalHandoffSource = Pick<
   AgentSession,
@@ -60,6 +61,7 @@ export interface ResumeSessionValue {
   accountProfileId?: string;
   model?: string;
   autoConfirm?: boolean;
+  claudePermissionMode?: ClaudePermissionMode;
   skipPermissions?: boolean;
 }
 
@@ -70,6 +72,7 @@ export type SessionLaunchProfiles = {
   accountProfileId?: string;
   model?: string;
   autoConfirm?: boolean;
+  claudePermissionMode?: ClaudePermissionMode;
 } | null;
 
 const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
@@ -300,9 +303,9 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
             <div class="auto-confirm-section">
               <label class="auto-confirm-card" [class.enabled]="autoConfirm()" [class.disabled]="busy()">
                 <span class="auto-confirm-copy">
-                  <strong>{{ 'launch.autoConfirm' | t }}</strong>
-                  <small>{{ (targetAgent() === 'antigravity' ? 'launch.antigravityAutoConfirmHelp' :
-                    targetAgent() === 'grok' ? 'launch.grokAutoConfirmHelp' : 'launch.autoConfirmHelp') | t }}</small>
+                  <strong>{{ (targetAgent() === 'grok' || targetAgent() === 'antigravity' || targetAgent() === 'kimi'
+                    ? 'launch.autoAll' : 'launch.autoConfirm') | t }}</strong>
+                  <small>{{ ('launch.' + targetAgent() + 'AutoConfirmHelp') | t }}</small>
                 </span>
                 <input
                   type="checkbox"
@@ -314,6 +317,8 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
                 />
               </label>
             </div>
+          } @else {
+            <small>{{ 'launch.nativePermissions' | t }}</small>
           }
 
           <div class="strategy-banner" [attr.data-mode]="resumeStrategy()">
@@ -1026,10 +1031,11 @@ export class SessionResumeDialogComponent {
     }),
     computation: (source, previous): ClaudePermissionChoice => {
       if (previous?.source.session === source.session && previous.source.target === source.target) {
-        return previous.value === 'auto' ? 'auto' : 'default';
+        return savedClaudeChoice(previous.value);
       }
-      return source.session.agentType === 'claude' && untracked(() => this.previousProfiles()?.autoConfirm)
-        ? 'auto' : 'default';
+      if (source.target !== 'claude' || source.session.agentType !== 'claude') return 'default';
+      const saved = untracked(() => this.previousProfiles());
+      return saved?.autoConfirm ? 'auto' : savedClaudeChoice(saved?.claudePermissionMode);
     },
   });
 
@@ -1322,8 +1328,7 @@ export class SessionResumeDialogComponent {
     const sess = this.session();
     const target = this.targetAgent();
     const accountId = this.supportsAccounts() ? this.resolvedAccountProfileId() || undefined : undefined;
-    const autoConfirm = target === 'claude' ? this.claudePermission() === 'auto' || undefined
-      : target === 'amp' || target === 'pi' ? undefined : this.autoConfirm() || undefined;
+    const autoConfirm = target === 'amp' || target === 'pi' ? undefined : this.autoConfirm() || undefined;
 
     if (target === 'claude' || target === 'codex') {
       const choice = this.profileChoice();
@@ -1337,8 +1342,7 @@ export class SessionResumeDialogComponent {
         mcpProfileId: target === 'claude' ? this.selectedMcpProfileId() || undefined : undefined,
         accountProfileId: accountId,
         model,
-        autoConfirm,
-        ...(target === 'claude' && this.claudePermission() === 'skip' && { skipPermissions: true }),
+        ...(target === 'claude' ? claudeLaunchPermissions(this.claudePermission()) : { autoConfirm }),
       });
       return;
     }

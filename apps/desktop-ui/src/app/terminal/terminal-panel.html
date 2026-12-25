@@ -80,8 +80,8 @@
         }
       </div>
       <div class="pane-meta">
-        @if (session().autoConfirm) {
-          <span class="pane-auto-chip" [title]="'terminal.autoConfirmActive' | t">AUTO</span>
+        @if (permission(); as permissionInfo) {
+          <span class="pane-auto-chip" [title]="permissionInfo.title">{{ permissionInfo.badge }}</span>
         }
         @if (canSwitchModel()) {
           @let modelLabel = session().model || ('common.defaultModel' | t);
@@ -327,6 +327,32 @@
     </button>
     @if (gitBranch(); as branch) {
       <span>{{ branch }}</span>
+    }
+    @if (offersLinkPicker && runtimeReadyState() && !historyOpen() && !readOnly() && !session().accountLogin && workspaceId()) {
+      <button #linksButton type="button" class="links-toggle" aria-haspopup="menu"
+        [title]="'terminal.screenLinks' | t" [attr.aria-label]="'terminal.screenLinks' | t"
+        [attr.aria-expanded]="!!screenLinks()" (mousedown)="$event.stopPropagation()" (click)="toggleScreenLinks()">
+        <app-icon name="link" [size]="14" />{{ 'terminal.linksButton' | t }}
+      </button>
+      @if (screenLinks(); as links) {
+        <div class="terminal-links-menu" role="menu" [attr.aria-label]="'terminal.screenLinks' | t"
+          [appAnchoredMenu]="linksButton" (dismissed)="screenLinks.set(null)">
+          <div class="links-heading">
+            {{ 'terminal.screenLinks' | t }}
+            <button type="button" [attr.aria-label]="'common.close' | t" (click)="screenLinks.set(null)">
+              <app-icon name="x" [size]="14" />
+            </button>
+          </div>
+          @for (item of links; track $index) {
+            <button type="button" role="menuitem" (click)="openScreenLink(item)">
+              <app-icon [name]="item.link.kind === 'url' ? 'link' : 'file-text'" [size]="14" />
+              <bdi>{{ item.link.text }}@if (item.link.line) {:{{item.link.line}}:{{item.link.column}}}</bdi>
+            </button>
+          } @empty {
+            <p role="status">{{ 'terminal.screenLinksEmpty' | t }}</p>
+          }
+        </div>
+      }
     }
     @if (hasHistory() && !alternateScreen()) {
       <button

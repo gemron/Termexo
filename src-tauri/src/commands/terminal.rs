@@ -153,6 +153,8 @@ pub fn create_terminal(
             if let Some((base, arguments)) = prepared.one_shot_arguments {
                 if request.command.as_deref() == Some(base.as_str()) {
                     one_shot_arguments = Some(arguments);
+                } else if arguments.starts_with(" --dangerously-skip-permissions") {
+                    return Err("启动命令已变化，请重新确认本次权限后再启动 Claude。".into());
                 }
             }
             prepared.environment
@@ -241,6 +243,12 @@ pub fn create_terminal(
         command.push_str(&arguments);
     }
     apply_terminal_environment(&mut environment, &request.environment);
+    if request.agent_type.as_deref() == Some("claude") && !request.account_login {
+        environment.insert(
+            "TERMEXO_CLAUDE_RUNTIME_REVISION".into(),
+            request.runtime_revision.to_string(),
+        );
+    }
     if let Err(error) = repositories.capture_baseline(
         request.workspace_id.as_deref(),
         &request.terminal_id,

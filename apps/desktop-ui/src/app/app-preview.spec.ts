@@ -6,8 +6,18 @@ import { App } from './app';
 import { AppStateService } from './core/services/app-state.service';
 import { ProjectPreviewService } from './core/services/project-preview.service';
 import { WorkspaceRepository } from './core/services/workspace.repository';
+import type { DockTab, TabAction, TabDrop, WorkbenchDock } from './workbench/workbench-dock';
 
 interface PreviewFlow {
+  remoteMode: boolean;
+  dock: WorkbenchDock;
+  dockTabs(): DockTab[];
+  handleDockAction(event: TabAction): void;
+  moveDockTab(event: TabDrop): void;
+  requestCloseView(id: string): void;
+  pendingTerminalClose(): string | null;
+  cancelCloseTerminal(): void;
+  reopenTerminals(): void;
   workspaceView: WritableSignal<'terminal' | 'tasks' | 'git' | 'preview' | 'common-actions' | 'sessions'>;
   terminalFocusMode(): boolean;
   visibleTerminalIds(): string[];
@@ -20,10 +30,15 @@ interface PreviewFlow {
   selectTerminal(id: string): void;
   openProjectPreview(): Promise<void>;
   workspaceMainWidth: WritableSignal<number>;
+  workspaceWithInspectorWidth: WritableSignal<number>;
+  inspectorOpen: WritableSignal<boolean>;
+  inspectorVisible(): boolean;
+  filesDockedRight(): boolean;
+  toggleInspector(): void;
   workspaceSidebarOpen: WritableSignal<boolean>;
   filesFloating: WritableSignal<boolean>;
   filesDocked(): boolean;
-  pinProjectFiles(pinned: boolean): void;
+  pinProjectFiles(pinned: boolean, right?: boolean): void;
   toggleProjectFiles(): void;
   revealProjectFile(tab: ReturnType<ProjectPreviewService['createTab']>): void;
   handleWindowKeydown(event: KeyboardEvent): void;
@@ -35,6 +50,7 @@ describe('content preview tab', () => {
   let state: AppStateService;
   let preview: ProjectPreviewService;
   beforeEach(async () => {
+    localStorage.removeItem('termexo.projectFilesPinnedRight');
     localStorage.removeItem('termexo.projectFilesPinned');
     localStorage.removeItem(workspaceToolsStorageKey);
     vi.spyOn(App.prototype as unknown as { initialize(): Promise<void> }, 'initialize')
@@ -51,6 +67,7 @@ describe('content preview tab', () => {
     TestBed.tick();
   });
   afterEach(() => {
+    localStorage.removeItem('termexo.projectFilesPinnedRight');
     localStorage.removeItem('termexo.projectFilesPinned');
     localStorage.removeItem(workspaceToolsStorageKey);
     vi.restoreAllMocks();
@@ -81,6 +98,31 @@ describe('content preview tab', () => {
     expect(flow.filesFloating()).toBe(true);
     expect(flow.filesDocked()).toBe(false);
     expect(localStorage.getItem('termexo.projectFilesPinned')).toBe('false');
+  });
+
+  it('shares the right column with work status and restores the saved inspector setting', () => {
+    flow.workspaceMainWidth.set(450);
+    flow.workspaceWithInspectorWidth.set(730);
+    flow.inspectorOpen.set(true);
+    flow.toggleProjectFiles();
+    flow.pinProjectFiles(true, true);
+    expect(flow.filesDockedRight()).toBe(true);
+    expect(localStorage.getItem('termexo.projectFilesPinnedRight')).toBe('true');
+    expect(flow.inspectorVisible()).toBe(false);
+    flow.toggleInspector();
+    expect(flow.filesDocked()).toBe(false);
+    expect(flow.inspectorVisible()).toBe(true);
+    flow.toggleProjectFiles();
+    expect(flow.filesDockedRight()).toBe(true);
+    flow.workspaceView.set('preview');
+    expect(flow.filesDockedRight()).toBe(true);
+    flow.workspaceWithInspectorWidth.set(480);
+    expect(flow.filesDocked()).toBe(false);
+    flow.workspaceWithInspectorWidth.set(730);
+    expect(flow.filesDockedRight()).toBe(true);
+    flow.pinProjectFiles(false);
+    expect(flow.inspectorOpen()).toBe(true);
+    expect(flow.filesFloating()).toBe(true);
   });
 
   it('reveals a file in the popover without reopening the workspace sidebar', () => {
@@ -246,6 +288,85 @@ describe('content preview tab', () => {
 
     state.selectWorkspace(secondWorkspace.id);
     expect(reloaded.workspaceTools().map((tab) => tab.tool)).toEqual(['sessions']);
+  });
+
+  it('temporarily makes room for three panes without losing an explicit inspector preference', () => {
+    flow.inspectorOpen.set(true);
+    flow.workspaceWithInspectorWidth.set(925);
+    for (let i = 0; i < 3; i++) state.createTerminal({agentType:'shell'});
+    flow.dock.arrange('columns');
+    expect(flow.inspectorOpen()).toBe(true);
+    expect(flow.inspectorVisible()).toBe(false);
+    flow.toggleInspector();
+    expect(flow.inspectorVisible()).toBe(true);
+    flow.toggleInspector();
+    expect(flow.inspectorVisible()).toBe(false);
+    flow.dock.arrange('single');
+    expect(flow.inspectorVisible()).toBe(true);
+    flow.inspectorOpen.set(false);
+    flow.dock.arrange('columns');
+    flow.workspaceWithInspectorWidth.set(1420);
+    expect(flow.inspectorVisible()).toBe(false);
+  });
+
+  it('keeps remote terminals hidden across tool and preview closes until restored explicitly', () => {
+    flow.remoteMode = true;
+    const terminal = state.createTerminal({ agentType: 'shell' })!;
+    flow.selectTerminal(terminal.id);
+    const key = flow.dock.layout().focus;
+    flow.requestCloseView(terminal.id);
+    TestBed.tick();
+    expect(flow.pendingTerminalClose()).toBeNull();
+    expect(flow.dock.layout().hidden).toEqual([key]);
+    expect(state.activeWorkspace()!.terminals).toHaveLength(1);
+    flow.toggleWorkspaceTool('tasks');
+    flow.closeWorkspaceTool('tasks');
+    expect(flow.dock.keys()).toEqual([]);
+    flow.toggleWorkspaceTool('git');
+    const file = preview.openUrl('https://example.org');
+    TestBed.tick();
+    preview.close(file.id);
+    TestBed.tick();
+    expect(flow.workspaceView()).toBe('git');
+    expect(flow.dock.layout().hidden).toEqual([key]);
+    flow.reopenTerminals();
+    expect(flow.visibleTerminalIds()).toEqual([terminal.id]);
+    expect(flow.dock.layout().focus).toBe(key);
+    flow.handleDockAction({ key, action: 'terminate' });
+    expect(flow.pendingTerminalClose()).toBe(terminal.id);
+    flow.cancelCloseTerminal();
+    expect(flow.pendingTerminalClose()).toBeNull();
+    expect(state.activeTerminal()?.id).toBe(terminal.id);
+  });
+
+  it('keeps the desktop close flow and mixes all workspace tools and previews in a split', () => {
+    const terminal = state.createTerminal({ agentType: 'shell' })!;
+    flow.selectTerminal(terminal.id);
+    const key = flow.dock.layout().focus;
+    state.updateTerminalStatus(terminal.id, 'RUNNING');
+    flow.requestCloseView(terminal.id);
+    expect(flow.pendingTerminalClose()).toBe(terminal.id);
+    expect(flow.dock.layout().hidden).toEqual([]);
+    flow.cancelCloseTerminal();
+    preview.openUrl('https://example.org');
+    TestBed.tick();
+    const file = flow.dock.layout().focus;
+    for (const tool of ['common-actions', 'tasks', 'git', 'sessions'] as const) {
+      flow.toggleWorkspaceTool(tool);
+      const selected = flow.dock.layout().focus;
+      flow.moveDockTab({ from: selected, to: key, side: 'right' });
+      expect(flow.dock.insets().has(selected)).toBe(true);
+    }
+    flow.moveDockTab({ from: file, to: key, side: 'bottom' });
+    expect(flow.dockTabs()).toHaveLength(6);
+    expect(flow.dock.insets().size).toBe(6);
+    expect(flow.dock.insets().has(file)).toBe(true);
+    expect(flow.visibleTerminalIds()).toEqual([terminal.id]);
+    expect(state.activeWorkspace()!.terminals).toHaveLength(1);
+    flow.handleDockAction({key,action:'merge'});
+    expect(flow.dock.insets().size).toBe(1);
+    expect(flow.dockTabs()).toHaveLength(6);
+    expect(flow.dock.layout().focus).toBe(key);
   });
 
   it('focuses the selected pane and restores the previous split or layout fill', () => {

@@ -211,6 +211,16 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
               </button>
             }
           </nav>
+          <select
+            class="compact-agent-filter"
+            [attr.aria-label]="'session.filterAria' | t"
+            [ngModel]="agentFilter()"
+            (ngModelChange)="agentFilter.set($event)"
+          >
+            @for (filter of agentFilters; track filter) {
+              <option [value]="filter">{{ filterLabel(filter) }} ({{ countFor(filter) }})</option>
+            }
+          </select>
           <label class="scope-control">
             <input
               type="checkbox"
@@ -382,7 +392,7 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
             [profiles]="profiles()"
             [mcpProfiles]="mcpProfiles()"
             [accountProfiles]="accountProfiles()"
-            [previousProfiles]="sessionLaunchProfiles()(selectedSession.nativeSessionId)"
+            [previousProfiles]="sessionLaunchProfiles()(selectedSession.nativeSessionId, selectedSession.agentType)"
             [projectPath]="projectPath()"
             [busy]="busy() || resuming()"
             [retryAvailable]="resumeError() !== null"
@@ -395,6 +405,7 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
   `,
   styleUrl: './agent-dialog.scss',
   styles: `
+    :host { container: session-panel / size; }
     .session-center > header {
       gap: 10px;
     }
@@ -531,13 +542,15 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
       padding-block: 8px;
     }
 
-    @media (min-width: 721px) {
+    .compact-agent-filter { display: none; }
+
+    @container session-panel (min-width: 721px) {
       .session-center .session-toolbar {
         grid-template-columns: minmax(185px, 1fr) minmax(0, auto) auto 30px;
       }
     }
 
-    @media (max-width: 1100px) {
+    @container session-panel (max-width: 1100px) {
       .session-center .agent-health-strip {
         flex-wrap: nowrap;
         overflow-x: auto;
@@ -551,22 +564,64 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
       }
     }
 
-    @media (max-width: 720px) {
+    @container session-panel (max-width: 720px) {
       .session-center > header {
         padding-inline: 10px;
       }
 
       .session-center .session-toolbar {
+        grid-template-columns: minmax(0, 1fr) auto 32px;
+        padding-inline: 10px;
         gap: 6px;
       }
 
+      .session-center .session-toolbar .dialog-search {
+        grid-column: 1 / 3;
+        grid-row: 1;
+        min-width: 0;
+      }
+      .session-center .session-toolbar > .icon-action {
+        grid-column: 3;
+        grid-row: 1;
+      }
+      .session-center .session-agent-filter { display: none; }
+      .session-center .compact-agent-filter {
+        display: block;
+        min-width: 0;
+        width: 100%;
+        height: 32px;
+        grid-column: 1;
+        grid-row: 2;
+        background: var(--surface-inset);
+        color: var(--text);
+        padding-inline: 8px;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-field);
+        font-size: var(--ui-text-11);
+        text-overflow: ellipsis;
+      }
+      .session-center .compact-agent-filter:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+      .session-center .scope-control {
+        grid-column: 2 / -1;
+        grid-row: 2;
+        justify-self: stretch;
+        height: 32px;
+        padding-inline: 7px;
+      }
+      .session-center .agent-health-strip { padding-inline: 10px; }
+      .session-center .session-row time { display: none; }
+
       .session-center .session-row {
+        grid-template-columns: 26px minmax(0, 1fr) auto;
         padding-inline: 10px;
         gap: 7px;
       }
 
       .session-center .resume-button {
-        max-width: 28vw;
+        max-width: 28cqi;
         white-space: normal;
         min-height: 32px;
         height: auto;
@@ -592,7 +647,11 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
       }
     }
 
-    @media (max-width: 400px) {
+    @container session-panel (max-width: 400px) {
+      .session-center .session-shortcuts {
+        display: none;
+      }
+
       .session-center .title-icon {
         display: none;
       }
@@ -600,6 +659,30 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
       .session-center .dialog-title h2 {
         font-size: var(--ui-text-13);
       }
+    }
+
+    @container session-panel (max-height: 360px) {
+      .session-center { overflow-y: auto; scrollbar-width: thin; }
+      .session-center > header { min-height: 38px; padding-block: 3px; }
+      .session-center .dialog-title p,
+      .session-center .session-shortcuts,
+      .session-center .dialog-empty > app-icon { display: none; }
+      .session-center .session-toolbar { padding-block: 4px; gap: 4px; }
+      .session-center .agent-health-strip { padding-block: 2px; }
+      .session-center .session-list { min-height: 96px; overscroll-behavior: auto; }
+      .session-center .dialog-empty { padding: 5px; }
+      .session-center .dialog-empty strong { margin-top: 0; }
+      .session-center .empty-actions { margin-top: 6px; }
+      .session-center > .session-footer { padding-block: 3px; }
+    }
+    @container session-panel (max-height: 360px) and (min-width: 460px) and (max-width: 720px) {
+      .session-center .session-toolbar {
+        grid-template-columns: minmax(0, 1fr) minmax(100px, 24%) auto 32px;
+      }
+      .session-center .session-toolbar .dialog-search { grid-column: 1; }
+      .session-center .compact-agent-filter { grid-area: 1 / 2; }
+      .session-center .scope-control { grid-area: 1 / 3; }
+      .session-center .session-toolbar > .icon-action { grid-column: 4; }
     }
 
     @media (pointer: coarse) {
@@ -651,7 +734,7 @@ export class SessionCenterDialogComponent {
   readonly busy = input(false);
   readonly error = input<string | null>(null);
   /** Resolves the profiles a session last ran with, so resuming keeps them. */
-  readonly sessionLaunchProfiles = input<(nativeSessionId: string) => SessionLaunchProfiles>(
+  readonly sessionLaunchProfiles = input<(nativeSessionId: string, agentType: NativeAgentType) => SessionLaunchProfiles>(
     () => null,
   );
   readonly resumeHandler = input<(value: ResumeSessionValue) => Promise<boolean>>();

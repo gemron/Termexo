@@ -7,7 +7,7 @@ use termexo_relay_protocol::tunnel::EnrollRequest;
 pub const HELP: &str = "\
 Termexo server
 
-  termexo-server serve [--bind IPv4] [--port PORT] [--relay-only]
+  termexo-server serve [--bind IPv4] [--port PORT] [--relay-only] [--preview-port PORT]...
   termexo-server token [--read-only]
   termexo-server rotate-token
   termexo-server relay-enroll --url https://HOST [--name NAME] [--fingerprint SHA256] [--username USER]
@@ -15,6 +15,7 @@ Termexo server
 
 All commands accept --data-dir DIR (default ~/.termexo-server) and --key-file FILE.
 HTTPS defaults to 127.0.0.1:7420. Use --bind to listen on a trusted network.
+Development previews are off by default. Repeat --preview-port to allow individual loopback HTTP services.
 Run token locally to print a credential. The service never logs it.
 Relay enrollment reads a registration code (or password with --username) from stdin.
 Stop the service before rotating credentials or changing relay registration.";
@@ -25,6 +26,7 @@ pub enum Action {
         bind: Ipv4Addr,
         port: u16,
         relay_only: bool,
+        preview_ports: Vec<u16>,
     },
     Token {
         read_only: bool,
@@ -52,8 +54,13 @@ impl Options {
         let command = args.next().unwrap_or_else(|| "serve".into());
         let mut values = std::collections::HashMap::new();
         let mut flags = std::collections::HashSet::new();
+        let mut preview_ports = Vec::new();
         while let Some(key) = args.next() {
             match (command.as_str(), key.as_str()) {
+                ("serve", "--preview-port") => {
+                    let port = args.next().ok_or("missing --preview-port value")?;
+                    preview_ports.push(port.parse::<u16>().map_err(|_| "invalid preview port")?);
+                }
                 ("serve", "--relay-only") | ("token", "--read-only") => {
                     if !flags.insert(key.clone()) {
                         return Err(format!("duplicate {key}"));
@@ -98,6 +105,10 @@ impl Options {
                     bind,
                     port,
                     relay_only,
+                    preview_ports: crate::remote::settings::normalize_preview_ports(
+                        &preview_ports,
+                        port,
+                    )?,
                 }
             }
             "token" => Action::Token {
@@ -185,9 +196,19 @@ mod tests {
     fn defaults_to_loopback_and_rejects_ambiguous_or_insecure_options() {
         let parse = |s: &str| Options::parse(s.split_whitespace().map(str::to_owned));
         assert!(
-            matches!(parse("serve").unwrap().action, Action::Serve { bind, port: DEFAULT_PORT, relay_only: false } if bind.is_loopback())
+            matches!(parse("serve").unwrap().action, Action::Serve { bind, port: DEFAULT_PORT, relay_only: false, preview_ports } if bind.is_loopback() && preview_ports.is_empty())
+        );
+        assert!(
+            matches!(parse("serve --preview-port 5173 --preview-port 3000").unwrap().action,
+            Action::Serve { preview_ports, .. } if preview_ports == [3000, 5173])
         );
         for bad in [
+            "serve --preview-port",
+            "serve --preview-port 7420",
+            "serve --preview-port 80",
+            "serve --preview-port 3000-4000",
+            "serve --preview-port 65536",
+            "token --preview-port 3000",
             "serve --port 80",
             "serve --bind example.com",
             "serve --relay-only --port 7420",

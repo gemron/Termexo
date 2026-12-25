@@ -175,11 +175,12 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.29.0](docs/releases/v0.29.0.md)
+**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.30.0](docs/releases/v0.30.0.md)
 
-- **Check an agent’s changes without leaving Termexo.** Open the folder button in the tab bar to search by filename or path and preview files read-only. Pin the tree beside the workbench or locate the current file from its preview.
-- **Windows terminal recovery and input.** Eight agents can reuse their original launcher in PowerShell after an interruption. This release also addresses lost English text on Shift commit with some IMEs and accidental window restores when dragging the maximized tab bar.
-- **Claude permissions.** Auto stays available and can still prompt for approval. The separate high-risk option to skip permission checks requires explicit confirmation and applies to one launch only.
+- **Point an agent to the exact lines.** Pin the project tree on either side, select lines in a code preview and insert a reference such as `@a.log#L10-15` into the terminal. Add your instructions before sending.
+- **Keep the terminal beside the result.** Drag tabs to a pane edge to split or to the center to merge. Arrange files, web previews, common actions, tasks, Git and the session center alongside terminals. Desktop users can also open separate windows.
+- **Terminal input and permissions.** Improved Shift handling for Windows IMEs. Ctrl+C copies selected text and still interrupts a command when nothing is selected. Claude can now accept file edits or deny actions that need approval.
+- **Remote access and updates.** Closing a remote tab hides the view. Read-only development previews require per-port approval on the host. Updates default to stable, with an optional beta channel in Settings.
 
 [Full changelog](CHANGELOG.md).
 
@@ -191,6 +192,17 @@ Trying it for the first time? [Tell us what worked or where you got stuck](https
 <details>
 <summary><strong>More features and screenshots</strong></summary>
 
+
+## Review an agent’s work alongside its terminal
+
+In a build from the current source, you can check an order page, its implementation and the agent’s explanation without losing the running terminal.
+
+1. **Open the file.** Ctrl-click a file link in the terminal or open the folder button in the tab bar. Pin the project tree on either side or let it close when you pick a file.
+2. **Compare views.** Terminals, file and web previews, Common Actions, Tasks, Git and Session Center share a fixed-width tab strip. Drag a tab to an edge to split, or to the center to group it with another view. Drag a divider to resize or double-click to equalize. The tab menu also lets you open a separate window connected to the same session.
+3. **Copy or interrupt.** Select terminal text and press `Ctrl+C` to copy. With no selection, the keystroke goes to the running program.
+4. **Continue on your phone.** Tap **Links** below the terminal to pick a file location or URL on screen. Narrow screens show one pane at a time. The × on a remote terminal hides it on that device. Reopen it from the tab switcher. To stop the process everywhere, choose **End terminal on host…** from the tab menu and confirm. Desktop tabs keep their usual close behavior.
+
+To check `localhost:5173/orders` from a phone, allow port 5173 on the host under **Remote access → Development port previews**. On Termexo Server, append `--preview-port 5173` to `serve` for that run. Then enter the address in the remote preview. Ports are off by default. Controllers can read static pages, styles, images, text and JSON from the approved loopback HTTP service. Scripts and forms are disabled. Only approve trusted services without private data. Remove the grant when finished.
 
 ## What Works Today
 
@@ -317,8 +329,8 @@ Set `TERMEXO_PI_PATH` to override the executable. Session discovery respects `PI
 | Capability               | Current implementation                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | Workspace management     | Create, rename, theme, drag to reorder, and switch workspaces; persist paths, layouts, and terminal configuration |
-| Multi-terminal workbench | Unlimited tabs, explicit pane selection, configurable 1–6 row/column grids, pane/workspace maximize, and real PTYs |
-| Content previews | Multiple file, image or website tabs, adjustable width, whitespace-preserving code highlighting and MCP opening |
+| Multi-terminal workbench | Fixed-width tabs, drag to split, independent windows, configurable 1–6 row/column grids, pane/workspace maximize and real PTYs |
+| Content previews | Files, images and websites beside terminals, code references, MCP opening and read-only previews of host-approved development ports |
 | Saved project actions | Search, filter and reorder compact or detailed entries. Actions with matching folders, commands and environments merge automatically. |
 | Third-party notifications | [Email alerts and quick replies](#email-alerts-and-quick-replies) on desktop and headless hosts, plus desktop WeChat delivery on Windows |
 | Agent detection          | Detect the Claude Code, Codex, OpenCode, Pi Agent, Antigravity, Grok Build, Kimi Code CLI, and Amp CLI executables, their versions, and health on Windows and macOS |
@@ -542,6 +554,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.24.1 | Paste images with Ctrl+V in desktop Codex terminals | [Release notes](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git repository switching and AI tasks, sortable actions, faster mobile terminal loading and PixPin paste support | [Release notes](docs/releases/v0.25.0.md) |
 | V0.25.2 | Mobile terminal screen recovery, manual refresh and scrolling to the last terminal | [Release notes](docs/releases/v0.25.2.md) |
+| V0.30.0 | Shared tabs, split views, code references, remote previews, input and permission improvements, update channels | [Release notes](docs/releases/v0.30.0.md) |
 | V0.29.0 | Pinnable project tree, Windows session recovery and input fixes, and Claude permission choices | [Release notes](docs/releases/v0.29.0.md) |
 | V0.28.1 | Remote access scrolling fixes, provider allowance account routing fix, and direct MCP common-action creation & editing | [Release notes](docs/releases/v0.28.1.md) |
 | V0.28.0 | Desktop SSH setup for Termexo Server, Windows Codex self-update recovery, Kimi MCP fix, and Antigravity Task Board support | [Release notes](docs/releases/v0.28.0.md) |

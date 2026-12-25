@@ -1,9 +1,22 @@
 import { Component, ElementRef, inject, input, output } from '@angular/core';
 
+import type { ClaudePermissionMode } from '../core/models/workspace.models';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 
 /** Only the dialog can enter review or confirm a bypass. Neither is a saved preference. */
-export type ClaudePermissionChoice = 'default' | 'auto' | 'review' | 'skip';
+export type ClaudePermissionChoice = 'default' | 'auto' | ClaudePermissionMode | 'review' | 'skip';
+
+export function savedClaudeChoice(choice?: ClaudePermissionChoice): ClaudePermissionChoice {
+  return choice === 'auto' || choice === 'acceptEdits' || choice === 'dontAsk' ? choice : 'default';
+}
+
+export function claudeLaunchPermissions(choice: ClaudePermissionChoice) {
+  return {
+    autoConfirm: choice === 'auto' || undefined,
+    ...((choice === 'acceptEdits' || choice === 'dontAsk') && { claudePermissionMode: choice }),
+    ...(choice === 'skip' && { skipPermissions: true }),
+  };
+}
 
 @Component({
   selector: 'app-claude-permissions',
@@ -18,12 +31,18 @@ export type ClaudePermissionChoice = 'default' | 'auto' | 'review' | 'skip';
         (change)="choose($event)"
       >
         <option value="default">{{ 'launch.permissionDefault' | t }}</option>
-        <option value="auto">{{ 'launch.autoConfirm' | t }} (Auto)</option>
+        <option value="auto">{{ 'launch.claudeAuto' | t }}</option>
+        <option value="acceptEdits">{{ 'launch.claudeEdits' | t }}</option>
+        <option value="dontAsk">{{ 'launch.claudeDontAsk' | t }}</option>
         <option value="review">{{ 'launch.permissionSkip' | t }}</option>
       </select>
     </label>
     @if (choice() === 'auto') {
       <small role="status">{{ 'launch.claudeAutoHelp' | t }}</small>
+    } @else if (choice() === 'acceptEdits') {
+      <small role="status">{{ 'launch.claudeEditsHelp' | t }}</small>
+    } @else if (choice() === 'dontAsk') {
+      <small role="status">{{ 'launch.claudeDontAskHelp' | t }}</small>
     } @else if (choice() === 'review' || choice() === 'skip') {
       <div class="warning" role="alert">
         <small>{{ 'launch.skipWarning' | t }}</small>
@@ -100,7 +119,8 @@ export class ClaudePermissionsComponent {
 
   protected choose(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
-    if (value !== 'default' && value !== 'auto' && value !== 'review') return;
+    if (value !== 'default' && value !== 'auto' && value !== 'acceptEdits' &&
+        value !== 'dontAsk' && value !== 'review') return;
     this.changed.emit(value);
     // On a phone the new warning can otherwise sit below the sticky launch footer.
     if (value !== 'default') {

@@ -12,6 +12,7 @@ use thiserror::Error;
 use super::{AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession, GrokLaunchOptions};
 use crate::process::run_with_timeout;
 
+pub(crate) const AUTO_CONFIRM_FLAG: &str = "--always-approve";
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 const GROK_PATH_ENV: &str = "TERMEXO_GROK_PATH";
 
@@ -254,7 +255,8 @@ impl AgentAdapter for GrokBuildAdapter {
             command.push_str(&shell_quote(model));
         }
         if options.auto_confirm {
-            command.push_str(" --always-approve");
+            command.push(' ');
+            command.push_str(AUTO_CONFIRM_FLAG);
         }
         Ok(AgentLaunchSpec {
             command,

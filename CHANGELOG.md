@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.30.0
+
+- **Point an agent to the exact lines.** Pin the project tree on either side, select lines in a code preview and insert a reference such as `@a.log#L10-15` into the terminal. Add your instructions before sending.
+- **Keep the terminal beside the result.** Drag tabs to a pane edge to split or to the center to merge. Arrange files, web previews, common actions, tasks, Git and the session center alongside terminals. Desktop users can also open separate windows.
+- **Terminal input and permissions.** Improved Shift handling for Windows IMEs. Ctrl+C copies selected text and still interrupts a command when nothing is selected. Claude can now accept file edits or deny actions that need approval.
+- **Remote access and updates.** Closing a remote tab hides the view. Read-only development previews require per-port approval on the host. Updates default to stable, with an optional beta channel in Settings.
+
 ## V0.29.0
 
 - **Check an agent’s changes without leaving Termexo.** Open the folder button in the tab bar to search by filename or path and preview files read-only. Pin the tree beside the workbench or locate the current file from its preview.

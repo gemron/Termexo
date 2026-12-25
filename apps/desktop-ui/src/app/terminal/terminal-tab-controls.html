@@ -1,70 +1,116 @@
 @let current = terminal();
 @let statusLabel = status().labelKey | t;
 @let modelLabel = current.model || ('common.defaultModel' | t);
+@let actionsLabel = ('terminal.sessionActions' | t) + ' · ' + current.name;
 
-@if (!menuOnly()) {
-<div class="status-slot">
-  @if (current.status === 'COMPLETED') {
+<div class="session-bar" [class.in-pane]="inPane()" role="group" [attr.aria-label]="actionsLabel">
+  @if (!inPane()) {
+    <button type="button" class="session-name" [title]="current.name + ' · ' + current.workingDirectory"
+      [attr.aria-label]="('terminal.activate' | t) + ' · ' + current.name"
+      (click)="selected.emit(current.id)">
+      <app-icon [name]="agentIcons[current.agentType]" [size]="14" />
+      <span>{{ current.name }}</span>
+    </button>
+  }
+  <div class="status-slot">
+    @if (canConfirm()) {
+      <button
+        type="button"
+        class="terminal-status confirm-completion"
+        data-testid="terminal-completion-confirm"
+        [title]="'terminal.confirmCompleted' | t"
+        [attr.aria-label]="'terminal.confirmCompleted' | t"
+        (click)="completionConfirmed.emit(current.id)"
+      >
+        <app-icon name="check" [size]="13" />
+        <span>{{ 'terminal.confirmCompleted' | t }}</span>
+      </button>
+    } @else {
+      <span class="terminal-status" [attr.data-tone]="status().tone" [title]="statusLabel" role="status">
+        <i class="status-dot" aria-hidden="true"></i>
+        <span>{{ statusLabel }}</span>
+      </span>
+    }
+  </div>
+  @if (permission(); as permissionInfo) {
+    <span class="auto-confirm" [title]="permissionInfo.title"
+      role="img" [attr.aria-label]="permissionInfo.title">{{ permissionInfo.badge }}</span>
+  }
+  @if (canSwitchModel() || current.model) {
+    <div class="model-slot">
+      @if (canSwitchModel()) {
+        <button
+          type="button"
+          class="terminal-model"
+          data-testid="terminal-model-switch"
+          aria-haspopup="dialog"
+          [attr.aria-label]="('terminal.switchOneTitle' | t: { name: current.name }) + ' · ' + modelLabel"
+          [title]="modelLabel + ' · ' + ('terminal.switchThisModel' | t)"
+          (click)="modelRequested.emit(current.id)"
+        >
+          <app-icon name="sparkles" [size]="13" />
+          <span>{{ modelLabel }}</span>
+          <app-icon class="model-chevron" name="chevron-down" [size]="11" />
+        </button>
+      } @else if (current.model) {
+        <span class="terminal-model model-readout" [title]="current.model">
+          <app-icon name="sparkles" [size]="13" />
+          <span>{{ current.model }}</span>
+        </span>
+      }
+    </div>
+  }
+
+  <div class="session-actions">
+    @if (accountName(); as account) {
+      <button type="button" class="account-action" aria-haspopup="dialog"
+        [title]="'terminal.switchThisAccount' | t: { name: account }"
+        [attr.aria-label]="'terminal.switchThisAccount' | t: { name: account }"
+        (click)="accountRequested.emit(current.id)">
+        <app-icon name="users" [size]="14" />
+        <span>{{ 'terminal.accountAction' | t }}</span>
+      </button>
+    }
+    @if (canHandoff()) {
+      <button type="button" class="handoff-action" aria-haspopup="dialog"
+        [title]="'handoff.toAnotherAgent' | t" [attr.aria-label]="'handoff.toAnotherAgent' | t"
+        (click)="handoffRequested.emit(current.id)">
+        <app-icon name="merge" [size]="14" />
+        <span>{{ 'handoff.title' | t }}</span>
+      </button>
+    }
     <button
       type="button"
-      class="terminal-status confirm-completion"
-      data-testid="terminal-completion-confirm"
-      [title]="'terminal.confirmCompleted' | t"
-      [attr.aria-label]="'terminal.confirmCompleted' | t"
-      (click)="completionConfirmed.emit(current.id)"
+      class="quick-focus-btn"
+      data-testid="terminal-focus-quick"
+      [class.active]="focusMode()"
+      [attr.aria-pressed]="focusMode()"
+      [title]="(focusMode() ? 'terminal.restoreShortcut' : 'terminal.focusMode') | t"
+      [attr.aria-label]="(focusMode() ? 'terminal.exitFocus' : 'terminal.focusMode') | t"
+      (click)="focusRequested.emit(current.id)"
     >
-      <app-icon name="check" [size]="13" />
-      <span>{{ 'terminal.confirmCompleted' | t }}</span>
+      <app-icon [name]="focusMode() ? 'minimize' : inPane() ? 'focus' : 'maximize'" [size]="14" />
+      <span>{{ (focusMode() ? 'terminal.exitFocus' : 'terminal.focusMode') | t }}</span>
     </button>
-  } @else {
-    <span class="terminal-status" [attr.data-tone]="status().tone" [title]="statusLabel" role="status">
-      <i class="status-dot" aria-hidden="true"></i>
-      <span>{{ statusLabel }}</span>
-    </span>
-  }
+    <button #menuTrigger type="button" class="more-actions"
+      data-testid="terminal-session-menu" aria-haspopup="menu"
+      [attr.aria-expanded]="menuOpen()"
+      [attr.aria-controls]="menuOpen() ? menuId() : null"
+      [attr.aria-label]="actionsLabel" [title]="'terminal.sessionActions' | t"
+      (click)="menuOpen.set(!menuOpen())"
+      (keydown.arrowdown)="$event.preventDefault(); menuOpen.set(true)">
+      <app-icon name="more" [size]="16" />
+    </button>
+  </div>
 </div>
 
-<div class="model-slot">
-  @if (canSwitchModel()) {
-    <button
-      type="button"
-      class="terminal-model"
-      data-testid="terminal-model-switch"
-      aria-haspopup="dialog"
-      [attr.aria-label]="('terminal.switchOneTitle' | t: { name: current.name }) + ' · ' + modelLabel"
-      [title]="modelLabel + ' · ' + ('terminal.switchThisModel' | t)"
-      (click)="modelRequested.emit(current.id)"
-    >
-      <app-icon class="model-icon" name="sparkles" [size]="13" />
-      <span>{{ modelLabel }}</span>
-      <app-icon class="model-chevron" name="chevron-down" [size]="11" />
-    </button>
-  } @else if (current.model) {
-    <span class="terminal-model model-readout" [title]="current.model"><span>{{ current.model }}</span></span>
-  }
-</div>
-
-<button
-  type="button"
-  class="quick-focus-btn"
-  data-testid="terminal-focus-quick"
-  [class.active]="focusMode()"
-  [attr.aria-pressed]="focusMode()"
-  [title]="(focusMode() ? 'terminal.restoreShortcut' : 'terminal.maximize') | t"
-  [attr.aria-label]="(focusMode() ? 'terminal.exitFocus' : 'terminal.focusMode') | t"
-  (click)="focusRequested.emit(current.id)"
->
-  <app-icon [name]="focusMode() ? 'minimize' : 'maximize'" [size]="12" />
-</button>
-}
-
-@if (menuOpen() && menuAnchor(); as menuTrigger) {
+@if (menuOpen()) {
   <div
-    id="terminal-session-actions"
+    [id]="menuId()"
     class="terminal-session-menu"
     role="menu"
     data-tauri-drag-region="false"
-    [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + current.name"
+    [attr.aria-label]="actionsLabel"
     [appAnchoredMenu]="menuTrigger"
     (dismissed)="menuOpen.set(false)"
   >
@@ -74,19 +120,8 @@
         <i class="status-dot" aria-hidden="true"></i>{{ statusLabel }}
       </span>
     </div>
-    @if (current.autoConfirm) {
-      <p class="menu-auto">{{ 'terminal.autoConfirmActive' | t }}</p>
-    }
-    @if (current.status === 'COMPLETED') {
-      <button
-        type="button"
-        role="menuitem"
-        class="compact-completion"
-        (click)="runMenuAction(menuTrigger, completionConfirmed)"
-      >
-        <app-icon name="check" [size]="15" />
-        <span>{{ 'terminal.confirmCompleted' | t }}</span>
-      </button>
+    @if (permission(); as permissionInfo) {
+      <p class="menu-auto">{{ permissionInfo.title }}</p>
     }
     @if (accountName(); as account) {
       <button
@@ -134,7 +169,7 @@
       <app-icon name="edit" [size]="15" />
       <span>{{ 'terminal.renameAction' | t }}</span>
     </button>
-    @if (current.agentType !== 'shell' && !current.accountLogin) {
+    @if (canHandoff()) {
       <button type="button" role="menuitem" (click)="runMenuAction(menuTrigger, handoffRequested)">
         <app-icon name="merge" [size]="15" />
         <span>{{ 'handoff.toAnotherAgent' | t }}</span>
@@ -155,7 +190,7 @@
       type="button"
       role="menuitem"
       data-testid="terminal-focus-toggle"
-      [title]="(focusMode() ? 'terminal.restoreShortcut' : 'terminal.maximize') | t"
+      [title]="(focusMode() ? 'terminal.restoreShortcut' : 'terminal.focusMode') | t"
       (click)="runMenuAction(menuTrigger, focusRequested)"
     >
       <app-icon [name]="focusMode() ? 'minimize' : 'maximize'" [size]="15" />
@@ -164,7 +199,7 @@
     <div class="menu-divider" role="separator"></div>
     <button type="button" role="menuitem" class="close-terminal" (click)="closeTerminal(menuTrigger, $event)">
       <app-icon name="x" [size]="15" />
-      <span>{{ 'terminal.close' | t }}</span>
+      <span>{{ (remote() ? 'dock.terminate' : 'terminal.close') | t }}</span>
     </button>
   </div>
 }

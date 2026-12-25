@@ -19,6 +19,47 @@ describe('UpdateService', () => {
     expect(window.localStorage.getItem('termexo.autoCheckUpdates')).toBe('false');
   });
 
+  it('defaults to stable and only opts into beta explicitly', () => {
+    window.localStorage.setItem('termexo.updateChannel', 'unknown');
+    const service = TestBed.inject(UpdateService);
+    expect(service.channel()).toBe('stable');
+    service.setChannel('beta');
+    TestBed.resetTestingModule();
+    expect(TestBed.inject(UpdateService).channel()).toBe('beta');
+  });
+
+  it('discards late checks and staged downloads when switching channels', async () => {
+    let complete!: (value: unknown) => void;
+    const invoke = vi.fn()
+      .mockReturnValueOnce(new Promise((resolve) => { complete = resolve; }))
+      .mockResolvedValueOnce({ latestVersion: '0.30.0-beta.2', updateAvailable: true, installMethod: 'restart' })
+      .mockResolvedValueOnce(undefined);
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke, transformCallback: () => 1 });
+    try {
+      const service = TestBed.inject(UpdateService);
+      expect(service.channel()).toBe('stable');
+      const old = service.check();
+      service.setChannel('beta');
+      await service.check();
+      complete({ latestVersion: '0.29.0' });
+      expect(await old).toBeNull();
+      expect(service.result()?.latestVersion).toBe('0.30.0-beta.2');
+      const download = service.download();
+      service.setChannel('stable');
+      expect(service.channel()).toBe('beta');
+      await download;
+      expect(service.ready()).toBe(true);
+      expect(invoke.mock.calls.map((call) => call[1].channel)).toEqual(['stable', 'beta', 'beta']);
+      service.setChannel('stable');
+      expect(service.result()).toBeNull();
+      expect(service.ready()).toBe(false);
+      await service.install();
+      expect(invoke).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reads a stored opt-out on creation', () => {
     window.localStorage.setItem('termexo.autoCheckUpdates', 'false');
     expect(TestBed.inject(UpdateService).autoCheckEnabled()).toBe(false);
@@ -110,13 +151,14 @@ describe('UpdateService', () => {
       ]);
       expect(invoke.mock.calls[1][1]).toMatchObject({
         version: '0.15.0',
+        channel: 'stable',
         preferChina: true,
         useConfiguredRegistry: true,
       });
       await service.install();
       expect(invoke.mock.calls[2]).toEqual([
         'install_downloaded_update',
-        { version: '0.15.0' },
+        { version: '0.15.0', channel: 'stable' },
         undefined,
       ]);
       expect(window.localStorage.getItem('termexo.updateSource')).toBe('china');

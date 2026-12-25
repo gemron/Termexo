@@ -110,6 +110,40 @@
    while HTTPS only changes how it listens. The device count belongs beside it because it is what
    the switch is currently doing, not another field to fill in.
    --------------------------------------------------------------------------- */
+.dev-ports {
+  .port-entry, .port-grants {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .port-entry label, .port-grants button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-inline: 9px;
+    min-height: 32px;
+    border: 1px solid var(--border);
+    background: var(--surface-inset);
+    border-radius: 7px;
+    font-size: var(--ui-text-12);
+    color: var(--text-secondary);
+  }
+  .port-entry label:focus-within { border-color: var(--accent); }
+  .port-entry input {
+    border: 0;
+    width: 55px;
+    min-width: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--text);
+    outline: none;
+  }
+  span { font-variant-numeric: tabular-nums; }
+  .port-grants button:hover, .port-error { color: var(--color-danger); }
+  .port-grants button span { color: var(--accent); }
+}
+
 .remote-switch {
   display: flex;
   align-items: flex-start;

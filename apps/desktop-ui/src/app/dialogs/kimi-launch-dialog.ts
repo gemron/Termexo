@@ -103,8 +103,8 @@ export interface KimiLaunchDialogValue {
             (ngModelChange)="autoConfirm.set($event)"
           />
           <span>
-            <strong>{{ 'launch.autoConfirm' | t }}</strong>
-            <small>{{ 'launch.autoConfirmHelp' | t }}</small>
+            <strong>{{ 'launch.autoAll' | t }}</strong>
+            <small>{{ 'launch.kimiAutoConfirmHelp' | t }}</small>
           </span>
         </label>
       </div>

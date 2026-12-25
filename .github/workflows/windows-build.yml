@@ -216,7 +216,7 @@ jobs:
             $view = $database.OpenView("SELECT ``Value`` FROM ``Property`` WHERE ``Property`` = 'ProductVersion'")
             $view.Execute()
             $record = $view.Fetch()
-            if ($record.StringData(1) -ne $version) { throw 'MSI version mismatch' }
+            if ($record.StringData(1) -ne ($version -replace '-beta\.\d+$', '')) { throw 'MSI version mismatch' }
             $summary = $database.SummaryInformation(0)
             if ($summary.Property(7) -notmatch '^x64;') { throw 'MSI architecture mismatch' }
           } finally {

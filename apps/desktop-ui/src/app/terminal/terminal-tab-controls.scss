@@ -1,144 +1,126 @@
+// The row follows the available terminal width, including a docked file tree.
 :host {
-  --status-width: auto;
-  --model-width: auto;
-  display: inline-flex;
+  display: block;
   flex: none;
-  height: 28px;
-  align-items: center;
-  gap: 2px;
-  margin-inline-start: auto;
-  padding: 2px;
-  border: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
-  border-radius: 8px;
-  background: color-mix(in oklab, var(--surface-inset) 76%, var(--surface-1));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, white 4%, transparent);
-}
-
-:host(.embedded) {
+  container: terminal-session / inline-size;
   min-width: 0;
-  height: 24px;
-  flex: 0 1 auto;
-  margin-inline-start: 0;
-  padding: 0;
-  gap: 3px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  background: var(--session-bar-surface, var(--surface-inset));
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
 }
 
-:host(.menu-only) {
-  position: absolute;
-  width: 0;
-  height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-
-  > :not(.terminal-session-menu) {
-    display: none;
-  }
-}
-
-.status-slot {
-  width: var(--status-width);
-  min-width: 0;
-  flex: 0 1 auto;
-}
-
-:host(.quick-actions) .status-slot {
-  flex-shrink: 0;
-  max-width: 48%;
-}
-
+.session-bar,
+.session-actions,
 .model-slot {
-  position: relative;
-  width: var(--model-width);
-  min-width: 0;
-  max-width: 176px;
-  flex: 0 1 auto;
-  padding-inline-start: 5px;
-
-  &::before {
-    position: absolute;
-    inset-inline-start: 0;
-    inset-block: 4px;
-    width: 1px;
-    background: color-mix(in oklab, var(--border-strong) 68%, transparent);
-    content: '';
-  }
-}
-
-.quick-focus-btn {
-  position: relative;
-  display: inline-grid;
-  width: 24px;
-  height: 22px;
-  flex: none;
-  place-items: center;
-  margin-inline-start: 2px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--text-muted);
-  background: transparent;
-  transition: color 130ms ease, background-color 130ms ease, border-color 130ms ease;
-
-  &::before {
-    position: absolute;
-    inset-inline-start: -3px;
-    inset-block: 3px;
-    width: 1px;
-    background: color-mix(in oklab, var(--border-strong) 75%, transparent);
-    pointer-events: none;
-    content: '';
-  }
-
-  &:is(:hover, :focus-visible) {
-    border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
-    color: var(--text);
-    background: color-mix(in oklab, var(--surface-raised) 86%, transparent);
-  }
-
-  &.active {
-    border-color: color-mix(in srgb, var(--accent) 44%, transparent);
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 14%, var(--surface-raised));
-  }
-}
-
-.terminal-status,
-.terminal-model {
   display: flex;
-  width: 100%;
-  min-width: 0;
-  height: 22px;
   align-items: center;
-  justify-content: center;
+  min-width: 0;
+}
+
+.session-bar {
+  height: 27px;
+  padding-inline: 6px 5px;
   gap: 5px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 6px;
   color: var(--text-secondary);
-  background: transparent;
   font-size: var(--ui-text-11);
   font-weight: 540;
   line-height: 1.2;
   white-space: nowrap;
-  transition: color 130ms ease, background-color 130ms ease, border-color 130ms ease;
 
-  > :is(i, app-icon) { flex: none; }
-  > span {
+  button, .terminal-status, .terminal-model {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-width: 0;
-    overflow: hidden;
+    height: 22px;
+    gap: 5px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 5px;
     background: transparent;
-    text-overflow: ellipsis;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+
+    > :is(i, app-icon) { flex: none; }
+    > span {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
+
+  button {
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+
+    &:is(:hover, :focus-visible, [aria-expanded='true'], .active) {
+      color: var(--text);
+      background: var(--surface-2);
+    }
+    &:focus-visible {
+      outline: 1px solid var(--accent);
+      outline-offset: -1px;
+    }
+    &.active { color: var(--accent); }
+  }
+
+  .session-name {
+    max-width: min(32%, 320px);
+    color: var(--text);
+    font-weight: 620;
+    app-icon { color: var(--accent); }
+  }
+
+  .terminal-status {
+    height: 19px;
+    max-width: 100%;
+    font-weight: 580;
+  }
+
+  .more-actions { width: 26px; }
 }
 
-.terminal-status,
+// Split panes already have a named tab and a maximize action in their own header.
+.session-bar.in-pane {
+  height: 26px;
+  padding-inline: 4px;
+  gap: 4px;
+  .model-slot { min-width: 0; max-width: 44%; }
+  .session-actions { gap: 1px; }
+}
+
+.status-slot {
+  display: flex;
+  flex: none;
+  max-width: 46%;
+}
+
+.auto-confirm {
+  flex: none;
+  white-space: nowrap;
+  font: 650 var(--ui-text-10)/1 var(--mono);
+  color: var(--color-warning);
+}
+
+.model-slot {
+  min-width: 76px;
+  max-width: min(32%, 320px);
+  gap: 5px;
+  &::before {
+    content: '';
+    height: 12px;
+    border-inline-start: 1px solid var(--border-strong);
+  }
+  app-icon { color: var(--text-muted); }
+}
+
+.session-actions {
+  flex: none;
+  margin-inline-start: auto;
+  gap: 2px;
+}
+
+.session-bar .terminal-status,
 .menu-status {
   &[data-tone='progress'] {
     color: var(--accent);
@@ -181,8 +163,8 @@
   50% { opacity: 0.45; }
 }
 
-.confirm-completion {
-  border-color: color-mix(in srgb, var(--color-success) 38%, transparent);
+.session-bar .confirm-completion {
+  border: 1px solid color-mix(in srgb, var(--color-success) 38%, transparent);
   color: var(--color-success);
   background: color-mix(in srgb, var(--color-success) 14%, transparent);
   font-weight: 620;
@@ -190,34 +172,6 @@
   &:is(:hover, :focus-visible) {
     border-color: color-mix(in srgb, var(--color-success) 64%, transparent);
     background: color-mix(in srgb, var(--color-success) 22%, transparent);
-  }
-}
-
-.terminal-model,
-.confirm-completion {
-  &:focus-visible {
-    outline: 1px solid var(--accent);
-    outline-offset: -2px;
-  }
-}
-
-.terminal-model {
-  &:is(button):is(:hover, :focus-visible) {
-    border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
-    color: var(--text);
-    background: color-mix(in oklab, var(--surface-raised) 86%, transparent);
-  }
-}
-
-.terminal-model {
-  justify-content: space-between;
-
-  .model-icon { display: none !important; }
-
-  &.model-readout {
-    border-color: transparent;
-    background: transparent;
-    color: var(--text-secondary);
   }
 }
 
@@ -264,7 +218,10 @@
 }
 
 .menu-auto {
-  margin: 2px 6px;
+  margin: 2px 6px 6px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--color-warning);
   font-size: var(--ui-text-11);
 }
@@ -309,83 +266,53 @@
   background: var(--border);
 }
 
-.terminal-session-menu > :is(.compact-model, .compact-completion) { display: none; }
+.terminal-session-menu > .compact-model { display: none; }
 
-@container active-terminal-tab (max-width: 440px) {
-  .model-slot {
-    max-width: clamp(32px, calc(100cqi - 215px), 144px);
+@container terminal-session (max-width: 760px) {
+  .session-actions button {
+    width: 26px;
+    > span { display: none; }
   }
 }
 
-@container active-terminal-tab (max-width: 350px) {
-  .quick-focus-btn { display: none; }
+@container terminal-session (max-width: 510px) {
+  .session-bar { gap: 3px; padding-inline: 3px; }
+  .session-bar .session-name { max-width: 48%; }
+  .session-bar:not(.in-pane) .session-actions :is(.account-action, .handoff-action) { display: none; }
+  .model-slot { gap: 2px; }
 }
 
-@container active-terminal-tab (max-width: 280px) {
-  :host { --model-width: 28px; }
-
-  .model-slot {
-    max-width: 28px;
-    padding-inline-start: 3px;
-  }
-
-  .terminal-model {
-    justify-content: center;
-    padding: 0;
-
-    .model-icon { display: inline-flex !important; }
-    > span,
-    .model-chevron { display: none !important; }
-  }
-
-  .model-slot:has(.model-readout) { display: none; }
-  .terminal-session-menu > .model-info { display: flex; }
+@container terminal-session (max-width: 410px) {
+  .in-pane .session-actions :is(.account-action, .handoff-action) { display: none; }
 }
 
-@container active-terminal-tab (max-width: 180px) {
-  :host {
-    --status-width: 24px;
-    gap: 0;
-    padding: 0;
+@container terminal-session (max-width: 390px) {
+  .session-bar:not(.in-pane) .model-slot {
+    flex: none;
+    min-width: 0;
+    &:has(.model-readout) { display: none; }
+    button.terminal-model {
+      width: 26px;
+      padding-inline: 0;
+      > span { display: none; }
+      .model-chevron { display: none !important; }
+    }
   }
-  .terminal-status {
-    padding: 0;
-  }
-  .terminal-status > span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .model-slot,
-  .quick-focus-btn { display: none; }
   .terminal-session-menu > .compact-model { display: flex; }
 }
 
-@container active-terminal-tab (max-width: 110px) {
-  :host {
-    // The popover still renders from this host when its quick actions are in the tab menu.
-    position: absolute;
-    height: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  .status-slot,
-  .quick-focus-btn { display: none; }
-  .terminal-session-menu > .compact-completion {
-    display: flex;
-    color: var(--color-success);
+@container terminal-session (max-width: 310px) {
+  .session-bar:not(.in-pane) :is(.quick-focus-btn, .model-slot) { display: none; }
+  .session-bar.in-pane .model-slot {
+    min-width: 0;
+    button.terminal-model { padding-inline: 3px; gap: 3px; }
   }
 }
 
-@container terminal-tabs (max-width: 560px) {
-  :host(.menu-only) .terminal-session-menu > .compact-model { display: flex; }
-}
-
-@container terminal-tabs (max-width: 440px) {
-  :host(.menu-only) .terminal-session-menu > .compact-completion { display: flex; }
+@media (pointer: coarse) {
+  .session-bar, .session-bar.in-pane {
+    height: 33px;
+    button, button.terminal-status { height: 30px; }
+    .session-actions button, .model-slot button.terminal-model { min-width: 32px; }
+  }
 }

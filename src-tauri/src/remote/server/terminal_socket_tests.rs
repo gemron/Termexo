@@ -36,7 +36,10 @@ async fn sealed_viewer_receives_the_selected_output_and_all_exits() {
         .local_addr()
         .unwrap()
         .port();
-    remote.start_service(local, port, false).await.unwrap();
+    remote
+        .start_service(local, port, false, vec![])
+        .await
+        .unwrap();
     let mut roots = rustls::RootCertStore::empty();
     roots
         .add(CertificateDer::from_pem_file(root.join("remote/cert.pem")).unwrap())

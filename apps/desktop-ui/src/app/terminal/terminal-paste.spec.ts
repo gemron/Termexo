@@ -445,6 +445,75 @@ describe('terminal clipboard interactions', () => {
     await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
   });
 
+  const copyKey = (options: KeyboardEventInit = {}) =>
+    handlers.terminal.textarea!.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'c', code: 'KeyC', keyCode: 67, ctrlKey: true, bubbles: true, cancelable: true, ...options,
+    }));
+
+  async function selectOutput() {
+    await new Promise<void>(done => handlers.terminal.write('before text after', done));
+    handlers.terminal.select(7, 0, 4);
+    expect(handlers.terminal.getSelection()).toBe('text');
+  }
+
+  it.each([
+    { agentType: 'claude', key: {} },
+    { agentType: 'codex', key: { key: 'C', shiftKey: true } },
+    { agentType: 'shell', key: { key: '\x03' } },
+    { agentType: 'opencode', key: { metaKey: true, ctrlKey: false } },
+  ] as const)('copies the xterm selection once without interrupting $agentType', async ({agentType, key}) => {
+    openPanel({ ...session, agentType });
+    await selectOutput();
+    expect(copyKey(key)).toBe(false);
+    await vi.waitFor(() => expect(handlers.terminal.hasSelection()).toBe(false));
+    expect(copyKey({ ...key, repeat: true })).toBe(false);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('text');
+    expect(write).not.toHaveBeenCalled();
+    copyKey();
+    expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ agentType }), '\x03');
+  });
+
+  it('leaves Ctrl+C to the running program when xterm has no selection', () => {
+    copyKey();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, '\x03');
+  });
+
+  it('keeps the selection on a clipboard error and never sends an interrupt', async () => {
+    const notice = vi.fn();
+    fixture.componentInstance.interactionFailed.subscribe(notice);
+    writeText.mockRejectedValueOnce(new Error('busy'));
+    await selectOutput();
+    copyKey();
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledOnce());
+    expect(handlers.terminal.getSelection()).toBe('text');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('does not clear a newer selection while the clipboard write is pending', async () => {
+    let done!: () => void;
+    writeText.mockReturnValueOnce(new Promise<void>(resolve => { done = resolve; }));
+    await selectOutput();
+    copyKey();
+    handlers.terminal.select(0, 0, 6);
+    done();
+    await fixture.whenStable();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('text');
+    expect(handlers.terminal.getSelection()).toBe('before');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('uses the viewer clipboard on a remote connection', async () => {
+    openRemoteTerminal();
+    const localCopy = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { userAgent: 'Test', clipboard: { writeText: localCopy } });
+    await selectOutput();
+    copyKey();
+    await vi.waitFor(() => expect(localCopy).toHaveBeenCalledExactlyOnceWith('text'));
+    expect(writeText).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
   it('ignores key repeats, keyup and empty clipboard contents', async () => {
     handlers.handleCustomKey(
       new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, repeat: true }),

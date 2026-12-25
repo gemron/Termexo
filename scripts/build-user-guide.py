@@ -97,8 +97,8 @@ def build(output, regular_font, bold_font, language="zh"):
     parser.close()
     assert len(parser.stack) == 1, "HTML contains unclosed tags"
     article = next(node for node in walk(parser.root) if node.attrs.get("id") == "guide-content")
-    base = ParagraphStyle("body", fontName="Guide", fontSize=9.6, leading=14 if english else 16,
-                          textColor=colors.HexColor("#273b32"), spaceAfter=6,
+    base = ParagraphStyle("body", fontName="Guide", fontSize=9.6, leading=13.5 if english else 16,
+                          textColor=colors.HexColor("#273b32"), spaceAfter=4 if english else 5,
                           wordWrap=None if english else "CJK", alignment=TA_LEFT)
     styles = {
         "body": base,
@@ -111,7 +111,7 @@ def build(output, regular_font, bold_font, language="zh"):
         "callout": ParagraphStyle("callout", parent=base, backColor=colors.HexColor("#f0f5f2"), borderColor=colors.HexColor("#bfd9cb"), borderWidth=.5, borderPadding=10, spaceBefore=12, spaceAfter=14),
     }
     # Short version entries need less space between headings than the main chapters.
-    styles["version"] = ParagraphStyle("version", parent=styles["h3"], leading=17, spaceBefore=4, spaceAfter=3)
+    styles["version"] = ParagraphStyle("version", parent=styles["h3"], leading=17, spaceBefore=7, spaceAfter=3)
     story = []
 
     def emit(node, section_id=None):

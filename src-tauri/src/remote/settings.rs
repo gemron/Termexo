@@ -137,6 +137,9 @@ pub struct RemoteAccessSettings {
     pub port: u16,
     #[serde(default = "default_tls")]
     pub tls: bool,
+    /// Per-port opt-in, local to this host. No entries in older configurations.
+    #[serde(default)]
+    pub preview_ports: Vec<u16>,
     /// Settings written before relays existed have no `relay` block; the default is switched off.
     #[serde(default)]
     pub relay: RelaySettings,
@@ -149,9 +152,27 @@ impl Default for RemoteAccessSettings {
             bind_address: default_bind_address(),
             port: default_port(),
             tls: default_tls(),
+            preview_ports: Vec::new(),
             relay: RelaySettings::default(),
         }
     }
+}
+
+pub fn normalize_preview_ports(ports: &[u16], listener: u16) -> Result<Vec<u16>, String> {
+    let mut ports = ports.to_vec();
+    ports.sort_unstable();
+    ports.dedup();
+    if ports.len() > 16
+        || ports
+            .iter()
+            .any(|&port| port < MIN_PORT || port == listener)
+    {
+        return Err(
+            "Choose at most 16 development ports (1024–65535) other than the Termexo listener."
+                .into(),
+        );
+    }
+    Ok(ports)
 }
 
 impl RemoteAccessSettings {
@@ -169,6 +190,7 @@ impl RemoteAccessSettings {
             bind_address: self.bind_address.trim().to_string(),
             port: self.port,
             tls: self.tls,
+            preview_ports: normalize_preview_ports(&self.preview_ports, self.port)?,
             relay: self.relay.normalized()?,
         })
     }
@@ -281,6 +303,7 @@ mod tests {
         .expect("a pre-relay document should deserialize");
 
         assert!(settings.enabled);
+        assert!(settings.preview_ports.is_empty());
         assert_eq!(settings.relay, RelaySettings::default());
     }
 
@@ -291,6 +314,7 @@ mod tests {
             bind_address: LOOPBACK_ADDRESS.into(),
             port: 8443,
             tls: false,
+            preview_ports: vec![3000, 5173],
             relay: RelaySettings {
                 enabled: true,
                 url: "https://relay.example.com".into(),

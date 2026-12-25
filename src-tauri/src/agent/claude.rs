@@ -12,7 +12,10 @@ use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
 
-use super::{AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession, ClaudeLaunchOptions};
+use super::{
+    AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession, ClaudeLaunchOptions,
+    ClaudePermissionMode,
+};
 
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 const SESSION_QUERY_TIMEOUT: Duration = Duration::from_secs(20);
@@ -21,7 +24,6 @@ const SESSION_STATUS: &str = "HISTORICAL";
 const MAX_TITLE_LENGTH: usize = 96;
 const CLAUDE_PATH_ENV: &str = "TERMEXO_CLAUDE_PATH";
 const LEGACY_CLAUDE_PATH_ENV: &str = "AGENTDOCK_CLAUDE_PATH";
-const AUTO_CONFIRM_MODE: &str = "--permission-mode auto";
 const AGENTS_SUBCOMMAND: &str = "agents";
 const RESUME_FLAG: &str = "--resume";
 const STOP_SUBCOMMAND: &str = "stop";
@@ -256,7 +258,12 @@ impl ClaudeCodeAdapter {
             "--mcp-config",
             options.mcp_config_path.as_deref(),
         );
-        append_auto_confirm_mode(&mut command, options.auto_confirm);
+        append_permission_mode(
+            &mut command,
+            options
+                .permission_mode
+                .or(options.auto_confirm.then_some(ClaudePermissionMode::Auto)),
+        );
         if let Some(session_id) = options
             .session_id
             .as_deref()
@@ -564,10 +571,10 @@ fn append_option(command: &mut String, flag: &str, value: Option<&str>) {
     }
 }
 
-fn append_auto_confirm_mode(command: &mut String, enabled: bool) {
-    if enabled {
+fn append_permission_mode(command: &mut String, mode: Option<ClaudePermissionMode>) {
+    if let Some(mode) = mode {
         command.push(' ');
-        command.push_str(AUTO_CONFIRM_MODE);
+        command.push_str(mode.argument());
     }
 }
 
@@ -690,6 +697,7 @@ mod tests {
             settings_path: Some("C:\\runtime\\hooks.json".into()),
             mcp_config_path: None,
             auto_confirm: true,
+            permission_mode: None,
             fork_session: false,
             attach_short_id: Some("04cd7760".into()),
         };
@@ -735,14 +743,40 @@ mod tests {
     }
 
     #[test]
+    fn permission_modes_survive_resume_and_handoff_without_mixing_flags() {
+        for (input, expected) in [
+            (serde_json::json!({"autoConfirm":true}), "auto"),
+            (
+                serde_json::json!({"claudePermissionMode":"acceptEdits"}),
+                "acceptEdits",
+            ),
+            (serde_json::json!({"permissionMode":"dontAsk"}), "dontAsk"),
+        ] {
+            let mut options: ClaudeLaunchOptions = serde_json::from_value(input).unwrap();
+            options.session_id = Some("session".into());
+            options.initial_prompt = Some("continue".into());
+            let spec = ClaudeCodeAdapter::new()
+                .build_launch_command_with_executable(Path::new("/usr/local/bin/claude"), &options);
+            let base = spec.base_command.unwrap();
+            assert!(
+                base.contains(&format!(" --permission-mode {expected} ")),
+                "{base}"
+            );
+            assert_eq!(spec.command.matches("--permission-mode").count(), 1);
+            assert!(!spec.command.contains("--dangerously-skip-permissions"));
+            assert!(spec.command.ends_with(" -- 'continue'"));
+        }
+    }
+
+    #[test]
     fn uses_claudes_auto_permission_mode_for_auto_confirm() {
         let mut command = "claude".to_owned();
-        append_auto_confirm_mode(&mut command, true);
+        append_permission_mode(&mut command, Some(ClaudePermissionMode::Auto));
 
         assert_eq!(command, "claude --permission-mode auto");
 
         let mut disabled = "claude".to_owned();
-        append_auto_confirm_mode(&mut disabled, false);
+        append_permission_mode(&mut disabled, None);
         assert_eq!(disabled, "claude");
     }
 
@@ -803,6 +837,7 @@ mod tests {
                 settings_path: None,
                 mcp_config_path: None,
                 auto_confirm: true,
+                permission_mode: None,
                 fork_session: false,
                 attach_short_id: None,
             },

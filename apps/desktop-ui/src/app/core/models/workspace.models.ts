@@ -110,6 +110,9 @@ export interface CommonAction {
   terminalId?: string;
 }
 
+/** Legacy Auto stays in autoConfirm. A one-shot bypass is never a saved mode. */
+export type ClaudePermissionMode = 'acceptEdits' | 'dontAsk';
+
 export interface TerminalSession {
   commonActionId?: string;
   tabPinned?: boolean;
@@ -130,6 +133,7 @@ export interface TerminalSession {
   mcpProfileId?: string;
   accountProfileId?: string;
   autoConfirm?: boolean;
+  claudePermissionMode?: ClaudePermissionMode;
   runtimeRevision?: number;
 }
 
@@ -165,6 +169,7 @@ export interface CreateTerminalInput {
   mcpProfileId?: string;
   accountProfileId?: string;
   autoConfirm?: boolean;
+  claudePermissionMode?: ClaudePermissionMode;
 }
 
 /**

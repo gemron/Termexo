@@ -35,7 +35,10 @@ async fn headless_reply_socket_cannot_invoke_workbench_commands_and_loses_access
         .local_addr()
         .unwrap()
         .port();
-    remote.start_service(local, port, false).await.unwrap();
+    remote
+        .start_service(local, port, false, vec![])
+        .await
+        .unwrap();
     // A loopback listener cannot be advertised in real mail. Issue a test
     // capability directly for this synthetic PTY and trust only its host.
     assert!(remote.mail_origin().await.is_none());

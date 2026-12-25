@@ -4,7 +4,7 @@ import { TerminalPromptCapture } from '../models/prompt-assets';
 import { TerminalSession } from '../models/workspace.models';
 import { invoke, listen, UnlistenFn } from './backend-bridge';
 import { RemoteConnectionService } from './remote-connection.service';
-import { hasBackend, runtimeClientId, runtimeMode } from './tauri-runtime';
+import { hasBackend, runtimeClientId, runtimeMode, workbenchWindowId } from './tauri-runtime';
 
 interface TerminalOutputEvent {
   terminalId: string;
@@ -504,6 +504,18 @@ export class TerminalGatewayService {
     return operation;
   }
 
+  // Existing panes must never start (or resurrect) a PTY, including after a reconnect.
+  // A task explicitly launched from this window can still create its own new terminal.
+  private readonly newPaneTerminals = new Set<string>();
+
+  allowNewPaneTerminal(terminalId: string): void {
+    this.newPaneTerminals.add(terminalId);
+  }
+
+  isPaneAttachment(terminalId: string): boolean {
+    return !!workbenchWindowId() && !this.newPaneTerminals.has(terminalId);
+  }
+
   private async startRuntime(
     session: TerminalSession,
     cols: number,
@@ -533,9 +545,11 @@ export class TerminalGatewayService {
 
     if (hasBackend()) {
       const connection = this.connections.get(session.id);
-      const result = this.remoteConnection.readOnly()
+      const attachOnly = this.remoteConnection.readOnly() || this.isPaneAttachment(session.id);
+      const result = attachOnly
         ? await invoke<TerminalStartResult>('attach_terminal', { terminalId: session.id })
         : await invoke<TerminalStartResult>('create_terminal', { request });
+      this.newPaneTerminals.delete(session.id);
       const runtimeRevision = result?.runtimeRevision ?? request.runtimeRevision;
       if (
         connection &&
@@ -571,13 +585,13 @@ export class TerminalGatewayService {
     return { attached: false, runtimeRevision: request.runtimeRevision, cols, rows };
   }
 
-  async write(session: TerminalSession, data: string): Promise<void> {
+  async write(session: TerminalSession, data: string, options?: { guardRuntimeRevision?: boolean }): Promise<void> {
     if (this.remoteConnection.readOnly()) return;
     if (hasBackend()) {
       const previous = this.bulkWrites.get(session.id);
       const runtimeRevision = session.runtimeRevision ?? 0;
       const pending = previous?.revision === runtimeRevision ? previous.promise : undefined;
-      if (pending || (data.length >= 4096 && runtimeMode() === 'desktop')) {
+      if (pending || ((options?.guardRuntimeRevision || data.length >= 4096) && runtimeMode() === 'desktop')) {
         const terminalId = session.id;
         // A paste is a single PTY write, even for multi-megabyte clipboard contents. Keys
         // pressed afterwards must not race it or reach a different launch after a restart.

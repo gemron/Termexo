@@ -3,6 +3,7 @@ import { Component, computed, inject, input } from '@angular/core';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
   UpdateService,
+  type UpdateChannel,
   type UpdateSourcePreference,
 } from '../core/services/update.service';
 import { renderMarkdown } from '../preview/markdown-preview';
@@ -29,6 +30,11 @@ export class AppUpdatePanelComponent {
   protected async check(): Promise<void> {
     // The service exposes the error next to the button that initiated the check.
     await this.updates.check().catch(() => undefined);
+  }
+
+  protected selectChannel(channel: UpdateChannel): void {
+    this.updates.setChannel(channel);
+    void this.check();
   }
 
   protected setSource(event: Event): void {

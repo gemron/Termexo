@@ -28,6 +28,7 @@ describe('terminal view attachment', () => {
     connect: vi.fn(),
     onResized: vi.fn(),
     start: vi.fn(),
+    isPaneAttachment: vi.fn(),
     replayInitial: vi.fn(),
     setVisible: vi.fn(),
     redraw: vi.fn(),
@@ -282,6 +283,27 @@ describe('terminal view attachment', () => {
     expect(handlers.connectionNotice()).toBeNull();
     expect(statuses).not.toHaveBeenCalled();
     expect(gateway.start).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a secondary desktop attachment failure and retry local to that pane', async () => {
+    const original = window.location.href;
+    window.history.replaceState(null, '', '#pane=0123456789abcdef0123456789abcdef');
+    try {
+      const statuses = vi.fn();
+      fixture.componentInstance.statusChanged.subscribe(statuses);
+      gateway.isPaneAttachment.mockReturnValue(true);
+      gateway.start.mockRejectedValueOnce(new Error('Session closed'));
+      await handlers.initializeRuntime();
+      expect(handlers.connectionNotice()).toContain('Session closed');
+      expect(gateway.replayInitial).not.toHaveBeenCalled();
+      await handlers.initializeRuntime();
+      expect(handlers.runtimeReady).toBe(true);
+      expect(handlers.connectionNotice()).toBeNull();
+      expect(gateway.replayInitial).toHaveBeenCalledOnce();
+      expect(statuses).not.toHaveBeenCalled();
+    } finally {
+      window.history.replaceState(null, '', original);
+    }
   });
 
   it('reports a genuine desktop launch failure as FAILED', async () => {

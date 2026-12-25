@@ -1,3 +1,4 @@
+import { parseReleaseVersion } from './release-version.js';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -57,7 +58,7 @@ export function prepareLinuxApplication({
     throw new Error(
       `Unsupported Linux architecture: ${arch}. The npm payload supports Linux x64 and ARM64; build other architectures from source.`,
     );
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Termexo package version');
+  if (!parseReleaseVersion(version)) throw new Error('Invalid Termexo package version');
   const archive = archivePath ?? join(vendorRoot, `linux-${arch}`, 'Termexo.tar.gz');
   const digest = createHash('sha256').update(readFileSync(archive)).digest('hex');
   const destination = join(cacheRoot, `${version}-linux-${arch}-${digest.slice(0, 16)}`);

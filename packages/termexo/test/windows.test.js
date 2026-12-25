@@ -21,6 +21,7 @@ test('the Windows npm launcher copies the full payload outside the package and r
 
   const first = prepareWindowsApplication(options);
   assert.equal(dirname(dirname(first)), options.cacheRoot);
+  assert.notEqual(prepareWindowsApplication({ ...options, version: '0.20.1-beta.2' }), first);
   assert.equal(prepareWindowsApplication(options), first);
   assert.deepEqual(readdirSync(dirname(first)).sort(), [...WINDOWS_PAYLOAD_FILES].sort());
 

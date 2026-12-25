@@ -10,6 +10,10 @@
   min-height: 0;
   min-width: 0;
   border-inline-end: 1px solid var(--border);
+  &.right {
+    border-inline-end: none;
+    border-inline-start: 1px solid var(--border);
+  }
 }
 .panel {
   container: project-tree / inline-size;
@@ -129,6 +133,28 @@ app-icon {
 .pin[aria-pressed='true'] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.dock-choices {
+  display: flex;
+  align-items: center;
+  margin-inline: 3px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  .action {
+    display: flex;
+    gap: 4px;
+    width: auto;
+    padding-inline: 6px;
+    color: var(--text-secondary);
+    font-size: var(--ui-text-11);
+    white-space: nowrap;
+    &:hover,
+    &:focus-visible {
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+  }
 }
 .action:hover:not(:disabled),
 .action:focus-visible {
@@ -295,11 +321,16 @@ small {
   text-decoration: underline;
 }
 @media (hover: hover) {
-  .row:not(:hover):not(:focus-within) .copy:not(.copied) {
+  .row:not(:hover):not(:focus-within) :is(.copy:not(.copied), .more) {
     position: absolute;
     right: 0;
     opacity: 0;
     pointer-events: none;
+  }
+}
+@media (hover: none) {
+  .row .copy:not(.copied) {
+    display: none;
   }
 }
 @container project-tree (max-width: 236px) {

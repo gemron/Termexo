@@ -732,7 +732,15 @@ pub fn capture_hook_event_from_cli() -> Result<(), HookError> {
         argument_value(&arguments, TERMINAL_ID_FLAG).ok_or(HookError::InvalidArguments)?;
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
-    let payload = serde_json::from_str(&input).unwrap_or_else(|_| json!({ "raw": input }));
+    let mut payload = serde_json::from_str(&input).unwrap_or_else(|_| json!({ "raw": input }));
+    if let (Some(fields), Some(revision)) = (
+        payload.as_object_mut(),
+        env::var("TERMEXO_CLAUDE_RUNTIME_REVISION")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok()),
+    ) {
+        fields.insert("runtime_revision".into(), revision.into());
+    }
     append_stored_event(&event_file, terminal_id, "claude", payload)
 }
 
@@ -1370,6 +1378,24 @@ fn map_hook_event(stored: StoredHookEvent) -> AgentEvent {
         _ => "agent.event",
     };
 
+    let mut detail = compact_detail(&stored.payload);
+    // Subagents can have different permission policies. Never display one as the main session.
+    if stored
+        .payload
+        .get("agent_id")
+        .and_then(Value::as_str)
+        .is_none()
+    {
+        if let Some(
+            mode @ ("default" | "plan" | "auto" | "acceptEdits" | "dontAsk" | "bypassPermissions"),
+        ) = stored
+            .payload
+            .get("permission_mode")
+            .and_then(Value::as_str)
+        {
+            detail["permission_mode"] = mode.into();
+        }
+    }
     AgentEvent {
         event_key: stored.event_key,
         agent_type: "claude".into(),
@@ -1380,7 +1406,7 @@ fn map_hook_event(stored: StoredHookEvent) -> AgentEvent {
             .map(str::to_owned),
         terminal_id: stored.terminal_id,
         event_type: event_type.into(),
-        detail: compact_detail(&stored.payload),
+        detail,
         created_at: stored.received_at,
     }
 }
@@ -2087,6 +2113,30 @@ mod tests {
             Some("695ab811-bf24-4f10-93c4-3a0b5a266478")
         );
         assert_eq!(idle, "agent.notification");
+    }
+
+    #[test]
+    fn keeps_only_the_main_claude_session_permission_mode() {
+        for (agent, mode, expected) in [
+            (None, "auto", Some("auto")),
+            (None, "default", Some("default")),
+            (Some("child"), "bypassPermissions", None),
+            (None, "other", None),
+        ] {
+            let event = map_hook_event(stored_event(
+                None,
+                json!({
+                    "hook_event_name":"PreToolUse","runtime_revision":3,"agent_id":agent,
+                    "permission_mode":mode, "tool_input":{"command":"private"}
+                }),
+            ));
+            assert_eq!(
+                event.detail.get("permission_mode").and_then(Value::as_str),
+                expected
+            );
+            assert_eq!(event.detail["runtime_revision"], 3);
+            assert!(event.detail.get("tool_input").is_none());
+        }
     }
 
     #[test]

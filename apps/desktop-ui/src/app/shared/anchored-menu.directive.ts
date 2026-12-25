@@ -22,6 +22,7 @@ import {
 export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
   readonly appAnchoredMenu = input.required<HTMLElement>();
   readonly appAnchoredMenuAlign = input<'start' | 'end'>('end');
+  readonly appAnchoredMenuPoint = input<{ x: number; y: number }>();
   readonly dismissed = output<void>();
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly document = this.element.ownerDocument;
@@ -67,7 +68,10 @@ export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
     const viewport = this.document.documentElement;
     const width = viewport.clientWidth || window.innerWidth;
     const height = viewport.clientHeight || window.innerHeight;
-    const anchor = this.appAnchoredMenu().getBoundingClientRect();
+    const point = this.appAnchoredMenuPoint();
+    const anchor = point
+      ? { left: point.x, right: point.x, top: point.y, bottom: point.y, width: 0, height: 0 }
+      : this.appAnchoredMenu().getBoundingClientRect();
     // Without a visible anchor the previous layout has no meaning — drop the menu so it
     // can't keep showing over a region unrelated to the trigger. A zero-sized rect means the
     // anchor hasn't been laid out yet (jsdom, freshly inserted) so we leave the dismissal to
@@ -104,7 +108,7 @@ export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
 
   protected onOutsidePointer(event: PointerEvent): void {
     const target = event.target as Node | null;
-    if (target && !this.element.contains(target) && !this.appAnchoredMenu().contains(target)) {
+    if (target && !this.element.contains(target) && (this.appAnchoredMenuPoint() || !this.appAnchoredMenu().contains(target))) {
       this.dismissed.emit();
     }
   }

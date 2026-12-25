@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseReleaseVersion } from '../lib/release-version.js';
 import { LINUX_TARGETS, linuxPayloadComplete } from '../lib/linux.js';
 
 assert.equal(process.platform, 'linux', 'Stage Linux payloads on Linux.');
@@ -44,7 +45,22 @@ try {
   mkdirSync(output, { recursive: true });
   const archiveName = `Termexo_${pkg.version}_linux_${arch}.tar.gz`;
   execFileSync('tar', ['-czf', join(output, archiveName), '-C', temporary, 'usr']);
-  copyFileSync(deb, join(output, debName));
+  const release = parseReleaseVersion(pkg.version);
+  assert.ok(release, 'Invalid package version');
+  const destination = join(output, debName);
+  if (release.beta) {
+    // Debian orders "-beta.N" after the final release. Use "~" inside the package only.
+    const debVersion = `${release.core}~beta.${release.beta}`;
+    const root = join(temporary, 'debian');
+    execFileSync('dpkg-deb', ['--raw-extract', deb, root]);
+    const control = join(root, 'DEBIAN/control');
+    writeFileSync(control, readFileSync(control, 'utf8').replace(/^Version: .*$/m, `Version: ${debVersion}`));
+    execFileSync('dpkg-deb', ['--build', '--root-owner-group', root, destination]);
+    assert.equal(execFileSync('dpkg-deb', ['--field', destination, 'Version'], { encoding: 'utf8' }).trim(), debVersion);
+    execFileSync('dpkg', ['--compare-versions', debVersion, 'lt', release.core]);
+  } else {
+    copyFileSync(deb, destination);
+  }
   const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
   const files = [debName, archiveName].map((name) => ({
     name,

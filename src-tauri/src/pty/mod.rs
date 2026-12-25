@@ -2,6 +2,8 @@ pub mod backend;
 mod clipboard_image;
 mod colour_query;
 pub(crate) mod mail;
+#[cfg(windows)]
+mod startup_cursor;
 #[cfg(unix)]
 mod unix_lifecycle;
 #[cfg(windows)]
@@ -126,7 +128,10 @@ pub enum ScrollbackRequest {
         #[serde(default, rename = "includeScrollback")]
         include_scrollback: bool,
     },
-    Resume { stream: String, sequence: u64 },
+    Resume {
+        stream: String,
+        sequence: u64,
+    },
     History,
 }
 
@@ -1418,6 +1423,13 @@ struct TerminalReader {
 }
 
 impl TerminalReader {
+    fn reply(&self, bytes: &[u8]) {
+        let mut writer = lock_recovering(&self.writer);
+        if let Err(error) = writer.write_all(bytes).and_then(|()| writer.flush()) {
+            tracing::warn!(terminal_id = %self.terminal_id, %error, "could not answer a terminal query");
+        }
+    }
+
     /// Answers the colour queries in a chunk and returns what is left for the viewers.
     fn answer_colour_queries(&self, responder: &mut ColourQueryResponder, chunk: &[u8]) -> Vec<u8> {
         let palette = lock_recovering(&self.palettes)
@@ -1425,13 +1437,7 @@ impl TerminalReader {
             .copied();
         let answered = responder.answer(chunk, palette);
         if !answered.replies.is_empty() {
-            let mut writer = lock_recovering(&self.writer);
-            if let Err(error) = writer
-                .write_all(&answered.replies)
-                .and_then(|()| writer.flush())
-            {
-                tracing::warn!(terminal_id = %self.terminal_id, %error, "could not answer a colour query");
-            }
+            self.reply(&answered.replies);
         }
         answered.display
     }
@@ -1451,11 +1457,15 @@ fn spawn_reader(terminal: TerminalReader, mut reader: Box<dyn Read + Send>) {
         let mut buffer = [0_u8; 8 * 1024];
         let mut reassembler = Utf8Reassembler::default();
         let mut colour_queries = ColourQueryResponder::default();
+        #[cfg(windows)]
+        let mut startup = startup_cursor::StartupCursor::default();
         loop {
             match reader.read(&mut buffer) {
                 Ok(0) => break,
                 Ok(bytes_read) => {
                     let chunk = reassembler.accept(&buffer[..bytes_read]);
+                    #[cfg(windows)]
+                    let chunk = startup.accept(chunk, |reply| terminal.reply(reply));
                     let chunk = terminal.answer_colour_queries(&mut colour_queries, &chunk);
                     if chunk.is_empty() {
                         // The read held only the start of a character or of a colour query, which

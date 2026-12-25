@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { detectTerminalLinks, locateTerminalLinks, readLogicalLine, TerminalCell } from './terminal-links';
+import {
+  detectTerminalLinks,
+  locateTerminalLinks,
+  readLogicalLine,
+  terminalPreviewLinks,
+  TerminalCell,
+} from './terminal-links';
 
 describe('detectTerminalLinks', () => {
   it('finds an address and hands over exactly what it covers', () => {
@@ -12,6 +18,49 @@ describe('detectTerminalLinks', () => {
       start: 4,
       end: 29,
     });
+  });
+
+  it('recognizes bare development addresses without taking over file positions or unrelated hosts', () => {
+    const output =
+      'Local: localhost:5173/orders?limit=37, 127.0.0.1:3000 [::1]:4500. src/main.ts:42:7';
+    const found = detectTerminalLinks(output);
+    expect(found.map((item) => item.text)).toEqual([
+      'localhost:5173/orders?limit=37',
+      '127.0.0.1:3000',
+      '[::1]:4500',
+      'src/main.ts',
+    ]);
+    expect(found.at(-1)).toMatchObject({ kind: 'path', line: 42, column: 7 });
+    for (const item of found.slice(0, 3))
+      expect(output.slice(item.start, item.end)).toBe(item.text);
+    for (const other of [
+      'ws://localhost:3000',
+      'sub.localhost:3000',
+      './localhost:5173',
+      'a@localhost:3000',
+      'localhost:3000.org',
+    ]) {
+      expect(detectTerminalLinks(other).some((item) => item.kind === 'url')).toBe(false);
+    }
+  });
+
+  it('reads a line in the current directory from Select-String and stack traces', () => {
+    const output = 'check.mjs:23: mar[...] at (订单.test.ts:10:4), README.md:5';
+    const found = detectTerminalLinks(output);
+    expect(found.map(({ text, line, column }) => [text, line, column])).toEqual([
+      ['check.mjs', 23, 1],
+      ['订单.test.ts', 10, 4],
+      ['README.md', 5, 1],
+    ]);
+    expect(found.map(({ start, end }) => output.slice(start, end))).toEqual([
+      'check.mjs:23',
+      '订单.test.ts:10:4',
+      'README.md:5',
+    ]);
+    expect(
+      detectTerminalLinks('README.md example.com:443 a@file.rs:3 127.0.0.2:80 x.ts:3ms'),
+    ).toEqual([]);
+    expect(detectTerminalLinks('src/test.ts:4:5 https://example.org/test.ts:5')).toHaveLength(2);
   });
 
   it('leaves the punctuation that ended the sentence out of the address', () => {
@@ -31,17 +80,21 @@ describe('detectTerminalLinks', () => {
     expect(output.slice(link.start, link.end)).toBe(path);
 
     expect(detectTerminalLinks(`已打包(${path})，包含资源`)[0].text).toBe(path.slice(1));
-    expect(detectTerminalLinks('文档 https://termexo.com/使用说明，可在浏览器打开')[0].text)
-      .toBe('https://termexo.com/使用说明');
-    expect(detectTerminalLinks('文档 [https://[::1]/使用说明]详见这里')[0].text)
-      .toBe('https://[::1]/使用说明');
+    expect(detectTerminalLinks('文档 https://termexo.com/使用说明，可在浏览器打开')[0].text).toBe(
+      'https://termexo.com/使用说明',
+    );
+    expect(detectTerminalLinks('文档 [https://[::1]/使用说明]详见这里')[0].text).toBe(
+      'https://[::1]/使用说明',
+    );
   });
 
   it('keeps balanced brackets within targets and punctuation within quoted paths', () => {
-    expect(detectTerminalLinks('查看 (D:/工程(内部)/发版（最终版）.jar)已就绪')[0].text)
-      .toBe('D:/工程(内部)/发版（最终版）.jar');
-    expect(detectTerminalLinks('打开 `D:/输出目录/开发版，含资源.jar`')[0].text)
-      .toBe('D:/输出目录/开发版，含资源.jar');
+    expect(detectTerminalLinks('查看 (D:/工程(内部)/发版（最终版）.jar)已就绪')[0].text).toBe(
+      'D:/工程(内部)/发版（最终版）.jar',
+    );
+    expect(detectTerminalLinks('打开 `D:/输出目录/开发版，含资源.jar`')[0].text).toBe(
+      'D:/输出目录/开发版，含资源.jar',
+    );
   });
 
   it('ignores a scheme a browser should not be handed', () => {
@@ -142,15 +195,42 @@ describe('locateTerminalLinks', () => {
     return rows.map((text, index) => readLogicalLine([{ row: index + 1, cells: cells(text) }]));
   }
 
+  it('lists a bounded snapshot with recent links first, distinct code lines and no URL credentials', () => {
+    const result = terminalPreviewLinks(
+      lines(
+        'src/main.ts:5',
+        'localhost:5173',
+        'src/main.ts:7',
+        'http://user:secret@localhost:5173',
+        'localhost:5173',
+      ),
+      80,
+    );
+    expect(result.map((item) => [item.link.text, item.link.line])).toEqual([
+      ['localhost:5173', undefined],
+      ['src/main.ts', 7],
+      ['src/main.ts', 5],
+    ]);
+    expect(
+      terminalPreviewLinks(lines(...Array.from({ length: 40 }, (_, i) => 'src/' + i + '.ts')), 80),
+    ).toHaveLength(24);
+    expect(
+      terminalPreviewLinks(lines('Project: D:/sample', 'ai feature/checkout > localhost:5'), 80, {
+        branch: 'feature/checkout',
+        directory: 'D:/sample',
+      }),
+    ).toEqual([]);
+  });
+
   it('opens both complete installer paths when a continuation shares a row with the next link', () => {
-    const prefix = 'D:/devlop/Termexo/src-tauri/target/windows-local-20261206-200002/release/bundle/';
+    const prefix =
+      'D:/devlop/Termexo/src-tauri/target/windows-local-20261206-200002/release/bundle/';
     const exe = 'nsis/Termexo_0.21.3_x64-setup.exe';
     const msi = 'Termexo_0.21.3_x64_en-US.msi';
-    const [first, second] = locateTerminalLinks(lines(
-      `Windows x64 EXE (/${prefix}`,
-      `${exe}) · MSI (/${prefix}msi/`,
-      `${msi})`,
-    ), 150);
+    const [first, second] = locateTerminalLinks(
+      lines(`Windows x64 EXE (/${prefix}`, `${exe}) · MSI (/${prefix}msi/`, `${msi})`),
+      150,
+    );
     expect(first.link.text).toBe(prefix + exe);
     expect(first.fallback?.text).toBe(prefix);
     expect(first.range).toEqual({ start: { y: 1, x: 18 }, end: { y: 2, x: exe.length } });
@@ -168,7 +248,10 @@ describe('locateTerminalLinks', () => {
 
   it('ends a wrapped path before the closing bracket and attached prose', () => {
     const file = '发版（最终版）.jar';
-    const [match] = locateTerminalLinks(lines('已打包（/D:/output/', `${file}），包含前端资源`), 80);
+    const [match] = locateTerminalLinks(
+      lines('已打包（/D:/output/', `${file}），包含前端资源`),
+      80,
+    );
     expect(match.link.text).toBe('D:/output/' + file);
     expect(match.range.end).toEqual({ y: 2, x: cells(file).length });
   });
@@ -193,7 +276,10 @@ describe('locateTerminalLinks', () => {
     const [joined] = locateTerminalLinks(lines(prefix, 'docs/install?lang=zh'), prefix.length);
     expect(joined.link.text).toBe(prefix + 'docs/install?lang=zh');
     expect(joined.range.end.y).toBe(2);
-    const [standalone] = locateTerminalLinks(lines(prefix, 'Read more in the manual.'), prefix.length);
+    const [standalone] = locateTerminalLinks(
+      lines(prefix, 'Read more in the manual.'),
+      prefix.length,
+    );
     expect(standalone.link.text).toBe(prefix);
   });
 });

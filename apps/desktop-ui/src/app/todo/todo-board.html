@@ -52,7 +52,7 @@
       >
         <app-icon name="download" [size]="14" /> {{ 'taskBoard.export' | t }}
       </button>
-      <button type="button" class="secondary-action" (click)="openCreateProject()">
+      <button type="button" class="secondary-action" [title]="'taskBoard.addProject' | t" (click)="openCreateProject()">
         <app-icon name="folder" [size]="14" /> {{ 'taskBoard.addProject' | t }}
       </button>
       <button

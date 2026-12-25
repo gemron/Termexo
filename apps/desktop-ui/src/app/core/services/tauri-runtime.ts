@@ -72,6 +72,13 @@ export function hasBackend(): boolean {
 
 let clientId: string | undefined;
 
+/** An opaque, per-window channel id. No command, file path or connection credential goes in the URL. */
+export function workbenchWindowId(): string | null {
+  if (typeof window === 'undefined') return null;
+  const id = new URLSearchParams(window.location.hash.slice(1)).get('pane');
+  return id && /^[0-9a-f]{32}$/.test(id) ? id : null;
+}
+
 /**
  * Identifies this page load to the backend.
  *
@@ -79,6 +86,10 @@ let clientId: string | undefined;
  * own echo instead of an external edit that has to be applied again.
  */
 export function runtimeClientId(): string {
+  if (!clientId && isTauriRuntime()) {
+    const id = workbenchWindowId();
+    if (id) clientId = 'pane-' + id;
+  }
   // A desktop-launched server workbench keeps this non-secret id across socket
   // reconnects. The server still verifies the credentials on both connections.
   if (!clientId && remoteRuntimeInfo()?.headless && typeof window !== 'undefined') {

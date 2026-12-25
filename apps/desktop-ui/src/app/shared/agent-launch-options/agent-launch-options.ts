@@ -23,6 +23,7 @@ interface AgentLaunchOption {
 }
 
 interface AgentLaunchGroup {
+  readonly kind: 'agents' | 'terminal';
   readonly title: string;
   readonly options: AgentLaunchOption[];
 }
@@ -31,8 +32,8 @@ interface AgentLaunchGroup {
   selector: 'app-agent-launch-options',
   imports: [IconComponent, TranslatePipe],
   template: `
-    <div class="launch-options" [attr.data-variant]="variant()">
-      @for (group of groups(); track group.title) {
+    <div class="launch-options" [class.compact]="compact()" [attr.data-variant]="variant()">
+      @for (group of groups(); track group.kind) {
         <p class="menu-group">{{ group.title }}</p>
         @for (option of group.options; track option.type) {
           <button
@@ -52,20 +53,20 @@ interface AgentLaunchGroup {
             </div>
           </button>
         }
-      }
-      @if (includePreview()) {
-        <button
-          type="button"
-          [attr.role]="variant() === 'menu' ? 'menuitem' : null"
-          data-action="preview"
-          (click)="previewRequested.emit()"
-        >
-          <span data-tone="slate"><app-icon name="folder" [size]="14" /></span>
-          <div>
-            <strong>{{ 'terminal.openPreview' | t }}</strong
-            ><small>{{ 'terminal.previewHint' | t }}</small>
-          </div>
-        </button>
+        @if (group.kind === 'terminal' && includePreview()) {
+          <button
+            type="button"
+            [attr.role]="variant() === 'menu' ? 'menuitem' : null"
+            data-action="preview"
+            (click)="previewRequested.emit()"
+          >
+            <span data-tone="slate"><app-icon name="folder" [size]="14" /></span>
+            <div>
+              <strong>{{ 'terminal.openPreview' | t }}</strong
+              ><small>{{ 'terminal.previewHint' | t }}</small>
+            </div>
+          </button>
+        }
       }
     </div>
   `,
@@ -171,6 +172,22 @@ interface AgentLaunchGroup {
       border-top: 1px solid var(--border);
       margin-top: 3px;
     }
+
+    .compact {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 4px;
+    }
+
+    .compact > * {
+      grid-column: 1 / -1;
+    }
+
+    .compact > :is([data-agent='shell'], [data-action='preview']) {
+      grid-column: auto;
+      gap: 6px;
+      padding: 6px;
+    }
   `,
 })
 export class AgentLaunchOptionsComponent {
@@ -180,6 +197,7 @@ export class AgentLaunchOptionsComponent {
 
   readonly variant = input<AgentLaunchOptionsVariant>('menu');
   readonly includePreview = input(false);
+  readonly compact = input(false);
   readonly previewRequested = output<void>();
   readonly optionSelected = output<AgentType>();
 
@@ -224,12 +242,14 @@ export class AgentLaunchOptionsComponent {
       })
       .sort((a, b) => Number(b.ready) - Number(a.ready));
 
-    return [
+    const groups: AgentLaunchGroup[] = [
       {
+        kind: 'agents',
         title: this.i18n.t(this.preview ? 'launcher.previewGroup' : 'terminal.groupAgent'),
         options: agents,
       },
       {
+        kind: 'terminal',
         title: this.i18n.t('terminal.groupTerminal'),
         options: [
           {
@@ -242,5 +262,6 @@ export class AgentLaunchOptionsComponent {
         ],
       },
     ];
+    return this.compact() ? groups.reverse() : groups;
   });
 }

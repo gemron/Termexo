@@ -44,18 +44,42 @@
       >
         <app-icon name="refresh" [size]="13" [class.spinning]="refreshing()" />
       </button>
-      @if (canDock()) {
-        @let pinLabel = (docked() ? 'files.unpin' : 'files.pin') | t;
+      @if (docked()) {
         <button
           type="button"
           class="action pin"
-          [attr.aria-pressed]="docked()"
-          [title]="pinLabel"
-          [attr.aria-label]="pinLabel"
-          (click)="pinChanged.emit(!docked())"
+          aria-pressed="true"
+          [title]="'files.unpin' | t"
+          [attr.aria-label]="'files.unpin' | t"
+          (click)="pinChanged.emit(false)"
         >
-          <app-icon [name]="docked() ? 'pin-off' : 'pin'" [size]="14" />
+          <app-icon name="pin-off" [size]="14" />
         </button>
+      } @else if (canDock() || canDockRight()) {
+        <div class="dock-choices" role="group" [attr.aria-label]="'files.pinPosition' | t">
+          @if (canDock()) {
+            <button
+              type="button"
+              class="action pin"
+              [title]="'files.pin' | t"
+              [attr.aria-label]="'files.pin' | t"
+              (click)="pinChanged.emit(true)"
+            >
+              <app-icon name="panel-left-open" [size]="13" />{{ 'files.left' | t }}
+            </button>
+          }
+          @if (canDockRight()) {
+            <button
+              type="button"
+              class="action pin-right"
+              [title]="'files.pinRight' | t"
+              [attr.aria-label]="'files.pinRight' | t"
+              (click)="pinRightRequested.emit()"
+            >
+              <app-icon name="panel-right-open" [size]="13" />{{ 'files.right' | t }}
+            </button>
+          }
+        </div>
       }
     }
     <button
@@ -73,7 +97,7 @@
       <app-icon name="search" [size]="13" />
       <input
         #search
-        [attr.autofocus]="canDock() && floating() ? '' : null"
+        [attr.autofocus]="(canDock() || canDockRight()) && floating() ? '' : null"
         type="text"
         inputmode="search"
         autocomplete="off"
@@ -105,6 +129,15 @@
     <div #tree class="tree" [attr.aria-label]="'files.title' | t" role="tree">
       <ng-container *ngTemplateOutlet="branch; context: { $implicit: '', level: 0 }" />
     </div>
+    @if (menu(); as actions) {
+      <app-file-actions
+        [context]="actions"
+        [root]="projectPath()"
+        (dismissed)="menu.set(null)"
+        (copyRequested)="copy(actions.file.path, $event)"
+        (insertRequested)="insertRequested.emit($event)"
+      />
+    }
     @if (message()) {
       <small class="message" role="alert">{{ message() }}</small>
     }
@@ -133,6 +166,8 @@
           type="button"
           class="entry"
           role="treeitem"
+          aria-haspopup="menu"
+          (contextmenu)="showActions($event, entry)"
           [title]="entry.path"
           [attr.data-parent]="path"
           [attr.aria-label]="query() ? entry.name + ' · ' + entry.parent : entry.name"
@@ -185,6 +220,17 @@
           (click)="copy(entry.path)"
         >
           <app-icon [name]="isCopied ? 'check' : 'copy'" [size]="13" />
+        </button>
+        <button
+          type="button"
+          class="action more"
+          tabindex="-1"
+          aria-haspopup="menu"
+          [attr.aria-label]="('files.actions' | t) + ' ' + entry.name"
+          [title]="'files.actions' | t"
+          (click)="showActions($event, entry)"
+        >
+          <app-icon name="more" [size]="15" />
         </button>
       </div>
       @if (entry.directory && openFolder) {

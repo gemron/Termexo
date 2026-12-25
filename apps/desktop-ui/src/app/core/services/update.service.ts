@@ -16,6 +16,7 @@ export interface UpdateCheck {
   installMethod: InstallMethod;
 }
 
+export type UpdateChannel = 'stable' | 'beta';
 export type InstallMethod = 'restart' | 'openInstaller' | 'manual';
 export type UpdateSourcePreference = 'auto' | 'china' | 'official';
 
@@ -24,6 +25,15 @@ export interface UpdateProgress {
   received: number;
   total: number | null;
   verifying: boolean;
+}
+
+const CHANNEL_STORAGE_KEY = 'termexo.updateChannel';
+function readChannel(): UpdateChannel {
+  try {
+    return window.localStorage.getItem(CHANNEL_STORAGE_KEY) === 'beta' ? 'beta' : 'stable';
+  } catch {
+    return 'stable';
+  }
 }
 
 const UPDATE_SOURCE_STORAGE_KEY = 'termexo.updateSource';
@@ -61,6 +71,7 @@ function readSource(): UpdateSourcePreference {
 @Injectable({ providedIn: 'root' })
 export class UpdateService implements OnDestroy {
   private readonly i18n = inject(I18nService);
+  private readonly channelValue = signal(readChannel());
   private readonly sourceValue = signal(readSource());
   private readonly downloadedVersion = signal<string | null>(null);
   private checkInFlight?: Promise<UpdateCheck>;
@@ -75,6 +86,7 @@ export class UpdateService implements OnDestroy {
   readonly checking = this.checkingValue.asReadonly();
   readonly result = this.resultValue.asReadonly();
   readonly error = this.errorValue.asReadonly();
+  readonly channel = this.channelValue.asReadonly();
   readonly source = this.sourceValue.asReadonly();
   readonly desktop = isTauriRuntime();
   readonly downloading = signal(false);
@@ -90,6 +102,25 @@ export class UpdateService implements OnDestroy {
     (this.sourceValue() === 'auto' && this.i18n.locale() === 'zh-CN'),
   );
   private readonly useConfiguredRegistry = computed(() => this.sourceValue() !== 'official');
+
+  setChannel(channel: UpdateChannel): void {
+    if (this.downloading() || this.installing() || channel === this.channel()) return;
+    this.channelValue.set(channel);
+    // A late response or an installer from the old channel must not become actionable.
+    this.checkInFlight = undefined;
+    this.checkingValue.set(false);
+    this.resultValue.set(null);
+    this.downloadedVersion.set(null);
+    this.errorValue.set(null);
+    this.operationError.set(null);
+    this.installerOpened.set(false);
+    this.progress.set(null);
+    try {
+      window.localStorage.setItem(CHANNEL_STORAGE_KEY, channel);
+    } catch {
+      // Still apply the user's choice to the current window.
+    }
+  }
 
   setSource(source: UpdateSourcePreference): void {
     this.sourceValue.set(source);
@@ -169,12 +200,14 @@ export class UpdateService implements OnDestroy {
     this.checkingValue.set(true);
     this.errorValue.set(null);
     const request = invoke<UpdateCheck>('check_for_update', {
+      channel: this.channel(),
       preferChina: this.preferChina(),
       useConfiguredRegistry: this.useConfiguredRegistry(),
     });
     this.checkInFlight = request;
     try {
       const result = await request;
+      if (this.checkInFlight !== request) return null;
       if (result.latestVersion !== this.resultValue()?.latestVersion) {
         this.installerOpened.set(false);
         this.operationError.set(null);
@@ -182,11 +215,14 @@ export class UpdateService implements OnDestroy {
       this.resultValue.set(result);
       return result;
     } catch (error) {
+      if (this.checkInFlight !== request) return null;
       this.errorValue.set(this.describeError(error));
       throw error;
     } finally {
-      this.checkInFlight = undefined;
-      this.checkingValue.set(false);
+      if (this.checkInFlight === request) {
+        this.checkInFlight = undefined;
+        this.checkingValue.set(false);
+      }
     }
   }
 
@@ -220,6 +256,7 @@ export class UpdateService implements OnDestroy {
       const progress = new Channel<UpdateProgress>((event) => this.progress.set(event));
       await invoke('download_update', {
         version: result.latestVersion,
+        channel: this.channel(),
         preferChina: this.preferChina(),
         useConfiguredRegistry: this.useConfiguredRegistry(),
         progress,
@@ -239,7 +276,7 @@ export class UpdateService implements OnDestroy {
     this.installing.set(true);
     this.operationError.set(null);
     try {
-      const method = await invoke<InstallMethod>('install_downloaded_update', { version });
+      const method = await invoke<InstallMethod>('install_downloaded_update', { version, channel: this.channel() });
       this.installerOpened.set(method === 'openInstaller');
     } catch (error) {
       this.downloadedVersion.set(null);

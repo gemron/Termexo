@@ -44,6 +44,7 @@ function fixture(t, complete = true) {
 test('extracts a complete app and reuses it without extracting again', (t) => {
   const options = fixture(t);
   const app = prepareMacApplication(options);
+  assert.notEqual(prepareMacApplication({ ...options, version: '0.11.0-beta.2' }), app);
   assert.ok(existsSync(join(app, 'Contents', 'MacOS', 'termexo')));
   assert.equal(
     prepareMacApplication({

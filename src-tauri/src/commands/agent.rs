@@ -9,9 +9,9 @@ use crate::account;
 use crate::agent::{
     antigravity_settings, AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession,
     AmpAdapter, AmpLaunchOptions, AntigravityAdapter, AntigravityLaunchOptions, AntigravityModel,
-    ClaudeBackgroundSession, ClaudeCodeAdapter, ClaudeLaunchOptions, CodexCliAdapter,
-    CodexLaunchOptions, GrokBuildAdapter, GrokLaunchOptions, KimiAdapter, KimiLaunchOptions,
-    OpenCodeAdapter, OpenCodeLaunchOptions, PiAdapter, PiLaunchOptions,
+    ClaudeBackgroundSession, ClaudeCodeAdapter, ClaudeLaunchOptions, ClaudePermissionMode,
+    CodexCliAdapter, CodexLaunchOptions, GrokBuildAdapter, GrokLaunchOptions, KimiAdapter,
+    KimiLaunchOptions, OpenCodeAdapter, OpenCodeLaunchOptions, PiAdapter, PiLaunchOptions,
 };
 use crate::config::{
     claude_launch_model, normalized_effort, AgentProtocol, CredentialStore, LaunchEnvironmentStore,
@@ -357,6 +357,12 @@ pub fn list_agent_sessions(
 pub fn build_claude_launch_command(
     options: ClaudeLaunchOptions,
 ) -> Result<AgentLaunchSpec, String> {
+    validate_claude_permission(
+        options.auto_confirm,
+        options.permission_mode,
+        false,
+        options.attach_short_id.is_some(),
+    )?;
     ClaudeCodeAdapter::new()
         .build_launch_command(&options)
         .map_err(|error| error.to_string())
@@ -408,6 +414,7 @@ pub struct PrepareClaudeLaunchRequest {
     pub account_profile_id: Option<String>,
     #[serde(default)]
     pub auto_confirm: bool,
+    pub claude_permission_mode: Option<ClaudePermissionMode>,
     /// Explicitly confirmed for this launch. Never infer this from a saved Auto preference.
     #[serde(default)]
     pub skip_permissions: bool,
@@ -548,6 +555,36 @@ pub struct PrepareAccountLoginRequest {
 
 const CLAUDE_SKIP_PERMISSIONS: &str = "--dangerously-skip-permissions";
 
+fn claude_permission(
+    request: &PrepareClaudeLaunchRequest,
+) -> Result<Option<ClaudePermissionMode>, String> {
+    validate_claude_permission(
+        request.auto_confirm,
+        request.claude_permission_mode,
+        request.skip_permissions,
+        request.attach_short_id.is_some(),
+    )
+}
+
+fn validate_claude_permission(
+    auto_confirm: bool,
+    selected: Option<ClaudePermissionMode>,
+    skip: bool,
+    attach: bool,
+) -> Result<Option<ClaudePermissionMode>, String> {
+    if auto_confirm && selected.is_some() {
+        return Err("请选择一种 Claude 权限模式。".into());
+    }
+    let mode = selected.or(auto_confirm.then_some(ClaudePermissionMode::Auto));
+    if skip && mode.is_some() {
+        return Err("跳过权限检查不能与其他权限模式同时使用。".into());
+    }
+    if attach && (skip || mode.is_some()) {
+        return Err("接管后台会话会沿用原权限。如需更改权限，请分叉副本。".into());
+    }
+    Ok(mode)
+}
+
 /// Stash an initial prompt only when this CLI advertises the required syntax.
 fn record_agent_launch(
     store: &LaunchEnvironmentStore,
@@ -598,6 +635,7 @@ pub fn prepare_claude_launch(
     credentials: State<'_, CredentialStore>,
     launch_environment: State<'_, LaunchEnvironmentStore>,
 ) -> Result<AgentLaunchSpec, String> {
+    let permission_mode = claude_permission(&request)?;
     let profiles = database
         .list_model_profiles()
         .map_err(|error| error.to_string())?;
@@ -675,9 +713,6 @@ pub fn prepare_claude_launch(
     let claude_config_dir = environment.get("CLAUDE_CONFIG_DIR").map(PathBuf::from);
     log_proxy_environment(&environment);
 
-    if request.skip_permissions && (request.auto_confirm || request.attach_short_id.is_some()) {
-        return Err("跳过权限检查不能与自动确认或连接已有进程同时使用。".into());
-    }
     let adapter = claude_config_dir
         .map(ClaudeCodeAdapter::with_config_dir)
         .unwrap_or_else(ClaudeCodeAdapter::new);
@@ -690,11 +725,18 @@ pub fn prepare_claude_launch(
             effort: (!effort.is_empty()).then_some(effort),
             settings_path: Some(runtime.settings_path),
             mcp_config_path,
-            auto_confirm: request.auto_confirm,
+            auto_confirm: false,
+            permission_mode,
             fork_session: request.fork_session,
             attach_short_id: request.attach_short_id,
         })
         .map_err(|error| error.to_string())?;
+    crate::agent::verify_permission(
+        &spec,
+        permission_mode
+            .map(ClaudePermissionMode::argument)
+            .or(request.skip_permissions.then_some(CLAUDE_SKIP_PERMISSIONS)),
+    )?;
     record_agent_launch(
         &launch_environment,
         request.terminal_id,
@@ -888,6 +930,12 @@ pub fn prepare_codex_launch(
             auto_confirm: request.auto_confirm,
         })
         .map_err(|error| error.to_string())?;
+    crate::agent::verify_permission(
+        &spec,
+        request
+            .auto_confirm
+            .then_some(crate::agent::CODEX_AUTO_CONFIRM),
+    )?;
     record_agent_launch(
         &launch_environment,
         request.terminal_id,
@@ -967,6 +1015,12 @@ pub fn prepare_opencode_launch(
             auto_confirm: request.auto_confirm,
         })
         .map_err(|error| error.to_string())?;
+    crate::agent::verify_permission(
+        &spec,
+        request
+            .auto_confirm
+            .then_some(crate::agent::OPENCODE_AUTO_CONFIRM),
+    )?;
     record_agent_launch(
         &launch_environment,
         request.terminal_id,
@@ -1198,10 +1252,7 @@ pub fn prepare_grok_launch(
             .prepare_grok_runtime(&request.terminal_id)
             .map_err(|error| error.to_string())?,
     );
-    launch_environment
-        .put(request.terminal_id, environment)
-        .map_err(|error| error.to_string())?;
-    GrokBuildAdapter::new()
+    let spec = GrokBuildAdapter::new()
         .build_launch_command(&GrokLaunchOptions {
             session_id: request.session_id,
             new_session_id: request.new_session_id,
@@ -1209,7 +1260,17 @@ pub fn prepare_grok_launch(
             continue_last: request.continue_last,
             auto_confirm: request.auto_confirm,
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    crate::agent::verify_permission(
+        &spec,
+        request
+            .auto_confirm
+            .then_some(crate::agent::GROK_AUTO_CONFIRM),
+    )?;
+    launch_environment
+        .put(request.terminal_id, environment)
+        .map_err(|error| error.to_string())?;
+    Ok(spec)
 }
 
 #[crate::runtime::command(async)]
@@ -1270,17 +1331,24 @@ pub fn prepare_kimi_launch(
     if let Ok(hook_env) = hooks.prepare_kimi_runtime(&request.terminal_id, kimi_home.as_deref()) {
         environment.extend(hook_env);
     }
-    launch_environment
-        .put(request.terminal_id, environment)
-        .map_err(|error| error.to_string())?;
-    KimiAdapter::new()
+    let spec = KimiAdapter::new()
         .build_launch_command(&KimiLaunchOptions {
             session_id: request.session_id,
             model: request.model,
             continue_last: request.continue_last,
             auto_confirm: request.auto_confirm,
         })
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    crate::agent::verify_permission(
+        &spec,
+        request
+            .auto_confirm
+            .then_some(crate::agent::KIMI_AUTO_CONFIRM),
+    )?;
+    launch_environment
+        .put(request.terminal_id, environment)
+        .map_err(|error| error.to_string())?;
+    Ok(spec)
 }
 
 #[crate::runtime::command]
@@ -1434,6 +1502,12 @@ pub fn prepare_antigravity_launch(
             auto_confirm: request.auto_confirm,
         })
         .map_err(|error| error.to_string())?;
+    crate::agent::verify_permission(
+        &spec,
+        request
+            .auto_confirm
+            .then_some(crate::agent::ANTIGRAVITY_AUTO_CONFIRM),
+    )?;
     let mut command = Some(
         spec.base_command
             .clone()
@@ -2103,6 +2177,46 @@ fn anthropic_profile_environment(
 mod tests {
     use super::*;
     use crate::config::NetworkProfile;
+
+    #[test]
+    fn claude_permission_options_are_exclusive_and_legacy_auto_still_works() {
+        let resolve = |mut value: Value| {
+            value["terminalId"] = "tab".into();
+            claude_permission(&serde_json::from_value(value).unwrap())
+        };
+        assert_eq!(resolve(json!({})).unwrap(), None);
+        for (input, expected) in [
+            (json!({"autoConfirm":true}), "--permission-mode auto"),
+            (
+                json!({"claudePermissionMode":"acceptEdits"}),
+                "--permission-mode acceptEdits",
+            ),
+            (
+                json!({"claudePermissionMode":"dontAsk"}),
+                "--permission-mode dontAsk",
+            ),
+        ] {
+            assert_eq!(
+                resolve(input.clone()).unwrap().unwrap().argument(),
+                expected
+            );
+            for field in ["attachShortId", "skipPermissions"] {
+                let mut invalid = input.clone();
+                invalid[field] = if field == "attachShortId" {
+                    "abc".into()
+                } else {
+                    true.into()
+                };
+                assert!(resolve(invalid).is_err());
+            }
+        }
+        assert!(resolve(json!({"autoConfirm":true,"claudePermissionMode":"acceptEdits"})).is_err());
+        assert!(resolve(json!({"skipPermissions":true,"attachShortId":"abc"})).is_err());
+        assert!(serde_json::from_value::<PrepareClaudeLaunchRequest>(
+            json!({"terminalId":"tab", "claudePermissionMode":"bypassPermissions"})
+        )
+        .is_err());
+    }
 
     #[test]
     fn claude_skip_permissions_is_consumed_once_and_never_saved() {

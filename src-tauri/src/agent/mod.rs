@@ -12,14 +12,19 @@ mod pi;
 use serde::{Deserialize, Serialize};
 
 pub use amp::{AmpAdapter, AmpLaunchOptions};
+pub(crate) use antigravity::AUTO_CONFIRM_FLAG as ANTIGRAVITY_AUTO_CONFIRM;
 pub use antigravity::{AntigravityAdapter, AntigravityModel, AntigravityUsage};
 pub(crate) use antigravity::{AntigravityUsageBucket, AntigravityUsageGroup};
 pub use claude::{ClaudeBackgroundSession, ClaudeCodeAdapter};
-pub(crate) use cli::native_prompt_supported;
+pub(crate) use cli::{native_prompt_supported, verify_permission};
 pub use codex::CodexCliAdapter;
+pub(crate) use codex::AUTO_CONFIRM_FLAG as CODEX_AUTO_CONFIRM;
 pub use grok::GrokBuildAdapter;
+pub(crate) use grok::AUTO_CONFIRM_FLAG as GROK_AUTO_CONFIRM;
 pub use kimi::KimiAdapter;
+pub(crate) use kimi::AUTO_CONFIRM_FLAG as KIMI_AUTO_CONFIRM;
 pub use opencode::OpenCodeAdapter;
+pub(crate) use opencode::AUTO_CONFIRM_FLAG as OPENCODE_AUTO_CONFIRM;
 pub use pi::PiAdapter;
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,6 +65,24 @@ pub struct CodexSubagent {
     pub parent_session_id: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum ClaudePermissionMode {
+    Auto,
+    AcceptEdits,
+    DontAsk,
+}
+
+impl ClaudePermissionMode {
+    pub fn argument(self) -> &'static str {
+        match self {
+            Self::Auto => "--permission-mode auto",
+            Self::AcceptEdits => "--permission-mode acceptEdits",
+            Self::DontAsk => "--permission-mode dontAsk",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClaudeLaunchOptions {
@@ -75,6 +98,8 @@ pub struct ClaudeLaunchOptions {
     pub mcp_config_path: Option<String>,
     #[serde(default)]
     pub auto_confirm: bool,
+    #[serde(default, alias = "claudePermissionMode")]
+    pub permission_mode: Option<ClaudePermissionMode>,
     /// Branches the resumed conversation into a new session instead of reusing its id.
     #[serde(default)]
     pub fork_session: bool,

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectPreviewPanelComponent } from './project-preview-panel';
+import { remoteBridgeClient } from '../core/services/remote-bridge-client';
 import {
   codePosition,
   codeReference,
@@ -29,12 +30,16 @@ describe('read-only project preview and code references', () => {
     close: vi.fn(),
     browse: vi.fn(),
     openFile: vi.fn(),
+    openUrl: vi.fn(),
     external: vi.fn(),
   };
   const clipboardWrite = vi.fn().mockResolvedValue(undefined);
-  afterEach(() => vi.unstubAllGlobals());
-  beforeEach(() => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    document.querySelector('meta[name="termexo-remote"]')?.remove();
+  });
+  beforeEach(() => {
     preview.file.set({ path, content, kind: 'text', mime: 'text/plain' });
     preview.location.set({ line: 2, column: 1 });
     preview.error.set('');
@@ -45,6 +50,7 @@ describe('read-only project preview and code references', () => {
     preview.listing.set(false);
     preview.browse.mockReset();
     preview.openFile.mockReset();
+    preview.openUrl.mockReset();
     vi.stubGlobal('navigator', {
       userAgent: 'Test browser',
       language: 'zh-CN',
@@ -87,6 +93,55 @@ describe('read-only project preview and code references', () => {
     expect(clipboardWrite).toHaveBeenLastCalledWith(`${path}:2:3`);
     await click('复制代码及位置');
     expect(clipboardWrite).toHaveBeenLastCalledWith(`${path}:2:1-2:11\n第二行 😀 text`);
+  });
+
+  it('inserts the selected lines from the toolbar and the source context menu', () => {
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    const target = {
+      id: 't',
+      name: 'Claude',
+      workspaceId: 'w',
+      revision: 1,
+      workingDirectory: preview.root(),
+    };
+    fixture.componentRef.setInput('target', target);
+    const insert = vi.fn();
+    fixture.componentInstance.insertRequested.subscribe(insert);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const code = root.querySelector('textarea')!;
+    code.setSelectionRange(0, 11);
+    code.dispatchEvent(new Event('select'));
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="preview-insert-reference"]')!.click();
+    expect(insert).toHaveBeenCalledExactlyOnceWith({ target, file: { path, lines: 'L1' } });
+    code.setSelectionRange(11, content.length);
+    code.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(root.querySelector('.file-actions')?.textContent).toContain('@src/main.ts#L2-3');
+    root.querySelector<HTMLButtonElement>('.file-actions .insert')!.click();
+    expect(insert).toHaveBeenLastCalledWith({ target, file: { path, lines: 'L2-3' } });
+  });
+
+  it('keeps path and selection copy available without a running agent', async () => {
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const code = root.querySelector('textarea')!;
+    code.setSelectionRange(11, content.length);
+    for (const [index, value] of [
+      '第二行 😀 text\nthird',
+      'src/main.ts',
+      path,
+      '@src/main.ts#L2-3',
+    ].entries()) {
+      code.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      expect(root.querySelector('.file-actions .insert:disabled')).toBeTruthy();
+      root.querySelectorAll<HTMLButtonElement>('.file-actions button')[index + 1].click();
+      await fixture.whenStable();
+      expect(clipboardWrite).toHaveBeenLastCalledWith(value);
+    }
   });
 
   it('reveals the current file without reopening it or leaving two directory panes open', () => {
@@ -226,11 +281,20 @@ describe('read-only project preview and code references', () => {
     await fixture.whenStable();
     expect(clipboardWrite).toHaveBeenLastCalledWith(original);
 
-    code.scrollTop = 40;
+    const body = fixture.nativeElement.querySelector('.code-body') as HTMLElement;
+    code.setSelectionRange(original.indexOf('if ('), original.indexOf('if ('));
+    code.dispatchEvent(new Event('select'));
+    fixture.detectChanges();
+    expect(body.style.getPropertyValue('--active-line')).toBe('2');
+    expect(body.style.getPropertyValue('--code-line-height')).toBe('20px');
+    // A Windows horizontal scrollbar can add a partial line to the vertical range.
+    code.scrollTop = 55;
     code.scrollLeft = 65;
     code.dispatchEvent(new Event('scroll'));
-    expect(tokens.style.transform).toBe('translate(-65px, -40px)');
-    expect(fixture.nativeElement.querySelector('.gutter').scrollTop).toBe(40);
+    expect(body.style.getPropertyValue('--code-scroll-x')).toBe('-65px');
+    expect(body.style.getPropertyValue('--code-scroll-y')).toBe('-55px');
+    expect(body.querySelector('.gutter > span')?.textContent?.trim()).toBe('1\n2\n3\n4\n5\n6');
+    expect(body.querySelector('.gutter')?.scrollTop).toBe(0);
   });
 
   it('only embeds HTTP(S), rejecting executable schemes and embedded credentials', () => {
@@ -283,6 +347,73 @@ describe('read-only project preview and code references', () => {
     expect((fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
       content,
     );
+    expect(preview.openFile).not.toHaveBeenCalled();
+  });
+
+  it('keeps development URLs out of direct iframes when the demo has no host', () => {
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    preview.file.set(null!);
+    preview.url.set('http://localhost:5173/');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('iframe')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-development-preview')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Termexo');
+  });
+
+  it('keeps one host address and refresh button, cancels edits and reloads the same URL', async () => {
+    const marker = document.createElement('meta');
+    marker.name = 'termexo-remote';
+    marker.content = JSON.stringify({ version: '0.29.0', secure: true });
+    document.head.append(marker);
+    const read = vi.spyOn(remoteBridgeClient(), 'invoke').mockResolvedValue({
+      base64: btoa('<h1>Orders</h1>'),
+      mime: 'text/html',
+    });
+    preview.file.set(null!);
+    preview.url.set('http://localhost:5173/');
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(root.querySelector('iframe')).toBeTruthy());
+    expect(root.querySelectorAll('header')).toHaveLength(1);
+    expect(root.querySelectorAll('.address')).toHaveLength(1);
+    const input = root.querySelector<HTMLInputElement>('.address input')!;
+    input.value = 'localhost:1234';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await fixture.whenStable();
+    expect(input.value).toBe(preview.url());
+    expect(read).toHaveBeenCalledTimes(1);
+    input.value = 'localhost:5173';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    root.querySelector('.address')!.dispatchEvent(new Event('submit'));
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(preview.openUrl).not.toHaveBeenCalled();
+    const reload = root.querySelector<HTMLButtonElement>('.header-actions button')!;
+    await vi.waitFor(() => expect(reload.disabled).toBe(false));
+    reload.click();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+  });
+
+  it('opens localhost with a bare port as a URL and preserves its path and query', async () => {
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const input = fixture.nativeElement.querySelector('.address input') as HTMLInputElement;
+    input.value = 'localhost:5173/orders?limit=37';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    fixture.nativeElement.querySelector('.address').dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
+    expect(preview.openUrl).toHaveBeenCalledWith('http://localhost:5173/orders?limit=37', 'w');
     expect(preview.openFile).not.toHaveBeenCalled();
   });
 
@@ -341,6 +472,31 @@ describe('read-only project preview and code references', () => {
     next.click();
     fixture.detectChanges();
     expect(code.selectionStart).toBe(0);
+  });
+
+  it('places a referenced column in view with two full context lines even with a wide character', () => {
+    const original = 'one\ntwo\nthree\nfour\nconst name = "订单";';
+    preview.file.set({ path, content: original, kind: 'text', mime: 'text/plain' });
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    fixture.detectChanges();
+    const code = fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement;
+    Object.defineProperty(code, 'clientWidth', { value: 180 });
+    Object.defineProperty(code, 'scrollWidth', { value: 420 });
+    const getRange = document.createRange.bind(document);
+    vi.spyOn(document, 'createRange').mockImplementation(() => {
+      const range = getRange();
+      range.getBoundingClientRect = () => ({ left: 270 }) as DOMRect;
+      return range;
+    });
+    preview.location.set({ line: 5, column: 16 });
+    fixture.detectChanges();
+    expect(code.scrollTop).toBe(52);
+    expect(code.scrollLeft).toBe(210);
+    expect(code.value.slice(code.selectionStart, code.selectionStart + 1)).toBe('单');
+    preview.location.set({ line: 1, column: 1 });
+    fixture.detectChanges();
+    expect(code.scrollLeft).toBe(0);
+    expect(code.scrollTop).toBe(0);
   });
 
   it('jumps to a valid line without modifying text and validates out-of-range input', async () => {

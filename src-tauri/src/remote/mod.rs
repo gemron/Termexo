@@ -1,5 +1,6 @@
 pub(crate) mod agent_network;
 pub mod bridge;
+pub(crate) mod development_preview;
 pub(crate) mod mail_links;
 pub mod qr;
 pub mod relay;
@@ -185,6 +186,7 @@ impl RemoteAccessManager {
         bind: std::net::Ipv4Addr,
         port: u16,
         relay_only: bool,
+        preview_ports: Vec<u16>,
     ) -> Result<(), String> {
         let mut state = self.state.lock().await;
         state.settings = RemoteAccessSettings {
@@ -192,6 +194,7 @@ impl RemoteAccessManager {
             bind_address: bind.to_string(),
             port,
             tls: true,
+            preview_ports,
             relay: state.settings.relay.clone(),
         }
         .normalized()?;
@@ -247,6 +250,15 @@ impl RemoteAccessManager {
     pub async fn status(&self) -> RemoteAccessStatus {
         let state = self.state.lock().await;
         self.snapshot(&state)
+    }
+
+    pub async fn preview_enabled(&self, port: u16) -> bool {
+        let state = self.state.lock().await;
+        let settings = &state.settings;
+        (settings.enabled || settings.relay.enabled)
+            && settings.port != port
+            && port >= settings::MIN_PORT
+            && settings.preview_ports.contains(&port)
     }
 
     #[cfg(feature = "desktop")]
@@ -616,6 +628,19 @@ mod tests {
         };
 
         assert!(!listener_changed(&previous, &next));
+    }
+
+    #[test]
+    fn changing_development_ports_keeps_active_connections() {
+        let before = RemoteAccessSettings {
+            enabled: true,
+            ..Default::default()
+        };
+        let after = RemoteAccessSettings {
+            preview_ports: vec![5173],
+            ..before.clone()
+        };
+        assert!(!listener_changed(&before, &after));
     }
 
     #[test]

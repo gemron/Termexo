@@ -1,5 +1,5 @@
 :host {
-  container: git-workbench / inline-size;
+  container: git-workbench / size;
   display: block;
   width: 100%;
   height: 100%;
@@ -1232,6 +1232,24 @@ button:focus-visible,
   .diff-nav button { width: 25px; }
   .diff-layout button { padding: 0 5px; }
   .diff-line.unified { grid-template-columns: 32px 32px 16px minmax(max-content, 1fr); }
+}
+@container git-workbench (max-height: 360px) {
+  .git-workbench {
+    grid-template-rows: auto auto minmax(146px, 1fr);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .git-header { min-height: 40px; padding-block: 3px; }
+  .sidebar-tabs button { min-height: 32px; }
+  .diff-toolbar { min-height: 40px; padding-block: 3px; }
+  .diff-status { min-height: 30px; padding-block: 1px; }
+}
+@container git-workbench (max-height: 360px) and (min-width: 490px) {
+  .diff-file { flex-basis: 150px; gap: 5px; }
+  .diff-nav span { min-width: 24px; }
+}
+@container git-workbench (max-height: 360px) and (max-width: 489px) {
+  .git-workbench { grid-template-rows: auto auto minmax(180px, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) {
   .change-file, .commit-row, .refresh-button, .diff-collapse { transition: none; }

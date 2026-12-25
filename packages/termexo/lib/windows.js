@@ -1,3 +1,4 @@
+import { parseReleaseVersion } from './release-version.js';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -12,7 +13,7 @@ function windowsCacheRoot() {
 
 /** Copy the complete native payload before any process can lock files or directories in node_modules. */
 export function prepareWindowsApplication({ executable, version, cacheRoot = windowsCacheRoot() }) {
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Termexo package version');
+  if (!parseReleaseVersion(version)) throw new Error('Invalid Termexo package version');
   const source = dirname(executable);
   const payload = WINDOWS_PAYLOAD_FILES.map((name) => {
     const bytes = readFileSync(join(source, name));

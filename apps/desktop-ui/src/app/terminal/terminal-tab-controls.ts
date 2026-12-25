@@ -1,7 +1,9 @@
-import { Component, computed, input, model, output, type OutputEmitterRef } from '@angular/core';
+import { AgentPermissionsService } from '../core/services/agent-permissions.service';
+import { Component, computed, inject, input, model, output, type OutputEmitterRef } from '@angular/core';
 
 import { type AccountProfile, terminalAccountName } from '../core/models/agent.models';
-import { type TerminalSession, TERMINAL_STATUS_META } from '../core/models/workspace.models';
+import { AGENT_ICONS, type TerminalSession } from '../core/models/workspace.models';
+import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { IconComponent } from '../shared/icon/icon';
@@ -17,12 +19,18 @@ export type TerminalPaneLayoutAction = 'split' | 'fill' | 'restore';
   styleUrl: './terminal-tab-controls.scss',
 })
 export class TerminalTabControlsComponent {
+  readonly remote = input(false);
+  readonly inPane = input(false);
+  protected readonly menuId = computed(() =>
+    this.inPane() ? 'terminal-session-actions-' + this.terminal().id : 'terminal-session-actions',
+  );
   readonly terminal = input.required<TerminalSession>();
+  private readonly permissions = inject(AgentPermissionsService);
+  protected readonly permission = computed(() => this.permissions.status(this.terminal()));
   readonly accountProfiles = input<AccountProfile[]>([]);
   readonly layoutAction = input<TerminalPaneLayoutAction | null>(null);
   readonly focusMode = input(false);
-  readonly menuOnly = input(false);
-  readonly menuAnchor = input<HTMLButtonElement>();
+  readonly selected = output<string>();
   readonly menuOpen = model(false);
   readonly completionConfirmed = output<string>();
   readonly idleRequested = output<string>();
@@ -34,7 +42,15 @@ export class TerminalTabControlsComponent {
   readonly handoffRequested = output<string>();
   readonly closeRequested = output<TerminalCloseRequest>();
 
-  protected readonly status = computed(() => TERMINAL_STATUS_META[this.terminal().status]);
+  private readonly restore = inject(TerminalRestoreService);
+  protected readonly agentIcons = AGENT_ICONS;
+  protected readonly status = computed(() => this.restore.statusMeta(this.terminal()));
+  protected readonly canConfirm = computed(() =>
+    this.terminal().status === 'COMPLETED' && this.status().tone === 'success',
+  );
+  protected readonly canHandoff = computed(() =>
+    this.terminal().agentType !== 'shell' && !this.terminal().accountLogin,
+  );
   protected readonly canSetIdle = computed(() => canSetTerminalIdle(this.terminal()));
   protected readonly canSwitchModel = computed(() => {
     const { agentType } = this.terminal();

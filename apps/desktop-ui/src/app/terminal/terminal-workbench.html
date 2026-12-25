@@ -1,75 +1,84 @@
 @if (terminals().length > 0) {
   <div
     class="terminal-grid"
+    [class.docked]="!!paneInsets()"
     [attr.data-layout]="layout()"
     [attr.data-visible-count]="visibleTerminalIds().length"
     [style.--terminal-columns]="renderedGridColumns()"
     [style.--terminal-rows]="renderedGridRows()"
     [style.--terminal-count]="visibleTerminalIds().length"
   >
-    @for (terminal of pendingPanes(); track terminal.id) {
-      @let failed = restore.state(terminal) === 'failed';
-      <button type="button" class="restore-pane"
-        [id]="'terminal-pane-' + terminal.id"
-        [style.order]="visibleTerminalIds().indexOf(terminal.id)"
-        (click)="failed ? restore.retry(terminal) : terminalSelected.emit(terminal.id)">
-        <strong>{{ terminal.name }}</strong>
-        @if (failed) {
-          <span role="alert">{{ 'restore.notStarted' | t }}</span>
-          <span class="restore-retry">{{ 'common.retry' | t }}</span>
-        } @else {
-          <span role="status">{{ (restore.state(terminal) === 'waiting' ? 'restore.waiting' : 'status.starting') | t }}</span>
-        }
-      </button>
-    }
-    @for (terminal of readyTerminals(); track terminal.id) {
+    @for (terminal of terminals(); track terminal.id) {
       @let paneIndex = visibleTerminalIds().indexOf(terminal.id);
-      <app-terminal-panel
+      @let restoring = restore.state(terminal);
+      <div class="terminal-cell"
+        [style.inset]="paneInsets()?.get(terminal.id)"
         [id]="'terminal-pane-' + terminal.id"
-        [class.workbench-hidden]="paneIndex === -1"
+        [hidden]="paneIndex === -1"
         [attr.aria-hidden]="paneIndex === -1"
-        [style.order]="paneIndex"
-        [session]="terminal"
-        [commonAction]="commonAction(terminal)"
-        [commonActionBusy]="commonActionBusy()"
-        (commonActionRequested)="commonActionRequested.emit($event)"
-        [gitBranch]="terminal.id === activeTerminalId() ? activeGitBranch() : ''"
-        [workspaceId]="workspaceId()"
-        [active]="terminal.id === activeTerminalId()"
-        [previewPage]="terminal.id === activeTerminalId() && paneIndex !== -1 ? previewPage() : null"
-        [switcherStack]="terminal.id === activeTerminalId() && paneIndex !== -1 ? switcherStack() : []"
-        [visible]="paneIndex !== -1"
-        [paneIndex]="paneIndex"
-        [multiPane]="visibleTerminalIds().length > 1"
-        [autoFocusEnabled]="autoFocusEnabled()"
-        [layoutExpanded]="layoutExpanded()"
-        [layoutRevision]="layoutRevision()"
-        [fontSize]="terminalFontSize()"
-        [fontName]="terminalFontName()"
-        [themeColor]="themeColor()"
-        [sessionMenuOpen]="sessionMenuOpen()"
-        [paneDragging]="draggedPaneId() === terminal.id"
-        [paneDropTarget]="dropTargetPaneId() === terminal.id"
-        (selected)="terminalSelected.emit($event)"
-        (closeRequested)="terminalClosed.emit($event)"
-        (focusModeRequested)="terminalFocusRequested.emit($event)"
-        (layoutFillRequested)="terminalLayoutFillRequested.emit($event)"
-        (completionConfirmed)="terminalCompletionConfirmed.emit($event)"
-        (renameRequested)="terminalRenamed.emit($event)"
-        (modelSwitchRequested)="terminalModelSwitchRequested.emit($event)"
-        (sessionMenuRequested)="terminalSessionMenuRequested.emit($event)"
-        (paneDragStarted)="startPaneDrag($event)"
-        (paneDragOver)="trackPaneDragOver($event)"
-        (paneDragLeft)="clearPaneDragTarget($event)"
-        (paneDropped)="dropOnPane($event)"
-        (paneDragEnded)="endPaneDrag()"
-        (statusChanged)="terminalStatusChanged.emit($event)"
-        (runtimeAttached)="terminalRuntimeAttached.emit($event)"
-        (interactionFailed)="linkOpenFailed.emit($event)"
-        (accountLoginRetryRequested)="accountLoginRetryRequested.emit($event)"
-        (inputCaptured)="terminalInput.emit($event)"
-        (outputCaptured)="terminalOutput.emit($event)"
-      />
+        [style.order]="paneIndex">
+        @if (paneIndex !== -1 && sessionControls()) {
+          <ng-container *ngTemplateOutlet="sessionControls(); context: { $implicit: terminal }" />
+        }
+        @if (restoring) {
+          @if (paneIndex !== -1) {
+            <button type="button" class="restore-pane"
+              (click)="restoring === 'failed' ? restore.retry(terminal) : terminalSelected.emit(terminal.id)">
+              <strong>{{ terminal.name }}</strong>
+              @if (restoring === 'failed') {
+                <span role="alert">{{ 'restore.notStarted' | t }}</span>
+                <span class="restore-retry">{{ 'common.retry' | t }}</span>
+              } @else {
+                <span role="status">{{ (restoring === 'waiting' ? 'restore.waiting' : 'status.starting') | t }}</span>
+              }
+            </button>
+          }
+        } @else {
+          <app-terminal-panel
+            [class.workbench-hidden]="paneIndex === -1"
+            [session]="terminal"
+            [commonAction]="commonAction(terminal)"
+            [commonActionBusy]="commonActionBusy()"
+            (commonActionRequested)="commonActionRequested.emit($event)"
+            [gitBranch]="terminal.id === activeTerminalId() ? activeGitBranch() : ''"
+            [workspaceId]="workspaceId()"
+            [active]="terminal.id === activeTerminalId()"
+            [previewPage]="terminal.id === activeTerminalId() && paneIndex !== -1 ? previewPage() : null"
+            [switcherStack]="terminal.id === activeTerminalId() && paneIndex !== -1 ? switcherStack() : []"
+            [visible]="paneIndex !== -1"
+            [paneIndex]="paneIndex"
+            [multiPane]="!paneInsets() && visibleTerminalIds().length > 1"
+            [autoFocusEnabled]="autoFocusEnabled()"
+            [layoutExpanded]="layoutExpanded()"
+            [layoutRevision]="layoutRevision()"
+            [fontSize]="terminalFontSize()"
+            [fontName]="terminalFontName()"
+            [themeColor]="themeColor()"
+            [sessionMenuOpen]="sessionMenuOpen()"
+            [paneDragging]="draggedPaneId() === terminal.id"
+            [paneDropTarget]="dropTargetPaneId() === terminal.id"
+            (selected)="terminalSelected.emit($event)"
+            (closeRequested)="terminalClosed.emit($event)"
+            (focusModeRequested)="terminalFocusRequested.emit($event)"
+            (layoutFillRequested)="terminalLayoutFillRequested.emit($event)"
+            (completionConfirmed)="terminalCompletionConfirmed.emit($event)"
+            (renameRequested)="terminalRenamed.emit($event)"
+            (modelSwitchRequested)="terminalModelSwitchRequested.emit($event)"
+            (sessionMenuRequested)="terminalSessionMenuRequested.emit($event)"
+            (paneDragStarted)="startPaneDrag($event)"
+            (paneDragOver)="trackPaneDragOver($event)"
+            (paneDragLeft)="clearPaneDragTarget($event)"
+            (paneDropped)="dropOnPane($event)"
+            (paneDragEnded)="endPaneDrag()"
+            (statusChanged)="terminalStatusChanged.emit($event)"
+            (runtimeAttached)="terminalRuntimeAttached.emit($event)"
+            (interactionFailed)="linkOpenFailed.emit($event)"
+            (accountLoginRetryRequested)="accountLoginRetryRequested.emit($event)"
+            (inputCaptured)="terminalInput.emit($event)"
+            (outputCaptured)="terminalOutput.emit($event)"
+          />
+        }
+      </div>
     }
   </div>
 } @else {

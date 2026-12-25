@@ -5,7 +5,7 @@ import { I18nService } from '../i18n/i18n.service';
 import { type AgentInstallation, type ManagedAgentType } from '../models/agent.models';
 import { AgentService } from './agent.service';
 
-const invoke = vi.fn<(command: string) => Promise<AgentInstallation>>();
+const invoke = vi.fn<(command: string) => Promise<unknown>>();
 
 it('refreshes preview accounts once per language change without reacting to its own writes', async () => {
   TestBed.configureTestingModule({});
@@ -49,6 +49,27 @@ describe('AgentService CLI detection', () => {
   afterEach(() => {
     Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
     vi.restoreAllMocks();
+  });
+
+  it('does not silently start in the default mode when an older host ignores a permission', async () => {
+    const request = { terminalId: 'tab', claudePermissionMode: 'acceptEdits' as const };
+    invoke.mockResolvedValueOnce({ command: 'claude', executablePath: 'claude' });
+    await expect(service.prepareLaunch(request)).rejects.toThrow(/acceptEdits/);
+    invoke.mockResolvedValueOnce({
+      command: 'claude --permission-mode acceptEdits', executablePath: 'claude',
+    });
+    await expect(service.prepareLaunch(request)).resolves.toMatchObject({ command: 'claude --permission-mode acceptEdits' });
+  });
+
+  it('loads tool data without duplicating the primary event loop in secondary windows', async () => {
+    invoke.mockImplementation(async (command) => command.startsWith('detect_')
+      ? installed(command.replace('detect_', '') as ManagedAgentType)
+      : [] as unknown as AgentInstallation);
+    await service.initialize({ secondary: true });
+    const commands = invoke.mock.calls.map(([command]) => command);
+    expect(commands).toContain('list_model_profiles');
+    expect(commands).toContain('list_agent_sessions');
+    expect(commands.some(command => command.includes('event') || command.includes('quota'))).toBe(false);
   });
 
   it('keeps each result when another CLI probe fails, then recovers on retry', async () => {

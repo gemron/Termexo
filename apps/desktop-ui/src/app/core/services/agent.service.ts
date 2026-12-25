@@ -1,6 +1,7 @@
 import { computed, effect, inject, Injectable, signal, untracked, type WritableSignal } from '@angular/core';
 import { open as openDialog, save } from '@tauri-apps/plugin-dialog';
 
+import { AgentPermissionsService } from './agent-permissions.service';
 import { I18nService } from '../i18n/i18n.service';
 import { accountLoginOption } from '../models/account-login';
 import { nameSystemAccountQuotas } from '../models/system-account-quota';
@@ -111,6 +112,7 @@ const DETECTION_COMMANDS: Record<ManagedAgentType, string> = {
 @Injectable({ providedIn: 'root' })
 export class AgentService {
   private readonly i18n = inject(I18nService);
+  private readonly permissions = inject(AgentPermissionsService);
   private readonly installationState = signal<AgentInstallation | null>(null);
   private readonly codexInstallationState = signal<AgentInstallation | null>(null);
   private readonly openCodeInstallationState = signal<AgentInstallation | null>(null);
@@ -195,7 +197,7 @@ export class AgentService {
     });
   }
 
-  async initialize(): Promise<void> {
+  async initialize(options: { secondary?: boolean } = {}): Promise<void> {
     if (this.initialized) {
       return;
     }
@@ -218,6 +220,9 @@ export class AgentService {
       this.loadProfiles(),
       this.loadSessions(),
     ]);
+    // Secondary tool windows can launch agents, but only the main workbench
+    // owns account refreshes and the event stream that updates shared tasks.
+    if (options.secondary) return;
     void this.refreshAccountStatuses();
     await this.watchEvents();
     await this.syncEvents();
@@ -364,7 +369,8 @@ export class AgentService {
 
   async prepareLaunch(request: ClaudeLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
-      const baseCommand = `claude${request.autoConfirm ? ' --permission-mode auto' : ''}${
+      const mode = request.autoConfirm ? 'auto' : request.claudePermissionMode;
+      const baseCommand = `claude${mode ? ' --permission-mode ' + mode : ''}${
         request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : ''
       }`;
       const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
@@ -374,7 +380,13 @@ export class AgentService {
         ...(prompt ? { baseCommand, initialPromptHandled: true } : { initialPromptHandled: false }),
       };
     }
-    return invoke<AgentLaunchSpec>('prepare_claude_launch', { request });
+    const launch = await invoke<AgentLaunchSpec>('prepare_claude_launch', { request });
+    // Hosts predating the additional modes can ignore an unfamiliar JSON field.
+    const choice = request.claudePermissionMode;
+    if (choice && !((launch.baseCommand ?? launch.command) + ' ').includes(' --permission-mode ' + choice + ' ')) {
+      throw new Error(this.i18n.t('launch.permissionUnsupported', { choice }));
+    }
+    return launch;
   }
 
   /**
@@ -1007,6 +1019,7 @@ export class AgentService {
   private async loadEvents(): Promise<void> {
     try {
       const events = await invoke<AgentEvent[]>('list_agent_events', { terminalId: null });
+      this.permissions.observe(events.slice(0, MAX_RECENT_EVENTS).reverse());
       this.eventItems.set(events.slice(0, MAX_RECENT_EVENTS));
     } catch (error) {
       console.warn('Unable to load agent event history.', error);
@@ -1039,6 +1052,7 @@ export class AgentService {
     if (events.length === 0) {
       return;
     }
+    this.permissions.observe(events);
     this.eventItems.update((items) =>
       [...[...events].reverse(), ...items].slice(0, MAX_RECENT_EVENTS),
     );

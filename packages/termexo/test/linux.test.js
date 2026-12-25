@@ -53,6 +53,7 @@ test(
     assert.equal(readdirSync(options.cacheRoot).length, 1);
     rmSync(binary);
     assert.equal(prepareLinuxApplication(options), binary, 'Repair a damaged executable cache');
+    assert.notEqual(prepareLinuxApplication({ ...options, version: '0.11.0-beta.2' }), binary);
     assert(!readdirSync(options.cacheRoot).some((name) => name.startsWith('.extract-')));
   },
 );

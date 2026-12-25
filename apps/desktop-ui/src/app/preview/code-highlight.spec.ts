@@ -9,6 +9,11 @@ describe('code highlighting', () => {
     ['config.json', '{\n  "enabled": true\n}'],
     ['index.html', '<main class="content">text</main>'],
     ['setup.ps1', '$value = "hello"\nWrite-Output $value'],
+    ['src/Order.PHP', '<?php\nfunction submit($id) { return $id; }'],
+    ['config.toml', '[env]\nport = 8080'],
+    ['.env.local', 'PORT=3000'],
+    ['Dockerfile', 'FROM busybox:latest'],
+    ['changes.diff', '+new line\n-old line'],
   ])('adds tokens without changing the text of %s', (path, content) => {
     const html = highlightCode(path, content);
     expect(html).toContain('class="hljs-');

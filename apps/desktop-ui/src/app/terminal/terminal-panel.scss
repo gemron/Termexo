@@ -791,6 +791,7 @@ footer {
     }
   }
 
+  .links-toggle,
   .history-toggle,
   .screen-refresh {
     flex: none;
@@ -813,6 +814,8 @@ footer {
     }
   }
 
+  .links-toggle ~ .history-toggle,
+  .links-toggle ~ .screen-refresh,
   .history-toggle + .screen-refresh { margin-left: 0; }
   .screen-refresh:disabled { color: var(--text-muted); cursor: progress; }
 
@@ -824,8 +827,43 @@ footer {
 // Reserve the same space before the screen arrives so showing History never resizes the PTY.
 footer.touch-remote {
   flex-basis: 34px;
-  .history-toggle, .screen-refresh { min-height: 33px; }
+  .links-toggle, .history-toggle, .screen-refresh { min-height: 33px; }
   .screen-refresh { min-width: 36px; }
+}
+
+.terminal-links-menu {
+  position: fixed;
+  inset: auto;
+  z-index: var(--z-popover);
+  margin: 0;
+  padding: 5px;
+  width: min(360px, calc(100vw - 16px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-box);
+  color: var(--text);
+  background: var(--surface-raised);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 25%);
+  font: var(--ui-text-12)/1.5 var(--sans, sans-serif);
+  .links-heading, button { display: flex; align-items: center; gap: 8px; }
+  .links-heading {
+    justify-content: space-between;
+    padding-inline-start: 9px;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border);
+  }
+  button {
+    min-height: 36px;
+    border-radius: var(--radius-field);
+    padding: 7px 10px;
+    text-align: start;
+    &:hover, &:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  }
+  button[role='menuitem'] { width: 100%; min-height: 42px; }
+  app-icon { flex: none; color: var(--accent); }
+  bdi { overflow-wrap: anywhere; font-family: var(--mono); }
+  p { margin: 12px 10px; color: var(--text-secondary); }
 }
 
 @container terminal-panel (max-width: 560px) and (min-height: 221px) {

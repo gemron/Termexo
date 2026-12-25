@@ -158,7 +158,7 @@ export interface CodexLaunchDialogValue {
           />
           <span>
             <strong>{{ 'launch.autoConfirm' | t }}</strong>
-            <small>{{ 'launch.autoConfirmHelp' | t }}</small>
+            <small>{{ 'launch.codexAutoConfirmHelp' | t }}</small>
           </span>
         </label>
       </div>

@@ -329,6 +329,20 @@ describe('AppStateService', () => {
     expect(repository.save).toHaveBeenCalled();
   });
 
+  it('keeps permission choices local to the agent even if native ids collide', async () => {
+    await service.initialize();
+    service.createTerminal({ agentType: 'grok', nativeSessionId: 'same-id', autoConfirm: true });
+    const terminal = service.createTerminal({
+      agentType: 'claude', nativeSessionId: 'same-id', claudePermissionMode: 'acceptEdits',
+    });
+    expect(terminal?.claudePermissionMode).toBe('acceptEdits');
+    expect(service.findSessionLaunchProfiles('same-id', 'claude')).toMatchObject({
+      claudePermissionMode: 'acceptEdits', autoConfirm: undefined,
+    });
+    expect(service.findSessionLaunchProfiles('same-id', 'grok')?.autoConfirm).toBe(true);
+    expect(service.findSessionLaunchProfiles('same-id', 'codex')).toBeNull();
+  });
+
   it('adds a task terminal to its requested workspace even after the user switches away', async () => {
     await service.initialize();
     const sourceWorkspace = service.activeWorkspace()!;

@@ -1,6 +1,6 @@
 {
   "name": "termexo",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "description": "Local-first workspace for AI coding agents, models, and terminals",
   "private": true,
   "license": "MIT",
@@ -14,7 +14,8 @@
     "growth:collect": "node scripts/collect-growth-metrics.mjs",
     "test": "npm --prefix apps/desktop-ui test -- --watch=false",
     "npm:pack": "npm pack ./packages/termexo --dry-run",
-    "npm:publish": "npm publish ./packages/termexo --access public",
+    "release:prepare": "node scripts/release.mjs prepare",
+    "npm:publish": "node scripts/release.mjs publish",
     "npm:test": "npm --prefix packages/termexo test",
     "test:desktop:linux": "node scripts/linux-desktop-smoke.mjs",
     "tauri:dev": "node scripts/run-tauri.mjs dev",

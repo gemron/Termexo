@@ -38,6 +38,21 @@ describe('Claude launch model selection', () => {
     choose('custom'); root.querySelector<HTMLButtonElement>('footer .primary')!.click();
     expect(launches[1].profileId).toBe('custom'); expect(launches[1].model).toBeUndefined();
   });
+  it.each(['auto', 'acceptEdits', 'dontAsk'] as const)('launches with only the selected %s mode', choice => {
+    const launches: ClaudeLaunchDialogValue[] = [];
+    fixture.componentInstance.launched.subscribe(value => launches.push(value));
+    const mode = root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
+    mode.value = choice;
+    mode.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    choose('official:claude-current');
+    expect(mode.value).toBe(choice);
+    root.querySelector<HTMLButtonElement>('footer .primary')!.click();
+    expect(launches[0].autoConfirm).toBe(choice === 'auto' || undefined);
+    expect(launches[0].claudePermissionMode).toBe(choice === 'auto' ? undefined : choice);
+    expect(launches[0].skipPermissions).toBeUndefined();
+  });
+
   it('requires a separate confirmation and clears it after a model change', () => {
     const launches: ClaudeLaunchDialogValue[] = [];
     fixture.componentInstance.launched.subscribe(value => launches.push(value));

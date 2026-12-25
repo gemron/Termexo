@@ -105,7 +105,7 @@ export interface GrokLaunchDialogValue {
             (ngModelChange)="autoConfirm.set($event)"
           />
           <span>
-            <strong>{{ 'launch.autoConfirm' | t }}</strong>
+            <strong>{{ 'launch.autoAll' | t }}</strong>
             <small>{{ 'launch.grokAutoConfirmHelp' | t }}</small>
           </span>
         </label>

@@ -1,0 +1,84 @@
+@if (dock().split()) {
+  @for (pane of panes(); track pane.path; let i = $index) {
+    <div
+      class="pane-frame"
+      [class.selected]="dock().layout().focus === pane.active"
+      [style.left.%]="pane.x"
+      [style.top.%]="pane.y"
+      [style.width.%]="pane.width"
+      [style.height.%]="pane.height"
+    >
+      <div class="pane-bar">
+        <span class="number">{{ i + 1 }}</span>
+        <app-dock-tabs
+          [dock]="dock()"
+          [local]="true"
+          [renaming]="renaming()"
+          (renamed)="renamed.emit($event)"
+          [remote]="remote()"
+          [allowPopout]="allowPopout()"
+          [active]="pane.active"
+          [tabs]="pane.items"
+          (action)="action.emit($event)"
+          (moved)="moved.emit($event)"
+          (draggedOutside)="draggedOutside.emit($event)"
+        />
+        <button
+          type="button"
+          data-testid="pane-fill-toggle"
+          [title]="'dock.maximize' | t"
+          [attr.aria-label]="'dock.maximize' | t"
+          (click)="action.emit({ key: pane.active, action: 'maximize' })"
+        >
+          <app-icon name="maximize" [size]="12" />
+        </button>
+      </div>
+    </div>
+  }
+  @for (d of dock().scene().dividers; track d.path) {
+    @let vertical = d.axis === 'x';
+    <div
+      class="pane-divider"
+      [class.vertical]="vertical"
+      role="separator"
+      tabindex="0"
+      [attr.aria-label]="'dock.resize' | t"
+      [attr.title]="'dock.resize' | t"
+      [attr.aria-orientation]="vertical ? 'vertical' : 'horizontal'"
+      [attr.aria-valuenow]="(d.ratio * 100).toFixed()"
+      aria-valuemin="10"
+      aria-valuemax="90"
+      [style.left.%]="d.x + (vertical ? d.width * d.ratio : 0)"
+      [style.top.%]="d.y + (vertical ? 0 : d.height * d.ratio)"
+      [style.width]="vertical ? '6px' : d.width + '%'"
+      [style.height]="vertical ? d.height + '%' : '6px'"
+      (pointerdown)="grab($event)"
+      (pointermove)="resize($event, d)"
+      (keydown)="keyboard($event, d)"
+      (pointerup)="release($event)"
+      (pointercancel)="release($event)"
+      (lostpointercapture)="release($event)"
+      (dblclick)="dock().resize({ path: d.path, ratio: 0.5 })"
+    ></div>
+  }
+}
+@if (dock().drag()) {
+  @for (pane of panes(); track pane.path) {
+    <div
+      class="drop-zone"
+      [style.left.%]="pane.x"
+      [style.top.%]="pane.y"
+      [style.width.%]="pane.width"
+      [style.height.%]="pane.height"
+      [class.below-bar]="dock().split()"
+    >
+      @if (dock().dropTarget(); as drop) {
+        @if (drop.side && drop.to === pane.active) {
+          <div class="drop-highlight" [attr.data-side]="drop.side">
+            <span>{{ 'dock.' + drop.side | t }}</span>
+          </div>
+        }
+      }
+    </div>
+  }
+}

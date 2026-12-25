@@ -70,6 +70,20 @@ describe('TodoService database persistence', () => {
     expect(repository.snapshots.get(workspace.id)?.projects).toHaveLength(2);
   });
 
+  it('opens a secondary board without writing defaults or consuming legacy data', async () => {
+    const repository = new FakeTodoRepository();
+    const service = new TodoService(repository);
+    const legacy = JSON.stringify({ old: { workspaceId: 'old', tasks: [] } });
+    localStorage.setItem('termexo.todos.v1', legacy);
+    await service.initialize([workspace, { ...workspace, id: 'another' }], { secondary: true });
+    expect(repository.snapshots.size).toBe(0);
+    expect(localStorage.getItem('termexo.todos.v1')).toBe(legacy);
+    service.createProject(workspace.id, { name: 'Website', path: 'D:/app/site' });
+    await service.flush();
+    expect([...repository.snapshots.keys()]).toEqual([workspace.id]);
+    expect(repository.snapshots.get(workspace.id)?.projects.at(-1)?.name).toBe('Website');
+  });
+
   it('treats SQLite as authoritative when old local storage is stale', async () => {
     const repository = new FakeTodoRepository();
     const database: TodoWorkspaceSnapshot = {

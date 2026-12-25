@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { parseReleaseVersion } from '../../../packages/termexo/lib/release-version.js';
 import { resolve } from 'node:path';
 
 const repositoryRoot = resolve('../..');
@@ -9,7 +11,16 @@ const projectNode = resolve(
   process.platform === 'win32' ? 'node.exe' : 'node',
 );
 const tauriCli = resolve('node_modules', '@tauri-apps', 'cli', 'tauri.js');
-const result = spawnSync(projectNode, [tauriCli, ...process.argv.slice(2)], {
+const args = process.argv.slice(2);
+if (process.platform === 'win32' && ['build', 'bundle'].includes(args[0])) {
+  const { version } = JSON.parse(readFileSync(resolve(repositoryRoot, 'src-tauri/tauri.conf.json'), 'utf8'));
+  const release = parseReleaseVersion(version);
+  if (release?.beta) {
+    // MSI ProductVersion is numeric. Keep the full SemVer in the app and artifact names.
+    args.splice(1, 0, '--config', JSON.stringify({ bundle: { windows: { wix: { version: release.core } } } }));
+  }
+}
+const result = spawnSync(projectNode, [tauriCli, ...args], {
   cwd: repositoryRoot,
   stdio: 'inherit',
 });

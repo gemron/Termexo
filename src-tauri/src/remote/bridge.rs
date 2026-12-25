@@ -183,6 +183,7 @@ remote_commands! {
     preview::list_project_directory,
     preview::search_project_files,
     preview::read_project_preview,
+    remote::read_development_preview,
     remote::get_remote_access_status,
     remote::render_remote_access_qr,
     storage::read_storage_overview,
@@ -190,6 +191,8 @@ remote_commands! {
 
 /// Commands a remote client must never reach, with the reason each one is held back.
 pub const REMOTE_DENIED: &[&str] = &[
+    "open_workbench_window",
+    "focus_main_workbench",
     // Only the desktop owns the cold-start queue.
     "inspect_claude_background_sessions",
     // The local off-thread path must not bypass the remote input queue.
@@ -577,6 +580,7 @@ mod tests {
             "prepare_account_login",
             "save_workspace",
             "execute_cli_operation",
+            "read_development_preview",
             "get_remote_access_status",
             "regenerate_remote_access_token",
             "save_account_profile",

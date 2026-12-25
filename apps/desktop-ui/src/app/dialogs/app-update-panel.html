@@ -19,6 +19,26 @@
     </button>
   </header>
 
+  <div class="channel-picker">
+    <div class="channel-row">
+      <span id="channel-label">{{ 'update.channel.label' | t }}</span>
+      <div class="channels" role="radiogroup" aria-labelledby="channel-label" aria-describedby="channel-note">
+        @for (channel of ['stable', 'beta']; track channel) {
+          <label [class.chosen]="updates.channel() === channel">
+            <input type="radio" name="update-channel" [value]="channel"
+              [disabled]="!updates.desktop || updates.downloading() || updates.installing()"
+              [checked]="updates.channel() === channel"
+              (change)="selectChannel(channel === 'beta' ? 'beta' : 'stable')" />
+            {{ ('update.channel.' + channel) | t }}
+          </label>
+        }
+      </div>
+    </div>
+    <p class="muted" id="channel-note">
+      {{ (updates.channel() === 'beta' ? 'update.channel.betaHelp' : 'update.channel.stableHelp') | t }}
+    </p>
+  </div>
+
   @if (!updates.desktop) {
     <p class="muted">{{ 'update.desktopOnly' | t }}</p>
   }
@@ -62,7 +82,7 @@
           <p class="muted">{{ 'update.restartHint' | t }}</p>
         }
       } @else if (result.installMethod === 'manual' && result.installedViaNpm) {
-        <p class="muted">{{ 'update.npmManual' | t }}</p>
+        <p class="muted">{{ 'update.npmManual' | t: { version: result.latestVersion } }}</p>
       }
       @if (updates.operationError(); as failure) {
         <p class="feedback error" role="alert">{{ failure }}</p>
@@ -96,7 +116,13 @@
       }
     </div>
   } @else if (result && !updates.error()) {
-    <p class="feedback" role="status">{{ 'update.upToDate' | t }}</p>
+    <p class="feedback" role="status">
+      @if (updates.channel() === 'stable' && currentVersion.includes('-beta.')) {
+        {{ 'update.channel.waiting' | t: { version: result.latestVersion } }}
+      } @else {
+        {{ 'update.upToDate' | t }}
+      }
+    </p>
   }
 
   <label class="update-source">

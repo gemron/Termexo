@@ -42,6 +42,8 @@ mod wechat;
 #[cfg(feature = "desktop")]
 #[cfg(desktop)]
 mod window_tray;
+#[cfg(feature = "desktop")]
+mod workbench_window;
 
 #[cfg(feature = "desktop")]
 use std::fs;
@@ -256,6 +258,8 @@ pub fn run() {
             _ => {}
         })
         .invoke_handler(tauri::generate_handler![
+            workbench_window::open_workbench_window,
+            workbench_window::focus_main_workbench,
             #[cfg(desktop)]
             window_tray::init_window_close_prompt,
             #[cfg(desktop)]
@@ -387,6 +391,7 @@ pub fn run() {
             commands::preview::list_project_directory,
             commands::preview::search_project_files,
             commands::preview::read_project_preview,
+            commands::remote::read_development_preview,
             commands::storage::read_storage_overview,
             commands::storage::relocate_application_data,
             commands::storage::reset_application_data_location,

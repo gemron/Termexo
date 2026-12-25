@@ -135,6 +135,61 @@ describe('RemoteAccessPanelComponent', () => {
     TestBed.resetTestingModule();
   });
 
+  it('grants and revokes just one host port without applying pending listener edits', async () => {
+    await mount();
+    const status = service.status;
+    vi.spyOn(service, 'updateSettings').mockImplementation(async settings => {
+      service.saved.push(settings);
+      return { ...status, settings };
+    });
+    const panel = fixture.componentInstance as unknown as {port: {set(value:number):void; (): number}};
+    panel.port.set(9000);
+    const field = root.querySelector<HTMLInputElement>('.port-entry input')!;
+    const grant = root.querySelector<HTMLButtonElement>('.port-entry button')!;
+    expect(root.querySelector('.port-grants')).toBeNull();
+    for (const value of ['80', '1023', '65536', '7420', '9000', '3e03', ' 5173']) {
+      type(field, value);
+      expect(grant.disabled, value).toBe(true);
+    }
+    type(field, '5173');
+    expect(grant.disabled).toBe(false);
+    grant.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(service.saved).toEqual([{ ...status.settings, previewPorts:[5173] }]);
+    expect(panel.port()).toBe(9000);
+    type(field, '5173');
+    expect(grant.disabled).toBe(true);
+    type(field, '3000');
+    grant.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(service.saved[1].previewPorts).toEqual([5173,3000]);
+    root.querySelector<HTMLButtonElement>('.port-grants button')!.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(service.saved[2]).toEqual({ ...status.settings, previewPorts:[3000] });
+    expect(root.querySelector('.port-grants')?.textContent).not.toContain('5173');
+    expect(panel.port()).toBe(9000);
+  });
+
+  it('retains the entered port on a failed grant and permits retrying', async () => {
+    await mount();
+    const field = root.querySelector<HTMLInputElement>('.port-entry input')!;
+    const grant = root.querySelector<HTMLButtonElement>('.port-entry button')!;
+    vi.spyOn(service, 'updateSettings').mockRejectedValueOnce(new Error('save refused'));
+    type(field, '5173');
+    grant.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(field.value).toBe('5173');
+    expect(root.querySelector('.port-error')?.textContent).toContain('save refused');
+    expect(grant.disabled).toBe(false);
+    grant.click();
+    await fixture.whenStable();
+    expect(service.saved[0].previewPorts).toEqual([5173]);
+  });
+
   it('generates a separate viewing URL and QR without replacing the control URL', async () => {
     await mount(accessStatus({ readOnlyToken: 'viewing-token' }));
     const render = vi.spyOn(service, 'renderQr');

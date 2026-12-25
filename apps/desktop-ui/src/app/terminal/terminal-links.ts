@@ -24,8 +24,10 @@ export interface TerminalLink {
   readonly end: number;
 }
 
-/** Only the two schemes a browser should be handed; anything else is left as plain text. */
-const URL_PATTERN = /https?:\/\/[^\s<>"'`，。！？；：、]+/gi;
+/** Development servers also print bare host:port addresses. Don't capture a
+ * hostname embedded in a file, email, or an unsupported protocol. */
+const URL_PATTERN =
+  /https?:\/\/[^\s<>"'`，。！？；：、]+|(?<![\w.@/:\\-])(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{4,5}(?![\w:-]|\.\w)(?:[/?#][^\s<>"'`，。！？；：、]*)?/gi;
 
 /** Terminal output may quote or use inline code around a path with spaces. */
 const QUOTED_PATH_PATTERN = /(["'`])((?:\/?[A-Za-z]:[\\/]|\.{1,2}[\\/])[^\r\n]+?)\1/g;
@@ -55,6 +57,11 @@ const RELATIVE_PATH_PATTERN = new RegExp(
   String.raw`(?:\.{1,2}[\\/])?[\p{L}\p{M}\p{N}_.@~+-]+(?:[\\/][\p{L}\p{M}\p{N}_.@~+-]+)+(?::\d+){0,2}`,
   'gu',
 );
+
+// Select-String and stack traces often omit the current directory. Require a
+// source extension and a line number to leave ordinary words and host:port alone.
+const FILE_LOCATION_PATTERN =
+  /(?<![\p{L}\p{M}\p{N}_.@+\\/-])[\p{L}\p{M}\p{N}_+.-]+\.(?:[cm]?[jt]sx?|vue|svelte|mdx?|html?|css|s[ac]ss|less|jsonc?|ya?ml|toml|rs|go|py|rb|java|kt|swift|cs|cpp|cc|c|h|hpp|php|lua|sh|ps1|sql|txt):\d+(?::\d+)?(?![\w-]|:\d)/giu;
 
 /** Trailing characters that end a sentence rather than an address. */
 const TRAILING_PUNCTUATION = /[.,;:!?'"]+$/;
@@ -87,7 +94,7 @@ export function detectTerminalLinks(line: string): TerminalLink[] {
     addPath(links, claim, match.index, match[0].length, match[2]);
   }
 
-  for (const pattern of [ABSOLUTE_PATH_PATTERN, RELATIVE_PATH_PATTERN]) {
+  for (const pattern of [ABSOLUTE_PATH_PATTERN, RELATIVE_PATH_PATTERN, FILE_LOCATION_PATTERN]) {
     for (const match of line.matchAll(pattern)) {
       const matched = unquotedLinkText(match[0]);
       if (matched) {
@@ -176,6 +183,36 @@ export interface LocatedTerminalLink {
   readonly fallback?: TerminalLink;
 }
 
+/** A stable, newest-first snapshot. The terminal can redraw while a finger
+ * is over the menu, so resolving a screen coordinate again could open another link. */
+export function terminalPreviewLinks(
+  lines: readonly TerminalLineText[],
+  columns: number,
+  context: { branch?: string; directory?: string } = {},
+): LocatedTerminalLink[] {
+  const seen = new Set<string>();
+  const links = [];
+  for (const item of locateTerminalLinks(lines, columns).reverse()) {
+    const { kind, text, line, column } = item.link;
+    if (kind === 'path' && !line && (text === context.branch || text === context.directory))
+      continue;
+    if (kind === 'url') {
+      try {
+        const target = new URL(/^https?:\/\//i.test(text) ? text : 'http://' + text);
+        if (target.username || target.password) continue;
+      } catch {
+        continue;
+      }
+    }
+    const key = JSON.stringify([kind, text, line, column]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    links.push(item);
+    if (links.length === 24) break;
+  }
+  return links;
+}
+
 /**
  * Codex and other TUIs can wrap with explicit newlines. Join adjacent fragments for link matching
  * while keeping their original buffer positions, so continuation rows share the same target.
@@ -189,7 +226,8 @@ export function locateTerminalLinks(
     for (const link of detectTerminalLinks(line.text)) {
       const start = line.positions[link.start];
       const covered = matches.at(-1)?.range.end;
-      if (covered && (start.y < covered.y || (start.y === covered.y && start.x <= covered.x))) continue;
+      if (covered && (start.y < covered.y || (start.y === covered.y && start.x <= covered.x)))
+        continue;
       matches.push(extendTerminalLink(link, lines, lineIndex, columns));
     }
   }
@@ -211,16 +249,24 @@ function extendTerminalLink(
     const last = positions[written.length - 1];
     const atEdge = last.x >= columns - 2;
     const wrappedAtSeparator = link.kind === 'path' && /[\\/_-]$/.test(link.text);
-    if (link.line !== undefined || (!atEdge && !wrappedAtSeparator) ||
-        (remainder && !(atEdge && /^\.+$/.test(remainder)))) break;
+    if (
+      link.line !== undefined ||
+      (!atEdge && !wrappedAtSeparator) ||
+      (remainder && !(atEdge && /^\.+$/.test(remainder)))
+    )
+      break;
 
     const next = lines[index];
     const tail = next.text.trimStart();
-    if (!/^[\p{L}\p{M}\p{N}._~+%#?&=\\/-]/u.test(tail) ||
-        /^(?:[a-z]:|[\\/]{2}|[a-z][\w+.-]*:\/\/)/i.test(tail)) break;
+    if (
+      !/^[\p{L}\p{M}\p{N}._~+%#?&=\\/-]/u.test(tail) ||
+      /^(?:[a-z]:|[\\/]{2}|[a-z][\w+.-]*:\/\/)/i.test(tail)
+    )
+      break;
     const joined = written + tail;
     const candidate = detectTerminalLinks(joined).find(
-      (value) => value.start === link.start && value.kind === link.kind && value.end > written.length,
+      (value) =>
+        value.start === link.start && value.kind === link.kind && value.end > written.length,
     );
     if (!candidate) break;
     const after = joined.slice(candidate.end).trimEnd();
@@ -229,7 +275,8 @@ function extendTerminalLink(
 
     // A directory ending in a separator is itself a valid path. Prefer its full child path
     // when the wrap is visible, retaining the original as a fallback for an ambiguous join.
-    preferJoined ||= atEdge || /[\\/]$/.test(link.text) || /^[)\]}）】》]/.test(joined.slice(candidate.end));
+    preferJoined ||=
+      atEdge || /[\\/]$/.test(link.text) || /^[)\]}）】》]/.test(joined.slice(candidate.end));
     link = candidate;
     text = joined;
     positions = [

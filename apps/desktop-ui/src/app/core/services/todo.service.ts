@@ -60,9 +60,10 @@ export class TodoService {
   readonly snapshots = this.snapshotItems.asReadonly();
   readonly storageError = this.storageErrorState.asReadonly();
 
-  async initialize(workspaces: readonly Workspace[]): Promise<void> {
+  async initialize(workspaces: readonly Workspace[], options: { secondary?: boolean } = {}): Promise<void> {
     const backend = this.repository.enabled();
-    const stored = this.readStoredSnapshots();
+    const stored: Record<string, TodoWorkspaceSnapshot> =
+      backend && options.secondary ? {} : this.readStoredSnapshots();
     const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
     const databaseSnapshots = backend ? await this.repository.list() : [];
     const next: Record<string, TodoWorkspaceSnapshot> = {};
@@ -80,10 +81,18 @@ export class TodoService {
       next[workspace.id] = this.normalizeSnapshot(workspace, next[workspace.id]);
     }
     this.snapshotItems.set(next);
-    await this.persist();
+    if (options.secondary) {
+      // A second view must not migrate or rewrite the host's data just by opening.
+      // Remember normalized defaults too, so the first edit saves only its workspace.
+      for (const [id, snapshot] of Object.entries(next)) {
+        this.queuedSnapshots.set(id, JSON.stringify(snapshot));
+      }
+    } else {
+      await this.persist();
+    }
     if (backend) {
       // The legacy key is removed only after all migrated snapshots reached SQLite.
-      if (!this.storageErrorState()) {
+      if (!options.secondary && !this.storageErrorState()) {
         try {
           window.localStorage.removeItem(STORAGE_KEY);
         } catch {

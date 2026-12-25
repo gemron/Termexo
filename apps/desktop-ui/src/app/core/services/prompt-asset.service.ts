@@ -85,6 +85,10 @@ export class PromptAssetService {
     return !!(this.captures.get(terminalId)?.draft ?? stored?.content);
   }
 
+  needsSeparator(terminalId: string): boolean {
+    return this.captureFor(terminalId).needsSeparatorAtCursor;
+  }
+
   async saveFavorite(workspace: Workspace, content: string): Promise<string> {
     if (!content.trim() || new TextEncoder().encode(content).length > MAX_PROMPT_BYTES) {
       throw new Error('Enter a prompt of up to 256 KiB.');

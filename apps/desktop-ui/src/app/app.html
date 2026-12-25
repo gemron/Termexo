@@ -3,8 +3,10 @@
 } @else {
 <main
   class="app-shell bg-base-100 text-base-content"
-  [class.workspace-sidebar-collapsed]="!workspaceSidebarOpen()"
-  [class.inspector-collapsed]="!inspectorOpen() || workspaceView() !== 'terminal'"
+  [class.workspace-sidebar-collapsed]="!!paneWindow || !workspaceSidebarOpen()"
+  [class.detached]="!!paneWindow"
+  [class.stacked-tabs]="!paneWindow && phoneLayout() && !terminalFocusMode() && dock.keys().length > 0"
+  [class.inspector-collapsed]="!inspectorVisible() || !hasVisibleTerminal()"
   [class.terminal-focus-mode]="terminalFocusMode()"
   [class.native-traffic-lights]="windowControls.nativeChrome"
   [class.is-resizing]="resizingSidebar()"
@@ -15,7 +17,7 @@
   @let currentWorkspace = state.activeWorkspace();
   @let hasWorkspace = !!currentWorkspace;
   @let windowControlsInInspector =
-    inspectorOpen() && workspaceView() === 'terminal' && !terminalFocusMode() && !phoneLayout();
+    inspectorVisible() && hasVisibleTerminal() && !terminalFocusMode() && !phoneLayout();
   <ng-template #nativeWindowButtons>
     <div class="window-controls">
       <button
@@ -175,11 +177,11 @@
           </button>
           @if (local) {
             @if (terminal) {
-              @let pinLabel = (terminal.tabPinned ? 'terminal.unpinTab' : 'terminal.pinTab') | t;
+              @let pinLabel = (terminalTabPinned(terminal.id) ? 'terminal.unpinTab' : 'terminal.pinTab') | t;
               <button
                 type="button"
                 class="recents-action recents-pin"
-                [attr.aria-pressed]="!!terminal.tabPinned"
+                [attr.aria-pressed]="!!terminalTabPinned(terminal.id)"
                 [attr.aria-label]="pinLabel + ' · ' + label"
                 [title]="pinLabel"
                 (click)="toggleTerminalTabPin(terminal.id)"
@@ -190,9 +192,10 @@
             <button
               type="button"
               class="recents-action recents-close"
-              [title]="'common.close' | t"
-              [attr.aria-label]="('common.close' | t) + ' · ' + label"
-              (click)="tab.view === 'terminal' ? requestCloseTerminal(tab.id, $event)
+              [hidden]="terminal && dock.layout().hidden.includes(workbenchTabId('terminal', terminal.id))"
+              [title]="(remoteMode && terminal ? 'dock.shelve' : 'common.close') | t"
+              [attr.aria-label]="((remoteMode && terminal ? 'dock.shelve' : 'common.close') | t) + ' · ' + label"
+              (click)="tab.view === 'terminal' ? requestCloseView(tab.id, $event)
                 : tab.view === 'preview' ? preview.close(tab.id) : closeWorkspaceTool(tab.view)"
             >
               <app-icon name="x" [size]="iconSize - 1" />
@@ -221,8 +224,8 @@
     @defer (on immediate) {
       <app-topbar-overflow-menu
         [phoneLayout]="phoneLayout()"
-        [showInspector]="phoneLayout() && workspaceView() === 'terminal' && !terminalFocusMode()"
-        [inspectorOpen]="inspectorOpen()"
+        [showInspector]="phoneLayout() && hasVisibleTerminal() && !terminalFocusMode()"
+        [inspectorOpen]="inspectorVisible()"
         [upgradeCount]="modelCatalog.upgrades().length"
         [appUpdateAvailable]="updates.result()?.updateAvailable === true"
         (appUpdateOpened)="openUpdates()"
@@ -249,7 +252,7 @@
     ></button>
   }
 
-  @if (workspaceSidebarOpen()) {
+  @if (!paneWindow && workspaceSidebarOpen()) {
     @defer (on immediate) {
       <app-workspace-sidebar
         [workspaces]="state.workspaces()"
@@ -302,7 +305,24 @@
     }
   }
 
+  @let renamingTab = renamingTerminalId() ? workbenchTabId('terminal', renamingTerminalId()!) : '';
   <header class="terminal-tabs" [class.phone-tab-row]="phoneLayout()" data-tauri-drag-region="deep">
+    @if (paneWindow) {
+      <button class="pane-return" type="button" [title]="'dock.focus' | t" (click)="paneWindow.focusSource()">
+        <app-icon name="arrow-left" [size]="14" />
+        Termexo
+      </button>
+      @if (!dock.split() && dockTabs().length > 1) {
+        <app-dock-tabs [dock]="dock" [tabs]="dockTabs()" [active]="dock.layout().focus"
+          [remote]="remoteMode" [phone]="phoneLayout()" [allowPopout]="false"
+          [renaming]="renamingTab"
+          (renamed)="finishTabRename($event.key.slice(13), $event.name, $event.refocus)"
+          (action)="handleDockAction($event)" (moved)="moveDockTab($event)" />
+      } @else if (!dock.split()) {
+        <span class="pane-title">{{ dockTabs()[0]?.label }}</span>
+      }
+      @if (remoteMode) { <app-remote-connection-badge /> }
+    } @else {
     @if (!workspaceSidebarOpen() && !terminalFocusMode()) {
       <div class="tab-row-brand">
         <ng-container *ngTemplateOutlet="appBrand" />
@@ -324,270 +344,22 @@
         <ng-container *ngTemplateOutlet="appTools" />
       </div>
     }
-      <div #tabBar class="tab-bar">
-        @let visibleTabs = tabVisibility().visible;
-        <ng-template #sessionActions>
-          @if (state.activeTerminal(); as terminal) {
-            <div
-              class="tab-active-stage-right"
-              role="group"
-              [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + terminal.name"
-            >
-              @if (quickTabs()) {
-                <span class="quick-terminal-identity" [title]="terminal.name" aria-hidden="true">
-                  <span class="tab-agent-mark">
-                    <app-icon [name]="agentIcons[terminal.agentType]" [size]="14" />
-                  </span>
-                  <span class="quick-terminal-name">{{ terminal.name }}</span>
-                </span>
-              }
-              <app-terminal-tab-controls
-                class="embedded"
-                [class.quick-actions]="!!quickTabs()"
-                [terminal]="terminal"
-                [menuAnchor]="activeTabActions"
-                [(menuOpen)]="terminalMenuOpen"
-                [accountProfiles]="agents.accountProfiles()"
-                [layoutAction]="paneLayoutAction()"
-                [focusMode]="terminalFocusMode()"
-                (completionConfirmed)="confirmTerminalCompletion($event)"
-                (idleRequested)="handleTerminalStatus({ terminalId: $event, status: 'IDLE' })"
-                (modelRequested)="openSingleModelSwitch($event)"
-                (accountRequested)="openAccountSwitch($event)"
-                (layoutRequested)="toggleTerminalLayoutFill($event)"
-                (focusRequested)="toggleTerminalFocus($event)"
-                (renameRequested)="renameTerminalFromTab($event)"
-                (handoffRequested)="openTerminalHandoff($event)"
-                (closeRequested)="requestCloseTerminal($event.terminalId, $event.event)"
-              />
-              <span class="tab-stage-divider" aria-hidden="true"></span>
-              <div class="tab-active-controls">
-                <button
-                  #activeTabActions
-                  type="button"
-                  class="tab-actions"
-                  data-testid="terminal-session-menu"
-                  aria-haspopup="menu"
-                  [attr.aria-expanded]="terminalMenuOpen()"
-                  [attr.aria-controls]="terminalMenuOpen() ? 'terminal-session-actions' : null"
-                  [attr.aria-label]="('terminal.sessionActions' | t) + ' · ' + terminal.name"
-                  [title]="'terminal.sessionActions' | t"
-                  (click)="terminalMenuOpen.set(!terminalMenuOpen())"
-                  (keydown.arrowdown)="$event.preventDefault(); terminalMenuOpen.set(true)"
-                >
-                  <app-icon name="chevron-down" [size]="12" />
-                  @if (terminal.autoConfirm) {
-                    <span class="tab-auto" [title]="'terminal.autoConfirmActive' | t"></span>
-                  }
-                </button>
-                @if (!quickTabs()) {
-                  <button
-                    type="button"
-                    class="tab-close active-tab-close"
-                    [title]="'terminal.close' | t"
-                    [attr.aria-label]="'terminal.close' | t"
-                    (click)="requestCloseTerminal(terminal.id, $event)"
-                  >
-                    <app-icon name="x" [size]="11" />
-                  </button>
-                }
-              </div>
-            </div>
-          }
-        </ng-template>
-        @if (hasWorkspace || workspaceTools().length) {
-          <div
-            #tabStrip
-            class="tab-strip tabs tabs-border"
-            [class.has-quick-tabs]="!!quickTabs()"
-            [style.--quick-actions-width.px]="quickTabs()?.actionsWidth"
-            role="tablist"
-            [attr.aria-label]="'terminal.tabs' | t"
-          >
-            @for (tab of workspaceTools(); track tab) {
-              @let info = workspaceToolTabs[tab.tool];
-              @let label = info.label | t;
-              @let toolActive = workspaceView() === tab.tool;
-              <div
-                #toolSlot
-                class="tab-slot workspace-tool-tab"
-                [class.is-active]="toolActive"
-                [hidden]="!visibleTabs.has(workbenchTabId(tab.tool, tab.tool))"
-              >
-                <button
-                  type="button"
-                  class="tab"
-                  role="tab"
-                  [id]="workbenchTabId(tab.tool, tab.tool)"
-                  [attr.aria-controls]="'workspace-tool-panel-' + tab.tool"
-                  [attr.aria-selected]="toolActive"
-                  [class.active]="toolActive"
-                  [title]="tab.tool === 'sessions' ? label + ' · Ctrl+Shift+H' : label"
-                  [attr.aria-keyshortcuts]="tab.tool === 'sessions' ? 'Control+Shift+H' : null"
-                  (click)="selectWorkspaceTool(tab.tool)"
-                  (auxclick)="$event.button === 1 && closeWorkspaceTool(tab.tool)"
-                >
-                  <span class="tab-agent-mark" aria-hidden="true">
-                    <app-icon [name]="info.icon" [size]="13" />
-                  </span>
-                  <span class="tab-caption"><span>{{ label }}</span></span>
-                </button>
-                <button
-                  type="button"
-                  class="tab-close"
-                  [attr.aria-label]="'common.close' | t"
-                  [title]="'common.close' | t"
-                  (click)="closeWorkspaceTool(tab.tool)"
-                >
-                  <app-icon name="x" [size]="11" />
-                </button>
-              </div>
-            }
-            @for (item of terminalStripItems(); track item.terminal.id) {
-              @let terminal = item.terminal;
-              @let index = item.index;
-              @let selected = workspaceView() === 'terminal' && terminal.id === activeTerminalId();
-              @let paneNumber = terminalPaneNumber(terminal.id);
-              @let tone = restore.statusMeta(terminal).tone;
-              <div
-                class="tab-slot terminal-tab-slot"
-                [class.is-active]="selected"
-                [class.is-pinned]="terminal.tabPinned"
-                [class.is-grid-visible]="paneNumber !== null"
-                [attr.data-tone]="tone"
-                [hidden]="!visibleTabs.has(workbenchTabId('terminal', terminal.id))"
-                [draggable]="renamingTerminalId() !== terminal.id"
-                [class.tab-editing]="renamingTerminalId() === terminal.id"
-                [class.dragging]="terminal.id === draggedTerminalId()"
-                [class.drop-before]="tabDropIndex() === index"
-                [class.drop-after]="tabDropIndex() === index + 1"
-                (dragstart)="startTabDrag($event, terminal.id)"
-                (dragover)="trackTabDrag($event, index)"
-                (drop)="dropTab($event)"
-                (dragend)="endTabDrag()"
-              >
-                <button
-                  #terminalTab
-                  [id]="workbenchTabId('terminal', terminal.id)"
-                  type="button"
-                  role="tab"
-                  class="tab"
-                  [class.active]="selected"
-                  [class.visible]="workspaceView() === 'terminal' && isTerminalVisible(terminal.id)"
-                  [class.in-grid]="paneNumber !== null"
-                  [attr.data-tone]="tone"
-                  [attr.aria-label]="terminal.name"
-                  [attr.aria-selected]="selected"
-                  [attr.aria-controls]="'terminal-pane-' + terminal.id"
-                  [title]="terminalTabTitle(terminal)"
-                  (click)="selectTerminalTab(terminal.id)"
-                  (dblclick)="renameTerminalFromTab(terminal.id)"
-                  (contextmenu)="openTabRenameMenu($event, terminal.id, terminalTab)"
-                  (keydown.f2)="$event.preventDefault(); renameTerminalFromTab(terminal.id)"
-                  (auxclick)="closeTerminalOnMiddleClick($event, terminal.id)"
-                >
-                  @if (paneNumber !== null) {
-                    <span class="tab-pane-index" [class.active]="selected" aria-hidden="true">{{ paneNumber }}</span>
-                  }
-                  <span class="tab-agent-mark" aria-hidden="true">
-                    <app-icon [name]="agentIcons[terminal.agentType]" [size]="14" />
-                    @if (tone !== 'neutral') {
-                      <i class="tab-state" [attr.data-tone]="tone"></i>
-                    }
-                  </span>
-                  <span class="tab-caption">
-                    <span>{{ terminal.name }}</span>
-                  </span>
-                  @if (terminal.tabPinned) {
-                    <app-icon class="tab-pin-mark" name="pin" [size]="10" aria-hidden="true" />
-                  }
-                </button>
-                @if (selected && !multiPaneTerminalView() && !quickTabs()) {
-                  <ng-container *ngTemplateOutlet="sessionActions" />
-                } @else if (!terminal.tabPinned || (selected && quickTabs())) {
-                  <button
-                    type="button"
-                    class="tab-close"
-                    [title]="'terminal.close' | t"
-                    [attr.aria-label]="'terminal.close' | t"
-                    (click)="requestCloseTerminal(terminal.id, $event)"
-                  >
-                    <app-icon name="x" [size]="11" />
-                  </button>
-                }
-                @if (renamingTerminalId() === terminal.id) {
-                  <input
-                    #tabRenameInput
-                    type="text"
-                    class="tab-rename-input"
-                    [value]="terminal.name"
-                    [attr.aria-label]="'terminal.rename' | t"
-                    (blur)="finishTabRename(terminal.id, tabRenameInput.value)"
-                    (keydown.enter)="$event.preventDefault(); finishTabRename(terminal.id, tabRenameInput.value, true)"
-                    (keydown.escape)="$event.stopPropagation(); finishTabRename(terminal.id, undefined, true)"
-                  />
-                }
-              </div>
-            }
-            @for (tab of preview.workspaceTabs(); track tab.id) {
-              @let previewActive = workspaceView() === 'preview' && preview.activeTab()?.id === tab.id;
-              <div
-                class="tab-slot preview-tab-slot"
-                [class.is-active]="previewActive"
-                [hidden]="!visibleTabs.has(workbenchTabId('preview', tab.id))"
-              >
-                <button
-                  [id]="workbenchTabId('preview', tab.id)"
-                  type="button"
-                  role="tab"
-                  class="tab"
-                  data-testid="content-preview-tab"
-                  [class.active]="previewActive"
-                  [attr.aria-selected]="previewActive"
-                  [attr.aria-controls]="'content-preview-panel-' + tab.id"
-                  [title]="tab.file()?.path || tab.url() || tab.label"
-                  (click)="preview.activate(tab.id)"
-                  (auxclick)="$event.button === 1 && preview.close(tab.id)"
-                >
-                  <span class="tab-agent-mark" aria-hidden="true">
-                    <app-icon name="folder" [size]="13" />
-                  </span>
-                  <span class="tab-caption"><span>{{ tab.title() }}</span></span>
-                </button>
-                <button type="button" class="tab-close" [attr.aria-label]="'关闭预览：' + tab.title()" (click)="preview.close(tab.id)">
-                  <app-icon name="x" [size]="11" />
-                </button>
-              </div>
-            }
-            @if (quickTabs()) {
-              <ng-container *ngTemplateOutlet="sessionActions" />
-            }
-          </div>
+      <div #tabBar class="tab-bar" [class.split-tools]="dock.split()">
+        @if (!dock.split()) {
+          <app-dock-tabs
+            [dock]="dock"
+            [tabs]="dockTabs()"
+            [active]="dock.layout().focus"
+            [remote]="remoteMode"
+            [phone]="phoneLayout()"
+            [renaming]="renamingTab"
+            (action)="handleDockAction($event)"
+            (moved)="moveDockTab($event)"
+            (renamed)="finishTabRename($event.key.slice(13), $event.name, $event.refocus)"
+            (draggedOutside)="popoutTab($event)"
+          />
         }
-        @if (tabRenameMenu(); as menu) {
-          <div
-            class="tab-overflow-menu tab-rename-menu"
-            role="menu"
-            data-tauri-drag-region="false"
-            [attr.aria-label]="'terminal.renameAction' | t"
-            [appAnchoredMenu]="menu.anchor"
-            appAnchoredMenuAlign="start"
-            (dismissed)="tabRenameMenu.set(null)"
-          >
-            <button type="button" role="menuitem" class="tab-overflow-item tab-rename-action"
-              (click)="renameTerminalFromTab(menu.terminalId)">
-              <app-icon name="edit" [size]="14" />
-              <span>{{ 'terminal.renameAction' | t }}</span>
-            </button>
-            @let pinned = terminalTabPinned(menu.terminalId);
-            <button type="button" role="menuitem" class="tab-overflow-item tab-rename-action"
-              (click)="toggleTerminalTabPin(menu.terminalId)">
-              <app-icon [name]="pinned ? 'pin-off' : 'pin'" [size]="14" />
-              <span>{{ (pinned ? 'terminal.unpinTab' : 'terminal.pinTab') | t }}</span>
-            </button>
-          </div>
-        }
-        @if (workbenchTabs().length > 1 || otherTerminalCount()) {
+        @if (workbenchTabs().length || otherTerminalCount()) {
           @let summary = foldedTabsSummary();
           <div class="tab-overflow">
             <button
@@ -671,12 +443,18 @@
               [appAnchoredMenu]="newTerminalButton"
               (dismissed)="agentMenuOpen.set(false)"
             >
-              @if (state.activeWorkspace()) {
-                <app-agent-launch-options
-                  [includePreview]="true"
-                  (optionSelected)="newTerminalButton.focus(); launchAgent($event)"
-                  (previewRequested)="newTerminalButton.focus(); openProjectPreview()"
-                />
+              <ng-template #launchOptions>
+                @if (state.activeWorkspace()) {
+                  <app-agent-launch-options
+                    [includePreview]="true"
+                    [compact]="phoneLayout()"
+                    (optionSelected)="newTerminalButton.focus(); launchAgent($event)"
+                    (previewRequested)="newTerminalButton.focus(); openProjectPreview()"
+                  />
+                }
+              </ng-template>
+              @if (!phoneLayout()) {
+                <ng-container *ngTemplateOutlet="launchOptions" />
               }
               <div class="workspace-menu" role="group" aria-labelledby="workspace-menu-heading">
                 <p id="workspace-menu-heading">{{ 'workspace.section' | t }}</p>
@@ -757,41 +535,23 @@
                   <span class="workspace-tool-switch" aria-hidden="true"></span>
                 </button>
               </div>
+              @if (phoneLayout()) {
+                <ng-container *ngTemplateOutlet="launchOptions" />
+              }
             </div>
           }
         </div>
         }
-        @if (multiPaneTerminalView() && state.activeTerminal(); as multiPaneActiveTerminal) {
-          <app-terminal-tab-controls
-            class="menu-only"
-            [menuOnly]="true"
-            [terminal]="multiPaneActiveTerminal"
-            [menuAnchor]="paneSessionMenuAnchor()"
-            [(menuOpen)]="terminalMenuOpen"
-            [accountProfiles]="agents.accountProfiles()"
-            [layoutAction]="paneLayoutAction()"
-            [focusMode]="terminalFocusMode()"
-            (completionConfirmed)="confirmTerminalCompletion($event)"
-            (idleRequested)="handleTerminalStatus({ terminalId: $event, status: 'IDLE' })"
-            (modelRequested)="openSingleModelSwitch($event)"
-            (accountRequested)="openAccountSwitch($event)"
-            (layoutRequested)="toggleTerminalLayoutFill($event)"
-            (focusRequested)="toggleTerminalFocus($event)"
-            (renameRequested)="renameTerminalFromTab($event)"
-            (handoffRequested)="openTerminalHandoff($event)"
-            (closeRequested)="requestCloseTerminal($event.terminalId, $event.event)"
-          />
-        }
       </div>
 
-      @if (hasWorkspace && workspaceView() === 'terminal' && !terminalFocusMode()) {
+      @if (hasWorkspace && !terminalFocusMode()) {
       <app-terminal-toolbar
         [canBatchSwitchModels]="canBatchSwitchModels()"
         (batchModelSwitchRequested)="openBatchModelSwitch()"
-        [visibleCount]="visibleTerminalIds().length"
+        [visibleCount]="dock.scene().panes.length"
         [visibleLimit]="visibleTerminalLimit()"
-        [terminalCount]="(state.activeWorkspace()?.terminals ?? []).length"
-        [layout]="renderedLayout(state.activeWorkspace()?.layout ?? 'single')"
+        [terminalCount]="dock.keys().length"
+        [layout]="renderedLayout()"
         [compact]="phoneLayout()"
         [gridColumns]="gridColumns()"
         [gridRows]="gridRows()"
@@ -805,7 +565,7 @@
         (gridDimensionChange)="adjustGridDimension($event.axis, $event.delta)"
         (gridSwapRequested)="swapGridDimensions()"
       />
-      @if (!inspectorOpen() && !terminalFocusMode()) {
+      @if (!inspectorVisible() && hasVisibleTerminal() && !terminalFocusMode()) {
         <button
           type="button"
           class="rail-reveal inspector-reveal"
@@ -1014,19 +774,25 @@
         </div>
       </div>
     }
+    }
   </header>
 
-  <section #workspaceMain class="workspace-main" [class.files-docked]="filesDocked()">
+  <section #workspaceMain class="workspace-main" [class.files-docked]="filesDocked()" [class.files-right]="filesDockedRight()">
     @let anchor = filesButton()?.nativeElement;
     @if (currentWorkspace && anchor) {
       <app-project-files
         [workspaceId]="currentWorkspace.id"
         [projectPath]="currentWorkspace.projectPath"
+        [target]="fileTarget()"
+        (insertRequested)="insertFileReference($event)"
         [anchor]="anchor"
         [floating]="filesFloating()"
         [docked]="filesDocked()"
         [canDock]="canDockFiles()"
+        [canDockRight]="canDockFilesRight()"
+        [dockedRight]="filesDockedRight()"
         (pinChanged)="pinProjectFiles($event)"
+        (pinRightRequested)="pinProjectFiles(true, true)"
         (dismissed)="filesFloating.set(false)"
         (closed)="toggleProjectFiles()"
       />
@@ -1070,188 +836,256 @@
       </div>
     }
 
+    <ng-template #sessionControls let-terminal>
+      <app-terminal-tab-controls
+        [remote]="remoteMode"
+        [terminal]="terminal"
+        (selected)="selectTerminalTab($event)"
+        [inPane]="dock.split()"
+        [menuOpen]="terminalMenuId() === terminal.id"
+        (menuOpenChange)="setTerminalMenu(terminal.id, $event)"
+        [accountProfiles]="agents.accountProfiles()"
+        [layoutAction]="paneLayoutAction()"
+        [focusMode]="terminalFocusMode()"
+        (completionConfirmed)="confirmTerminalCompletion($event)"
+        (idleRequested)="handleTerminalStatus({ terminalId: $event, status: 'IDLE' })"
+        (modelRequested)="openSingleModelSwitch($event)"
+        (accountRequested)="openAccountSwitch($event)"
+        (layoutRequested)="toggleTerminalLayoutFill($event)"
+        (focusRequested)="toggleTerminalFocus($event)"
+        (renameRequested)="renameTerminalFromTab($event)"
+        (handoffRequested)="openTerminalHandoff($event)"
+        (closeRequested)="requestCloseTerminal($event.terminalId, $event.event)"
+      />
+    </ng-template>
+
     <section
       class="workbench-area"
-      [class.board-active]="workspaceView() !== 'terminal'"
+      [class.board-active]="!hasVisibleTerminal()"
       [class.recents-open]="tabMenuOpen() && tabSwitcherStyle() === 'split'"
     >
-      @for (tab of workspaceTools(); track tab) {
-        <section
-          class="workspace-tool-panel"
-          role="tabpanel"
-          [id]="'workspace-tool-panel-' + tab.tool"
-          [attr.aria-labelledby]="'workspace-tool-tab-' + tab.tool"
-          [hidden]="workspaceView() !== tab.tool"
-        >
-          @switch (tab.tool) {
-            @case ('tasks') {
-              @if (state.activeWorkspace(); as activeWorkspace) {
-                @defer (on immediate) {
-                  <app-todo-board
-                    [workspace]="activeWorkspace"
-                    [terminals]="activeWorkspace.terminals"
-                    [modelProfiles]="agents.modelProfiles()"
-                    [openCodeAvailable]="agents.openCodeInstallation()?.healthy ?? false"
-                    [grokAvailable]="agents.grokInstallation()?.healthy ?? false"
-                    [piAvailable]="agents.piInstallation()?.healthy ?? false"
-                    [antigravityAvailable]="agents.antigravityInstallation()?.healthy ?? false"
-                    [kimiAvailable]="agents.kimiInstallation()?.healthy ?? false"
-                    [ampAvailable]="agents.ampInstallation()?.healthy ?? false"
-                    [busyTaskId]="busyTodoTaskId()"
-                    [awaitingTerminalIds]="agentStartup.awaitingTerminalIds()"
-                    (executionRequested)="executeTodoTask($event)"
-                    (stopRequested)="stopTodoTask($event)"
-                    (resumeRequested)="resumeTodoTask($event)"
-                    (backlogRequested)="returnTodoTaskToBacklog($event)"
-                    (continuationRequested)="continueTodoTask($event)"
-                    (amendRequested)="amendTodoTask($event)"
-                    (terminalRequested)="openTodoTerminal($event)"
-                    (terminalCloseRequested)="closeTodoTerminal($event)"
-                  />
+      @if (dock.drag() && !paneWindow && !phoneLayout()) {
+        <div data-dock-popout class="dock-popout" [class.targeted]="dock.popoutHover()">
+          <app-icon name="external" [size]="15" />
+          {{ 'dock.newWindow' | t }}
+        </div>
+      }
+      <div class="dock-viewport">
+      <div class="dock-canvas" [class.divided]="dock.split()"
+        [style.min-width.px]="dock.scene().min.width" [style.min-height.px]="dock.scene().min.height">
+        @for (tab of workspaceTools(); track tab) {
+          <section
+            class="workspace-tool-panel"
+            role="tabpanel"
+            [id]="'workspace-tool-panel-' + tab.tool"
+            [attr.aria-labelledby]="'workspace-tool-tab-' + tab.tool"
+            [hidden]="!dock.insets().has(workbenchTabId(tab.tool, tab.tool))"
+            [style.inset]="dock.insets().get(workbenchTabId(tab.tool, tab.tool))"
+            (pointerdown)="focusContent(tab.tool, tab.tool)"
+            (focusin)="focusContent(tab.tool, tab.tool)"
+          >
+            @switch (tab.tool) {
+              @case ('tasks') {
+                @if (state.activeWorkspace(); as activeWorkspace) {
+                  @defer (on immediate) {
+                    <app-todo-board
+                      [workspace]="activeWorkspace"
+                      [terminals]="activeWorkspace.terminals"
+                      [modelProfiles]="agents.modelProfiles()"
+                      [openCodeAvailable]="agents.openCodeInstallation()?.healthy ?? false"
+                      [grokAvailable]="agents.grokInstallation()?.healthy ?? false"
+                      [piAvailable]="agents.piInstallation()?.healthy ?? false"
+                      [antigravityAvailable]="agents.antigravityInstallation()?.healthy ?? false"
+                      [kimiAvailable]="agents.kimiInstallation()?.healthy ?? false"
+                      [ampAvailable]="agents.ampInstallation()?.healthy ?? false"
+                      [busyTaskId]="busyTodoTaskId()"
+                      [awaitingTerminalIds]="agentStartup.awaitingTerminalIds()"
+                      (executionRequested)="executeTodoTask($event)"
+                      (stopRequested)="stopTodoTask($event)"
+                      (resumeRequested)="resumeTodoTask($event)"
+                      (backlogRequested)="returnTodoTaskToBacklog($event)"
+                      (continuationRequested)="continueTodoTask($event)"
+                      (amendRequested)="amendTodoTask($event)"
+                      (terminalRequested)="openTodoTerminal($event)"
+                      (terminalCloseRequested)="closeTodoTerminal($event)"
+                    />
+                  }
                 }
               }
-            }
-            @case ('git') {
-              @defer (on immediate) {
-                <app-git-workbench
-                  [active]="workspaceView() === 'git'"
-                  [workspace]="state.activeWorkspace()"
-                  [readOnly]="remoteConnection.readOnly()"
-                  [overview]="git.overview()"
-                  [sendGitTask]="sendGitTask"
-                  [target]="gitTarget()"
-                  [terminalName]="state.activeTerminal()?.name ?? ''"
-                  [overviewError]="git.error()"
-                  [refreshing]="git.loading()"
-                  (refreshRequested)="git.refresh()"
-                />
-              }
-            }
-            @case ('common-actions') {
-              @if (state.activeWorkspace(); as workspace) {
+              @case ('git') {
                 @defer (on immediate) {
-                  <app-common-actions-dialog
+                  <app-git-workbench
+                    [active]="gitPaneVisible()"
+                    [workspace]="state.activeWorkspace()"
                     [readOnly]="remoteConnection.readOnly()"
-                    [workspace]="workspace"
-                    (recognitionRequested)="recognizeCommonActions($event)"
-                    (terminalRequested)="openCommonActionTerminal($event)"
-                    (agentRequested)="startCommonActionAgent()"
-                    (recognitionAgentRequested)="viewCommonActionAgent($event)"
+                    [overview]="git.overview()"
+                    [sendGitTask]="sendGitTask"
+                    [target]="gitTarget()"
+                    [terminalName]="state.activeTerminal()?.name ?? ''"
+                    [overviewError]="git.error()"
+                    [refreshing]="git.loading()"
+                    (refreshRequested)="git.refresh()"
+                  />
+                }
+              }
+              @case ('common-actions') {
+                @if (state.activeWorkspace(); as workspace) {
+                  @defer (on immediate) {
+                    <app-common-actions-dialog
+                      [readOnly]="remoteConnection.readOnly()"
+                      [workspace]="workspace"
+                      (recognitionRequested)="recognizeCommonActions($event)"
+                      (terminalRequested)="openCommonActionTerminal($event)"
+                      (agentRequested)="startCommonActionAgent()"
+                      (recognitionAgentRequested)="viewCommonActionAgent($event)"
+                    />
+                  }
+                }
+              }
+              @case ('sessions') {
+                @defer (on immediate) {
+                  <app-session-center-dialog
+                    #sessionCenter
+                    (promptLibraryRequested)="openPromptLibrary()"
+                    [installation]="agents.installation()"
+                    [codexInstallation]="agents.codexInstallation()"
+                    [openCodeInstallation]="agents.openCodeInstallation()"
+                    [grokInstallation]="agents.grokInstallation()"
+                    [piInstallation]="agents.piInstallation()"
+                    [antigravityInstallation]="agents.antigravityInstallation()"
+                    [kimiInstallation]="agents.kimiInstallation()"
+                    [ampInstallation]="agents.ampInstallation()"
+                    [sessions]="agents.sessions()"
+                    [profiles]="agents.modelProfiles()"
+                    [mcpProfiles]="agents.mcpProfiles()"
+                    [accountProfiles]="agents.accountProfiles()"
+                    [projectPath]="state.activeWorkspace()?.projectPath ?? ''"
+                    [busy]="
+                      agents.busy() || launchingClaude() || launchingCodex() || launchingOpenCode() || launchingPi() ||
+                      launchingAntigravity() || launchingGrok() || launchingKimi() || launchingAmp()
+                    "
+                    [error]="agents.error()"
+                    [sessionLaunchProfiles]="sessionLaunchProfiles"
+                    (refreshed)="refreshSessions($event)"
+                    [resumeHandler]="resumeFromCenter"
                   />
                 }
               }
             }
-            @case ('sessions') {
-              @defer (on immediate) {
-                <app-session-center-dialog
-                  #sessionCenter
-                  (promptLibraryRequested)="openPromptLibrary()"
-                  [installation]="agents.installation()"
-                  [codexInstallation]="agents.codexInstallation()"
-                  [openCodeInstallation]="agents.openCodeInstallation()"
-                  [grokInstallation]="agents.grokInstallation()"
-                  [piInstallation]="agents.piInstallation()"
-                  [antigravityInstallation]="agents.antigravityInstallation()"
-                  [kimiInstallation]="agents.kimiInstallation()"
-                  [ampInstallation]="agents.ampInstallation()"
-                  [sessions]="agents.sessions()"
-                  [profiles]="agents.modelProfiles()"
-                  [mcpProfiles]="agents.mcpProfiles()"
-                  [accountProfiles]="agents.accountProfiles()"
-                  [projectPath]="state.activeWorkspace()?.projectPath ?? ''"
-                  [busy]="
-                    agents.busy() || launchingClaude() || launchingCodex() || launchingOpenCode() || launchingPi() ||
-                    launchingAntigravity() || launchingGrok() || launchingKimi() || launchingAmp()
-                  "
-                  [error]="agents.error()"
-                  [sessionLaunchProfiles]="sessionLaunchProfiles"
-                  (refreshed)="refreshSessions($event)"
-                  [resumeHandler]="resumeFromCenter"
-                />
-              }
+          </section>
+        }
+        @if (state.activeWorkspace(); as activeWorkspace) {
+          @defer (when preview.open()) {
+            @for (tab of preview.liveTabs(); track tab.id) {
+              <div
+                [id]="'content-preview-panel-' + tab.id"
+                class="preview-tab-content"
+                [class.view-hidden]="tab.workspaceId() !== activeWorkspace.id || !dock.insets().has(workbenchTabId('preview', tab.id))"
+                [style.inset]="dock.insets().get(workbenchTabId('preview', tab.id))"
+                (pointerdown)="focusContent('preview', tab.id)"
+                (focusin)="focusContent('preview', tab.id)"
+                role="tabpanel"
+                [attr.aria-labelledby]="'content-preview-tab-' + tab.id"
+              >
+                <app-project-preview-panel [session]="tab" (revealRequested)="revealProjectFile(tab)"
+                  [target]="tab.workspaceId() === activeWorkspace.id ? fileTarget() : null"
+                  (insertRequested)="insertFileReference($event)" />
+              </div>
             }
           }
-        </section>
-      }
-      @if (state.activeWorkspace(); as activeWorkspace) {
-        @defer (when preview.open()) {
-          @for (tab of preview.liveTabs(); track tab.id) {
-            <div
-              [id]="'content-preview-panel-' + tab.id"
-              class="preview-tab-content"
-              [class.view-hidden]="workspaceView() !== 'preview' || tab.workspaceId() !== activeWorkspace.id || preview.activeTab()?.id !== tab.id"
-              role="tabpanel"
-              [attr.aria-labelledby]="'content-preview-tab-' + tab.id"
-            >
-              <app-project-preview-panel [session]="tab" (revealRequested)="revealProjectFile(tab)" />
-            </div>
+          @for (workspace of mountedWorkspaces(); track workspace.id) {
+            <app-terminal-workbench
+              [class.workspace-hidden]="
+                workspace.id !== activeWorkspace.id || (!hasVisibleTerminal() && (workspace.terminals.length > 0 || dock.keys().length > 0))
+              "
+              [attr.aria-hidden]="
+                workspace.id !== activeWorkspace.id || (!hasVisibleTerminal() && (workspace.terminals.length > 0 || dock.keys().length > 0))
+              "
+              [terminals]="workspace.terminals"
+              [commonActions]="workspace.commonActions ?? []"
+              [commonActionBusy]="commonActions.busy().has(workspace.id)"
+              (commonActionRequested)="controlCommonAction($event)"
+              [workspaceId]="workspace.id"
+              [workspace]="workspace"
+              [layout]="renderedLayout()"
+              [activeTerminalId]="workspace.id === activeWorkspace.id && workspaceView() === 'terminal' ? activeTerminalId() : null"
+              [activeGitBranch]="
+                workspace.id === activeWorkspace.id && git.overview()?.available
+                  ? (git.overview()?.branch ?? '')
+                  : ''
+              "
+              [visibleTerminalIds]="workspace.id === activeWorkspace.id ? visibleTerminalIds() : []"
+              [paneInsets]="dock.terminalInsets()"
+              [autoFocusEnabled]="workspaceView() === 'terminal' && !renamingTerminalId()"
+              [layoutExpanded]="workspace.id === activeWorkspace.id && showOnlyActiveTerminal()"
+              [layoutRevision]="layoutRevision()"
+              [terminalFontSize]="terminalFontSize()"
+              [terminalFontName]="terminalFontName()"
+              [themeColor]="workspace.themeColor"
+              [gridColumns]="gridColumns()"
+              [gridRows]="gridRows()"
+              [sessionControls]="paneWindow ? null : sessionControls"
+              [previewPage]="workspace.id === workspaceTabScope() ? terminalPreviewPage() : null"
+              [switcherStack]="workspace.id === workspaceTabScope() ? terminalSwitcherStack() : []"
+              (terminalSelected)="selectTerminal($event)"
+              (terminalClosed)="requestCloseView($event.terminalId, $event.event)"
+              (terminalFocusRequested)="toggleTerminalFocus($event)"
+              (terminalLayoutFillRequested)="toggleTerminalLayoutFill($event)"
+              (terminalCompletionConfirmed)="confirmTerminalCompletion($event)"
+              (terminalRenamed)="state.renameTerminal($event.terminalId, $event.name)"
+              (terminalModelSwitchRequested)="openSingleModelSwitch($event)"
+              (launchRequested)="launchAgent($event)"
+              (installRequested)="installAgent($event)"
+              (terminalStatusChanged)="handleTerminalStatus($event)"
+              (terminalRuntimeAttached)="handleTerminalAttached($event)"
+              (linkOpenFailed)="reportFailure($event)"
+              (accountLoginRetryRequested)="retryAccountLogin($event)"
+              (terminalInput)="handleTerminalInput($event)"
+              (terminalOutput)="handleTerminalOutput($event)"
+            />
+          }
+        } @else if (workspaceView() === 'terminal') {
+          <!--
+            A first run has no workspace and no longer invents one, so this is what opens instead.
+            Deferred: once a workspace exists it is never rendered again.
+          -->
+          @defer (on immediate) {
+            <app-workspace-onboarding
+              (createRequested)="createWorkspaceOpen.set(true)"
+              (launchRequested)="launchFromOnboarding($event)"
+              (installRequested)="installAgent($event)"
+            />
           }
         }
-        @for (workspace of mountedWorkspaces(); track workspace.id) {
-          <app-terminal-workbench
-            [class.workspace-hidden]="
-              workspace.id !== activeWorkspace.id || workspaceView() !== 'terminal'
-            "
-            [attr.aria-hidden]="
-              workspace.id !== activeWorkspace.id || workspaceView() !== 'terminal'
-            "
-            [terminals]="workspace.terminals"
-            [commonActions]="workspace.commonActions ?? []"
-            [commonActionBusy]="commonActions.busy().has(workspace.id)"
-            (commonActionRequested)="controlCommonAction($event)"
-            [workspaceId]="workspace.id"
-            [workspace]="workspace"
-            [layout]="renderedLayout(workspace.layout)"
-            [activeTerminalId]="workspace.id === activeWorkspace.id ? activeTerminalId() : null"
-            [activeGitBranch]="
-              workspace.id === activeWorkspace.id && git.overview()?.available
-                ? (git.overview()?.branch ?? '')
-                : ''
-            "
-            [visibleTerminalIds]="workspace.id === activeWorkspace.id && workspaceView() === 'terminal' ? visibleTerminalIds() : []"
-            [autoFocusEnabled]="!renamingTerminalId()"
-            [layoutExpanded]="workspace.id === activeWorkspace.id && showOnlyActiveTerminal()"
-            [layoutRevision]="layoutRevision()"
-            [terminalFontSize]="terminalFontSize()"
-            [terminalFontName]="terminalFontName()"
-            [themeColor]="workspace.themeColor"
-            [gridColumns]="gridColumns()"
-            [gridRows]="gridRows()"
-            [sessionMenuOpen]="terminalMenuOpen()"
-            [previewPage]="workspace.id === workspaceTabScope() ? terminalPreviewPage() : null"
-            [switcherStack]="workspace.id === workspaceTabScope() ? terminalSwitcherStack() : []"
-            (terminalSelected)="selectTerminal($event)"
-            (terminalClosed)="requestCloseTerminal($event.terminalId, $event.event)"
-            (terminalFocusRequested)="toggleTerminalFocus($event)"
-            (terminalLayoutFillRequested)="toggleTerminalLayoutFill($event)"
-            (terminalCompletionConfirmed)="confirmTerminalCompletion($event)"
-            (terminalRenamed)="state.renameTerminal($event.terminalId, $event.name)"
-            (terminalModelSwitchRequested)="openSingleModelSwitch($event)"
-            (terminalSessionMenuRequested)="togglePaneSessionMenu($event)"
-            (terminalSwapRequested)="swapVisibleTerminals($event.sourceId, $event.targetId)"
-            (launchRequested)="launchAgent($event)"
-            (installRequested)="installAgent($event)"
-            (terminalStatusChanged)="handleTerminalStatus($event)"
-            (terminalRuntimeAttached)="state.adoptTerminalRuntime($event.terminalId, $event.runtimeRevision)"
-            (linkOpenFailed)="reportFailure($event)"
-            (accountLoginRetryRequested)="retryAccountLogin($event)"
-            (terminalInput)="handleTerminalInput($event)"
-            (terminalOutput)="handleTerminalOutput($event)"
-          />
+        @if (paneWindow && (paneState() !== 'ready' || !workbenchTabs().length)) {
+          <div class="dock-empty pane-feedback" role="status">
+            @if (paneState() === 'loading') {
+              <span class="loading loading-spinner loading-sm"></span>
+            } @else {
+              <span>{{ 'dock.windowUnavailable' | t }}</span>
+              <button type="button" (click)="paneWindow.focusSource()">{{ 'dock.focus' | t }}</button>
+            }
+          </div>
+        } @else if (remoteMode && !dock.keys().length && dock.layout().hidden.length) {
+          <div class="dock-empty">
+            <app-icon name="terminal" [size]="28" />
+            <span>{{ 'dock.empty' | t }}</span>
+            <button type="button" (click)="reopenTerminals()">{{ 'dock.reopen' | t }}</button>
+          </div>
         }
-      } @else if (workspaceView() === 'terminal') {
-        <!--
-          A first run has no workspace and no longer invents one, so this is what opens instead.
-          Deferred: once a workspace exists it is never rendered again.
-        -->
-        @defer (on immediate) {
-          <app-workspace-onboarding
-            (createRequested)="createWorkspaceOpen.set(true)"
-            (launchRequested)="launchFromOnboarding($event)"
-            (installRequested)="installAgent($event)"
-          />
-        }
-      }
+        <app-dock-surface
+          [dock]="dock"
+          [renaming]="renamingTab"
+          (renamed)="finishTabRename($event.key.slice(13), $event.name, $event.refocus)"
+          [tabs]="dockTabs()"
+          [allowPopout]="!paneWindow"
+          [remote]="remoteMode"
+          (action)="handleDockAction($event)"
+          (moved)="moveDockTab($event)"
+          (draggedOutside)="popoutTab($event)"
+        />
+      </div>
+      </div>
 
       @if (tabMenuOpen() && tabSwitcherStyle() === 'split') {
         @let items = tabPickerItems();
@@ -1497,7 +1331,7 @@
     </footer>
   </section>
 
-  @if (inspectorOpen() && workspaceView() === 'terminal') {
+  @if (inspectorVisible() && hasVisibleTerminal()) {
     @if (!phoneLayout()) {
       <div
         class="sidebar-resizer inspector-resizer"
@@ -1894,6 +1728,7 @@
 @if (pendingTerminalClose(); as pendingCloseId) {
   @defer (on immediate) {
     <app-terminal-close-confirm
+      [remote]="remoteMode"
       [anchor]="terminalCloseAnchor()"
       [busy]="closingTerminal()"
       (cancelled)="cancelCloseTerminal()"

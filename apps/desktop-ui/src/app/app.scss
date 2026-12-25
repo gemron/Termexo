@@ -8,6 +8,7 @@
   --inspector-track: clamp(240px, var(--inspector-width, 280px), 32vw);
   // One row for the tab strip, workspace header and window controls.
   --panel-header-height: 38px;
+  --session-bar-surface: color-mix(in oklab, var(--surface-0) 58%, var(--surface-inset));
   --statusbar-height: 22px;
 
   display: grid;
@@ -143,6 +144,15 @@ app-inspector-panel {
     > app-project-files {
       grid-area: files;
     }
+
+    &.files-right {
+      grid-template-columns: minmax(0, 1fr) min(var(--inspector-track), 38%);
+      grid-template-areas:
+        'attention files'
+        'workbench files'
+        'pinned-actions files'
+        'status files';
+    }
   }
 }
 
@@ -256,13 +266,21 @@ app-inspector-panel {
 }
 
 @container terminal-tabs (max-width: 960px) {
-  .tab-bar .add-tab {
+  .tab-bar:not(.split-tools) .add-tab {
     width: 28px;
     padding: 0;
 
     > span {
       display: none;
     }
+  }
+}
+
+@container terminal-tabs (max-width: 720px) {
+  .tab-bar.split-tools .add-tab {
+    width: 28px;
+    padding: 0;
+    > span { display: none; }
   }
 }
 
@@ -691,14 +709,36 @@ app-inspector-panel {
   }
 }
 
-@media (max-width: 340px) {
+@media (max-width: 640px) {
   .agent-menu.with-launch-options {
     grid-template-columns: minmax(0, 1fr);
 
     .workspace-menu {
-      padding: 5px 0 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 3px 4px;
+      padding: 0 0 6px;
       border-inline-start: 0;
-      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+
+      > p { grid-column: 1 / -1; }
+      > button {
+        grid-template-columns: 24px minmax(0, 1fr) 26px;
+        gap: 0 5px;
+        min-height: 42px;
+        padding: 6px;
+        background: var(--surface-1);
+      }
+
+      app-icon { height: 24px; }
+      small {
+        grid-column: 2;
+        grid-row: 2;
+        max-width: none;
+        text-align: start;
+        color: var(--accent);
+      }
+      .workspace-tool-switch { grid-column: 3; grid-row: 1; }
     }
   }
 }
@@ -750,7 +790,13 @@ app-inspector-panel {
   align-items: center;
   gap: 6px;
   padding-inline: 8px 4px;
-  border-bottom: 1px solid color-mix(in oklab, var(--border) 92%, transparent);
+  --tab-divider: color-mix(in oklab, var(--border) 92%, transparent);
+  border-bottom: 1px solid var(--tab-divider);
+  // Paint behind the tabs to avoid a hairline at fractional display scales.
+  &:has(.tab-bar > app-dock-tabs) {
+    border-bottom: 0;
+    box-shadow: inset 0 -1px var(--tab-divider);
+  }
   background: linear-gradient(
     180deg,
     color-mix(in oklab, var(--surface-1) 52%, var(--surface-0)) 0%,
@@ -761,6 +807,8 @@ app-inspector-panel {
 /* Takes every pixel the toolbar does not need: the tabs are the control used most here. */
 .tab-bar {
   --tab-overflow-width: 46px;
+  // Only the main window has session controls directly below the global tabs.
+  --terminal-tab-overlap: 1px;
   display: flex;
   min-width: 0;
   height: 100%;
@@ -818,655 +866,6 @@ app-inspector-panel {
         transform: scale(1.06);
       }
     }
-  }
-}
-
-.tab-strip {
-  container: terminal-tab-strip / inline-size;
-  display: flex;
-  min-width: 0;
-  height: 100%;
-  flex: 1 1 0;
-  flex-wrap: nowrap;
-  align-items: flex-end;
-  gap: 5px;
-  overflow-x: clip;
-  overflow-y: visible;
-  padding-top: 5px;
-
-  .tab-slot {
-    position: relative;
-    display: flex;
-    height: 100%;
-    min-width: 0;
-    flex: 1 1 auto;
-    width: auto;
-    align-items: center;
-    border-radius: 10px 10px 0 0;
-
-    &[hidden] { display: none; }
-    &.dragging { opacity: 0.45; }
-
-    &.terminal-tab-slot.is-active {
-      // Base responsive controls on the room this tab actually gets after the other tabs fit.
-      container: active-terminal-tab / inline-size;
-      flex: 1 1 360px;
-      min-width: min(100%, 68px);
-    }
-
-    // Inactive terminal tab when a pinned tool or preview is active: calm compact 1-click return pill.
-    &.terminal-tab-slot:not(.is-active) {
-      flex: 0 1 220px;
-      max-width: 240px;
-      height: 28px;
-      align-self: center;
-      margin-bottom: 3px;
-      border: 1px solid color-mix(in oklab, var(--border) 82%, transparent);
-      border-radius: 8px;
-      background: color-mix(in oklab, var(--surface-raised) 44%, transparent);
-      transition: border-color 140ms ease, background-color 140ms ease;
-
-      &:hover {
-        border-color: color-mix(in oklab, var(--border-strong) 92%, var(--accent) 22%);
-        background: color-mix(in oklab, var(--surface-raised) 76%, transparent);
-
-        .tab {
-          color: var(--text);
-        }
-      }
-
-      .tab {
-        padding: 0 8px;
-      }
-
-      > .tab-close {
-        margin-inline-end: 4px;
-        opacity: 0;
-      }
-
-      &:hover > .tab-close,
-      &:focus-within > .tab-close {
-        opacity: 0.8;
-      }
-    }
-
-    &.terminal-tab-slot.is-pinned:not(.is-active) {
-      flex: 0 1 115px;
-      justify-content: flex-start;
-
-      .tab {
-        gap: 5px;
-        overflow: clip;
-      }
-    }
-
-    // Pinned workspace tool tabs (常用操作 / 任务 / Git / 会话中心):
-    // Identical compact horizontal metrics in both active & inactive states so clicking never shifts tabs.
-    &.workspace-tool-tab {
-      flex: 0 1 auto;
-      width: auto;
-      height: 100%;
-      border: 1px solid transparent;
-      border-bottom: 0;
-      border-radius: 10px 10px 0 0;
-      transition:
-        background-color 150ms ease,
-        border-color 150ms ease,
-        color 140ms ease;
-
-      .tab {
-        gap: 6px;
-        padding: 0 5px 1px 9px;
-        font-size: var(--ui-text-11-5);
-        font-weight: 590;
-      }
-
-      .tab-agent-mark {
-        width: 18px;
-        height: 18px;
-      }
-
-      > .tab-close {
-        width: 18px;
-        height: 18px;
-        margin-inline-end: 5px;
-        margin-bottom: 1px;
-        opacity: 0.48;
-      }
-
-      &:not(.is-active) {
-        height: 28px;
-        align-self: center;
-        margin-bottom: 3px;
-        border: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
-        border-radius: 8px;
-        background: color-mix(in oklab, var(--surface-raised) 42%, transparent);
-
-        .tab {
-          padding-bottom: 0;
-        }
-
-        > .tab-close {
-          margin-bottom: 0;
-        }
-
-        &:hover {
-          border-color: color-mix(in srgb, var(--accent) 36%, var(--border-strong));
-          background: color-mix(in oklab, var(--surface-raised) 78%, transparent);
-
-          .tab {
-            color: var(--text);
-          }
-
-          .tab-agent-mark {
-            color: var(--accent);
-          }
-
-          > .tab-close {
-            opacity: 0.92;
-          }
-        }
-      }
-
-      &.is-active {
-        animation: none;
-
-        .tab.active {
-          font-weight: 590;
-        }
-
-        > .tab-close {
-          opacity: 0.78;
-
-          &:hover,
-          &:focus-visible {
-            opacity: 1;
-          }
-        }
-      }
-    }
-
-    // Unified full-row active session stage seamlessly docked into the terminal canvas below.
-    &.is-active {
-      z-index: 2;
-      margin-bottom: -1px;
-      border: 1px solid color-mix(in oklab, var(--accent) 30%, var(--border-strong));
-      border-bottom: 0;
-      color: var(--text);
-      background: linear-gradient(
-        180deg,
-        color-mix(in oklab, var(--accent) 10%, var(--surface-raised)) 0%,
-        color-mix(in oklab, var(--surface-raised) 54%, var(--surface-inset)) 58%,
-        var(--surface-inset) 100%
-      );
-      box-shadow:
-        inset 0 1px 0 color-mix(in srgb, white 9%, transparent),
-        0 -2px 14px rgb(0 0 0 / 14%);
-      animation: active-tab-stage-in 190ms cubic-bezier(0.22, 1, 0.36, 1);
-
-      // Luminous top accent light beam spanning across the full active session stage.
-      &::before {
-        position: absolute;
-        inset-block-start: -1px;
-        inset-inline: 16px;
-        height: 2px;
-        border-radius: 0 0 3px 3px;
-        background: linear-gradient(
-          90deg,
-          transparent 0%,
-          color-mix(in srgb, var(--accent) 92%, white) 50%,
-          transparent 100%
-        );
-        box-shadow: 0 2px 12px color-mix(in srgb, var(--accent) 44%, transparent);
-        pointer-events: none;
-        content: '';
-      }
-
-      &:is([data-tone='attention'], [data-tone='warning'])::before {
-        background: linear-gradient(90deg, transparent 0%, var(--color-warning) 50%, transparent 100%);
-        box-shadow: 0 2px 12px color-mix(in srgb, var(--color-warning) 44%, transparent);
-      }
-
-      &[data-tone='success']::before {
-        background: linear-gradient(90deg, transparent 0%, var(--color-success) 50%, transparent 100%);
-        box-shadow: 0 2px 12px color-mix(in srgb, var(--color-success) 42%, transparent);
-      }
-
-      &[data-tone='danger']::before {
-        background: linear-gradient(90deg, transparent 0%, var(--color-error) 50%, transparent 100%);
-        box-shadow: 0 2px 12px color-mix(in srgb, var(--color-error) 46%, transparent);
-      }
-    }
-  }
-
-  .tab {
-    position: relative;
-    display: flex;
-    height: 100%;
-    min-width: 0;
-    flex: 1 1 auto;
-    align-items: center;
-    gap: 7px;
-    padding: 0 10px 1px 10px;
-    border: 0;
-    border-radius: inherit;
-    color: var(--text-muted);
-    background: transparent;
-    font-size: var(--ui-text-12);
-    font-weight: 540;
-    letter-spacing: 0.005em;
-    transition: color 140ms ease;
-
-    > app-icon { flex: none; }
-
-    > span:not(.tab-agent-mark):not(.tab-pane-index) {
-      min-width: 0;
-      overflow: hidden;
-      text-align: start;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    &.active {
-      color: var(--text);
-      font-weight: 640;
-    }
-  }
-
-  .tab-pin-mark {
-    flex: none;
-    color: var(--accent);
-    opacity: 0.8;
-  }
-
-  .tab-pane-index {
-    display: inline-grid;
-    min-width: 17px;
-    height: 17px;
-    flex: none;
-    place-items: center;
-    padding: 0 4px;
-    border-radius: 5px;
-    color: var(--text-muted);
-    background: color-mix(in oklab, var(--surface-2) 78%, transparent);
-    font: 700 var(--ui-text-9-5)/1 var(--mono);
-    font-variant-numeric: tabular-nums;
-    transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
-
-    &.active {
-      color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 18%, var(--surface-0));
-      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 44%, transparent);
-    }
-  }
-
-  .tab-agent-mark {
-    position: relative;
-    display: grid;
-    width: 20px;
-    height: 20px;
-    flex: none;
-    place-items: center;
-    border-radius: 6px;
-    color: var(--text-muted);
-    background: transparent;
-    transition: color 140ms ease, background-color 140ms ease, box-shadow 150ms ease;
-  }
-
-  .tab.active .tab-agent-mark,
-  .quick-terminal-identity .tab-agent-mark {
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 15%, transparent);
-    box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
-      0 0 12px color-mix(in srgb, var(--accent) 18%, transparent);
-  }
-
-  .tab-state {
-    position: absolute;
-    inset-block-end: -1px;
-    inset-inline-end: -2px;
-    width: 6px;
-    height: 6px;
-    border: 1.5px solid var(--surface-raised);
-    border-radius: 50%;
-    background: var(--accent);
-
-    &[data-tone='progress'] {
-      box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 65%, transparent);
-    }
-
-    &:is([data-tone='warning'], [data-tone='attention']) {
-      background: var(--color-warning);
-      box-shadow: 0 0 6px color-mix(in srgb, var(--color-warning) 70%, transparent);
-    }
-
-    &[data-tone='danger'] {
-      background: var(--color-error);
-      box-shadow: 0 0 6px color-mix(in srgb, var(--color-error) 70%, transparent);
-    }
-
-    &[data-tone='success'] {
-      background: var(--color-success);
-      box-shadow: 0 0 6px color-mix(in srgb, var(--color-success) 65%, transparent);
-    }
-
-    @media (prefers-reduced-motion: no-preference) {
-      &:is([data-tone='attention'], [data-tone='progress']) {
-        animation: terminal-tab-attention 1.8s ease-in-out infinite;
-      }
-    }
-  }
-
-  .tab-caption {
-    display: block;
-    flex: 1 1 auto;
-    min-width: 0;
-    line-height: 1.35;
-  }
-
-  .tab-slot.tab-editing > :is(.tab, .tab-close, .tab-actions, .tab-active-controls, .tab-active-stage-right) {
-    visibility: hidden;
-  }
-
-  .tab-rename-input {
-    position: absolute;
-    z-index: 4;
-    inset: 3px 6px 3px 6px;
-    width: calc(100% - 12px);
-    min-width: 0;
-    padding: 0 10px;
-    border: 1px solid var(--accent);
-    border-radius: 7px;
-    color: var(--text);
-    background: var(--surface-inset);
-    font-size: var(--ui-text-12);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
-    outline: none;
-  }
-
-  .tab-active-stage-right {
-    display: inline-flex;
-    min-width: 0;
-    max-width: calc(100% - 38px);
-    flex: none;
-    align-items: center;
-    gap: 4px;
-    padding-inline-end: 6px;
-    padding-bottom: 1px;
-  }
-
-  .tab-stage-divider {
-    width: 1px;
-    height: 14px;
-    flex: none;
-    background: color-mix(in oklab, var(--border-strong) 72%, transparent);
-  }
-
-  .tab-active-controls {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 2px;
-
-    .tab-actions,
-    .tab-close {
-      position: relative;
-      inset: auto;
-      width: 22px;
-      height: 22px;
-      transform: none;
-    }
-
-    .active-tab-close {
-      opacity: 0.72;
-
-      &:hover,
-      &:focus-visible {
-        opacity: 1;
-      }
-    }
-  }
-
-  .tab-close,
-  .tab-actions {
-    position: relative;
-    z-index: 3;
-    display: grid;
-    width: 22px;
-    height: 22px;
-    flex: none;
-    place-items: center;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: 6px;
-    color: var(--text-muted);
-    background: transparent;
-    transition:
-      color 130ms ease,
-      background-color 130ms ease,
-      border-color 130ms ease,
-      opacity 130ms ease;
-  }
-
-  .tab-slot:not(.terminal-tab-slot) > .tab-close {
-    margin-inline-end: 6px;
-    margin-bottom: 1px;
-    opacity: 0.72;
-
-    &:hover,
-    &:focus-visible {
-      opacity: 1;
-    }
-  }
-
-  .tab-actions {
-    color: var(--text-secondary);
-
-    &:is(:hover, :focus-visible, [aria-expanded='true']) {
-      border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-      color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 14%, transparent);
-    }
-
-    .tab-auto {
-      position: absolute;
-      inset-block-start: 2px;
-      inset-inline-end: 2px;
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: var(--color-warning);
-      box-shadow: 0 0 6px color-mix(in srgb, var(--color-warning) 75%, transparent);
-    }
-  }
-
-  .tab-close {
-    &:hover,
-    &:focus-visible {
-      border-color: color-mix(in srgb, var(--color-error) 28%, transparent);
-      color: var(--color-error);
-      background: var(--error-soft);
-    }
-  }
-
-  :is(.tab, .tab-actions, .tab-close):focus-visible {
-    outline: 1px solid var(--accent);
-    outline-offset: -2px;
-  }
-}
-
-.tab-strip.has-quick-tabs {
-  --selected-edge: color-mix(in srgb, var(--accent) 42%, var(--border));
-  --selected-line: linear-gradient(90deg, transparent, var(--accent) 50%, transparent);
-
-  // Both surfaces identify the same terminal. Status colors stay on the dot and status button.
-  .tab-slot.terminal-tab-slot.is-active,
-  > .tab-active-stage-right {
-    border-color: var(--selected-edge);
-
-    &::before {
-      background: var(--selected-line);
-      box-shadow: 0 1px 9px color-mix(in srgb, var(--accent) 34%, transparent);
-    }
-  }
-
-  &:has(.terminal-tab-slot.is-active:is(:hover, :focus-within), > .tab-active-stage-right:is(:hover, :focus-within)) {
-    --selected-edge: color-mix(in srgb, var(--accent) 75%, var(--border));
-  }
-
-  // Keep hit targets stationary as selection moves. A changing model or status never
-  // takes width away from the neighbouring terminal.
-  .tab-slot.terminal-tab-slot:not([hidden]) {
-    flex: 1 1 0;
-    min-width: 0;
-    max-width: 300px;
-
-    .tab {
-      gap: 5px;
-      padding-inline: 6px 2px;
-      overflow: hidden;
-    }
-
-    > .tab-close {
-      width: 19px;
-      height: 20px;
-      margin-inline-end: 4px;
-    }
-
-    &:not(.is-active) {
-      background: transparent;
-      border-color: transparent;
-      .tab { color: var(--text-secondary); }
-      &:hover, &:focus-within {
-        border-color: var(--border);
-        background: var(--surface-raised);
-        .tab { color: var(--text); }
-      }
-    }
-
-    @media (hover: hover) and (pointer: fine) {
-      > .tab-close {
-        position: absolute;
-        inset-inline-end: 0;
-        opacity: 0;
-        pointer-events: none;
-      }
-
-      &:hover, &:focus-within {
-        > .tab-close { opacity: 0.85; pointer-events: auto; }
-        > .tab-close:is(:hover, :focus-visible) { opacity: 1; }
-        &:has(> .tab-close) .tab { padding-inline-end: 26px; }
-      }
-    }
-
-    @media (hover: none), (pointer: coarse) {
-      > .tab-close { opacity: 0.75; }
-    }
-  }
-
-  > .tab-active-stage-right {
-    position: relative;
-    flex: 0 0 var(--quick-actions-width);
-    justify-content: flex-end;
-    align-self: center;
-    margin: 0 0 3px auto;
-    padding: 0 3px 0 7px;
-    gap: 4px;
-    height: 30px;
-    border: 1px solid var(--selected-edge);
-    border-radius: 9px;
-    background: linear-gradient(105deg,
-      color-mix(in srgb, var(--accent) 10%, var(--surface-raised)),
-      color-mix(in srgb, var(--accent) 3%, var(--surface-1)) 72%);
-    transition: border-color 140ms ease;
-
-    &::before {
-      position: absolute;
-      inset: -1px 18px auto;
-      height: 2px;
-      border-radius: 2px;
-      content: '';
-      pointer-events: none;
-    }
-
-    .quick-terminal-identity {
-      display: flex;
-      align-items: center;
-      flex: 1 0 0;
-      min-width: clamp(92px, calc(var(--quick-actions-width) - 278px), 144px);
-      gap: 6px;
-    }
-
-    .quick-terminal-name {
-      min-width: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-      font-size: var(--ui-text-11-5);
-      font-weight: 640;
-      color: var(--text);
-    }
-
-    .tab-actions {
-      width: 24px;
-      height: 24px;
-    }
-  }
-}
-
-@keyframes active-tab-stage-in {
-  from {
-    opacity: 0.72;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@container terminal-tab-strip (max-width: 540px) {
-  .tab-strip .tab-slot.workspace-tool-tab:not(.is-active) {
-    .tab {
-      padding: 0 6px;
-    }
-
-    .tab-caption,
-    > .tab-close {
-      display: none;
-    }
-  }
-}
-
-@container terminal-tab-strip (max-width: 320px) {
-  // The switcher still lists every open tab. Preserve a useful active tab in a crowded row.
-  .tab-strip:has(> .terminal-tab-slot.is-active) .tab-slot:not(.is-active) {
-    display: none;
-  }
-
-  // Keep a one-click return to the terminal without squeezing out the filename.
-  .tab-strip:has(> .preview-tab-slot.is-active) .terminal-tab-slot:not(.tab-editing) {
-    flex: 0 0 32px;
-
-    .tab {
-      justify-content: center;
-      padding: 0;
-    }
-
-    :is(.tab-caption, .tab-pin-mark, .tab-pane-index, .tab-close) {
-      display: none;
-    }
-  }
-}
-
-@container active-terminal-tab (max-width: 130px) {
-  .tab-strip .tab-active-controls .active-tab-close { display: none; }
-}
-
-@container active-terminal-tab (max-width: 180px) {
-  .tab-strip .tab-stage-divider {
-    display: none;
   }
 }
 
@@ -2029,7 +1428,6 @@ app-inspector-panel {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tab-strip .tab-slot.is-active,
   .tab-overflow-menu,
   .tab-overflow-row,
   .tab-deck-live-dot {
@@ -2084,35 +1482,124 @@ app-inspector-panel {
     linear-gradient(135deg, color-mix(in srgb, var(--accent) 4%, transparent), transparent 35%),
     var(--surface-inset);
 
-  // In single-pane terminal view, dock the active panel flush against the tab bar so the
-  // selected tab merges directly into the terminal header below without a visual seam.
-  &:has(> app-terminal-workbench:not(.workspace-hidden) .terminal-grid[data-visible-count='1']) {
-    padding: 0;
-  }
+  &:has(.dock-canvas:not(.divided)) { padding: 0; }
 
-  > app-terminal-workbench:not(.workspace-hidden) {
-    transform-origin: center top;
-    transition:
-      transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
-      opacity 220ms ease-out,
-      border-radius 260ms ease-out;
-  }
-
-  &.recents-open > app-terminal-workbench:not(.workspace-hidden) {
+  &.recents-open > .dock-viewport {
     border-radius: 14px;
     opacity: 0.14;
     transform: translate3d(0, 20px, 0) scale(0.955);
     pointer-events: none;
   }
 
-  > app-terminal-workbench.workspace-hidden {
-    display: none;
-  }
+  &.board-active:not(:has(.divided)) { padding: 5px; }
+}
 
-  &.board-active {
-    padding: 7px;
+.dock-popout {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  z-index: var(--z-sticky);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  color: var(--text);
+  font-size: var(--ui-text-12);
+  background: var(--surface-raised);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 28%);
+  cursor: grabbing;
+  &.targeted {
+    border-style: solid;
+    background: color-mix(in srgb, var(--accent) 24%, var(--surface-raised));
   }
 }
+
+.dock-viewport {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.dock-canvas {
+  --pane-head: 30px;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  isolation: isolate;
+  transform-origin: center top;
+  transition: transform 220ms ease, opacity 180ms ease;
+
+  > app-terminal-workbench.workspace-hidden { display: none; }
+
+  > .workspace-tool-panel, > .preview-tab-content {
+    position: absolute;
+    height: auto;
+    width: auto;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    background: var(--surface-inset);
+
+    // The split itself can be shorter than the controls, especially on rotation.
+    > * { min-height: 224px; }
+  }
+
+  &.divided {
+    --terminal-cell-radius: 0 0 7px 7px;
+    > :is(.workspace-tool-panel, .preview-tab-content) { border-radius: var(--terminal-cell-radius); }
+  }
+}
+
+.pane-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: var(--ui-text-12);
+  &:hover { border-color: var(--accent); }
+}
+.pane-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-text-12);
+  color: var(--text-secondary);
+}
+.pane-feedback {
+  position: absolute;
+  inset: 0;
+  background: var(--surface-inset);
+  text-align: center;
+}
+
+.dock-empty {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: var(--ui-text-13);
+  button {
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 14px;
+    color: var(--text);
+    background: var(--surface-raised);
+    &:hover { border-color: var(--accent); }
+  }
+}
+
 
 .recents-stage {
   --recents-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -3329,7 +2816,7 @@ app-inspector-panel {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .workbench-area > app-terminal-workbench,
+  .workbench-area > .dock-canvas,
   .recents-stage,
   .recents-stage *,
   .tab-pin-mark {
@@ -3587,18 +3074,6 @@ app-inspector-panel {
 }
 
 @container terminal-tabs (max-width: 580px) {
-  .tab-strip .tab-slot.terminal-tab-slot.is-pinned:not(.is-active) {
-    flex-basis: 32px;
-    border-color: color-mix(in oklab, var(--accent) 28%, var(--border));
-
-    .tab {
-      justify-content: center;
-      padding-inline: 3px;
-    }
-
-    :is(.tab-caption, .tab-pin-mark, .tab-pane-index) { display: none; }
-  }
-
   .tab-row-brand {
     gap: 4px;
     padding-inline-end: 0;
@@ -3631,19 +3106,6 @@ app-inspector-panel {
     display: none;
   }
 
-  .tab-strip .tab {
-    gap: 5px;
-    padding-inline: 7px 6px;
-  }
-
-  .tab-strip .tab-active-stage-right {
-    padding-inline-end: 3px;
-  }
-
-  .tab-strip :is(.tab-close, .tab-actions) {
-    min-width: 24px;
-    min-height: 24px;
-  }
 }
 
 @container terminal-tabs (max-width: 360px) {
@@ -3658,24 +3120,6 @@ app-inspector-panel {
     display: none;
   }
 
-  .tab-strip .tab {
-    gap: 4px;
-    padding-inline: 5px 2px;
-  }
-
-  .tab-strip .tab-agent-mark {
-    width: 17px;
-    height: 17px;
-  }
-
-  .tab-strip .tab-active-stage-right {
-    padding-inline-end: 2px;
-  }
-
-  .tab-strip .tab-active-controls .tab-actions {
-    width: 20px;
-    min-width: 20px;
-  }
 }
 
 @container terminal-tabs (max-width: 400px) {
@@ -3687,9 +3131,6 @@ app-inspector-panel {
 }
 
 @container terminal-tabs (max-width: 420px) {
-  .tab-strip .terminal-tab-slot:has(.tab-close) .tab { padding-inline-end: 6px; }
-  .tab-strip .terminal-tab-slot > .tab-close { display: none; }
-
   .tab-bar {
     gap: 3px;
   }
@@ -3701,6 +3142,38 @@ app-inspector-panel {
 
 // More tools already opens Work status in the phone layout.
 .phone-tab-row .inspector-reveal { display: none; }
+
+// Give the scrollable strip its own row on phones. This keeps a full file name
+// and the close target reachable even when the remote connection badge is visible.
+.app-shell.stacked-tabs {
+  --tab-row-height: 37px;
+  grid-template-rows: calc(var(--panel-header-height) + var(--tab-row-height)) minmax(0, 1fr);
+  .terminal-tabs {
+    height: 100%;
+    padding-bottom: var(--tab-row-height);
+  }
+  .tab-bar {
+    justify-content: flex-end;
+  }
+  .tab-bar > app-dock-tabs {
+    position: absolute;
+    inset: auto 5px 0;
+    height: var(--tab-row-height);
+  }
+  .tab-row-brand { min-width: 0; flex-shrink: 1; }
+  .workspace-reveal {
+    min-width: 30px;
+    max-width: 136px;
+    > span { display: block; }
+  }
+}
+
+@media (max-width: 355px) {
+  .app-shell.stacked-tabs .workspace-reveal {
+    max-width: 32px;
+    > span { display: none; }
+  }
+}
 
 @media (max-height: 560px) {
   .app-shell {

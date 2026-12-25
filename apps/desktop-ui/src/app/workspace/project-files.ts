@@ -22,6 +22,8 @@ import {
   type ProjectDirectory,
 } from '../core/services/project-preview.service';
 import { hasBackend } from '../core/services/tauri-runtime';
+import { FileActionsComponent, fileMenu, type FileMenu } from '../preview/file-actions';
+import type { FileInsertion, ReferenceTarget } from '../preview/file-reference';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { IconComponent } from '../shared/icon/icon';
 import { fileRow } from './project-file-entry';
@@ -46,17 +48,29 @@ function entries(directory: ProjectDirectory): Branch {
 
 @Component({
   selector: 'app-project-files',
-  imports: [AnchoredMenuDirective, IconComponent, NgTemplateOutlet, TranslatePipe],
+  imports: [
+    AnchoredMenuDirective,
+    FileActionsComponent,
+    IconComponent,
+    NgTemplateOutlet,
+    TranslatePipe,
+  ],
   templateUrl: './project-files.html',
   styleUrl: './project-files.scss',
-  host: { '[class.docked]': 'docked()' },
+  host: { '[class.docked]': 'docked()', '[class.right]': 'dockedRight()' },
 })
 export class ProjectFilesComponent {
   readonly workspaceId = input.required<string>();
   readonly projectPath = input.required<string>();
+  readonly target = input<ReferenceTarget | null>(null);
+  readonly insertRequested = output<FileInsertion>();
+  protected readonly menu = signal<FileMenu | null>(null);
   readonly anchor = input.required<HTMLButtonElement>();
   readonly floating = input(false);
   readonly docked = input(false);
+  readonly dockedRight = input(false);
+  readonly canDockRight = input(false);
+  readonly pinRightRequested = output<void>();
   readonly canDock = input(false);
   readonly pinChanged = output<boolean>();
   readonly dismissed = output<void>();
@@ -128,6 +142,7 @@ export class ProjectFilesComponent {
 
   private reset(): void {
     ++this.epoch;
+    this.menu.set(null);
     this.branches.set(new Map());
     this.filter.set('');
     this.focused.set('');
@@ -230,6 +245,7 @@ export class ProjectFilesComponent {
 
   protected filterBy(value: string): void {
     ++this.revealId;
+    this.menu.set(null);
     this.focused.set('');
     this.message.set('');
     this.filter.set(value);
@@ -286,10 +302,14 @@ export class ProjectFilesComponent {
     });
   }
 
-  protected async copy(path: string): Promise<void> {
+  protected showActions(event: MouseEvent, row: Row): void {
+    this.menu.set(fileMenu(event, { path: row.path, directory: row.directory }, this.target()));
+  }
+
+  protected async copy(path: string, value = path): Promise<void> {
     const epoch = this.epoch;
     try {
-      await writeClipboardText(path);
+      await writeClipboardText(value);
       if (epoch !== this.epoch) return;
       this.message.set('');
       this.copied.set(path);
@@ -320,6 +340,12 @@ export class ProjectFilesComponent {
   protected navigate(event: KeyboardEvent, row: Row, parent: string): void {
     if (event.isComposing || event.altKey) return;
     const current = event.currentTarget as HTMLButtonElement;
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.menu.set({ anchor: current, file: row, target: this.target() });
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c')
       void this.copy(row.path);
     else if (event.ctrlKey || event.metaKey) return;

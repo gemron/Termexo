@@ -1,6 +1,6 @@
 :host {
   display: block;
-  container: common-actions / inline-size;
+  container: common-actions / size;
   min-width: 0;
   width: 100%;
   height: 100%;
@@ -476,6 +476,17 @@ fieldset { min-width: 0; border: 0; padding: 0; }
     gap: 6px;
   }
   .compact .confirming .action-name { flex: 1 0 100%; }
+}
+@container common-actions (max-height: 360px) {
+  .library, .editor { overflow-y: auto; scrollbar-width: thin; }
+  .actions-head { min-height: 42px; padding-block: 5px; gap: 5px; }
+  .heading small, .heading .mark, .empty-state > app-icon { display: none; }
+  .list-tabs button { height: 34px; }
+  .list-area { min-height: 120px; overscroll-behavior: auto; }
+  .empty-state { padding: 6px; gap: 4px; }
+}
+@container common-actions (max-height: 360px) and (min-width: 500px) {
+  .recognition-tools:has(> .recognize-button:only-child) { flex: none; }
 }
 @container common-actions (max-width: 405px) {
   .heading .mark, .manual-actions app-icon, .list-tabs b:empty { display: none; }

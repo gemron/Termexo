@@ -1,4 +1,5 @@
-import { Component, computed, inject, input, output, signal, viewChildren } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, inject, input, output, signal, type TemplateRef, viewChildren } from '@angular/core';
 
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
@@ -23,7 +24,7 @@ import type { TerminalCloseRequest } from './terminal-close-request';
 
 @Component({
   selector: 'app-terminal-workbench',
-  imports: [WorkspaceOnboardingComponent, TerminalPanelComponent, TranslatePipe],
+  imports: [NgTemplateOutlet, WorkspaceOnboardingComponent, TerminalPanelComponent, TranslatePipe],
   templateUrl: './terminal-workbench.html',
   styleUrl: './terminal-workbench.scss',
 })
@@ -40,14 +41,9 @@ export class TerminalWorkbenchComponent {
   readonly activeTerminalId = input<string | null>(null);
   readonly activeGitBranch = input('');
   readonly visibleTerminalIds = input<string[]>([]);
+  readonly paneInsets = input<ReadonlyMap<string, string> | null>(null);
   protected readonly restore = inject(TerminalRestoreService);
-  protected readonly readyTerminals = computed(() =>
-    this.terminals().filter(terminal => !this.restore.state(terminal)),
-  );
-  protected readonly pendingPanes = computed(() =>
-    this.terminals().filter(terminal =>
-      this.restore.state(terminal) && this.visibleTerminalIds().includes(terminal.id)),
-  );
+  readonly sessionControls = input<TemplateRef<{ $implicit: TerminalSession }> | null>(null);
   readonly autoFocusEnabled = input(true);
   readonly layoutExpanded = input(false);
   readonly layoutRevision = input(0);

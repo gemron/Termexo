@@ -1,4 +1,4 @@
-import { AgentType, TerminalStatus } from './workspace.models';
+import { AgentType, type ClaudePermissionMode, TerminalStatus } from './workspace.models';
 import type { AccountLoginMethod } from './account-login';
 
 export type NativeAgentType =
@@ -112,7 +112,9 @@ export interface AgentEvent {
 
 /** Amp can launch a fresh thread in the same terminal when the model changes. */
 export function matchesAgentRuntime(event: AgentEvent, revision = 0): boolean {
-  return event.agentType !== 'amp' || (event.detail?.['runtime_revision'] ?? 0) === revision;
+  const reported = event.detail?.['runtime_revision'];
+  if (event.agentType === 'claude' && reported !== undefined) return reported === revision;
+  return event.agentType !== 'amp' || (reported ?? 0) === revision;
 }
 
 /**
@@ -255,6 +257,7 @@ export interface ClaudeLaunchRequest {
   mcpProfileIds?: string[];
   accountProfileId?: string;
   autoConfirm?: boolean;
+  claudePermissionMode?: ClaudePermissionMode;
   skipPermissions?: boolean;
   /** Branches the resumed conversation instead of reusing an id the CLI still has running. */
   forkSession?: boolean;

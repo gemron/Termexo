@@ -1,0 +1,312 @@
+:host {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  height: 100%;
+  --tab-width: 178px;
+  --tab-gap: 4px;
+  --button: 20px;
+  color: var(--text-secondary);
+}
+.strip {
+  display: flex;
+  position: relative;
+  flex: 1;
+  gap: var(--tab-gap);
+  height: calc(100% + var(--terminal-tab-overlap, 0px));
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  align-items: stretch;
+  padding-top: 5px;
+  &.more-before {
+    --fade-left: 13px;
+  }
+  &.more-after {
+    --fade-right: 13px;
+  }
+  &.more-before,
+  &.more-after {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      black var(--fade-left, 0px),
+      black calc(100% - var(--fade-right, 0px)),
+      transparent
+    );
+  }
+}
+.strip::-webkit-scrollbar {
+  display: none;
+}
+.tab-slot {
+  position: relative;
+  margin-bottom: calc(2 * var(--terminal-tab-overlap, 0px));
+  display: flex;
+  flex: 0 0 min(100%, var(--tab-width));
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, var(--surface-raised) 28%, transparent);
+  padding-inline-end: 4px;
+  font-size: var(--ui-text-12);
+  &:hover,
+  &:focus-within {
+    color: var(--text);
+    background: var(--surface-raised);
+  }
+  &.is-active {
+    color: var(--text);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--accent) 10%, var(--surface-raised)),
+      var(--surface-inset)
+    );
+    border-color: color-mix(in srgb, var(--accent) 37%, var(--border));
+    box-shadow: inset 0 2px var(--accent);
+    &.terminal-tab-slot {
+      margin-bottom: 0;
+      padding-bottom: var(--terminal-tab-overlap, 0px);
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--accent) 10%, var(--surface-raised)),
+        var(--session-bar-surface, var(--surface-inset)) 85%
+      );
+    }
+    .dock-tab {
+      font-weight: 600;
+    }
+    .mark {
+      color: var(--accent);
+    }
+  }
+  &.dragging {
+    opacity: 0.5;
+  }
+  &.before::before,
+  &.after::after {
+    content: '';
+    position: absolute;
+    background: var(--accent);
+    top: 2px;
+    bottom: 2px;
+    width: 3px;
+    border-radius: 3px;
+    pointer-events: none;
+  }
+  &.before::before {
+    left: 0;
+  }
+  &.after::after {
+    right: 0;
+  }
+}
+button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 5px;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  padding: 0;
+  &:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
+}
+.dock-tab {
+  user-select: none;
+  -webkit-user-drag: none;
+  cursor: grab;
+  &:active {
+    cursor: grabbing;
+  }
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 9px;
+  flex: 1;
+  text-align: start;
+}
+.mark {
+  display: inline-flex;
+  position: relative;
+  color: var(--text-muted);
+  i {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1px solid var(--surface-inset);
+    background: var(--accent);
+    right: -3px;
+    bottom: -2px;
+  }
+  &[data-tone='attention'] i,
+  &[data-tone='warning'] i {
+    background: var(--color-warning);
+  }
+  &[data-tone='success'] i {
+    background: var(--color-success);
+  }
+  &[data-tone='danger'] i {
+    background: var(--color-error);
+  }
+}
+.caption,
+.menu-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tab-close,
+.tab-more {
+  justify-content: center;
+  width: var(--button);
+  height: var(--button);
+  color: var(--text-muted);
+  flex: none;
+  &:hover,
+  &[aria-expanded='true'] {
+    background: color-mix(in srgb, var(--text) 10%, transparent);
+    color: var(--text);
+  }
+}
+.tab-close:hover {
+  color: var(--color-error);
+}
+@media (hover: hover) {
+  .tab-slot:not(:hover, :focus-within, .is-active) .tab-more {
+    opacity: 0;
+  }
+  .tab-slot:not(:hover, :focus-within, .is-active) .tab-close {
+    opacity: 0.7;
+  }
+  .tab-slot:not(:hover, :focus-within, .is-active) .caption {
+    margin-right: calc(-0.8 * var(--button));
+  }
+  .is-pinned:not(:hover, :focus-within, .is-active) .caption {
+    margin-right: 0;
+  }
+}
+.tab-rename-input {
+  width: 100%;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: var(--surface-inset);
+  color: var(--text);
+}
+:host(.pane-tabs) {
+  --tab-gap: 1px;
+  .strip {
+    padding: 0;
+  }
+  .tab-slot {
+    font-size: var(--ui-text-11);
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+  }
+  .tab-slot.is-active {
+    box-shadow: none;
+    background: color-mix(in srgb, var(--accent) 9%, transparent);
+  }
+}
+:host(.phone) {
+  --tab-width: clamp(150px, calc((100% - var(--tab-gap)) / 2), 178px);
+  --button: 30px;
+  .strip {
+    padding-top: 2px;
+  }
+  .dock-tab {
+    gap: 5px;
+    padding-inline: 7px 2px;
+  }
+}
+@media (pointer: coarse) {
+  :host {
+    --button: 28px;
+  }
+}
+.dock-menu {
+  position: fixed;
+  z-index: var(--z-popover);
+  inset: auto;
+  width: 236px;
+  overflow: auto;
+  padding: 6px;
+  margin: 0;
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-box);
+  box-shadow: 0 14px 38px rgb(0 0 0 / 32%);
+  font-size: var(--ui-text-12);
+  .menu-title {
+    padding: 4px 8px 7px;
+    font-size: var(--ui-text-11);
+    color: var(--text-muted);
+  }
+  .directions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+  }
+  button {
+    width: 100%;
+    text-align: start;
+    min-height: 30px;
+    padding: 5px 8px;
+    &:hover:not(:disabled),
+    &:focus-visible {
+      background: color-mix(in srgb, var(--accent) 13%, transparent);
+    }
+    &:disabled {
+      opacity: 0.45;
+    }
+  }
+  .move-to {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    flex-wrap: wrap;
+    color: var(--text-muted);
+  }
+  .move-to button {
+    width: auto;
+    min-width: 26px;
+    min-height: 25px;
+    justify-content: center;
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  kbd {
+    margin-inline-start: auto;
+    color: var(--text-muted);
+    font: var(--ui-text-11) var(--mono);
+  }
+  .danger {
+    color: var(--color-error);
+  }
+  hr {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 4px;
+  }
+}
+@media (pointer: coarse) {
+  .dock-menu button {
+    min-height: 40px;
+  }
+  .dock-menu .move-to button {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}

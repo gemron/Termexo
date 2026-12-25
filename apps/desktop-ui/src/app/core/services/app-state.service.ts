@@ -24,7 +24,7 @@ import { UnlistenFn } from './backend-bridge';
 import { RemoteConnectionService } from './remote-connection.service';
 import { TerminalGatewayService } from './terminal-gateway.service';
 import { TerminalRestoreService } from './terminal-restore.service';
-import { hasBackend, runtimeMode } from './tauri-runtime';
+import { hasBackend, runtimeMode, workbenchWindowId } from './tauri-runtime';
 import { WorkspaceRepository } from './workspace.repository';
 import { WorkspaceOrganizationService } from './workspace-organization.service';
 
@@ -169,7 +169,7 @@ export class AppStateService {
       this.gateway.liveTerminals(),
     ]);
     this.adoptedTerminals.set(new Set(live.keys()));
-    const initialWorkspaces = attaching
+    const initialWorkspaces = attaching && hasBackend()
       ? this.attachToRunningTerminals(storedWorkspaces, live)
       : storedWorkspaces.length > 0
         ? this.restartRestoredTerminals(storedWorkspaces, live)
@@ -597,6 +597,7 @@ export class AppStateService {
     }
 
     const terminal = this.buildTerminal(workspace, input);
+    if (workbenchWindowId()) this.gateway.allowNewPaneTerminal(terminal.id);
     const updatedWorkspace = {
       ...workspace,
       terminals: [...workspace.terminals, terminal],
@@ -796,15 +797,16 @@ export class AppStateService {
    */
   findSessionLaunchProfiles(
     nativeSessionId: string,
+    agentType?: AgentType,
   ): Pick<
     TerminalSession,
-    'profileId' | 'mcpProfileId' | 'accountProfileId' | 'model' | 'autoConfirm'
+    'profileId' | 'mcpProfileId' | 'accountProfileId' | 'model' | 'autoConfirm' | 'claudePermissionMode'
   > | null {
     const matches = this.workspaceItems()
       .slice()
       .sort((left, right) => right.lastOpenedAt - left.lastOpenedAt)
       .flatMap((workspace) => workspace.terminals)
-      .filter((item) => item.nativeSessionId === nativeSessionId);
+      .filter((item) => item.nativeSessionId === nativeSessionId && (!agentType || item.agentType === agentType));
     const terminal =
       matches.find((item) => item.profileId || item.accountProfileId || item.model) ?? matches[0];
     if (!terminal) {
@@ -816,6 +818,7 @@ export class AppStateService {
       accountProfileId: terminal.accountProfileId,
       model: terminal.model,
       autoConfirm: terminal.autoConfirm,
+      ...(terminal.claudePermissionMode && { claudePermissionMode: terminal.claudePermissionMode }),
     };
   }
 
@@ -1026,7 +1029,7 @@ export class AppStateService {
 
   /** True where this client shares another Termexo's workspaces instead of owning them. */
   private isAttachedRuntime(): boolean {
-    return runtimeMode() === 'remote';
+    return runtimeMode() === 'remote' || !!workbenchWindowId();
   }
 
   private async watchExternalChanges(): Promise<void> {
@@ -1057,7 +1060,7 @@ export class AppStateService {
     terminalId: string | null,
   ): void {
     this.activeTerminalId.set(terminalId);
-    if (!workspace) return;
+    if (!workspace || workbenchWindowId()) return;
     if (terminalId) {
       this.selectedTerminalIds.set(workspace.id, terminalId);
     } else {
@@ -1135,6 +1138,7 @@ export class AppStateService {
       mcpProfileId: input.mcpProfileId,
       accountProfileId: input.accountProfileId,
       autoConfirm: input.autoConfirm,
+      ...(agentType === 'claude' && input.claudePermissionMode && { claudePermissionMode: input.claudePermissionMode }),
       runtimeRevision: 0,
     };
   }

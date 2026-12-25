@@ -53,6 +53,90 @@ pub(super) fn query_command(executable: &Path) -> Command {
     hidden_command(executable)
 }
 
+/// Only probe explicit choices. An older CLI must not silently ignore a permission
+/// option or start a different mode. Use the same executable as the eventual PTY.
+pub(crate) fn verify_permission(
+    spec: &super::AgentLaunchSpec,
+    permission: Option<&'static str>,
+) -> Result<(), String> {
+    use std::collections::HashMap;
+    use std::sync::{LazyLock, Mutex};
+    use std::time::{Duration, Instant, SystemTime};
+
+    let Some(permission) = permission else {
+        return Ok(());
+    };
+    let executable = Path::new(&spec.executable_path);
+    let name = executable.file_name().unwrap_or_default().to_string_lossy();
+    // A restore can prepare many terminals for the same CLI. Cache only positive
+    // answers briefly, since an npm shim can stay unchanged across upgrades.
+    type Key = (PathBuf, &'static str, Option<SystemTime>);
+    static VERIFIED: LazyLock<Mutex<HashMap<Key, Instant>>> = LazyLock::new(Default::default);
+    let key = (
+        executable.to_owned(),
+        permission,
+        executable.metadata().and_then(|m| m.modified()).ok(),
+    );
+    if let Ok(mut recent) = VERIFIED.lock() {
+        recent.retain(|_, at| at.elapsed() < Duration::from_secs(30));
+        if recent.contains_key(&key) {
+            return Ok(());
+        }
+    }
+    let mut command = query_command(executable);
+    command
+        .arg("--help")
+        .env("NO_COLOR", "1")
+        .env("COLUMNS", "180")
+        .env("AGY_CLI_DISABLE_AUTO_UPDATE", "true");
+    let output = crate::process::run_with_timeout(&mut command, Duration::from_secs(8))
+        .ok()
+        .filter(|output| output.status.success())
+        .ok_or_else(|| {
+            format!("无法读取 {name} --help，未启动。请检查 CLI 后重试，或使用默认权限。")
+        })?;
+    if ![&output.stdout, &output.stderr]
+        .iter()
+        .any(|bytes| advertises_permission(&String::from_utf8_lossy(bytes), permission))
+    {
+        return Err(format!(
+            "{name} 未声明支持 {permission}，未启动。请更新 CLI 或选择其他权限模式。"
+        ));
+    }
+    if let Ok(mut recent) = VERIFIED.lock() {
+        recent.insert(key, Instant::now());
+    }
+    Ok(())
+}
+
+fn advertises_permission(help: &str, permission: &str) -> bool {
+    let (flag, mode) = permission.split_once(' ').unwrap_or((permission, ""));
+    let mut matching = false;
+    for line in help.lines() {
+        let mut fields = line
+            .trim_start_matches([' ', '\t', '│', '┃', '|'])
+            .split_whitespace();
+        let first = fields.next().unwrap_or_default();
+        let option = if first.starts_with('-') && first.ends_with(',') {
+            fields.next().unwrap_or_default()
+        } else {
+            first
+        };
+        if option.starts_with("--") {
+            matching = option.split(['=', ',']).next() == Some(flag);
+        }
+        if matching
+            && (mode.is_empty()
+                || line
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '-')
+                    .any(|word| word == mode))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// A bounded help probe keeps older releases on the existing PTY input path.
 pub(crate) fn native_prompt_supported(
     executable: &Path,
@@ -113,7 +197,82 @@ fn advertises_prompt_argument(help: &str, argument: &str) -> bool {
 
 #[cfg(test)]
 mod prompt_capability_tests {
-    use super::advertises_prompt_argument;
+    use super::{advertises_permission, advertises_prompt_argument};
+
+    #[test]
+    fn permission_options_are_exact_and_modes_belong_to_their_own_flag() {
+        let help = "  --permission-mode <mode>  (choices: \"acceptEdits\",\n   \"dontAsk\", \"manual\")\n  --color <mode> auto";
+        assert!(advertises_permission(help, "--permission-mode acceptEdits"));
+        assert!(advertises_permission(help, "--permission-mode dontAsk"));
+        assert!(!advertises_permission(help, "--permission-mode auto"));
+        assert!(!advertises_permission(
+            "  --auto-approve\n  --model TEXT   try --auto",
+            "--auto"
+        ));
+        assert!(advertises_permission("│  --auto   Never ask  │", "--auto"));
+        assert!(advertises_permission(
+            "  -a, --always-approve",
+            "--always-approve"
+        ));
+        assert!(!advertises_permission(
+            "--allow-dangerously-skip-permissions",
+            "--dangerously-skip-permissions"
+        ));
+    }
+
+    #[test]
+    #[ignore = "reads the installed CLIs' --version and --help, without starting sessions"]
+    fn installed_permission_flags() {
+        use crate::agent::*;
+        for (installation, flags) in [
+            (
+                ClaudeCodeAdapter::new().detect().unwrap(),
+                &[
+                    ClaudePermissionMode::Auto.argument(),
+                    ClaudePermissionMode::AcceptEdits.argument(),
+                    ClaudePermissionMode::DontAsk.argument(),
+                    "--dangerously-skip-permissions",
+                ][..],
+            ),
+            (
+                CodexCliAdapter::new().detect().unwrap(),
+                &[CODEX_AUTO_CONFIRM][..],
+            ),
+            (
+                OpenCodeAdapter::new().detect().unwrap(),
+                &[OPENCODE_AUTO_CONFIRM][..],
+            ),
+            (
+                KimiAdapter::new().detect().unwrap(),
+                &[KIMI_AUTO_CONFIRM][..],
+            ),
+            (
+                AntigravityAdapter::new().detect().unwrap(),
+                &[ANTIGRAVITY_AUTO_CONFIRM][..],
+            ),
+            (
+                GrokBuildAdapter::new().detect().unwrap(),
+                &[GROK_AUTO_CONFIRM][..],
+            ),
+            (PiAdapter::new().detect().unwrap(), &[][..]),
+            (AmpAdapter::new().detect().unwrap(), &[][..]),
+        ] {
+            let Some(executable_path) = installation.executable_path else {
+                println!("{} not installed", installation.agent_type);
+                continue;
+            };
+            let spec = AgentLaunchSpec {
+                executable_path,
+                command: String::new(),
+                base_command: None,
+                initial_prompt_handled: false,
+            };
+            for flag in flags {
+                verify_permission(&spec, Some(flag)).unwrap();
+            }
+            println!("{} checked {flags:?}", installation.agent_type);
+        }
+    }
 
     #[test]
     fn requires_the_exact_interactive_argument_in_help() {

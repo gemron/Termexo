@@ -19,11 +19,22 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
   codePosition,
   codeReference,
+  previewUrl,
   ProjectPreviewService,
   type ProjectPreviewSession,
 } from '../core/services/project-preview.service';
 import { markdownAnchor, renderMarkdown } from './markdown-preview';
 import { codeLanguage, highlightCode } from './code-highlight';
+import { runtimeMode } from '../core/services/tauri-runtime';
+import { isDevelopmentAddress, previewWebAddress } from '../core/models/preview-address';
+import { DevelopmentPreviewComponent } from './development-preview';
+import { FileActionsComponent, fileMenu, type FileMenu } from './file-actions';
+import {
+  agentReference,
+  selectionLines,
+  type FileInsertion,
+  type ReferenceTarget,
+} from './file-reference';
 import { IconComponent } from '../shared/icon/icon';
 import {
   CODE_LINE_HEIGHT,
@@ -38,7 +49,13 @@ import {
 
 @Component({
   selector: 'app-project-preview-panel',
-  imports: [FormsModule, IconComponent, TranslatePipe],
+  imports: [
+    FormsModule,
+    IconComponent,
+    TranslatePipe,
+    FileActionsComponent,
+    DevelopmentPreviewComponent,
+  ],
   templateUrl: './project-preview-panel.html',
   styleUrl: './project-preview-panel.scss',
   host: { '(keydown)': 'handleKeydown($event)' },
@@ -46,6 +63,9 @@ import {
 export class ProjectPreviewPanelComponent {
   readonly session = input<ProjectPreviewSession | null>(null);
   readonly revealRequested = output<void>();
+  readonly target = input<ReferenceTarget | null>(null);
+  readonly insertRequested = output<FileInsertion>();
+  protected readonly menu = signal<FileMenu | null>(null);
   private readonly previewService = inject(ProjectPreviewService);
   protected get preview() {
     return this.session() ?? this.previewService;
@@ -54,15 +74,30 @@ export class ProjectPreviewPanelComponent {
     () => `preview-file-browser-${this.session()?.id ?? 'active'}`,
   );
   private readonly sanitizer = inject(DomSanitizer);
+  protected readonly development = viewChild(DevelopmentPreviewComponent);
+  protected readonly browserDemo = runtimeMode() === 'preview';
+  protected readonly developmentUrl = computed(() =>
+    runtimeMode() !== 'desktop' && isDevelopmentAddress(this.preview.url())
+      ? this.preview.url()
+      : '',
+  );
   private readonly code = viewChild<ElementRef<HTMLTextAreaElement>>('codeText');
-  protected readonly gutter = viewChild<ElementRef<HTMLElement>>('gutter');
-  private readonly highlightedCode = viewChild<ElementRef<HTMLElement>>('highlightedCode');
-  private readonly searchHighlights = viewChild<ElementRef<HTMLElement>>('searchHighlights');
+  private readonly codeBody = viewChild<ElementRef<HTMLElement>>('codeBody');
+  protected readonly codeLineHeight = CODE_LINE_HEIGHT;
+  protected readonly codePaddingTop = 12;
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
   private readonly lineInput = viewChild<ElementRef<HTMLInputElement>>('lineInput');
   private readonly webFrame = viewChild<ElementRef<HTMLIFrameElement>>('webFrame');
   private readonly markdownDocument = viewChild<ElementRef<HTMLElement>>('markdownDocument');
   protected readonly address = signal('');
+  protected readonly currentAddress = computed(
+    () =>
+      this.preview.url() ||
+      this.preview.file()?.path ||
+      this.preview.failedPath() ||
+      this.preview.directory()?.path ||
+      '',
+  );
   protected readonly fileFilter = signal('');
   protected readonly findOpen = signal(false);
   protected readonly findQuery = signal('');
@@ -78,7 +113,9 @@ export class ProjectPreviewPanelComponent {
   protected readonly media = signal('');
   protected readonly mediaFrame = signal<SafeResourceUrl | null>(null);
   protected readonly frame = computed(() =>
-    this.preview.url() ? this.sanitizer.bypassSecurityTrustResourceUrl(this.preview.url()) : null,
+    this.preview.url() && !this.developmentUrl()
+      ? this.sanitizer.bypassSecurityTrustResourceUrl(this.preview.url())
+      : null,
   );
   protected readonly markdown = computed(() => renderMarkdown(this.preview.file()?.content ?? ''));
   protected readonly language = computed(() => codeLanguage(this.preview.file()?.path ?? ''));
@@ -93,6 +130,20 @@ export class ProjectPreviewPanelComponent {
     ).join('\n'),
   );
   protected readonly selection = signal({ start: 0, end: 0 });
+  protected readonly fileReference = computed(() => {
+    const file = this.preview.file();
+    if (!file) return null;
+    const { start, end } = this.selection();
+    const lines =
+      file.kind === 'text' || (file.kind === 'markdown' && this.sourceMode())
+        ? selectionLines(file.content, start, end)
+        : undefined;
+    return { path: file.path, lines };
+  });
+  protected readonly mention = computed(() => {
+    const file = this.fileReference();
+    return file && agentReference(file, this.target()?.workingDirectory || this.preview.root());
+  });
   protected readonly reference = computed(() =>
     codeReference(
       this.preview.file()?.path ?? '',
@@ -131,7 +182,7 @@ export class ProjectPreviewPanelComponent {
   protected readonly searchMarkup = computed(() =>
     previewMatchMarkup(
       this.preview.file()?.content ?? '',
-      this.searchResults().matches[this.matchIndex()],
+      this.menu()?.selection ? this.selection() : this.searchResults().matches[this.matchIndex()],
     ),
   );
   private objectUrl = '';
@@ -145,15 +196,7 @@ export class ProjectPreviewPanelComponent {
         this.fileFilter.set('');
       }
     });
-    effect(() => {
-      this.address.set(
-        this.preview.url() ||
-          this.preview.file()?.path ||
-          this.preview.failedPath() ||
-          this.preview.directory()?.path ||
-          '',
-      );
-    });
+    effect(() => this.address.set(this.currentAddress()));
     effect(() => {
       this.searchResults();
       this.matchIndex.set(-1);
@@ -163,11 +206,6 @@ export class ProjectPreviewPanelComponent {
     });
     effect(() => {
       this.lineInput()?.nativeElement.focus();
-    });
-    effect(() => {
-      this.searchHighlights();
-      const element = this.code()?.nativeElement;
-      if (element) this.scrollCode(element);
     });
     effect(() => {
       if (this.preview.url()) {
@@ -189,6 +227,7 @@ export class ProjectPreviewPanelComponent {
       }
       this.frameState.set('正在加载网页…若空白、拒绝连接或需要登录，请外部打开。');
       this.selection.set({ start: 0, end: 0 });
+      this.menu.set(null);
       this.message.set('');
       this.media.set('');
       this.mediaFrame.set(null);
@@ -207,14 +246,7 @@ export class ProjectPreviewPanelComponent {
       const location = this.preview.location();
       if (!file || !element) return;
       const offset = previewOffset(file.content, location.line, location.column);
-      element.setSelectionRange(offset, offset);
-      element.scrollTop = Math.max(
-        0,
-        (codePosition(file.content, offset).line - 3) * CODE_LINE_HEIGHT,
-      );
-      // Creating a find highlight must not reapply the file's original requested location.
-      untracked(() => this.scrollCode(element));
-      this.selection.set({ start: offset, end: offset });
+      untracked(() => this.selectOffset(offset, offset, file.content));
     });
     inject(DestroyRef).onDestroy(() => {
       if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
@@ -231,12 +263,25 @@ export class ProjectPreviewPanelComponent {
     }
   }
 
+  protected resetAddress(event: Event): void {
+    event.stopPropagation();
+    event.preventDefault();
+    this.address.set(this.currentAddress());
+    this.message.set('');
+  }
+
   protected async navigate(): Promise<void> {
     const value = this.address().trim();
     if (!value) return;
     await this.perform(async () => {
-      if (/^https?:\/\//i.test(value)) {
-        this.preview.openUrl(value, this.preview.workspaceId());
+      const url = previewWebAddress(value);
+      if (url) {
+        if (previewUrl(url) === this.preview.url()) {
+          this.address.set(this.preview.url());
+          await this.refresh();
+        } else {
+          this.preview.openUrl(url, this.preview.workspaceId());
+        }
         this.browserOpen.set(false);
       } else {
         const target = parsePreviewAddress(value);
@@ -282,6 +327,11 @@ export class ProjectPreviewPanelComponent {
   }
 
   protected async refresh(): Promise<void> {
+    this.address.set(this.currentAddress());
+    if (this.developmentUrl()) {
+      this.development()?.reload();
+      return;
+    }
     if (this.preview.url()) {
       this.frameState.set('正在重新加载网页…');
       const frame = this.webFrame()?.nativeElement;
@@ -355,17 +405,41 @@ export class ProjectPreviewPanelComponent {
     element.focus();
   }
 
-  private selectOffset(start: number, end: number): void {
+  private selectOffset(start: number, end: number, source?: string): void {
     const element = this.code()?.nativeElement;
     if (!element) return;
+    const content = source ?? element.value;
     element.setSelectionRange(start, end);
-    element.scrollTop = Math.max(
-      0,
-      (codePosition(element.value, start).line - 3) * CODE_LINE_HEIGHT,
-    );
-    element.scrollLeft = 0;
+    const line = codePosition(content, start).line;
+    // Include the top padding when placing two full context lines above a jump.
+    element.scrollTop = line <= 3 ? 0 : (line - 3) * CODE_LINE_HEIGHT + this.codePaddingTop;
+    element.scrollLeft =
+      start && content[start - 1] !== '\n' ? this.columnScroll(element, start) : 0;
     this.selection.set({ start, end });
     this.scrollCode(element);
+  }
+
+  private columnScroll(element: HTMLTextAreaElement, offset: number): number {
+    const width = element.clientWidth;
+    if (!width || element.scrollWidth <= width) return 0;
+    const code = this.codeBody()?.nativeElement.querySelector('.syntax-layer code');
+    if (!code) return 0;
+    // Read the rendered column once on navigation. A character count would drift
+    // for tabs, wide glyphs and emoji, especially in narrow split panes.
+    const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      const length = node.textContent?.length ?? 0;
+      if (offset <= length) {
+        const range = document.createRange();
+        range.setStart(node, offset);
+        range.collapse(true);
+        const left = range.getBoundingClientRect().left - code.getBoundingClientRect().left;
+        return left > width - 40 ? Math.max(0, left - width / 3) : 0;
+      }
+      offset -= length;
+    }
+    return 0;
   }
 
   protected handleKeydown(event: KeyboardEvent): void {
@@ -398,17 +472,36 @@ export class ProjectPreviewPanelComponent {
     this.selection.set({ start: element.selectionStart, end: element.selectionEnd });
   }
 
+  protected showActions(event: MouseEvent, code?: HTMLTextAreaElement): void {
+    if (code) this.updateSelection(code);
+    const file = this.fileReference();
+    if (!file) return;
+    const menu = fileMenu(event, file, this.target());
+    const source = code ?? this.code()?.nativeElement;
+    if (source && file.lines)
+      menu.selection = source.value.slice(source.selectionStart, source.selectionEnd);
+    this.menu.set(menu);
+  }
+
+  protected insertReference(): void {
+    const file = this.fileReference();
+    const target = this.target();
+    if (file && target && this.mention()) this.insertRequested.emit({ file, target });
+  }
+
+  protected async copyText(value: string): Promise<void> {
+    await this.perform(async () => {
+      await writeClipboardText(value);
+      this.message.set('已复制。');
+    });
+  }
+
   protected scrollCode(element: HTMLTextAreaElement): void {
-    const gutter = this.gutter()?.nativeElement;
-    if (gutter) gutter.scrollTop = element.scrollTop;
-    const highlighted = this.highlightedCode()?.nativeElement;
-    const tokens = highlighted?.firstElementChild as HTMLElement | null;
-    if (tokens) {
-      tokens.style.transform = `translate(${-element.scrollLeft}px, ${-element.scrollTop}px)`;
-    }
-    const match = this.searchHighlights()?.nativeElement.firstElementChild as HTMLElement | null;
-    if (match)
-      match.style.transform = `translate(${-element.scrollLeft}px, ${-element.scrollTop}px)`;
+    // Only the textarea owns scrollbars. A separate scrolling gutter would clamp
+    // earlier at the bottom when the textarea has a horizontal scrollbar.
+    const style = this.codeBody()?.nativeElement.style;
+    style?.setProperty('--code-scroll-x', -element.scrollLeft + 'px');
+    style?.setProperty('--code-scroll-y', -element.scrollTop + 'px');
   }
 
   protected async copy(kind: 'path' | 'all' | 'location' | 'quote'): Promise<void> {

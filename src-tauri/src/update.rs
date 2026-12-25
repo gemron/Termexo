@@ -199,59 +199,69 @@ enum ConfiguredNpmMetadata {
     Package(NpmPackument),
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    Beta,
+}
+
+impl UpdateChannel {
+    pub(crate) fn allows(self, version: &str) -> bool {
+        version_tag(version) == Some(version) && (self == Self::Beta || !version.contains('-'))
+    }
+}
+
+// Only canonical release versions may become paths, tags or package names.
 pub(crate) fn version_tag(value: &str) -> Option<&str> {
     let version = value.strip_prefix('v').unwrap_or(value);
-    let parts: Vec<_> = version.split('.').collect();
-    (parts.len() == 3
-        && parts
-            .iter()
-            .all(|part| part.parse::<u32>().is_ok() && part.bytes().all(|ch| ch.is_ascii_digit())))
+    let core = version.split('-').next()?;
+    (core.split('.').count() == 3
+        && Version::parse(version).is_some()
+        && version.as_bytes().first()?.is_ascii_digit())
     .then_some(version)
 }
 
-/// A release version, compared numerically so `0.3.10` sorts above `0.3.9`.
-///
-/// A plain string comparison would call `0.3.9` the newer release and never offer the upgrade.
-#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Version(Vec<u32>);
+#[derive(Debug, PartialEq, Eq)]
+struct Version {
+    core: [u32; 3],
+    beta: Option<u32>,
+}
 
 impl Version {
-    /// Parses `v0.3.12` or `0.3.12`, ignoring any suffix such as `-beta.1`.
     fn parse(value: &str) -> Option<Self> {
-        let trimmed = value.trim().trim_start_matches(['v', 'V']);
-        let core = trimmed
-            .split(['-', '+'])
-            .next()
-            .filter(|part| !part.is_empty())?;
-        let parts = core
-            .split('.')
-            .map(|part| part.parse::<u32>().ok())
-            .collect::<Option<Vec<_>>>()?;
-        (!parts.is_empty()).then_some(Self(parts))
+        let version = value.strip_prefix(['v', 'V']).unwrap_or(value);
+        let number = |part: &str| {
+            if part.is_empty()
+                || (part.len() > 1 && part.starts_with('0'))
+                || !part.bytes().all(|c| c.is_ascii_digit())
+            {
+                return None;
+            }
+            part.parse::<u32>().ok()
+        };
+        let (base, beta) = match version.split_once("-beta.") {
+            Some((base, n)) => (base, Some(number(n).filter(|n| *n > 0)?)),
+            None => (version, None),
+        };
+        // Retain support for old installed versions such as 0.4.
+        let mut core = [0; 3];
+        for (index, part) in base.split('.').enumerate() {
+            *core.get_mut(index)? = number(part)?;
+        }
+        Some(Self { core, beta })
     }
 
-    /// Compares against `other` with missing trailing components treated as zero, so `0.4`
-    /// and `0.4.0` are the same release.
-    fn is_newer_than(&self, other: &Self) -> bool {
-        let length = self.0.len().max(other.0.len());
-        for index in 0..length {
-            let left = self.0.get(index).copied().unwrap_or(0);
-            let right = other.0.get(index).copied().unwrap_or(0);
-            if left != right {
-                return left > right;
-            }
-        }
-        false
+    fn key(&self) -> ([u32; 3], bool, Option<u32>) {
+        // For one core version, beta.2 < beta.10 < the final release.
+        (self.core, self.beta.is_none(), self.beta)
     }
 }
 
-/// Reports whether `latest` supersedes `current`.
-///
-/// An unparseable version means no update is offered: a bad tag must never push the user
-/// toward a download they do not need.
 fn is_update_available(current: &str, latest: &str) -> bool {
     match (Version::parse(current), Version::parse(latest)) {
-        (Some(current), Some(latest)) => latest.is_newer_than(&current),
+        (Some(current), Some(latest)) => latest.key() > current.key(),
         _ => false,
     }
 }
@@ -396,18 +406,36 @@ fn metadata_client(network: &UpdateNetwork, npm: bool) -> Result<UpdateHttp, Str
     })
 }
 
+fn matches_github_release(release: &GitHubRelease, beta: bool) -> bool {
+    !release.draft
+        && release.prerelease == beta
+        && version_tag(&release.tag_name).is_some_and(|v| v.contains('-') == beta)
+}
+
 async fn github_release(client: &UpdateHttp, endpoint: &str) -> Result<GitHubRelease, String> {
+    let accept = Some("application/vnd.github+json");
+    if endpoint == "beta" {
+        // GitHub /latest excludes pre-releases. Do not rely on the ordering of the list.
+        let releases = client
+            .get(&format!("{GITHUB_API}?per_page=100"), accept)
+            .await?
+            .json::<Vec<GitHubRelease>>()
+            .await
+            .map_err(format_request_error)?;
+        return releases
+            .into_iter()
+            .filter(|release| matches_github_release(release, true))
+            .max_by_key(|release| Version::parse(&release.tag_name).map(|v| v.key()))
+            .ok_or_else(|| "No beta GitHub release".into());
+    }
     let release = client
-        .get(
-            &format!("{GITHUB_API}/{endpoint}"),
-            Some("application/vnd.github+json"),
-        )
+        .get(&format!("{GITHUB_API}/{endpoint}"), accept)
         .await?
         .json::<GitHubRelease>()
         .await
         .map_err(format_request_error)?;
-    if release.draft || release.prerelease || version_tag(&release.tag_name).is_none() {
-        return Err("No stable GitHub release".into());
+    if !matches_github_release(&release, endpoint.contains("-beta.")) {
+        return Err("Invalid GitHub release channel".into());
     }
     Ok(release)
 }
@@ -449,9 +477,9 @@ async fn configured_npm_release(
         ConfiguredNpmMetadata::Version(release) => verify_npm_release(release, version),
         ConfiguredNpmMetadata::Package(mut package) => {
             let resolved = match version {
-                "latest" => package
+                "latest" | "beta" => package
                     .tags
-                    .remove("latest")
+                    .remove(version)
                     .ok_or("镜像源缺少最新版本标签。")?,
                 version => version.to_owned(),
             };
@@ -464,14 +492,18 @@ async fn configured_npm_release(
                 .ok_or_else(|| format!("镜像源还没有 Termexo {resolved} 的版本信息。"))?;
             let release = serde_json::from_value(manifest)
                 .map_err(|_| "镜像源没有返回完整的版本信息。".to_owned())?;
-            verify_npm_release(release, &resolved)
+            verify_npm_release(verify_npm_release(release, &resolved)?, version)
         }
     }
 }
 
 fn verify_npm_release(release: NpmRelease, requested: &str) -> Result<NpmRelease, String> {
     if version_tag(&release.version) != Some(release.version.as_str())
-        || (requested != "latest" && release.version != requested)
+        || match requested {
+            "latest" => release.version.contains('-'),
+            "beta" => !release.version.contains("-beta."),
+            exact => release.version != exact,
+        }
     {
         return Err("Invalid npm release version".into());
     }
@@ -482,35 +514,54 @@ pub(crate) async fn check_for_update(
     current: &str,
     prefer_china: bool,
     network: &UpdateNetwork,
+    channel: UpdateChannel,
 ) -> Result<UpdateCheck, String> {
-    let installation = installation();
     let client = metadata_client(network, false)?;
     let npm_client = metadata_client(network, true)?;
+    let prefers_npm = prefer_china || installation().via_npm;
+    let check = |tag| check_release(current, prefers_npm, network, &client, &npm_client, tag);
+    if channel == UpdateChannel::Stable {
+        return check("latest").await;
+    }
+    let (stable, beta) = tokio::join!(check("latest"), check("beta"));
+    match (stable, beta) {
+        (Ok(stable), Ok(beta))
+            if is_update_available(&stable.latest_version, &beta.latest_version) =>
+        {
+            Ok(beta)
+        }
+        (Ok(stable), _) => Ok(stable),
+        (Err(_), beta) => beta,
+    }
+}
+
+async fn check_release(
+    current: &str,
+    prefers_npm: bool,
+    network: &UpdateNetwork,
+    client: &UpdateHttp,
+    npm_client: &UpdateHttp,
+    tag: &str,
+) -> Result<UpdateCheck, String> {
     let configured = match network.npm_registry.as_deref() {
-        Some(registry) => configured_npm_release(&npm_client, registry, "latest")
-            .await
-            .ok(),
+        Some(registry) => configured_npm_release(npm_client, registry, tag).await.ok(),
         None => None,
     };
-    let prefers_npm = prefer_china || installation.via_npm;
     let (github, npm) = if let Some(release) = configured {
         (None, Some(release))
     } else if prefers_npm {
-        let npm = npm_release(&npm_client, NPM_API, "latest").await;
+        let npm = npm_release(npm_client, NPM_API, tag).await;
         match npm {
             Ok(npm) => {
                 // Release notes are useful but an unreachable GitHub must not hide an npm release.
                 (None, Some(npm))
             }
-            Err(_) => (Some(github_release(&client, "latest").await?), None),
+            Err(_) => (Some(github_release(client, tag).await?), None),
         }
     } else {
-        match github_release(&client, "latest").await {
+        match github_release(client, tag).await {
             Ok(github) => (Some(github), None),
-            Err(_) => (
-                None,
-                Some(npm_release(&npm_client, NPM_API, "latest").await?),
-            ),
+            Err(_) => (None, Some(npm_release(npm_client, NPM_API, tag).await?)),
         }
     };
 
@@ -519,6 +570,7 @@ pub(crate) async fn check_for_update(
         .and_then(|release| version_tag(&release.tag_name))
         .or_else(|| npm.as_ref().map(|release| release.version.as_str()))
         .unwrap_or(current);
+    let installation = installation();
     let release_url = format!("{RELEASES_TAG}v{latest}");
     Ok(UpdateCheck {
         current_version: current.to_owned(),
@@ -668,9 +720,10 @@ pub(crate) async fn stage_update(
     version: &str,
     prefer_china: bool,
     network: &UpdateNetwork,
+    channel: UpdateChannel,
     progress: impl Fn(DownloadProgress),
 ) -> Result<StagedUpdate, String> {
-    if version_tag(version) != Some(version) || !is_update_available(current, version) {
+    if !channel.allows(version) || !is_update_available(current, version) {
         return Err("此版本已不可用于更新，请重新检查。".into());
     }
     let package = installation().package;
@@ -922,9 +975,27 @@ mod tests {
 
     #[test]
     fn parses_versions_with_and_without_prefixes() {
-        assert_eq!(Version::parse("v0.3.12"), Some(Version(vec![0, 3, 12])));
-        assert_eq!(Version::parse("0.3.12"), Some(Version(vec![0, 3, 12])));
-        assert_eq!(Version::parse("0.4.0-beta.1"), Some(Version(vec![0, 4, 0])));
+        assert_eq!(
+            Version::parse("v0.3.12"),
+            Some(Version {
+                core: [0, 3, 12],
+                beta: None
+            })
+        );
+        assert_eq!(
+            Version::parse("0.3.12"),
+            Some(Version {
+                core: [0, 3, 12],
+                beta: None
+            })
+        );
+        assert_eq!(
+            Version::parse("0.4.0-beta.1"),
+            Some(Version {
+                core: [0, 4, 0],
+                beta: Some(1)
+            })
+        );
         assert_eq!(Version::parse("not-a-version"), None);
         assert_eq!(Version::parse(""), None);
     }
@@ -938,6 +1009,63 @@ mod tests {
         assert!(!is_update_available("0.3.12", "0.3.12"));
         assert!(!is_update_available("0.3.12", "0.3.11"));
         assert!(!is_update_available("1.0.0", "0.9.9"));
+    }
+
+    #[test]
+    fn channel_and_version_order_prevent_downgrades() {
+        let order = [
+            "0.29.0",
+            "0.30.0-beta.1",
+            "0.30.0-beta.2",
+            "0.30.0-beta.10",
+            "0.30.0",
+            "0.30.1-beta.1",
+        ];
+        for (i, current) in order.iter().enumerate() {
+            for (j, candidate) in order.iter().enumerate() {
+                assert_eq!(is_update_available(current, candidate), j > i);
+            }
+        }
+        assert!(UpdateChannel::Beta.allows("1.0.0"));
+        assert!(UpdateChannel::Beta.allows("1.0.0-beta.1"));
+        assert!(!UpdateChannel::default().allows("1.0.0-beta.1"));
+        for bad in [
+            "0.3.0-beta",
+            "v0.3.0-beta.1",
+            "0.3.0-beta.0",
+            "0.3.0-beta.01",
+            "0.3.0-beta.1/path",
+            "0.3.0-beta.1+dev",
+            "1.2.3-rc.1",
+            "1.2.3.4",
+            "01.2.3",
+        ] {
+            assert!(!UpdateChannel::Beta.allows(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn mismatched_tags_and_drafts_are_not_distributable() {
+        let mut release: GitHubRelease = serde_json::from_value(serde_json::json!({
+            "tag_name":"v1.0.0-beta.2","prerelease":true
+        }))
+        .unwrap();
+        assert!(matches_github_release(&release, true));
+        assert!(!matches_github_release(&release, false));
+        release.draft = true;
+        assert!(!matches_github_release(&release, true));
+        release.draft = false;
+        release.prerelease = false;
+        assert!(!matches_github_release(&release, false));
+        let npm = |v: &str| {
+            serde_json::from_value(serde_json::json!({
+                "version": v,"dist":{"integrity":"sha512-test"}
+            }))
+            .unwrap()
+        };
+        assert!(verify_npm_release(npm("1.0.0-beta.1"), "latest").is_err());
+        assert!(verify_npm_release(npm("1.0.0"), "beta").is_err());
+        assert!(verify_npm_release(npm("1.0.0-beta.1"), "1.0.0-beta.2").is_err());
     }
 
     #[test]
@@ -1051,6 +1179,11 @@ mod tests {
 
     #[tokio::test]
     async fn nexus_package_metadata_and_archive_stay_on_the_configured_proxy() {
+        check_registry_channel("99.0.0", "99.0.0-beta.10").await;
+        check_registry_channel("99.0.0", "99.1.0-beta.2").await;
+    }
+
+    async fn check_registry_channel(version: &str, beta: &str) {
         use axum::{
             http::{HeaderMap, Uri},
             routing::get,
@@ -1059,9 +1192,13 @@ mod tests {
         use flate2::{write::GzEncoder, Compression};
         use std::sync::Mutex;
 
-        let version = "99.0.0";
         let package = installation().package;
-        let Some(name) = package.filename(version) else {
+        let expected_version = if beta == "99.0.0-beta.10" {
+            version
+        } else {
+            beta
+        };
+        let Some(name) = package.filename(expected_version) else {
             return;
         };
         let body = b"verified installer from configured registry";
@@ -1081,20 +1218,22 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
         let registry = "http://nexus.invalid/repository/npm-public/";
-        let metadata = serde_json::json!({
-            "dist-tags": { "latest": version },
+        let mut metadata = serde_json::json!({
+            "dist-tags": { "latest": version, "beta": beta },
             "versions": {
+                (version): {"version":version, "dist":{"integrity":"sha512-test"}, "termexoReleaseNotes":"Registry release notes"},
+                (beta): {"version":beta, "dist":{"integrity":"sha512-test"}},
                 "98.0.0": { "version": "98.0.0", "dist": { "shasum": "old metadata" } },
-                (version): {
-                    "version": version,
-                    "dist": {
-                        "integrity": format!("sha512-{}", STANDARD.encode(Sha512::digest(&archive))),
-                        "tarball": format!("https://registry.npmjs.org/termexo/-/termexo-{version}.tgz")
-                    },
-                    "termexoInstallers": { name.clone(): format!("{:x}", Sha256::digest(body)) },
-                    "termexoReleaseNotes": "Registry release notes"
-                }
             }
+        });
+        metadata["versions"][expected_version] = serde_json::json!({
+            "version": expected_version,
+            "dist": {
+                "integrity": format!("sha512-{}", STANDARD.encode(Sha512::digest(&archive))),
+                "tarball": format!("https://registry.npmjs.org/termexo/-/termexo-{expected_version}.tgz")
+            },
+            "termexoInstallers": { name.clone(): format!("{:x}", Sha256::digest(body)) },
+            "termexoReleaseNotes": "Registry release notes"
         });
         let app = Router::new()
             .route(
@@ -1107,7 +1246,7 @@ mod tests {
                 }),
             )
             .route(
-                "/repository/npm-public/termexo/-/termexo-99.0.0.tgz",
+                &format!("/repository/npm-public/termexo/-/termexo-{expected_version}.tgz"),
                 get(move |uri: Uri, headers: HeaderMap| {
                     assert_eq!(uri.host(), Some("nexus.invalid"));
                     assert_eq!(headers["proxy-authorization"], "Basic dXBkYXRlcjp0ZXN0");
@@ -1125,8 +1264,30 @@ mod tests {
         }))
         .unwrap();
         let network = UpdateNetwork::from_profile(Some(&profile), Some("test"), true).unwrap();
-        let checked = check_for_update("0.0.0", false, &network).await.unwrap();
+        let checked = check_for_update("0.0.0", false, &network, UpdateChannel::Stable)
+            .await
+            .unwrap();
         assert_eq!(checked.latest_version, version);
+        let opted_in = check_for_update("99.0.0-beta.11", false, &network, UpdateChannel::Beta)
+            .await
+            .unwrap();
+        assert_eq!(opted_in.latest_version, expected_version);
+        assert!(opted_in.update_available);
+        let switched = check_for_update("99.1.0-beta.1", false, &network, UpdateChannel::Stable)
+            .await
+            .unwrap();
+        assert!(!switched.update_available);
+        assert!(stage_update(
+            Path::new("."),
+            "0.0.0",
+            beta,
+            false,
+            &network,
+            UpdateChannel::Stable,
+            |_| {}
+        )
+        .await
+        .is_err());
         assert!(checked.update_available);
         assert_eq!(
             checked.release_notes.as_deref(),
@@ -1134,9 +1295,17 @@ mod tests {
         );
         let cache = tempfile::tempdir().unwrap();
         let notices = Mutex::new(Vec::new());
-        let staged = stage_update(cache.path(), "0.0.0", version, false, &network, |event| {
-            notices.lock().unwrap().push(event);
-        })
+        let staged = stage_update(
+            cache.path(),
+            "0.0.0",
+            &opted_in.latest_version,
+            false,
+            &network,
+            UpdateChannel::Beta,
+            |event| {
+                notices.lock().unwrap().push(event);
+            },
+        )
         .await
         .unwrap();
         assert_eq!(std::fs::read(staged.file).unwrap(), expected);

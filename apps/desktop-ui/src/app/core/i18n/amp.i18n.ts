@@ -14,7 +14,7 @@ registerTranslations({
     'launch.ampModelPlaceholder': 'Amp default',
     'launch.ampModelHelp': 'Enter a mode such as high or a model in provider/model format.',
     'launch.ampModelLocked': 'Amp keeps the model of the original thread.',
-    'launch.ampHelp': 'Sign in through Amp when prompted. Press Ctrl+O for commands.',
+    'launch.ampHelp': 'Sign in through Amp when prompted. Amp controls tool permissions. Press Ctrl+O for commands.',
     'launch.ampLoginRequired':
       'Sign in to Amp in the terminal, then retry. The prompt was not sent.',
     'launch.ampStartFailed': 'Amp could not open the thread. Check the terminal, then retry.',
@@ -35,7 +35,7 @@ registerTranslations({
     'launch.ampModelPlaceholder': '使用 Amp 默认设置',
     'launch.ampModelHelp': '可填 high 等模式，或按 provider/model 格式填写模型。',
     'launch.ampModelLocked': '继续线程时，Amp 会沿用原来的模型。',
-    'launch.ampHelp': '首次使用时按 Amp 提示登录。按 Ctrl+O 可打开命令面板。',
+    'launch.ampHelp': '登录和工具权限由 Amp 自身管理。按 Ctrl+O 可打开命令面板。',
     'launch.ampLoginRequired': '请先在终端登录 Amp，再重试。本次未发送提示词。',
     'launch.ampStartFailed': 'Amp 无法打开线程，请检查终端提示后重试。',
     'launch.ampExportFailed': '无法导出 Amp 对话，请检查登录状态和线程访问权限后重试。',

@@ -94,7 +94,7 @@ export interface AntigravityLaunchDialogValue {
             (ngModelChange)="autoConfirm.set($event)"
           />
           <span>
-            <strong>{{ 'launch.autoConfirm' | t }}</strong>
+            <strong>{{ 'launch.autoAll' | t }}</strong>
             <small>{{ 'launch.antigravityAutoConfirmHelp' | t }}</small>
           </span>
         </label>

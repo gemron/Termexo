@@ -1,6 +1,7 @@
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 
 import { createId } from '../models/identifiers';
+import { isDevelopmentAddress, previewWebAddress } from '../models/preview-address';
 import { AppStateService } from './app-state.service';
 import { invoke } from './backend-bridge';
 import { hasBackend, runtimeMode } from './tauri-runtime';
@@ -40,7 +41,7 @@ function resolvePreviewPath(path: string, workingDirectory?: string): string {
 }
 
 export function previewUrl(value: string): string {
-  const url = new URL(value);
+  const url = new URL(previewWebAddress(value) ?? value);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
     throw new Error('网页预览仅支持不含登录凭据的 http / https 地址。');
   return url.href;
@@ -212,6 +213,9 @@ export class ProjectPreviewSession {
 
   async external(): Promise<void> {
     if (this.url()) {
+      if (runtimeMode() !== 'desktop' && isDevelopmentAddress(this.url())) {
+        throw new Error('开发机本地地址仅支持在 Termexo 中只读预览。');
+      }
       if (runtimeMode() === 'desktop') await invoke('open_terminal_url', { url: this.url() });
       else window.open(this.url(), '_blank', 'noopener,noreferrer');
     } else {

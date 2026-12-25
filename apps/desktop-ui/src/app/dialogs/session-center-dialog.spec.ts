@@ -516,6 +516,27 @@ describe('SessionCenterDialogComponent', () => {
     );
   });
 
+  it.each(['acceptEdits', 'dontAsk'] as const)('restores Claude %s independently of other agents', async choice => {
+    fixture.componentRef.setInput('sessionLaunchProfiles', () => ({ claudePermissionMode: choice }));
+    const resumed: ResumeSessionValue[] = [];
+    component.resumed.subscribe(value => resumed.push(value));
+    await openResumeModalFor('完善会话中心');
+    const mode = () => root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
+    expect(mode().value).toBe(choice);
+    root.querySelector<HTMLButtonElement>('.agent-chip[data-agent="grok"]')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('[data-testid="resume-auto-confirm"]')!.checked).toBe(false);
+    root.querySelector<HTMLButtonElement>('.agent-chip[data-agent="claude"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(mode().value).toBe(choice);
+    root.querySelector<HTMLButtonElement>('[data-testid="resume-confirm-button"]')!.click();
+    await fixture.whenStable();
+    expect(resumed[0]?.claudePermissionMode).toBe(choice);
+    expect(resumed[0]?.autoConfirm).toBeUndefined();
+    expect(resumed[0]?.skipPermissions).toBeUndefined();
+  });
+
   it('discards confirmed Claude bypass on agent changes and offers no fake Pi permission switch', async () => {
     await openResumeModalFor('完善会话中心');
     const mode = () => root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
@@ -711,6 +732,23 @@ describe('SessionCenterDialogComponent', () => {
       vi.useRealTimers();
     }
   }
+
+  it('keeps the compact Agent picker and wide filter tabs in sync after resizing', async () => {
+    const picker = root.querySelector<HTMLSelectElement>('.compact-agent-filter')!;
+    const filters = [...root.querySelectorAll<HTMLButtonElement>('.session-agent-filter button')];
+    expect(picker.options.length).toBe(filters.length);
+    picker.value = 'codex';
+    picker.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const selected = filters.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+    expect(selected).toBe(picker.selectedIndex);
+    expect(root.querySelector('.session-row strong')?.textContent).toContain(SESSIONS[1].title);
+    filters[0].click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(picker.value).toBe('all');
+    expect(root.querySelectorAll('.session-row')).toHaveLength(3);
+  });
 
   it('matches every keyword across fields and updates the filter and result counts', async () => {
     await searchFor('  main    SONNET  DEVLOP/termexo   work 完善 Claude  ');

@@ -1,5 +1,6 @@
 import { Component, computed, effect, inject, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import '../preview/development-preview.i18n';
 
 import { I18nService } from '../core/i18n/i18n.service';
 import { formatRelativeTime } from '../core/i18n/relative-time';
@@ -198,6 +199,39 @@ interface AddressOption {
             }
           </div>
         </section>
+
+        @if (!readOnly) {
+          <section class="network-section dev-ports">
+            <h3>{{ 'devPreview.ports' | t }}</h3>
+            <p class="field-hint">{{ 'devPreview.hostHint' | t }}</p>
+            @if (previewPorts().length) {
+              <div class="port-grants">
+                @for (value of previewPorts(); track value) {
+                  <button type="button" [disabled]="busy()" (click)="setPreviewPort(value, false)"
+                    [attr.aria-label]="('devPreview.revoke' | t) + ' ' + value">
+                    <span>127.0.0.1:{{ value }}</span>
+                    {{ 'devPreview.revoke' | t }}
+                  </button>
+                }
+              </div>
+            } @else {
+              <span class="field-hint">{{ 'devPreview.disabled' | t }}</span>
+            }
+            <div class="port-entry">
+              <label>
+                <span>http://127.0.0.1:</span>
+                <input type="text" inputmode="numeric" maxlength="5" autocomplete="off"
+                  placeholder="5173" [attr.aria-label]="'devPreview.port' | t" [disabled]="busy()"
+                  [ngModel]="previewPort()" (ngModelChange)="previewPort.set($event); previewPortError.set('')" />
+              </label>
+              <button type="button" class="primary" [disabled]="!canAllowPort() || busy()"
+                (click)="setPreviewPort(+previewPort(), true)">{{ 'devPreview.allow' | t }}</button>
+            </div>
+            @if (previewPortError() || (previewPort() && !canAllowPort()) || previewPorts().includes(port() ?? 0)) {
+              <small class="port-error" role="alert">{{ previewPortError() || ('devPreview.invalid' | t) }}</small>
+            }
+          </section>
+        }
 
         <section class="network-section">
           <h3>{{ 'remote.relaySection' | t }}</h3>
@@ -607,6 +641,16 @@ export class RemoteAccessPanelComponent implements OnDestroy {
   protected readonly bindAddress = signal(ALL_INTERFACES);
   protected readonly port = signal<number | null>(DEFAULT_PORT);
   protected readonly tls = signal(true);
+  protected readonly previewPort = signal('');
+  protected readonly previewPortError = signal('');
+  protected readonly previewPorts = computed(() => this.status()?.settings.previewPorts ?? []);
+  protected readonly canAllowPort = computed(() => {
+    const port = Number(this.previewPort());
+    return !!this.status() && !this.readOnly && /^[1-9]\d{3,4}$/.test(this.previewPort()) &&
+      port >= MIN_PORT && port <= MAX_PORT && port !== this.port() &&
+      port !== this.status()?.settings.port && this.previewPorts().length < 16 &&
+      !this.previewPorts().includes(port);
+  });
   /** Address the shown link and QR code point at; only offered when bound to every interface. */
   protected readonly linkAddress = signal('');
   protected readonly viewingLink = signal(false);
@@ -650,7 +694,8 @@ export class RemoteAccessPanelComponent implements OnDestroy {
   });
 
   protected readonly canSave = computed(
-    () => !this.readOnly && !this.busy() && !this.portInvalid() && this.dirty(),
+    () => !this.readOnly && !this.busy() && !this.portInvalid() && this.dirty() &&
+      !this.previewPorts().includes(this.port() ?? 0),
   );
 
   protected readonly serviceState = computed<ServiceState>(() => {
@@ -823,6 +868,25 @@ export class RemoteAccessPanelComponent implements OnDestroy {
     }
   }
 
+  protected async setPreviewPort(port: number, allow: boolean): Promise<void> {
+    const current = this.status();
+    if (this.readOnly || this.busy() || !current) return;
+    if (allow && (!this.canAllowPort() || port !== Number(this.previewPort()))) return;
+    if (!allow && !this.previewPorts().includes(port)) return;
+    const previewPorts = allow ? [...this.previewPorts(), port] : this.previewPorts().filter(p => p !== port);
+    this.saving.set(true);
+    this.previewPortError.set('');
+    try {
+      // Apply only the chosen grant. Leave any unsaved listener edits in this form alone.
+      this.status.set(await this.remoteAccess.updateSettings({ ...current.settings, previewPorts }));
+      this.previewPort.set('');
+    } catch (error) {
+      this.previewPortError.set(this.describeError(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
   protected async save(): Promise<void> {
     const current = this.status();
     if (!this.canSave() || !current) return;
@@ -831,6 +895,7 @@ export class RemoteAccessPanelComponent implements OnDestroy {
     try {
       this.applyStatus(
         await this.remoteAccess.updateSettings({
+          ...current.settings,
           enabled: this.enabled(),
           bindAddress: this.bindAddress(),
           port: this.port() ?? DEFAULT_PORT,

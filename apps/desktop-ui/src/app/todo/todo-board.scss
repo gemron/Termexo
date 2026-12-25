@@ -1,4 +1,5 @@
 :host {
+  container: task-board / size;
   display: block;
   width: 100%;
   height: 100%;
@@ -131,6 +132,8 @@ button:disabled {
 
 .board-actions {
   gap: 7px;
+  flex: none;
+  white-space: nowrap;
 }
 
 .board-transfer-message {
@@ -397,9 +400,10 @@ button:disabled {
   display: none;
 }
 
-@media (max-width: 1100px) {
+@container task-board (max-width: 1100px) {
   .stage-navigation {
     display: flex;
+    padding: 8px 10px 0;
     gap: 6px;
     overflow-x: auto;
     button {
@@ -1366,7 +1370,7 @@ button:disabled {
   font-size: var(--ui-text-9);
 }
 
-@media (max-width: 900px) {
+@container task-board (max-width: 900px) {
   .board-header {
     align-items: flex-start;
   }
@@ -1383,7 +1387,8 @@ button:disabled {
   }
   .board-actions .secondary-action {
     font-size: 0;
-    padding: 0 8px;
+    gap: 0;
+    padding: 0 7px;
   }
   .kanban {
     min-width: 0;
@@ -1391,20 +1396,72 @@ button:disabled {
   }
 }
 
-@media (max-width: 560px) {
+@container task-board (max-width: 560px) {
   .board-header {
+    align-items: center;
+    gap: 6px;
     padding: 10px;
+  }
+  .board-actions { gap: 4px; }
+  .board-heading h1 { white-space: nowrap; }
+  .board-progress { display: none; }
+  .stage-navigation {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 7px 8px 0;
+    gap: 4px;
+  }
+  .stage-navigation button {
+    min-width: 0;
+    padding: 5px 2px;
+    font-size: var(--ui-text-11);
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   // A quarter of a column tells the reader nothing, so a phone shows one at a time and snaps
   // to the next; the sliver of the neighbour is what says there is more to swipe to.
   .kanban {
     min-width: 0;
-    grid-template-columns: repeat(4, 82vw);
+    grid-template-columns: repeat(4, 82cqi);
     scroll-snap-type: x mandatory;
   }
   .kanban-column {
     scroll-snap-align: start;
   }
+}
+
+@container task-board (max-width: 405px) {
+  .board-header { flex-wrap: wrap; }
+  .board-actions { margin-inline-start: auto; }
+  .board-heading .board-icon { display: none; }
+}
+
+@container task-board (max-height: 360px) {
+  .todo-board {
+    grid-template-rows: auto auto minmax(116px, 1fr);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .board-header { padding: 4px 8px; align-items: center; }
+  .board-heading :is(p, .board-icon), .board-progress, .kanban-column header p {
+    display: none;
+  }
+  .stage-navigation { padding-block-start: 4px; }
+  .project-switcher { padding: 4px 8px; }
+  .kanban { padding: 4px; scrollbar-width: thin; }
+  .kanban-column > header { padding: 3px 8px; }
+  .task-list { padding: 4px; }
+  .empty-column {
+    min-height: 50px;
+    grid-auto-flow: column;
+    justify-content: center;
+    padding: 5px;
+  }
+  .empty-column span { display: none; }
+}
+
+@media (max-width: 560px) {
   .board-dialog footer {
     grid-template-columns: 1fr 1fr;
   }

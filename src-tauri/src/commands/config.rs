@@ -500,6 +500,7 @@ pub fn validate_claude_profile(
             settings_path: None,
             mcp_config_path: None,
             auto_confirm: false,
+            permission_mode: None,
             fork_session: false,
             attach_short_id: None,
         })

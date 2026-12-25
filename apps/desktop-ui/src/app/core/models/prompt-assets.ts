@@ -47,6 +47,10 @@ export class TerminalPromptCapture {
     return this.content;
   }
 
+  get needsSeparatorAtCursor(): boolean {
+    return this.cursor > 0 && /\S/.test(this.content[this.cursor - 1]);
+  }
+
   restore(value: string): void {
     this.content = '';
     this.cursor = 0;

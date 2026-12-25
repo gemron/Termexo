@@ -4,7 +4,7 @@ use tauri::{ipc::Channel, Manager};
 
 use crate::config::CredentialStore;
 use crate::database::WorkspaceDatabase;
-use crate::update::{self, UpdateCheck};
+use crate::update::{self, UpdateChannel, UpdateCheck};
 #[cfg(feature = "desktop")]
 use crate::update::{DownloadProgress, InstallMethod, StagedUpdate};
 
@@ -19,12 +19,14 @@ pub async fn check_for_update(
     credentials: State<'_, CredentialStore>,
     prefer_china: Option<bool>,
     use_configured_registry: Option<bool>,
+    channel: Option<UpdateChannel>,
 ) -> Result<UpdateCheck, String> {
     let network = update_network(&database, &credentials, use_configured_registry)?;
     update::check_for_update(
         &crate::runtime::version(&app),
         prefer_china.unwrap_or(false),
         &network,
+        channel.unwrap_or_default(),
     )
     .await
 }
@@ -46,6 +48,7 @@ pub fn open_release_page(url: Option<String>) -> Result<(), String> {
 
 #[cfg(feature = "desktop")]
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn download_update(
     app: AppHandle,
     pending: State<'_, UpdateStore>,
@@ -54,8 +57,12 @@ pub async fn download_update(
     version: String,
     prefer_china: bool,
     use_configured_registry: Option<bool>,
+    channel: Option<UpdateChannel>,
     progress: Channel<DownloadProgress>,
 ) -> Result<(), String> {
+    if !channel.unwrap_or_default().allows(&version) {
+        return Err("版本与当前更新渠道不匹配，请重新检查。".into());
+    }
     let mut staged = pending.0.try_lock().map_err(|_| "更新正在进行中。")?;
     if staged
         .as_ref()
@@ -74,6 +81,7 @@ pub async fn download_update(
         &version,
         prefer_china,
         &network,
+        channel.unwrap_or_default(),
         |event| {
             let _ = progress.send(event);
         },
@@ -111,7 +119,11 @@ pub async fn install_downloaded_update(
     app: AppHandle,
     pending: State<'_, UpdateStore>,
     version: String,
+    channel: Option<UpdateChannel>,
 ) -> Result<InstallMethod, String> {
+    if !channel.unwrap_or_default().allows(&version) {
+        return Err("版本与当前更新渠道不匹配，请重新检查。".into());
+    }
     let mut staged = pending.0.try_lock().map_err(|_| "更新正在进行中。")?;
     let saved = staged
         .as_ref()
@@ -355,7 +367,10 @@ mod tests {
 
         fs::write(
             &fake_exe,
-            format!("@echo off\r\necho reopened > \"{}\"\r\n", reopened_marker.display()),
+            format!(
+                "@echo off\r\necho reopened > \"{}\"\r\n",
+                reopened_marker.display()
+            ),
         )
         .expect("write fake exe");
 
@@ -385,7 +400,10 @@ mod tests {
             .env("TERMEXO_UPDATE_MODE", "exe")
             .env("TERMEXO_UPDATE_PACKAGE", &fake_installer)
             .env("TERMEXO_UPDATE_EXE", &fake_exe)
-            .env("TERMEXO_UPDATE_PROCESS_NAME", "termexo-nonexistent-test-proc")
+            .env(
+                "TERMEXO_UPDATE_PROCESS_NAME",
+                "termexo-nonexistent-test-proc",
+            )
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -447,7 +465,10 @@ mod tests {
             .env("TERMEXO_UPDATE_MODE", "exe")
             .env("TERMEXO_UPDATE_PACKAGE", &fake_installer)
             .env("TERMEXO_UPDATE_EXE", &fake_exe)
-            .env("TERMEXO_UPDATE_PROCESS_NAME", "termexo-nonexistent-test-proc")
+            .env(
+                "TERMEXO_UPDATE_PROCESS_NAME",
+                "termexo-nonexistent-test-proc",
+            )
             .creation_flags(CREATE_NO_WINDOW)
             .output()
             .expect("run helper script");

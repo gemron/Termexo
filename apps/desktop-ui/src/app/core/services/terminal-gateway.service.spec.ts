@@ -756,6 +756,28 @@ describe('TerminalGatewayService attachment', () => {
     });
   });
 
+  it('only attaches in an independent pane, even when the existing PTY has ended', async () => {
+    const before = window.location.href;
+    window.history.replaceState(null, '', '#pane=0123456789abcdef0123456789abcdef');
+    try {
+      const commands: string[] = [];
+      commandHandler = async (command) => {
+        commands.push(command);
+        if (command === 'attach_terminal') throw new Error('Terminal is no longer running');
+        return { attached: false, runtimeRevision: 0, cols: 80, rows: 24 };
+      };
+      const existing = startableSession();
+      await expect(service.start(existing, 80, 24)).rejects.toThrow('no longer running');
+      const requested = { ...existing, id: 'created-from-task' };
+      service.allowNewPaneTerminal(requested.id);
+      await service.start(requested, 80, 24);
+      await expect(service.start(requested, 80, 24)).rejects.toThrow('no longer running');
+      expect(commands).toEqual(['attach_terminal', 'create_terminal', 'attach_terminal']);
+    } finally {
+      window.history.replaceState(null, '', before);
+    }
+  });
+
   it('uses a passive attachment for viewers and sends no input, viewport, palette or close commands', async () => {
     TestBed.inject(RemoteConnectionService).readOnly.set(true);
     const commands: string[] = [];
@@ -797,6 +819,16 @@ describe('TerminalGatewayService attachment', () => {
       runtimeRevision: 3,
       agentType: 'claude',
     }) as TerminalSession;
+
+  it('guards a short file reference against an intervening relaunch', async () => {
+    commandHandler = vi.fn().mockResolvedValue(undefined);
+    const session = startableSession();
+    const data = '\x1b[200~@a.log \x1b[201~';
+    await service.write(session, data, { guardRuntimeRevision: true });
+    expect(commandHandler).toHaveBeenCalledExactlyOnceWith('write_terminal_bulk', {
+      terminalId: session.id, runtimeRevision: 3, data,
+    });
+  });
 
   it('orders Enter behind a slow one-shot paste without delaying another terminal', async () => {
     let release!: () => void;

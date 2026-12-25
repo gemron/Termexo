@@ -27,13 +27,18 @@ function normalizedPath(path: string): string {
   return /^(?:[a-z]:[\\/]|\\\\)/i.test(path) ? value.toLowerCase() : value;
 }
 
-export function relativePreviewPath(path: string, root: string): string {
+export function relativeFilePath(path: string, root: string): string {
   const directory = normalizedPath(root);
   const prefix = directory.endsWith('/') ? directory : directory + '/';
-  if (normalizedPath(path) === directory) return '项目根目录';
+  if (normalizedPath(path) === directory) return '.';
   return normalizedPath(path).startsWith(prefix)
     ? path.replaceAll('\\', '/').slice(prefix.length)
     : path;
+}
+
+export function relativePreviewPath(path: string, root: string): string {
+  const relative = relativeFilePath(path, root);
+  return relative === '.' ? '项目根目录' : relative;
 }
 
 export function previewBreadcrumbs(path: string, root: string): { name: string; path: string }[] {

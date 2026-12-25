@@ -52,6 +52,7 @@ export interface RemoteAccessSettings {
   bindAddress: string;
   port: number;
   tls: boolean;
+  previewPorts?: number[];
   relay: RelaySettings;
 }
 

@@ -52,6 +52,8 @@ describe('desktop restore preparation', () => {
     await state.createWorkspace('Demo', 'D:/demo');
     terminals = ['one', 'two', 'three'].map(name => state.createTerminal({
       agentType: 'claude', name, command: 'claude', profileId: CLI_NATIVE_PROFILE_ID,
+      autoConfirm: name === 'one' || undefined,
+      claudePermissionMode: name === 'two' ? 'acceptEdits' : undefined,
       nativeSessionId: name, workingDirectory: 'D:/demo', model: 'default',
     })!);
     restore.begin(terminals, t => app.prepareRestoredTerminal(t));
@@ -74,6 +76,11 @@ describe('desktop restore preparation', () => {
     await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
     expect(agents.prepareLaunch).toHaveBeenCalledTimes(2);
     expect(agents.prepareLaunch).toHaveBeenCalledWith(expect.objectContaining({ attachShortId: 'two-cli' }));
+    for (const [request] of agents.prepareLaunch.mock.calls) {
+      expect(request.autoConfirm).toBeUndefined();
+      expect(request.claudePermissionMode).toBeUndefined();
+      expect(request.skipPermissions).toBeUndefined();
+    }
     expect(agents.stopClaudeBackgroundSession).not.toHaveBeenCalled();
     agents.inspectClaudeBackgroundSession.mockResolvedValue(busy('three'));
     const third = app.prepareRestoredTerminal(terminals[2]);
@@ -95,9 +102,14 @@ describe('desktop restore preparation', () => {
     expect(app.backgroundSessions()).toEqual([busy('two')]);
     app.resolveBackgroundSessions('fork');
     await expect(second).resolves.toBe(true);
-    expect(agents.prepareLaunch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ forkSession: true }));
+    expect(agents.prepareLaunch).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ forkSession: true, claudePermissionMode: 'acceptEdits' }));
     expect(agents.inspectClaudeBackgroundSessions).not.toHaveBeenCalled();
     expect(agents.inspectClaudeBackgroundSession).toHaveBeenCalledTimes(2);
+  });
+
+  it('reuses legacy Auto when starting a new process for the same session', async () => {
+    await expect(app.prepareRestoredTerminal(terminals[0])).resolves.toBe(true);
+    expect(agents.prepareLaunch).toHaveBeenCalledWith(expect.objectContaining({ autoConfirm: true }));
   });
 
   it('adopts a terminal started by another client without launching another CLI', async () => {

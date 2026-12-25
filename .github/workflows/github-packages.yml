@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published stable version tag (for example v0.20.0)
+        description: Published release tag (vX.Y.Z or vX.Y.Z-beta.N)
         required: true
         type: string
 
@@ -37,19 +37,21 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: "@gemron"
           package-manager-cache: false
-      - name: Download the current stable release package
+      - name: Download the current channel release package
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
-          if [[ "$RELEASE_TAG" != "$latest" ]]; then
-            echo "::error::Select the latest stable GitHub Release ($latest)."
-            exit 1
-          fi
           version="${RELEASE_TAG#v}"
+          [[ "$RELEASE_TAG" == "v$version" ]]
+          dist_tag="$(node --input-type=module -e "import { parseReleaseVersion } from './packages/termexo/lib/release-version.js'; console.log(parseReleaseVersion(process.env.RELEASE_TAG.slice(1)).distTag)")"
+          echo "DIST_TAG=$dist_tag" >> "$GITHUB_ENV"
+          if [[ "$dist_tag" == latest ]]; then
+            [[ "$RELEASE_TAG" == "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" ]]
+          else
+            [[ "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)')" == true ]]
+          fi
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --pattern "termexo-$version.tgz" --pattern SHA256SUMS.txt --dir published-release
       - name: Verify and pack the scoped distribution
@@ -73,7 +75,7 @@ jobs:
               cat npm-view.log >&2
               exit 1
             fi
-            npm publish "$archive" --registry="$registry" --access public --tag latest --ignore-scripts
+            npm publish "$archive" --registry="$registry" --access public --tag "$DIST_TAG" --ignore-scripts
           fi
 
           mkdir -p downloaded-package

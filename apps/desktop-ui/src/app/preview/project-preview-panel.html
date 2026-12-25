@@ -1,41 +1,8 @@
-<header>
-  <div class="preview-title">
-    <span class="title-icon"><app-icon name="layout" [size]="16" /></span><strong>内容预览</strong
-    ><span class="readonly-badge">只读</span>
-  </div>
-  <div class="header-actions">
-    @if (preview.file()) {
-      <button type="button" class="icon-button" [attr.aria-label]="'files.reveal' | t"
-        [title]="'files.reveal' | t" data-testid="preview-reveal-in-tree"
-        (click)="browserOpen.set(false); revealRequested.emit()">
-        <app-icon name="locate" [size]="15" />
-      </button>
-    }
-    <button
-      type="button"
-      class="icon-button"
-      aria-label="刷新预览"
-      title="刷新当前文件或网页"
-      [disabled]="preview.loading() || preview.listing()"
-      (click)="refresh()"
-    >
-      <app-icon name="refresh" [size]="15" />
-    </button>
-    <button
-      type="button"
-      class="icon-button"
-      aria-label="关闭预览"
-      title="关闭此预览标签"
-      (click)="preview.close()"
-    >
-      <app-icon name="x" [size]="15" />
-    </button>
-  </div>
-</header>
-<div class="navigation-bar">
+<header class="navigation-bar" aria-label="内容预览">
   <button
     type="button"
     class="browser-toggle"
+    [attr.aria-label]="browserOpen() ? '收起目录' : '浏览目录'"
     [class.expanded]="browserOpen()"
     [attr.aria-expanded]="browserOpen()"
     [attr.aria-controls]="browserId()"
@@ -51,6 +18,8 @@
       aria-label="项目文件路径或网页地址"
       placeholder="文件路径、path:行号 或 https://…"
       spellcheck="false"
+      [title]="currentAddress()"
+      (keydown.escape)="resetAddress($event)"
       [ngModel]="address()"
       (ngModelChange)="address.set($event)"
       name="address"
@@ -65,7 +34,46 @@
       <app-icon name="arrow-right" [size]="15" />
     </button>
   </form>
-</div>
+  <span class="readonly-badge">只读</span>
+  <div class="header-actions">
+    @if (preview.file()) {
+      <button
+        type="button"
+        class="icon-button"
+        [attr.aria-label]="'files.reveal' | t"
+        [title]="'files.reveal' | t"
+        data-testid="preview-reveal-in-tree"
+        (click)="browserOpen.set(false); revealRequested.emit()"
+      >
+        <app-icon name="locate" [size]="15" />
+      </button>
+    }
+    <button
+      type="button"
+      class="icon-button"
+      [attr.aria-label]="developmentUrl() ? ('devPreview.refresh' | t) : '刷新预览'"
+      [title]="developmentUrl() ? ('devPreview.refresh' | t) : '刷新当前文件或网页'"
+      [disabled]="
+        preview.loading() ||
+        preview.listing() ||
+        development()?.loading() ||
+        (browserDemo && !!developmentUrl())
+      "
+      (click)="refresh()"
+    >
+      <app-icon name="refresh" [size]="15" />
+    </button>
+    <button
+      type="button"
+      class="icon-button"
+      aria-label="关闭预览"
+      title="关闭此预览标签"
+      (click)="preview.close()"
+    >
+      <app-icon name="x" [size]="15" />
+    </button>
+  </div>
+</header>
 @if (preview.error()) {
   <div class="notice error" role="alert">
     <app-icon name="triangle-alert" [size]="15" /><span>{{ preview.error() }}</span>
@@ -204,13 +212,47 @@
     @if (preview.file(); as file) {
       <div class="file-heading">
         <div class="file-identity">
-          <strong [title]="file.path">{{ filename() }}</strong
-          ><small [title]="file.path">{{ displayPath() }}</small>
+          <strong [title]="file.path">{{ filename() }}</strong>
+          @if (displayPath() !== filename()) {
+            <small [title]="file.path">{{ displayPath() }}</small>
+          }
         </div>
         <div class="file-tools">
           <button
             type="button"
-            class="text-button"
+            class="text-button reference-action"
+            data-testid="preview-insert-reference"
+            [disabled]="!target() || !mention()"
+            [title]="
+              target()
+                ? mention()
+                  ? ('files.insertHint' | t: { name: target()!.name }) + ' · ' + mention()
+                  : ('files.badReference' | t)
+                : ('files.noAgent' | t)
+            "
+            (mousedown)="$event.preventDefault()"
+            (click)="insertReference()"
+          >
+            <app-icon name="terminal" [size]="14" />
+            <span>{{ 'files.reference' | t }}</span>
+            @if (fileReference()?.lines; as lines) {
+              <b>{{ lines }}</b>
+            }
+          </button>
+          <button
+            type="button"
+            class="icon-button"
+            aria-haspopup="menu"
+            [attr.aria-label]="'files.actions' | t"
+            [title]="'files.actions' | t"
+            (mousedown)="$event.preventDefault()"
+            (click)="showActions($event)"
+          >
+            <app-icon name="more" [size]="15" />
+          </button>
+          <button
+            type="button"
+            class="text-button copy-file-path"
             (click)="copy('path')"
             title="复制文件的完整路径"
           >
@@ -234,6 +276,15 @@
           </button>
         </div>
       </div>
+      @if (menu(); as actions) {
+        <app-file-actions
+          [context]="actions"
+          [root]="preview.root()"
+          (dismissed)="menu.set(null)"
+          (copyRequested)="copyText($event)"
+          (insertRequested)="insertRequested.emit($event)"
+        />
+      }
       @if (file.kind === 'text' || file.kind === 'markdown') {
         <div class="content-tools">
           @if (file.kind === 'markdown') {
@@ -374,18 +425,23 @@
             (click)="markdownLink($event)"
           ></article>
         } @else {
-          <div class="code-body">
-            <pre class="gutter" aria-hidden="true" #gutter>{{ lineNumbers() }}</pre>
+          <div
+            class="code-body"
+            #codeBody
+            [style.--code-line-height]="codeLineHeight + 'px'"
+            [style.--code-padding-top]="codePaddingTop + 'px'"
+            [style.--active-line]="cursor().line - 1"
+          >
+            <pre class="gutter" aria-hidden="true"><span>{{ lineNumbers() }}</span></pre>
             <div class="code-editor">
               <pre
-                #highlightedCode
                 class="syntax-layer"
                 aria-hidden="true"
               ><code [innerHTML]="highlighted()"></code></pre>
-              @if (findOpen() && matchIndex() >= 0) {
+              @if (menu()?.selection || (findOpen() && matchIndex() >= 0)) {
                 <pre
-                  #searchHighlights
                   class="search-layer"
+                  [class.menu-selection]="menu()?.selection"
                   aria-hidden="true"
                 ><code [innerHTML]="searchMarkup()"></code></pre>
               }
@@ -398,6 +454,7 @@
                 aria-label="只读代码，可选择复制"
                 [value]="file.content"
                 (select)="updateSelection(codeText)"
+                (contextmenu)="showActions($event, codeText)"
                 (click)="updateSelection(codeText)"
                 (keyup)="updateSelection(codeText)"
                 (scroll)="scrollCode(codeText)"
@@ -453,6 +510,16 @@
             外部打开
           </button>
         </div>
+      }
+    } @else if (developmentUrl(); as localUrl) {
+      @if (browserDemo) {
+        <div class="empty-state" role="status">
+          <span class="empty-icon"><app-icon name="link" [size]="28" /></span>
+          <h3>{{ 'devPreview.ports' | t }}</h3>
+          <p>{{ 'devPreview.demo' | t }}</p>
+        </div>
+      } @else {
+        <app-development-preview [address]="localUrl" />
       }
     } @else if (frame(); as source) {
       <div class="web-heading">

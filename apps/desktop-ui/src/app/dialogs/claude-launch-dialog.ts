@@ -17,7 +17,8 @@ import {
 import { AGENT_ICONS } from '../core/models/workspace.models';
 import { IconComponent } from '../shared/icon/icon';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
-import { ClaudePermissionsComponent, type ClaudePermissionChoice } from './claude-permissions';
+import type { ClaudePermissionMode } from '../core/models/workspace.models';
+import { ClaudePermissionsComponent, type ClaudePermissionChoice, savedClaudeChoice, claudeLaunchPermissions } from './claude-permissions';
 import { ModelCatalogService } from '../core/services/model-catalog.service';
 import { launchProfileId, officialModelId, OFFICIAL_MODEL_PREFIX } from '../core/models/launch-model-choice';
 
@@ -28,6 +29,7 @@ export interface ClaudeLaunchDialogValue {
   mcpProfileId?: string;
   accountProfileId?: string;
   autoConfirm?: boolean;
+  claudePermissionMode?: ClaudePermissionMode;
   skipPermissions?: boolean;
   /** Overrides the profile's settings for this launch only; omitted keeps what it stores. */
   context1m?: boolean;
@@ -208,7 +210,7 @@ export class ClaudeLaunchDialogComponent {
   protected readonly permission = linkedSignal({
     source: () => [this.workingDirectory(), this.resolvedAccountProfileId(), this.resolvedProfileId(), this.mcpProfileId()],
     computation: (_, previous): ClaudePermissionChoice =>
-      previous?.value === 'auto' ? 'auto' : 'default',
+      savedClaudeChoice(previous?.value),
   });
   protected readonly effort = signal('');
   protected readonly context1m = signal('');
@@ -267,8 +269,7 @@ export class ClaudeLaunchDialogComponent {
       model: officialModelId(this.resolvedProfileId()) || undefined,
       mcpProfileId: this.mcpProfileId() || undefined,
       accountProfileId: this.resolvedAccountProfileId() || undefined,
-      autoConfirm: this.permission() === 'auto' || undefined,
-      ...(this.permission() === 'skip' && { skipPermissions: true }),
+      ...claudeLaunchPermissions(this.permission()),
       context1m: this.selectedContext1m(),
       effort: this.effort() || undefined,
     });

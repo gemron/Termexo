@@ -1,3 +1,4 @@
+import { parseReleaseVersion } from './release-version.js';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -25,7 +26,7 @@ export function prepareMacApplication({
 }) {
   if (!['arm64', 'x64'].includes(arch))
     throw new Error(`Unsupported macOS architecture: ${arch}`);
-  if (!/^\d+\.\d+\.\d+$/.test(version))
+  if (!parseReleaseVersion(version))
     throw new Error('Invalid Termexo package version');
   const archive =
     archivePath ?? join(vendorRoot, `darwin-${arch}`, 'Termexo.app.tar.gz');

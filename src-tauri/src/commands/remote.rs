@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::runtime::State;
 
+use crate::remote::development_preview::{self, PreviewResource};
 use crate::remote::qr;
 #[cfg(feature = "desktop")]
 use crate::remote::{settings::RemoteAccessSettings, RelayEnrollRequest};
@@ -12,6 +13,23 @@ pub async fn get_remote_access_status(
     manager: State<'_, Arc<RemoteAccessManager>>,
 ) -> Result<RemoteAccessStatus, String> {
     Ok(manager.status().await)
+}
+
+#[crate::runtime::command]
+pub async fn read_development_preview(
+    manager: State<'_, Arc<RemoteAccessManager>>,
+    port: u16,
+    path: String,
+) -> Result<PreviewResource, String> {
+    if !manager.preview_enabled(port).await {
+        return Err("preview.denied".into());
+    }
+    let result = development_preview::read(port, &path).await?;
+    // Revocation during a slow request also discards the response.
+    if !manager.preview_enabled(port).await {
+        return Err("preview.denied".into());
+    }
+    Ok(result)
 }
 
 #[cfg(feature = "desktop")]

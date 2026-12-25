@@ -27,7 +27,7 @@ const CODEX_PATH_ENV: &str = "TERMEXO_CODEX_PATH";
 const LEGACY_CODEX_PATH_ENV: &str = "AGENTDOCK_CODEX_PATH";
 const HOOKS_ENABLED_CONFIG: &str = "features.hooks=true";
 const BYPASS_HOOK_TRUST_FLAG: &str = "--dangerously-bypass-hook-trust";
-const AUTO_CONFIRM_FLAG: &str = "--approve-for-me";
+pub(crate) const AUTO_CONFIRM_FLAG: &str = "--approve-for-me";
 
 #[derive(Debug, Error)]
 pub enum CodexError {

@@ -183,6 +183,124 @@ describe('Windows terminal IME', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { key: 'Process', keyCode: 229, shiftKey: true },
+    { key: 'Process', code: 'Unidentified', keyCode: 229, shiftKey: true },
+    { key: 'Unidentified', keyCode: 16 },
+    { key: 'Process', keyCode: 229, code: 'ShiftRight' },
+  ])('recovers Shift reported by the IME as %o', (key) => {
+    openPanel();
+    composition('compositionstart');
+    update('test');
+    textarea.dispatchEvent(new KeyboardEvent('keydown', { ...key, bubbles: true, isComposing: true }));
+    update('');
+    composition('compositionend');
+    vi.advanceTimersByTime(2);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, 'test');
+  });
+
+  it.each([false, true])('recovers a Shift release after empty compositionend (late keydown: %s)', late => {
+    openPanel();
+    composition('compositionstart');
+    update('termexo');
+    keydown('Process', 229);
+    update('');
+    composition('compositionend');
+    vi.advanceTimersByTime(25);
+    expect(write).not.toHaveBeenCalled();
+    if (late) keydown('Shift', 16, false);
+    textarea.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', keyCode: 16, bubbles: true }));
+    vi.advanceTimersByTime(300);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, 'termexo');
+  });
+
+  it('uses committed text if WebView clears the textarea without exposing a Shift event', () => {
+    openPanel();
+    composition('compositionstart');
+    update('te');
+    textarea.value = '';
+    composition('compositionend', 'test');
+    vi.advanceTimersByTime(2);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, 'test');
+  });
+
+  it('keeps an IME input draft when compositionupdate carries no data', () => {
+    openPanel();
+    composition('compositionstart');
+    textarea.value = 'hello';
+    textarea.dispatchEvent(new InputEvent('input', {
+      data: 'hello', inputType: 'insertCompositionText', isComposing: true, bubbles: true,
+    }));
+    keydown('Shift', 16);
+    textarea.value = '';
+    composition('compositionend');
+    vi.advanceTimersByTime(2);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, 'hello');
+  });
+
+  it.each(['Escape', 'Backspace', 'blur', 'timeout', 'new composition', 'Shift+Tab'])(
+    'never resurrects an abandoned draft after %s', (cause) => {
+      openPanel();
+      composition('compositionstart');
+      update('test');
+      if (cause === 'Escape') keydown('Process', 229);
+      if (cause === 'Escape' || cause === 'Backspace') {
+        textarea.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Process', code: cause, keyCode: 229, bubbles: true,
+        }));
+      }
+      update('');
+      composition('compositionend');
+      if (cause === 'blur') textarea.dispatchEvent(new FocusEvent('blur'));
+      if (cause === 'timeout') vi.advanceTimersByTime(500);
+      if (cause === 'new composition') composition('compositionstart');
+      if (cause === 'Shift+Tab') {
+        textarea.dispatchEvent(new KeyboardEvent('keydown', {
+          key: 'Tab', keyCode: 9, shiftKey: true, bubbles: true, cancelable: true,
+        }));
+      }
+      textarea.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift', keyCode: 16, bubbles: true }));
+      vi.advanceTimersByTime(300);
+      expect(write.mock.calls.map(([, data]) => data)).toEqual(cause === 'Shift+Tab' ? ['\x1b[Z'] : []);
+    },
+  );
+
+  it('preserves a cleared Shift commit before Enter in the same event loop turn', () => {
+    openPanel();
+    composition('compositionstart');
+    update('test');
+    keydown('Shift', 16);
+    update('');
+    composition('compositionend');
+    keydown('Enter', 13, false);
+    vi.advanceTimersByTime(2);
+    expect(write.mock.calls.map(([, data]) => data)).toEqual(['test', '\r']);
+  });
+
+  it('defers to the final native selection if it differs from the Shift draft', () => {
+    openPanel();
+    composition('compositionstart');
+    update('test');
+    keydown('Shift', 16);
+    composition('compositionend', 'test');
+    textarea.value = '测试';
+    vi.advanceTimersByTime(2);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, '测试');
+  });
+
+  it('keeps two deliberate identical Shift commits followed by Enter', () => {
+    openPanel();
+    for (let i = 0; i < 2; i++) {
+      composition('compositionstart');
+      update('test', textarea.value);
+      keydown('Shift', 16);
+      composition('compositionend', 'test');
+      vi.advanceTimersByTime(2);
+    }
+    keydown('Enter', 13, false);
+    expect(write.mock.calls.map(([, data]) => data)).toEqual(['test', 'test', '\r']);
+  });
+
   it('keeps two deliberate identical commits and a following Enter', () => {
     openPanel();
     for (let i = 0; i < 2; i++) {

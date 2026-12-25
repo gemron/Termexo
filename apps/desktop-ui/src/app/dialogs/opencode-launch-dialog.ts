@@ -95,7 +95,7 @@ export interface OpenCodeLaunchDialogValue {
           />
           <span>
             <strong>{{ 'launch.autoConfirm' | t }}</strong>
-            <small>{{ 'launch.autoConfirmHelp' | t }}</small>
+            <small>{{ 'launch.opencodeAutoConfirmHelp' | t }}</small>
           </span>
         </label>
       </div>

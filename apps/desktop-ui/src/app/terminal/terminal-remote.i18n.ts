@@ -3,6 +3,9 @@ import { registerTranslations } from '../core/i18n/i18n.service';
 registerTranslations({
   en: {
     'terminal.historyButton': 'History',
+    'terminal.linksButton': 'Links',
+    'terminal.screenLinks': 'Preview links on this screen',
+    'terminal.screenLinksEmpty': 'Scroll to a file path or web address in the terminal, then open Links again.',
     'terminal.refreshScreen': 'Refresh screen',
     'terminal.historySnapshot': 'History snapshot',
     'terminal.backToLive': 'Back to live',
@@ -14,6 +17,9 @@ registerTranslations({
   },
   'zh-CN': {
     'terminal.historyButton': '历史',
+    'terminal.linksButton': '链接',
+    'terminal.screenLinks': '预览当前画面的链接',
+    'terminal.screenLinksEmpty': '当前画面没有文件路径或网址。滚动到包含链接的位置，再点「链接」。',
     'terminal.refreshScreen': '刷新画面',
     'terminal.historySnapshot': '终端历史快照',
     'terminal.backToLive': '返回实时终端',
@@ -25,6 +31,9 @@ registerTranslations({
   },
   es: {
     'terminal.historyButton': 'Historial',
+    'terminal.linksButton': 'Enlaces',
+    'terminal.screenLinks': 'Vista previa de los enlaces en pantalla',
+    'terminal.screenLinksEmpty': 'Desplázate hasta una ruta o dirección web y vuelve a abrir Enlaces.',
     'terminal.refreshScreen': 'Actualizar pantalla',
     'terminal.historySnapshot': 'Captura del historial',
     'terminal.backToLive': 'Volver al directo',
@@ -36,6 +45,9 @@ registerTranslations({
   },
   fr: {
     'terminal.historyButton': 'Historique',
+    'terminal.linksButton': 'Liens',
+    'terminal.screenLinks': 'Aperçu des liens à l’écran',
+    'terminal.screenLinksEmpty': 'Faites défiler le terminal jusqu’à un chemin de fichier ou une adresse web, puis rouvrez Liens.',
     'terminal.refreshScreen': 'Actualiser l’écran',
     'terminal.historySnapshot': 'Instantané du terminal',
     'terminal.backToLive': 'Retour au direct',
@@ -47,6 +59,9 @@ registerTranslations({
   },
   de: {
     'terminal.historyButton': 'Verlauf',
+    'terminal.linksButton': 'Links',
+    'terminal.screenLinks': 'Links auf diesem Bildschirm ansehen',
+    'terminal.screenLinksEmpty': 'Zu einem Dateipfad oder einer Webadresse scrollen und Links erneut öffnen.',
     'terminal.refreshScreen': 'Anzeige aktualisieren',
     'terminal.historySnapshot': 'Momentaufnahme',
     'terminal.backToLive': 'Zurück zur Live-Ansicht',
@@ -58,6 +73,9 @@ registerTranslations({
   },
   ja: {
     'terminal.historyButton': '履歴',
+    'terminal.linksButton': 'リンク',
+    'terminal.screenLinks': '画面内のリンクをプレビュー',
+    'terminal.screenLinksEmpty': 'ファイルパスや URL が見える位置までスクロールし、「リンク」をもう一度開いてください。',
     'terminal.refreshScreen': '画面を更新',
     'terminal.historySnapshot': 'ターミナルの履歴',
     'terminal.backToLive': 'ライブ表示に戻る',
@@ -69,6 +87,9 @@ registerTranslations({
   },
   ko: {
     'terminal.historyButton': '기록',
+    'terminal.linksButton': '링크',
+    'terminal.screenLinks': '현재 화면의 링크 미리보기',
+    'terminal.screenLinksEmpty': '파일 경로나 웹 주소가 보이도록 스크롤한 후 링크를 다시 여세요.',
     'terminal.refreshScreen': '화면 새로고침',
     'terminal.historySnapshot': '터미널 기록',
     'terminal.backToLive': '실시간 화면으로',

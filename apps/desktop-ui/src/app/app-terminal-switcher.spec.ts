@@ -47,27 +47,54 @@ describe('terminal switcher across workspaces', () => {
       new KeyboardEvent('keydown', { altKey: true, code: 'Digit' + digit, key: String(digit) }),
     );
 
-  it('folds excess pins without losing them and restores the same strip when width returns', () => {
-    state.setLayout('single');
+  it('keeps every pinned and unpinned tab accessible on a phone and when splitting', () => {
     state.createTerminal({ id: 'e', name: 'Monitor', agentType: 'codex' });
     state.selectTerminal('a');
-    state.toggleTerminalTabPin('b');
-    state.toggleTerminalTabPin('e');
-    const shown = () => app['terminalStripItems']().filter(({ terminal }) =>
-      app['tabVisibility']().visible.has(app['workbenchTabId']('terminal', terminal.id)),
-    ).map(({ terminal }) => terminal.id);
+    app['toggleTerminalTabPin']('b');
+    app['toggleTerminalTabPin']('e');
+    const shown = () => app['dockTabs']().map(tab => tab.key);
+    const expected = ['terminal-tab-b', 'terminal-tab-e', 'terminal-tab-a'];
+    expect(shown()).toEqual(expected);
+    app['phoneLayout'].set(true);
+    expect(shown()).toEqual(expected);
+    expect(ids()).toEqual(['b', 'e', 'a']);
+    expect(app['visibleTerminalIds']()).toEqual(['a']);
+    app['phoneLayout'].set(false);
+    app['changeLayout']('columns');
+    expect(shown()).toEqual(expected);
+    expect(app['visibleTerminalIds']()).toHaveLength(3);
+    expect(state.activeWorkspace()?.layout).toBe('single');
+  });
 
-    app['terminalStripWidth'].set(1040);
-    expect(shown()).toEqual(['b', 'e', 'a']);
-    app['terminalStripWidth'].set(510);
-    expect(shown()).toEqual(['b', 'a']);
-    app['terminalStripWidth'].set(270);
-    expect(shown()).toEqual(['a']);
-    expect(ids()).toEqual(['a', 'b', 'e']);
-    app['terminalStripWidth'].set(1040);
-    expect(shown()).toEqual(['b', 'e', 'a']);
-    state.setLayout('columns');
-    expect(shown()).toEqual(['b', 'e']);
+  it('keeps a menu bound to its own pane through status updates and delayed dismissals', () => {
+    app['changeLayout']('columns');
+    app['selectTerminal']('a');
+    app['setTerminalMenu']('b', true);
+    state.updateTerminalStatus('b', 'WAITING_APPROVAL');
+    expect(app['terminalMenuId']()).toBe('b');
+    expect(state.activeTerminal()?.id).toBe('a');
+    app['setTerminalMenu']('a', true);
+    app['setTerminalMenu']('b', false);
+    expect(app['terminalMenuId']()).toBe('a');
+    app['selectTerminal']('b');
+    expect(app['terminalMenuId']()).toBeNull();
+  });
+
+  it('exposes only visible terminal actions and clears their menus on layout changes', () => {
+    app['toggleWorkspaceTool']('tasks');
+    app['setTerminalMenu']('b', true);
+    expect(app['terminalMenuId']()).toBeNull();
+    app['changeLayout']('columns');
+    app['selectTerminal']('b');
+    app['setTerminalMenu']('b', true);
+    expect(app['terminalMenuId']()).toBe('b');
+    app['focusContent']('tasks', 'tasks');
+    expect(app['terminalMenuId']()).toBeNull();
+    expect(app['visibleTerminalIds']()).toContain('b');
+    app['setTerminalMenu']('b', true);
+    app['changeLayout']('single');
+    expect(app['visibleTerminalIds']()).toEqual([]);
+    expect(app['terminalMenuId']()).toBeNull();
   });
 
   it('finds same-named terminals by workspace, Agent, model and branch without activating them', () => {

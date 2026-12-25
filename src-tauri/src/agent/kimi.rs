@@ -16,6 +16,7 @@ use super::{AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession, Kimi
 use crate::process::run_with_timeout;
 
 const AGENT_TYPE: &str = "kimi";
+pub(crate) const AUTO_CONFIRM_FLAG: &str = "--auto";
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 const KIMI_PATH_ENV: &str = "TERMEXO_KIMI_PATH";
 const KIMI_HOME_ENV: &str = "KIMI_CODE_HOME";
@@ -266,7 +267,8 @@ impl AgentAdapter for KimiAdapter {
             command.push_str(&shell_quote(model));
         }
         if options.auto_confirm {
-            command.push_str(" --auto");
+            command.push(' ');
+            command.push_str(AUTO_CONFIRM_FLAG);
         }
         Ok(AgentLaunchSpec {
             command,
@@ -345,11 +347,15 @@ fn read_session(
 
     let created_at = state
         .as_ref()
-        .and_then(|value| parse_timestamp(value.get("createdAt").or_else(|| value.get("created_at"))))
+        .and_then(|value| {
+            parse_timestamp(value.get("createdAt").or_else(|| value.get("created_at")))
+        })
         .unwrap_or(modified);
     let last_used_at = state
         .as_ref()
-        .and_then(|value| parse_timestamp(value.get("updatedAt").or_else(|| value.get("updated_at"))))
+        .and_then(|value| {
+            parse_timestamp(value.get("updatedAt").or_else(|| value.get("updated_at")))
+        })
         .unwrap_or(modified.max(created_at));
 
     let message_count = count_wire_turns(&wire_path);
@@ -466,6 +472,19 @@ mod tests {
 
         let adapter = KimiAdapter::with_paths(executable, home);
 
+        for continue_last in [false, true] {
+            let launch = adapter
+                .build_launch_command(&KimiLaunchOptions {
+                    session_id: None,
+                    model: None,
+                    continue_last,
+                    auto_confirm: true,
+                })
+                .unwrap();
+            assert!(launch.command.ends_with(" --auto"));
+            assert_eq!(launch.command.contains(" --continue"), continue_last);
+            assert!(!launch.command.contains("--yolo"));
+        }
         let resumed = adapter
             .build_launch_command(&KimiLaunchOptions {
                 session_id: Some("sess'quoted".into()),

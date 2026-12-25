@@ -1,3 +1,4 @@
+import { parseReleaseVersion } from '../packages/termexo/lib/release-version.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -6,7 +7,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 const [version, directory] = process.argv.slice(2);
-assert.match(version ?? '', /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/, 'Expected a stable version.');
+assert.ok(parseReleaseVersion(version), 'Expected a stable or beta release version.');
 assert.ok(directory, 'Expected a release download directory.');
 const releaseDirectory = resolve(directory);
 const archiveName = `termexo-${version}.tgz`;
@@ -22,11 +23,12 @@ for await (const chunk of createReadStream(archive)) {
 const entries = checksums.split(/\r?\n/).filter((line) => line.endsWith(`  ${archiveName}`));
 assert.deepEqual(entries, [`${sha256.digest('hex')}  ${archiveName}`], 'Release checksum mismatch.');
 
-const response = await fetch(`https://registry.npmjs.org/termexo/${version}`, {
+const response = await fetch(`https://registry.npmjs.org/termexo/${parseReleaseVersion(version).distTag}`, {
   signal: AbortSignal.timeout(15000),
 });
 assert.ok(response.ok, `Cannot verify termexo@${version} on npmjs.org (HTTP ${response.status}).`);
 const metadata = await response.json();
+assert.equal(metadata.version, version, 'Only sync the current release of this channel.');
 assert.equal(metadata.dist.integrity, `sha512-${sha512.digest('base64')}`, 'npm integrity mismatch.');
 
 const staging = await mkdtemp(join(releaseDirectory, 'scoped-'));

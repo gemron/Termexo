@@ -68,6 +68,22 @@ describe('AgentLaunchOptionsComponent', () => {
     ]);
   });
 
+  it('keeps shell and preview together before installed agents on a phone only', () => {
+    fixture.componentRef.setInput('includePreview', true);
+    fixture.componentRef.setInput('compact', true);
+    fixture.detectChanges();
+    const actions = () =>
+      Array.from(root.querySelectorAll('button')).map(
+        (button) => button.dataset['agent'] ?? button.dataset['action'],
+      );
+    expect(actions().slice(0, 3)).toEqual(['shell', 'preview', 'codex']);
+    expect(new Set(actions()).size).toBe(10);
+    fixture.componentRef.setInput('compact', false);
+    fixture.detectChanges();
+    expect(actions().slice(-2)).toEqual(['shell', 'preview']);
+    expect(actions()[0]).toBe('codex');
+  });
+
   it('shows each Agent version, and why an Agent is unavailable', () => {
     const i18n = TestBed.inject(I18nService);
     const hint = (type: AgentType) =>

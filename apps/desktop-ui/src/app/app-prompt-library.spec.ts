@@ -46,6 +46,71 @@ describe('prompt library delivery', () => {
     new KeyboardEvent('keydown', { key, ctrlKey: true, shiftKey: true, isComposing }),
   );
 
+  it('inserts one file reference next to a live draft without clearing or submitting it', async () => {
+    const target = app['fileTarget']()!;
+    const terminal = state.activeTerminal()!;
+    app['handleTerminalInput']({ terminalId: terminal.id, data: 'current draft' });
+    app['workspaceView'].set('preview');
+    await app['insertFileReference']({ file: { path: '/app/console/a.log', lines: 'L10-15' }, target });
+    expect(write).toHaveBeenCalledExactlyOnceWith(terminal, '\x1b[200~ @a.log#L10-15 \x1b[201~', { guardRuntimeRevision: true });
+    expect(app['workspaceView']()).toBe('terminal');
+    expect(assets.hasDraft(terminal.id)).toBe(true);
+    await app['insertFileReference']({ file: { path: '/app/console/src', directory: true }, target });
+    expect(write.mock.calls[1][1]).toBe('\x1b[200~@src/ \x1b[201~');
+  });
+
+  it.each([
+    ['beforeafter ', '\x1b[H' + '\x1b[C'.repeat(6), 'before @a.log after '],
+    ['after', '\x1b[H', '@a.log after'],
+    ['检查一下 ', '', '检查一下 @a.log '],
+  ])('keeps the text on both sides of the cursor in "%s"', async (draft, move, expected) => {
+    const input = new TerminalPromptCapture();
+    for (const data of [draft, move]) {
+      input.consume(data);
+      app['handleTerminalInput']({ terminalId: 'c', data });
+    }
+    await app['insertFileReference']({ file: { path: '/app/console/a.log' }, target: app['fileTarget']()! });
+    expect(write).toHaveBeenCalledOnce();
+    expect(input.consume(write.mock.calls[0][1])).toMatchObject({ draft: expected, submitted: [] });
+  });
+
+  it('leaves a newly selected agent focused if the previous paste takes time', async () => {
+    const target = app['fileTarget']()!;
+    write.mockImplementationOnce(async () => {
+      state.createTerminal({ id: 'd', agentType: 'claude' });
+      state.updateTerminalStatus('d', 'IDLE');
+    });
+    await app['insertFileReference']({ file: { path: '/app/console/a.log' }, target });
+    expect(write).toHaveBeenCalledOnce();
+    expect(state.activeTerminal()?.id).toBe('d');
+    expect(assets.hasDraft('d')).toBe(false);
+    expect(assets.hasDraft('c')).toBe(true);
+  });
+
+  it.each(['switch', 'restart', 'read only', 'approval', 'exit'])(
+    'prevents delivery from a stale file menu after %s', async change => {
+      const target = app['fileTarget']()!;
+      if (change === 'switch') state.createTerminal({ id: 'd', agentType: 'claude' });
+      if (change === 'restart') state.adoptTerminalRuntime('c', 1);
+      if (change === 'read only') TestBed.inject(RemoteConnectionService).readOnly.set(true);
+      if (change === 'approval') state.updateTerminalStatus('c', 'WAITING_APPROVAL');
+      if (change === 'exit') state.markTerminalExited('c', 'COMPLETED');
+      await app['insertFileReference']({ file: { path: '/app/console/a.log' }, target });
+      expect(write).not.toHaveBeenCalled();
+    },
+  );
+
+  it('leaves preview open and draft intact when writing fails', async () => {
+    const target = app['fileTarget']()!;
+    await assets.setDraft(state.activeWorkspace()!, state.activeTerminal()!, 'in progress');
+    app['workspaceView'].set('preview');
+    write.mockRejectedValueOnce(new Error('offline'));
+    await app['insertFileReference']({ file: { path: '/app/console/file' }, target });
+    expect(write).toHaveBeenCalledOnce();
+    expect(app['workspaceView']()).toBe('preview');
+    expect(assets.draftForTerminal('c')?.content).toBe('in progress');
+  });
+
   it('opens from Sessions, inserts multiline text without Enter and returns to the agent', async () => {
     key('H', true);
     expect(app['workspaceView']()).toBe('terminal');
@@ -107,6 +172,7 @@ describe('prompt library delivery', () => {
       state.updateTerminalStatus(agentType, 'IDLE');
       key('p');
       expect(app['promptTarget']()).toBeNull();
+      expect(app['fileTarget']()).toBeNull();
       await expect(app['fillLibraryPrompt']('never paste')).rejects.toThrow();
       await app['saveLibraryFavorite']('New prompt ' + agentType);
       app['closePromptLibrary']();

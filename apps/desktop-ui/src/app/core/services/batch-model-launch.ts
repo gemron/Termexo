@@ -27,6 +27,7 @@ export function prepareModelLaunch(
         ...options,
         profileId: choice.profileId,
         mcpProfileId: terminal.mcpProfileId,
+        ...(terminal.claudePermissionMode && { claudePermissionMode: terminal.claudePermissionMode }),
         initialPrompt,
       });
     case 'codex':

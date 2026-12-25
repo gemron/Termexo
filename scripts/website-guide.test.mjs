@@ -10,7 +10,9 @@ const locales = { zh: 'zh-CN', en: 'en' };
 const guides = Object.fromEntries(Object.entries(pages).map(([lang, name]) => [lang, readFileSync(new URL(name, site), 'utf8')]));
 const source = readFileSync(new URL('guide.js', site), 'utf8');
 const chapters = ['quick-start', 'workbench', 'sessions', 'profiles', 'tasks', 'ai-control', 'remote', 'faq', 'privacy', 'versions'];
-const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const version = pkg.version.includes('-beta.') ? pkg.stableVersion : pkg.version;
+assert.match(version, /^\d+\.\d+\.\d+$/);
 const attributes = (tag) => Object.fromEntries([...tag.matchAll(/([\w-]+)="([^"]*)"/g)].map((match) => [match[1], match[2]]));
 const languageLinks = (html) => [...html.matchAll(/<a\b[^>]*data-lang="[^"]+"[^>]*>/g)].map((match) => attributes(match[0]));
 
@@ -121,7 +123,7 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 76);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 80);
   assert.ok(guides.zh.includes('将文件树固定到内容区左侧'));
   assert.ok(guides.en.includes('Pin the tree on the left'));
   assert.ok(guides.zh.includes('直接添加与修改常用操作'));

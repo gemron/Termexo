@@ -25,12 +25,12 @@ import type { CloseConfirmAnchor } from './terminal-close-request';
       role="alertdialog"
       aria-modal="true"
       aria-describedby="terminal-close-message"
-      [attr.aria-label]="'terminal.close' | t"
+      [attr.aria-label]="(remote() ? 'dock.terminate' : 'terminal.close') | t"
       [style.left.px]="position().x"
       [style.top.px]="position().y"
       (dismissModal)="cancelled.emit()"
     >
-      <p id="terminal-close-message">{{ 'terminal.closeRunningConfirm' | t }}</p>
+      <p id="terminal-close-message">{{ (remote() ? 'dock.endConfirm' : 'terminal.closeRunningConfirm') | t }}</p>
       <div class="terminal-close-actions">
         <button
           type="button"
@@ -46,7 +46,7 @@ import type { CloseConfirmAnchor } from './terminal-close-request';
           [disabled]="busy()"
           (click)="confirmed.emit()"
         >
-          {{ 'terminal.closeForce' | t }}
+          {{ (remote() ? 'dock.endNow' : 'terminal.closeForce') | t }}
         </button>
       </div>
     </div>
@@ -54,6 +54,7 @@ import type { CloseConfirmAnchor } from './terminal-close-request';
   styleUrl: './terminal-close-confirm.scss',
 })
 export class TerminalCloseConfirmComponent {
+  readonly remote = input(false);
   readonly anchor = input.required<CloseConfirmAnchor>();
   readonly busy = input(false);
   readonly confirmed = output<void>();

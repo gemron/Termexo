@@ -68,6 +68,48 @@ describe('Project files', () => {
     fixture.detectChanges();
   }
 
+  it('references the folder in place and uses the same menu for a file on touch', async () => {
+    invoke
+      .mockResolvedValueOnce({ path: workspace.projectPath, entries: [folder] })
+      .mockResolvedValueOnce({ path: folder.path, entries: [file] });
+    const target = {
+      id: 't',
+      name: 'Claude',
+      workspaceId: 'w',
+      revision: 0,
+      workingDirectory: '/project',
+    };
+    fixture.componentRef.setInput('target', target);
+    const insert = vi.fn();
+    fixture.componentInstance.insertRequested.subscribe(insert);
+    await show('docked');
+    const menu = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 50,
+      clientY: 50,
+    });
+    root.querySelector('.entry')!.dispatchEvent(menu);
+    fixture.detectChanges();
+    expect(menu.defaultPrevented).toBe(true);
+    expect(root.querySelector('.file-actions')?.textContent).toContain('@src/');
+    await click('.file-actions .insert');
+    expect(insert).toHaveBeenCalledExactlyOnceWith({
+      target,
+      file: { path: folder.path, directory: true },
+    });
+    expect(invoke).toHaveBeenCalledTimes(1);
+    await click('.entry');
+    root.querySelectorAll<HTMLButtonElement>('.more')[1].click();
+    fixture.detectChanges();
+    await click('.file-actions .insert');
+    expect(insert).toHaveBeenLastCalledWith({
+      target,
+      file: { path: file.path, directory: false },
+    });
+    expect(preview.tabs()).toHaveLength(0);
+  });
+
   it('lists only expanded folders and reuses its own preview tab', async () => {
     expect(invoke).not.toHaveBeenCalled();
     invoke
@@ -122,6 +164,32 @@ describe('Project files', () => {
     await show();
     expect(root.querySelector('[aria-selected="true"]')?.getAttribute('title')).toBe(file.path);
     expect(invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it('offers distinct dock positions and keeps a keyboard menu inside the popover', async () => {
+    invoke.mockResolvedValueOnce({ path: workspace.projectPath, entries: [folder] });
+    fixture.componentRef.setInput('canDockRight', true);
+    const right = vi.fn();
+    const dismissed = vi.fn();
+    fixture.componentInstance.pinRightRequested.subscribe(right);
+    fixture.componentInstance.dismissed.subscribe(dismissed);
+    await show();
+    const entry = root.querySelector<HTMLButtonElement>('.entry')!;
+    entry.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }),
+    );
+    fixture.detectChanges();
+    expect(root.querySelector('.file-actions .insert:disabled')).toBeTruthy();
+    root
+      .querySelector('.file-actions')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(root.querySelector('.file-actions')).toBeNull();
+    expect(document.activeElement).toBe(entry);
+    expect(dismissed).not.toHaveBeenCalled();
+    expect(root.querySelector('.pin')).toBeTruthy();
+    await click('.pin-right');
+    expect(right).toHaveBeenCalledOnce();
   });
 
   it('moves the same tree between the popover and dock without reading folders twice', async () => {

@@ -1,0 +1,201 @@
+<div
+  #strip
+  class="strip"
+  role="tablist"
+  [attr.data-dock-strip]="local() ? 'pane' : 'global'"
+  [class.more-before]="moreBefore()"
+  [class.more-after]="moreAfter()"
+  (scroll)="updateEdges(strip)"
+  [attr.aria-label]="'terminal.tabs' | t"
+  (wheel)="wheel($event)"
+>
+  @for (tab of tabs(); track tab.key) {
+    @let selected = active() === tab.key;
+    @let editing = renaming() === tab.key;
+    @let closeLabel =
+      (tab.kind === 'terminal' ? (remote() ? 'dock.shelve' : 'terminal.close') : 'dock.close') | t;
+    <div
+      class="tab-slot"
+      [class.is-active]="selected"
+      [class.is-pinned]="tab.pinned"
+      [class.terminal-tab-slot]="tab.kind === 'terminal'"
+      [class.preview-tab-slot]="tab.kind === 'preview'"
+      [class.workspace-tool-tab]="tab.kind === 'tool'"
+      [attr.data-key]="tab.key"
+      [class.before]="hover()?.key === tab.key && !hover()?.after"
+      [class.after]="hover()?.key === tab.key && hover()?.after"
+      [class.dragging]="dock().drag() === tab.key"
+      (contextmenu)="showMenu($event, tab)"
+    >
+      @if (editing) {
+        <input
+          #editor
+          class="tab-rename-input"
+          [value]="tab.label"
+          [attr.aria-label]="'terminal.rename' | t"
+          (blur)="renamed.emit({ key: tab.key, name: editor.value, refocus: false })"
+          (keydown.enter)="
+            $event.preventDefault();
+            renamed.emit({ key: tab.key, name: editor.value, refocus: true })
+          "
+          (keydown.escape)="$event.stopPropagation(); renamed.emit({ key: tab.key, refocus: true })"
+        />
+      } @else {
+        <button
+          type="button"
+          class="dock-tab"
+          role="tab"
+          [class.active]="selected"
+          [id]="tab.key"
+          [attr.data-testid]="tab.kind === 'preview' ? 'content-preview-tab' : null"
+          [attr.aria-controls]="tab.paneId"
+          [attr.aria-label]="tab.label"
+          [attr.aria-selected]="selected"
+          [tabindex]="selected ? 0 : -1"
+          [title]="tab.title"
+          (pointerdown)="begin($event, tab)"
+          (pointermove)="move($event)"
+          (pointerup)="end($event)"
+          (pointercancel)="cancel($event)"
+          (lostpointercapture)="cancel($event)"
+          (click)="select($event, tab)"
+          (dblclick)="run(tab, 'maximize')"
+          (keydown)="keydown($event, tab)"
+          (auxclick)="$event.button === 1 && run(tab, 'close', $event)"
+        >
+          <span class="mark" [attr.data-tone]="tab.tone">
+            <app-icon [name]="tab.icon" [size]="local() ? 12 : 14" />
+            @if (tab.tone && tab.tone !== 'neutral') {
+              <i></i>
+            }
+          </span>
+          <span class="caption">{{ tab.label }}</span>
+          @if (tab.pinned) {
+            <app-icon name="pin" [size]="11" />
+          }
+        </button>
+        <button
+          class="tab-more"
+          type="button"
+          aria-haspopup="menu"
+          [attr.aria-expanded]="menu()?.tab?.key === tab.key"
+          [title]="'dock.actions' | t"
+          [attr.aria-label]="('dock.actions' | t) + ' · ' + tab.label"
+          (click)="showMenu($event, tab)"
+        >
+          <app-icon name="more" [size]="14" />
+        </button>
+        @if (!tab.pinned) {
+          <button
+            type="button"
+            class="tab-close"
+            [title]="closeLabel"
+            [attr.aria-label]="closeLabel + ' · ' + tab.label"
+            (click)="run(tab, 'close', $event)"
+          >
+            <app-icon name="x" [size]="12" />
+          </button>
+        }
+      }
+    </div>
+  }
+</div>
+@if (menu(); as context) {
+  @let tab = context.tab;
+  @let panes = dock().scene().panes;
+  <div
+    class="dock-menu"
+    role="menu"
+    [attr.aria-label]="'dock.actions' | t"
+    [appAnchoredMenu]="context.anchor"
+    [appAnchoredMenuPoint]="context.point"
+    appAnchoredMenuAlign="start"
+    (dismissed)="menu.set(null)"
+  >
+    <div class="menu-title">{{ tab.label }}</div>
+    @if (!phone() && dock().keys().length > 1) {
+      <div class="directions">
+        @for (direction of directions; track direction.side) {
+          <button
+            type="button"
+            role="menuitem"
+            (click)="split(tab, direction.side)"
+            [title]="'dock.' + direction.side | t"
+          >
+            <app-icon [name]="direction.icon" [size]="15" />{{ 'dock.' + direction.side | t }}
+          </button>
+        }
+      </div>
+      @if (panes.length > 1) {
+        <div class="move-to">
+          {{ 'dock.move' | t }}
+          @for (pane of panes; track pane.path; let i = $index) {
+            <button
+              type="button"
+              role="menuitem"
+              [disabled]="pane.tabs.includes(tab.key)"
+              [attr.aria-label]="'dock.pane' | t: { number: i + 1 }"
+              (click)="split(tab, 'center', pane.active)"
+            >
+              {{ i + 1 }}
+            </button>
+          }
+        </div>
+        <button type="button" role="menuitem" (click)="run(tab, 'merge')">
+          <app-icon name="square" [size]="14" />{{ 'dock.merge' | t }}
+        </button>
+      }
+      @if (panes.length > 1 || dock().zoom()) {
+        <button type="button" role="menuitem" (click)="run(tab, 'maximize')">
+          <app-icon [name]="dock().zoom() ? 'minimize' : 'maximize'" [size]="14" />
+          {{ (dock().zoom() ? 'dock.restore' : 'dock.maximize') | t }}
+        </button>
+      }
+      <hr />
+    }
+    @if (allowPopout()) {
+      <button type="button" role="menuitem" (click)="run(tab, 'popout')">
+        <app-icon name="external" [size]="14" />{{ 'dock.popout' | t }}
+      </button>
+    }
+    @if (tab.kind === 'terminal') {
+      <button type="button" role="menuitem" (click)="run(tab, 'rename')">
+        <app-icon name="edit" [size]="14" />{{ 'terminal.renameAction' | t }}<kbd>F2</kbd>
+      </button>
+    }
+    <button type="button" role="menuitem" (click)="run(tab, 'pin')">
+      <app-icon [name]="tab.pinned ? 'pin-off' : 'pin'" [size]="14" />
+      {{ (tab.pinned ? 'terminal.unpinTab' : 'terminal.pinTab') | t }}
+    </button>
+    @if (dock().keys().length > 1) {
+      <div class="directions">
+        <button
+          type="button"
+          role="menuitem"
+          [disabled]="!dock().neighbour(tab.key, -1)"
+          (click)="run(tab, 'previous')"
+        >
+          <app-icon name="arrow-left" [size]="13" />{{ 'dock.previous' | t }}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          [disabled]="!dock().neighbour(tab.key, 1)"
+          (click)="run(tab, 'next')"
+        >
+          <app-icon name="arrow-right" [size]="13" />{{ 'dock.next' | t }}
+        </button>
+      </div>
+    }
+    <hr />
+    <button type="button" role="menuitem" (click)="run(tab, 'close', $event)">
+      <app-icon name="x" [size]="14" />
+      {{ (remote() && tab.kind === 'terminal' ? 'dock.shelve' : 'dock.close') | t }}
+    </button>
+    @if (tab.kind === 'terminal' && remote()) {
+      <button class="danger" type="button" role="menuitem" (click)="run(tab, 'terminate', $event)">
+        <app-icon name="square" [size]="14" />{{ 'dock.terminate' | t }}
+      </button>
+    }
+  </div>
+}

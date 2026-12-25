@@ -21,7 +21,7 @@ const AGENT_TYPE: &str = "opencode";
 const SESSION_STATUS: &str = "HISTORICAL";
 const OPENCODE_PATH_ENV: &str = "TERMEXO_OPENCODE_PATH";
 /// Auto-approves every permission OpenCode does not explicitly deny.
-const AUTO_CONFIRM_FLAG: &str = "--auto";
+pub(crate) const AUTO_CONFIRM_FLAG: &str = "--auto";
 /// Keeps a probe from loading the external plugins a user's own OpenCode config may install,
 /// including the one Termexo writes for a terminal.
 const PURE_MODE_FLAG: &str = "--pure";

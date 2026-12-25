@@ -12,6 +12,7 @@ use thiserror::Error;
 use super::{AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession};
 use crate::process::{hidden_command, run_with_timeout};
 
+pub(crate) const AUTO_CONFIRM_FLAG: &str = "--dangerously-skip-permissions";
 const AGENT_TYPE: &str = "antigravity";
 const SESSION_STATUS: &str = "HISTORICAL";
 const ANTIGRAVITY_PATH_ENV: &str = "TERMEXO_ANTIGRAVITY_PATH";
@@ -304,7 +305,8 @@ impl AgentAdapter for AntigravityAdapter {
         append_option(&mut command, SETTINGS_FLAG, options.settings_path.as_deref());
         if options.auto_confirm {
             // The CLI's own wording for it: every tool runs without asking.
-            command.push_str(" --dangerously-skip-permissions");
+            command.push(' ');
+            command.push_str(AUTO_CONFIRM_FLAG);
         }
         let normalized_prompt = options
             .initial_prompt

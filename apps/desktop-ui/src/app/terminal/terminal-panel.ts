@@ -1,3 +1,4 @@
+import { AgentPermissionsService } from '../core/services/agent-permissions.service';
 import { ProjectPreviewService } from '../core/services/project-preview.service';
 import {
   AfterViewInit,
@@ -32,7 +33,7 @@ import {
 import { hasTouchInput } from '../core/services/input-device';
 import { readClipboardFilePaths, readClipboardText, writeClipboardText } from '../core/services/clipboard-text';
 import { PtyBackendService } from '../core/services/pty-backend.service';
-import { runtimeMode } from '../core/services/tauri-runtime';
+import { runtimeMode, workbenchWindowId } from '../core/services/tauri-runtime';
 import { type ScreenSyncState, TerminalGatewayService } from '../core/services/terminal-gateway.service';
 import { AccountLoginFeedbackService } from '../core/services/account-login-feedback.service';
 import { AppStateService } from '../core/services/app-state.service';
@@ -56,6 +57,7 @@ import {
 } from './terminal-key-sequences';
 import {
   locateTerminalLinks,
+  terminalPreviewLinks,
   type LocatedTerminalLink,
   readLogicalLine,
   TerminalCell,
@@ -65,6 +67,7 @@ import {
 } from './terminal-links';
 import { TerminalReplayGate } from './terminal-replay-gate';
 import { TerminalHistoryComponent } from './terminal-history';
+import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import './terminal-remote.i18n';
 import {
   captureTerminalScreenSnapshot,
@@ -193,7 +196,7 @@ const RUNTIME_ISSUE_NOTICE_KEYS: Readonly<
 
 @Component({
   selector: 'app-terminal-panel',
-  imports: [IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent, TerminalCardPreviewComponent, TerminalHistoryComponent],
+  imports: [IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent, TerminalCardPreviewComponent, TerminalHistoryComponent, AnchoredMenuDirective],
   templateUrl: './terminal-panel.html',
   styleUrl: './terminal-panel.scss',
 })
@@ -271,6 +274,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected readonly hasHistory = signal(false);
   protected readonly alternateScreen = signal(false);
   protected readonly historyOpen = signal(false);
+  protected readonly screenLinks = signal<LocatedTerminalLink[] | null>(null);
+  protected readonly offersLinkPicker = !this.desktop;
   private scrollbackHydrated = false;
   private hydratingScrollback = false;
   private hydrateAwaitingOutput = false;
@@ -297,6 +302,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected readonly remoteOutput = runtimeMode() === 'remote';
   private readonly appState = inject(AppStateService);
   private readonly restore = inject(TerminalRestoreService);
+  private permissionPrefix = 0;
   private readonly outputBuffer = new TerminalOutputBuffer((data, replayed) => this.writeOutput(data, replayed));
   private readonly inputStatus = new TerminalInputStatusTracker();
 
@@ -308,6 +314,7 @@ export class TerminalPanelComponent implements AfterViewInit {
    * editor does, and it leaves plain clicking to selection.
    */
   private ctrlHeld = false;
+  private copyingWithKeyboard = false;
   /** The link under the pointer, whose underline follows Ctrl while the pointer stays put. */
   private hoveredLink?: ILink;
   private readonly touchScroller = new TerminalTouchScroller(() => this.rowHeight());
@@ -326,6 +333,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   private touchPoint = { x: 0, y: 0 };
 
   readonly session = input.required<TerminalSession>();
+  private readonly permissions = inject(AgentPermissionsService);
+  protected readonly permission = computed(() => this.permissions.status(this.session()));
   readonly commonAction = input<CommonAction>();
   readonly commonActionBusy = input(false);
   readonly commonActionRequested = output<CommonActionTerminalRequest>();
@@ -553,6 +562,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     });
     effect(() => {
       const shouldActivate = this.active() && this.visible();
+      if (!shouldActivate || this.historyOpen()) this.screenLinks.set(null);
       if (this.viewReady() && shouldActivate) {
         this.scheduleActivation();
       }
@@ -603,6 +613,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.runtimeReady = false;
         this.attachedRevision = null;
         this.updateDetector = undefined;
+        this.permissionPrefix = 0;
         this.runtimeCleanup?.();
         this.runtimeCleanup = undefined;
         this.outputBuffer.reset();
@@ -639,6 +650,8 @@ export class TerminalPanelComponent implements AfterViewInit {
       void this.initializeRuntime();
     }
     const inputDisposable = this.terminal.onData((data) => {
+      // xterm can flush an empty composition immediately before the next keystroke.
+      if (!data) return;
       void this.handleUserInput(data).catch(() => this.zone.run(() => {
         this.connectionNotice.set(this.i18n.t('terminal.mobileSendFailed'));
       }));
@@ -1054,6 +1067,8 @@ export class TerminalPanelComponent implements AfterViewInit {
     let stopResizeUpdates: (() => void) | undefined;
     let startingProcess = false;
     const session = this.session();
+    const attaching = runtimeMode() === 'remote' ||
+      (!!workbenchWindowId() && this.gateway.isPaneAttachment(session.id));
     try {
       unlisten = await this.gateway.connect(
         session.id,
@@ -1176,7 +1191,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       // A startup hook can report that the agent has reached its prompt before the PTY returns.
       // Keep that newer state rather than overwriting it with a generic running status.
       const startedStatus = terminalStatusAfterStart(this.session());
-      if (startedStatus && runtimeMode() !== 'remote') {
+      if (startedStatus && !attaching) {
         this.statusChanged.emit({ terminalId: this.session().id, status: startedStatus });
       }
       if (remoteMobile && this.active()) void this.claimTerminalSize();
@@ -1186,7 +1201,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       if (this.startupTimer !== undefined) window.clearTimeout(this.startupTimer);
       // Keep diagnostics from a failed local launch. A failed remote attachment has no confirmed
       // PTY revision, so leave history to the next successful attachment.
-      if (!this.remoteOutput) {
+      if (!attaching) {
         await this.gateway.replayInitial(this.session().id).catch(() => undefined);
       }
       this.runtimeCleanup?.();
@@ -1194,7 +1209,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.runtimeReady = false;
       this.attachedRevision = null;
       if (this.destroyRef.destroyed) return;
-      if (runtimeMode() === 'desktop' && startingProcess) {
+      if (this.desktop && !attaching && startingProcess) {
         // Only the desktop owns process startup. A phone's failed attachment says nothing
         // about whether the shared agent is working, and must never overwrite its status.
         this.statusChanged.emit({ terminalId: this.session().id, status: 'FAILED' });
@@ -1770,6 +1785,23 @@ export class TerminalPanelComponent implements AfterViewInit {
    * which would move focus out of the terminal entirely.
    */
   private readonly handleCustomKey = (event: KeyboardEvent): boolean => {
+    // xterm turns Ctrl+C into ETX even with a selection. Intercept only viewer-owned
+    // selections so an agent's own selection and OSC 52 handling keep working.
+    const copyKey = event.key.toLowerCase() === 'c' || event.key === '\x03' ||
+      event.keyCode === 67 || (event.key === 'Unidentified' && event.code === 'KeyC');
+    if (copyKey && event.type === 'keyup') this.copyingWithKeyboard = false;
+    if (copyKey && event.type === 'keydown' && !event.isComposing && !this.compositionActive &&
+        !event.altKey && (event.ctrlKey !== event.metaKey) && !(event.metaKey && event.shiftKey)) {
+      const selection = this.terminal.getSelection();
+      // The clipboard may have completed and cleared the selection before auto-repeat.
+      if (!event.repeat) this.copyingWithKeyboard = !!selection;
+      if (selection || this.copyingWithKeyboard) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat && selection) void this.copySelection(selection);
+        return false;
+      }
+    }
     if (this.readOnly()) return false;
     // Windows speech IMEs can emit a virtual key while revising the sentence (xterm.js #6398).
     // Let the IME continue without xterm committing the draft ahead of compositionend.
@@ -1860,6 +1892,7 @@ export class TerminalPanelComponent implements AfterViewInit {
 
   /** A window that loses focus never reports the key going up, so the modifier is cleared here. */
   private readonly releaseModifier = (): void => {
+    this.copyingWithKeyboard = false;
     this.setCtrlHeld(false);
   };
 
@@ -1900,7 +1933,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   private async copySelection(text: string): Promise<void> {
     try {
       await writeClipboardText(text);
-      this.terminal.clearSelection();
+      if (!this.destroyRef.destroyed && this.terminal.getSelection() === text) this.terminal.clearSelection();
     } catch (error) {
       this.reportClipboardFailure('copy', error);
     }
@@ -1924,6 +1957,33 @@ export class TerminalPanelComponent implements AfterViewInit {
   private linksOnLine(bufferLineNumber: number): ILink[] | undefined {
     const links = this.locatedLinksOnLine(bufferLineNumber).map((link) => this.toTerminalLink(link));
     return links.length ? links : undefined;
+  }
+
+  /** Read only the current screen, and only when requested. No scanning on PTY output. */
+  protected toggleScreenLinks(): void {
+    if (this.screenLinks()) {
+      this.screenLinks.set(null);
+      return;
+    }
+    const buffer = this.terminal.buffer.active;
+    const lines: TerminalLineText[] = [];
+    const last = Math.min(buffer.length, buffer.viewportY + this.terminal.rows);
+    for (let row = buffer.viewportY + 1; row <= last;) {
+      const logical = this.terminalLine(row);
+      if (logical.text.length <= 8192) lines.push(logical);
+      row = Math.max(row, logical.positions.at(-1)?.y ?? row) + 1;
+    }
+    const session = this.session();
+    this.screenLinks.set(terminalPreviewLinks(lines, this.terminal.cols, {
+      branch: this.gitBranch() || session.branch,
+      directory: session.workingDirectory,
+    }));
+  }
+
+  protected openScreenLink(item: LocatedTerminalLink): void {
+    this.screenLinks.set(null);
+    if (this.readOnly() || this.session().accountLogin) return;
+    void this.openLink(item.link, item.fallback);
   }
 
   private locatedLinksOnLine(bufferLineNumber: number): LocatedTerminalLink[] {
@@ -2333,6 +2393,9 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (replayed) {
       return;
     }
+    if (this.session().agentType === 'claude') {
+      this.permissionPrefix = this.permissions.observeOutput(this.session(), data, this.permissionPrefix);
+    }
     if (this.windowsDesktop && this.isDesktopCodex() && !this.readOnly()) {
       const phase = (this.updateDetector ??= new CodexUpdateDetector()).ingest(data);
       if (phase) {
@@ -2448,7 +2511,10 @@ export class TerminalPanelComponent implements AfterViewInit {
     }
     this.lastRuntimeIssue = issue;
     this.runtimeIssue.set(issue);
-    this.statusChanged.emit({ terminalId: id, status: RUNTIME_ISSUE_STATUS[issue] });
+    // The primary workbench already sees the same PTY output.
+    if (!workbenchWindowId()) {
+      this.statusChanged.emit({ terminalId: id, status: RUNTIME_ISSUE_STATUS[issue] });
+    }
   }
 
   /** The choice dialog on screen, for a key that may be answering one. */
