@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/desktop-ui/public/termexo-mark.svg" width="104" alt="Termexo 标志">
+  <img src="./src-tauri/icons/icon.png" width="104" height="104" alt="Termexo 标志">
 </p>
 
 <h1 align="center">Termexo</h1>
