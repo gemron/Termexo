@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.30.1-beta.1
+
+- **Know when Codex needs an answer.** Open the waiting banner to jump to the session that asked. Background tools keep running without clearing the alert. Multi-part questions stay open through the last answer.
+- **Keep Files and Work status in the same sidebar.** Pin the project tree on the right and switch tabs to check progress without unpinning it.
+- **Improved Shift handling in Windows terminals.** Following a Sogou IME report, Termexo now handles delayed English text commits after the composition has cleared, reducing missing or duplicate input.
+- **Check Claude permissions.** Termexo verifies the launch flag when you select Auto. The terminal toolbar’s … menu separates the saved preference, the mode reported by Claude and the `Auto mode server` state last seen in `/status`.
+
 ## V0.30.0
 
 - **Point an agent to the exact lines.** Pin the project tree on either side, select lines in a code preview and insert a reference such as `@a.log#L10-15` into the terminal. Add your instructions before sending.

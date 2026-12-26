@@ -1,6 +1,7 @@
 {
   "name": "termexo",
-  "version": "0.30.0",
+  "version": "0.30.1-beta.1",
+  "stableVersion": "0.30.0",
   "description": "Local-first workspace for AI coding agents, models, and terminals",
   "private": true,
   "license": "MIT",
