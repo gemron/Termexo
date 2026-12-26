@@ -16,6 +16,7 @@ use url::Url;
 use crate::process::hidden_command;
 
 mod amp;
+mod codex_input;
 mod codex_rollout;
 use codex_rollout::CodexRolloutWatch;
 
@@ -195,8 +196,20 @@ const DETAIL_FIELDS: [&str; 13] = [
 /// Longest string kept in a detail field; an error dump past this is cut rather than carried.
 const DETAIL_VALUE_LIMIT: usize = 512;
 
+/// A hook or rollout event plus transient question identifiers, discarded before broadcasting.
+struct QueuedEvent {
+    event: AgentEvent,
+    input: Option<codex_input::Signal>,
+}
+
+#[derive(Default)]
+struct CodexState {
+    rollouts: HashMap<String, CodexRolloutWatch>,
+    questions: codex_input::Questions,
+}
+
 pub struct HookEventStore {
-    codex_rollouts: Mutex<HashMap<String, CodexRolloutWatch>>,
+    codex: Mutex<CodexState>,
     event_file: PathBuf,
     /// Where the read position survives a restart, so the spool is never re-read from byte zero.
     cursor_file: PathBuf,
@@ -224,7 +237,7 @@ impl HookEventStore {
             .and_then(|value| value.trim().parse::<u64>().ok())
             .unwrap_or(0);
         Ok(Self {
-            codex_rollouts: Mutex::new(HashMap::new()),
+            codex: Mutex::new(CodexState::default()),
             event_file: app_data_directory.join("claude-hook-events.jsonl"),
             cursor_file,
             runtime_directory,
@@ -608,12 +621,11 @@ impl HookEventStore {
     }
 
     pub fn read_new_events(&self) -> Result<Vec<AgentEvent>, HookError> {
+        // Keep the spool cursor and question state in the same order across concurrent readers.
+        let mut codex = self.codex.lock().map_err(|_| HookError::LockPoisoned)?;
         let mut events = self.read_spooled_events()?;
-        let mut watches = self
-            .codex_rollouts
-            .lock()
-            .map_err(|_| HookError::LockPoisoned)?;
-        for event in &events {
+        let watches = &mut codex.rollouts;
+        for QueuedEvent { event, .. } in &events {
             if event.agent_type == "codex" && event.detail.get("hook_event_name").is_some() {
                 if let Some(watch) = watches.get_mut(&event.terminal_id) {
                     watch.hook_seen = true;
@@ -631,8 +643,14 @@ impl HookEventStore {
                 }
             }
         }
-        events.sort_by_key(|event| event.created_at);
-        Ok(events)
+        events.sort_by_key(|queued| queued.event.created_at);
+        Ok(events
+            .into_iter()
+            .map(|mut queued| {
+                codex.questions.observe(&mut queued.event, queued.input);
+                queued.event
+            })
+            .collect())
     }
 
     pub fn watch_codex_rollout(
@@ -642,20 +660,22 @@ impl HookEventStore {
         path: PathBuf,
     ) -> Result<(), HookError> {
         let watch = CodexRolloutWatch::new(path, session_id.into())?;
-        self.codex_rollouts
+        self.codex
             .lock()
             .map_err(|_| HookError::LockPoisoned)?
+            .rollouts
             .insert(terminal_id.into(), watch);
         Ok(())
     }
 
     pub fn forget_codex_rollout(&self, terminal_id: &str) {
-        if let Ok(mut watches) = self.codex_rollouts.lock() {
-            watches.remove(terminal_id);
+        if let Ok(mut codex) = self.codex.lock() {
+            codex.rollouts.remove(terminal_id);
+            codex.questions.forget(terminal_id);
         }
     }
 
-    fn read_spooled_events(&self) -> Result<Vec<AgentEvent>, HookError> {
+    fn read_spooled_events(&self) -> Result<Vec<QueuedEvent>, HookError> {
         if !self.event_file.exists() {
             return Ok(Vec::new());
         }
@@ -683,7 +703,15 @@ impl HookEventStore {
             }
 
             if let Ok(stored) = serde_json::from_slice::<StoredHookEvent>(&line) {
-                events.push(map_hook_event(stored));
+                let input = if stored.agent_type.as_deref() == Some("codex") {
+                    codex_input::Signal::from_payload(&stored.payload)
+                } else {
+                    None
+                };
+                events.push(QueuedEvent {
+                    event: map_hook_event(stored),
+                    input,
+                });
             }
             *cursor += consumed as u64;
             line.clear();
@@ -730,27 +758,30 @@ pub fn capture_hook_event_from_cli() -> Result<(), HookError> {
         argument_value(&arguments, EVENT_FILE_FLAG).ok_or(HookError::InvalidArguments)?;
     let terminal_id =
         argument_value(&arguments, TERMINAL_ID_FLAG).ok_or(HookError::InvalidArguments)?;
+    let payload = read_hook_payload("TERMEXO_CLAUDE_RUNTIME_REVISION")?;
+    append_stored_event(&event_file, terminal_id, "claude", payload)
+}
+
+fn read_hook_payload(revision_variable: &str) -> Result<Value, HookError> {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
     let mut payload = serde_json::from_str(&input).unwrap_or_else(|_| json!({ "raw": input }));
     if let (Some(fields), Some(revision)) = (
         payload.as_object_mut(),
-        env::var("TERMEXO_CLAUDE_RUNTIME_REVISION")
+        env::var(revision_variable)
             .ok()
             .and_then(|s| s.parse::<u64>().ok()),
     ) {
         fields.insert("runtime_revision".into(), revision.into());
     }
-    append_stored_event(&event_file, terminal_id, "claude", payload)
+    Ok(payload)
 }
 
 pub fn capture_codex_hook_event_from_cli() -> Result<(), HookError> {
     let event_file = env::var(TERMEXO_CODEX_EVENT_FILE).map_err(|_| HookError::InvalidArguments)?;
     let terminal_id =
         env::var(TERMEXO_CODEX_TERMINAL_ID).map_err(|_| HookError::InvalidArguments)?;
-    let mut input = String::new();
-    std::io::stdin().read_to_string(&mut input)?;
-    let payload = serde_json::from_str(&input).unwrap_or_else(|_| json!({ "raw": input }));
+    let payload = read_hook_payload("TERMEXO_CODEX_RUNTIME_REVISION")?;
     append_stored_event(&event_file, terminal_id, "codex", payload)?;
     println!("{{}}");
     Ok(())
@@ -1898,7 +1929,7 @@ mod tests {
         assert_eq!(events[0].native_session_id.as_deref(), Some("main-session"));
         assert!(store.read_new_events().unwrap().is_empty());
         store.forget_codex_rollout("terminal");
-        assert!(store.codex_rollouts.lock().unwrap().is_empty());
+        assert!(store.codex.lock().unwrap().rollouts.is_empty());
         fs::remove_dir_all(directory).unwrap();
     }
 
@@ -2558,6 +2589,7 @@ mod tests {
         let mut child = hidden_command("cmd.exe")
             .args(["/D", "/S", "/C", command])
             .envs(store.codex_hook_environment("terminal-large-hook"))
+            .env("TERMEXO_CODEX_RUNTIME_REVISION", "7")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -2584,8 +2616,14 @@ mod tests {
             serde_json::from_slice::<Value>(&output.stdout).unwrap(),
             json!({})
         );
-        let stored: StoredHookEvent =
+        let mut stored: StoredHookEvent =
             serde_json::from_str(fs::read_to_string(&store.event_file).unwrap().trim()).unwrap();
+        let revision = stored
+            .payload
+            .as_object_mut()
+            .unwrap()
+            .remove("runtime_revision");
+        assert_eq!(revision, Some(json!(7)));
         assert_eq!(stored.payload, payload);
         assert_eq!(stored.agent_type.as_deref(), Some("codex"));
         assert_eq!(stored.terminal_id, "terminal-large-hook");
@@ -2596,6 +2634,7 @@ mod tests {
         let mut powershell = hidden_command("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", command])
             .envs(store.codex_hook_environment("terminal-powershell-hook"))
+            .env_remove("TERMEXO_CODEX_RUNTIME_REVISION")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

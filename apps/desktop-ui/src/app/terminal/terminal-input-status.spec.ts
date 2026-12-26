@@ -202,6 +202,22 @@ describe('TerminalInputStatusTracker', () => {
       expect(statusAfter('\r', 'codex', 'WAITING_INPUT', quotaMenu)).toBe('THINKING');
     });
 
+    it('leaves a multi-part Codex question waiting until the reply hook arrives', () => {
+      const tracker = new TerminalInputStatusTracker();
+      const context = {
+        agentType: 'codex' as const,
+        status: 'WAITING_INPUT' as const,
+        questionPending: true,
+        readApprovalOptions: () => [],
+      };
+      for (const key of [ARROW_DOWN, '1', '\r', 'additional details\r']) {
+        expect(tracker.statusAfterInput(key, context)).toBeNull();
+      }
+      expect(tracker.statusAfterInput('\r', { ...context, questionPending: false })).toBe(
+        'THINKING',
+      );
+    });
+
     it('still submits prompts when numbered output has no highlighted menu choice', () => {
       expect(statusAfter('\r', 'codex', 'COMPLETED', ['1. First step', '2. Second step'])).toBe(
         'THINKING',

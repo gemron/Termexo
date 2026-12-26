@@ -239,6 +239,27 @@ describe('TodoService', () => {
       };
     }
 
+    it('keeps a Codex task waiting during background tools until the user replies', () => {
+      const service = new TodoService();
+      const task = startedTask(service);
+      service.markPromptDelivered(task.id, 'terminal-1');
+      const start = Date.now() + 1_000;
+      service.applyAgentEvent(codexEvent('user.input.required', start));
+      service.applyAgentEvent({
+        ...codexEvent('tool.completed', start + 100),
+        detail: { input_pending: true },
+      });
+      expect(service.task(task.id)).toMatchObject({
+        executionState: 'waiting',
+        lastTerminalStatus: 'WAITING_INPUT',
+      });
+      service.applyAgentEvent(codexEvent('agent.thinking', start + 200));
+      expect(service.task(task.id)).toMatchObject({
+        executionState: 'running',
+        lastTerminalStatus: 'THINKING',
+      });
+    });
+
     it('treats an interrupted turn as waiting on the user, neither failed nor finished', () => {
       const service = new TodoService();
       const task = startedTask(service);

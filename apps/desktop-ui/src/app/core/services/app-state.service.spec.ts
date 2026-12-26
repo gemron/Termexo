@@ -1,6 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 
 import { AgentEvent, chronologicalAgentEvents } from '../models/agent.models';
+import {
+  collectGlobalTerminalNotices,
+  createAttentionBanner,
+  globalNoticeKey,
+  newGlobalNotices,
+} from '../models/terminal-notifications';
 import { TerminalStatus, Workspace } from '../models/workspace.models';
 import { AppStateService } from './app-state.service';
 import { TerminalGatewayService } from './terminal-gateway.service';
@@ -1024,6 +1030,73 @@ describe('AppStateService', () => {
 
       service.applyAgentEvent(hookEvent('approval.required', base + 3_500));
       expect(statusOf()).toBe('WAITING_APPROVAL');
+    });
+
+    it('announces a background Codex question once until the last answer arrives', () => {
+      const id = 'codex-questions';
+      service.createTerminal({ id, name: 'Codex Tests', agentType: 'codex' });
+      service.selectTerminal(terminalId);
+      const notices = () =>
+        collectGlobalTerminalNotices(service.workspaces()).filter(
+          (notice) => notice.terminalId === id,
+        );
+      const apply = (type: string, time: number, detail: AgentEvent['detail'] = {}) =>
+        service.applyAgentEvent({
+          ...hookEvent(type, base + time, id),
+          agentType: 'codex',
+          detail,
+        });
+
+      apply('tool.started', 1);
+      expect(notices()).toHaveLength(0);
+      apply('user.input.required', 2, { tool_name: 'request_user_input_async' });
+      expect(createAttentionBanner(notices())?.target).toMatchObject({
+        terminalId: id,
+        terminalName: 'Codex Tests',
+        status: 'WAITING_INPUT',
+      });
+      expect(newGlobalNotices(notices(), new Set())).toHaveLength(1);
+      const previous = new Set(notices().map(globalNoticeKey));
+      for (const [index, type] of [
+        'tool.started',
+        'tool.completed',
+        'tool.failed',
+        'agent.thinking',
+      ].entries()) {
+        apply(type, 3 + index, { input_pending: true });
+        expect(statusOf(id)).toBe('WAITING_INPUT');
+        expect(newGlobalNotices(notices(), previous)).toEqual([]);
+      }
+      expect(service.activeTerminal()?.id).toBe(terminalId);
+      apply('approval.required', 7);
+      expect(statusOf(id)).toBe('WAITING_APPROVAL');
+      apply('tool.completed', 8, { input_pending: true });
+      expect(statusOf(id)).toBe('WAITING_INPUT');
+      apply('agent.thinking', 9, { hook_event_name: 'UserPromptSubmit' });
+      expect(statusOf(id)).toBe('THINKING');
+      expect(createAttentionBanner(notices())).toBeNull();
+      apply('user.input.required', 10);
+      expect(newGlobalNotices(notices(), new Set())).toHaveLength(1);
+      apply('agent.interrupted', 11);
+      expect(notices()).toEqual([]);
+    });
+
+    it('isolates Codex questions from an older launch and accepts legacy hooks', () => {
+      const id = 'codex-restarted';
+      service.createTerminal({ id, agentType: 'codex' });
+      service.adoptTerminalRuntime(id, 3);
+      const event = (type: string, time: number, revision?: number): AgentEvent => ({
+        ...hookEvent(type, base + time, id),
+        agentType: 'codex',
+        detail: revision === undefined ? {} : { runtime_revision: revision },
+      });
+      service.applyAgentEvent(event('user.input.required', 1, 2));
+      expect(statusOf(id)).toBe('STARTING');
+      service.applyAgentEvent(event('user.input.required', 2, 3));
+      service.applyAgentEvent(event('agent.thinking', 3, 2));
+      expect(statusOf(id)).toBe('WAITING_INPUT');
+      service.applyAgentEvent(event('agent.thinking', 4));
+      expect(statusOf(id)).toBe('THINKING');
     });
 
     it('ignores late Codex readiness after a turn started without hiding real later events', () => {

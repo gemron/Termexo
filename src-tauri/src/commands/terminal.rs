@@ -243,11 +243,15 @@ pub fn create_terminal(
         command.push_str(&arguments);
     }
     apply_terminal_environment(&mut environment, &request.environment);
-    if request.agent_type.as_deref() == Some("claude") && !request.account_login {
-        environment.insert(
-            "TERMEXO_CLAUDE_RUNTIME_REVISION".into(),
-            request.runtime_revision.to_string(),
-        );
+    if !request.account_login {
+        let revision_key = match request.agent_type.as_deref() {
+            Some("claude") => Some("TERMEXO_CLAUDE_RUNTIME_REVISION"),
+            Some("codex") => Some("TERMEXO_CODEX_RUNTIME_REVISION"),
+            _ => None,
+        };
+        if let Some(key) = revision_key {
+            environment.insert(key.into(), request.runtime_revision.to_string());
+        }
     }
     if let Err(error) = repositories.capture_baseline(
         request.workspace_id.as_deref(),

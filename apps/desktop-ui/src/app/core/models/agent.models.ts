@@ -110,10 +110,12 @@ export interface AgentEvent {
   createdAt: number;
 }
 
-/** Amp can launch a fresh thread in the same terminal when the model changes. */
+/** A terminal can launch a new process while the previous one's hooks are still arriving. */
 export function matchesAgentRuntime(event: AgentEvent, revision = 0): boolean {
   const reported = event.detail?.['runtime_revision'];
-  if (event.agentType === 'claude' && reported !== undefined) return reported === revision;
+  if ((event.agentType === 'claude' || event.agentType === 'codex') && reported !== undefined) {
+    return reported === revision;
+  }
   return event.agentType !== 'amp' || (reported ?? 0) === revision;
 }
 
@@ -823,6 +825,19 @@ export const EVENT_STATUS: Readonly<Record<string, TerminalStatus>> = {
   'agent.idle': 'IDLE',
   'session.ended': 'STOPPED',
 };
+
+/** Codex can keep using tools while its question is still on screen. */
+export function agentEventStatus(event: AgentEvent): TerminalStatus | undefined {
+  const status = EVENT_STATUS[event.eventType];
+  if (
+    event.agentType === 'codex' &&
+    event.detail?.['input_pending'] === true &&
+    (status === 'RUNNING' || status === 'THINKING')
+  ) {
+    return 'WAITING_INPUT';
+  }
+  return status;
+}
 
 /**
  * Orders events oldest first by when their hook fired.

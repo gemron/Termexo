@@ -65,6 +65,8 @@ export interface ApprovalOption {
 export interface TerminalInputContext {
   readonly agentType: AgentType;
   readonly status: TerminalStatus;
+  /** A Codex question may take several submissions, unlike a retry after a runtime issue. */
+  readonly questionPending?: boolean;
   /** Reads the dialog on screen; only called for a key that could answer an approval. */
   readonly readApprovalOptions: () => readonly ApprovalOption[];
 }
@@ -176,6 +178,9 @@ export class TerminalInputStatusTracker {
       }
     }
     if (status !== 'WAITING_APPROVAL') {
+      // Codex reports each reply. Enter alone may only advance to the next question.
+      if (agentType === 'codex' && status === 'WAITING_INPUT' && context.questionPending)
+        return null;
       // Local commands such as /recap consume Enter without a task lifecycle. Claude's
       // UserPromptSubmit hook sets THINKING when a model turn actually begins.
       // An answer to an in-flight question still resumes the existing turn immediately.

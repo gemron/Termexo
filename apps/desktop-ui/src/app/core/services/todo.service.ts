@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 
 import type { AgentEvent } from '../models/agent.models';
-import { EVENT_STATUS } from '../models/agent.models';
+import { agentEventStatus } from '../models/agent.models';
 import { createId } from '../models/identifiers';
 import { stripTerminalControl } from '../models/terminal-output';
 import {
@@ -561,7 +561,7 @@ export class TodoService {
   applyAgentEvent(event: AgentEvent): void {
     const located = this.findTaskByTerminal(event.terminalId);
     if (!located || event.agentType !== located.task.agentType) return;
-    const status = EVENT_STATUS[event.eventType];
+    const status = agentEventStatus(event);
     const nativeSessionId = event.nativeSessionId ?? located.task.nativeSessionId;
     if (
       nativeSessionId !== located.task.nativeSessionId ||

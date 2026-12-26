@@ -809,6 +809,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     const status = this.inputStatus.statusAfterInput(data, {
       agentType: session.agentType,
       status: session.status,
+      questionPending: session.status === 'WAITING_INPUT' && !this.runtimeIssue(),
       readApprovalOptions: this.readScreenApprovalOptions,
     });
     const submitted = isSubmission(data);

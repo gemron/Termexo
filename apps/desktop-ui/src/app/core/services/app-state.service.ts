@@ -1,7 +1,12 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { isFinishedCommonAction, uniqueCommonActions } from '../models/common-action';
 
-import { AgentEvent, EVENT_STATUS, matchesAgentRuntime, TOOL_STARTED_EVENT_TYPE } from '../models/agent.models';
+import {
+  AgentEvent,
+  agentEventStatus,
+  matchesAgentRuntime,
+  TOOL_STARTED_EVENT_TYPE,
+} from '../models/agent.models';
 import { createId } from '../models/identifiers';
 import {
   AGENT_LABELS,
@@ -862,7 +867,7 @@ export class AppStateService {
   }
 
   applyAgentEvent(event: AgentEvent): void {
-    const status = EVENT_STATUS[event.eventType];
+    const status = agentEventStatus(event);
     const workspace = this.workspaceItems().find((item) =>
       item.terminals.some((terminal) => terminal.id === event.terminalId),
     );

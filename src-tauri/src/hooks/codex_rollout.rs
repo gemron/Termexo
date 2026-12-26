@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
-use super::AgentEvent;
+use super::{codex_input::RolloutQuestions, AgentEvent, QueuedEvent};
 
 /// A resumed main session has a known rollout. Follow only new records, never its history or
 /// sibling/subagent files. Healthy lifecycle hooks remain the primary status source.
@@ -16,6 +16,7 @@ pub(super) struct CodexRolloutWatch {
     pub hook_seen: bool,
     pub last_hook_completion: Option<i64>,
     turn_started_at: i64,
+    questions: RolloutQuestions,
 }
 
 #[cfg(test)]
@@ -58,22 +59,25 @@ mod tests {
         file.write_all(completed[..split].as_bytes()).unwrap();
         let started = watch.read("terminal").unwrap();
         assert_eq!(started.len(), 1);
-        assert_eq!(started[0].event_type, "agent.thinking");
+        assert_eq!(started[0].event.event_type, "agent.thinking");
         file.write_all(completed[split..].as_bytes()).unwrap();
         let events = watch.read("terminal").unwrap();
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0].event_type, "task.completed");
-        assert_eq!(events[0].native_session_id.as_deref(), Some("main-session"));
-        assert_eq!(events[0].created_at, 1791368591208);
+        assert_eq!(events[0].event.event_type, "task.completed");
         assert_eq!(
-            events[0].detail,
+            events[0].event.native_session_id.as_deref(),
+            Some("main-session")
+        );
+        assert_eq!(events[0].event.created_at, 1791368591208);
+        assert_eq!(
+            events[0].event.detail,
             json!({"source":"codex-rollout","turn_id":"new-turn"})
         );
         assert!(watch.read("terminal").unwrap().is_empty());
         file.write_all(record("turn_aborted", "cancelled-turn").as_bytes())
             .unwrap();
         assert_eq!(
-            watch.read("terminal").unwrap()[0].event_type,
+            watch.read("terminal").unwrap()[0].event.event_type,
             "agent.interrupted"
         );
         watch.hook_seen = true;
@@ -89,7 +93,7 @@ mod tests {
             .unwrap();
         let recovered = watch.read("terminal").unwrap();
         assert_eq!(recovered.len(), 1);
-        assert_eq!(recovered[0].event_type, "task.completed");
+        assert_eq!(recovered[0].event.event_type, "task.completed");
         drop(file);
         fs::remove_file(path).unwrap();
     }
@@ -102,13 +106,14 @@ impl CodexRolloutWatch {
             path,
             session_id,
             cursor,
+            questions: RolloutQuestions::default(),
             hook_seen: false,
             last_hook_completion: None,
             turn_started_at: (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64,
         })
     }
 
-    pub fn read(&mut self, terminal_id: &str) -> io::Result<Vec<AgentEvent>> {
+    pub fn read(&mut self, terminal_id: &str) -> io::Result<Vec<QueuedEvent>> {
         let file = File::open(&self.path)?;
         if file.metadata()?.len() < self.cursor {
             self.cursor = 0;
@@ -124,7 +129,12 @@ impl CodexRolloutWatch {
             }
             self.cursor += consumed as u64;
             if let Ok(value) = serde_json::from_slice::<Value>(&line) {
-                if let Some(event) = self.map_event(terminal_id, &value) {
+                if !self.hook_seen && value["type"] == "response_item" {
+                    if let Some(queued) = self.question_event(terminal_id, &value) {
+                        events.push(queued);
+                    }
+                } else if let Some(event) = self.map_event(terminal_id, &value) {
+                    self.questions = RolloutQuestions::default();
                     if event.event_type == "agent.thinking" {
                         self.turn_started_at = event.created_at;
                     }
@@ -135,13 +145,35 @@ impl CodexRolloutWatch {
                     if !already_completed
                         && (!self.hook_seen || event.event_type != "agent.thinking")
                     {
-                        events.push(event);
+                        events.push(QueuedEvent { event, input: None });
                     }
                 }
             }
             line.clear();
         }
         Ok(events)
+    }
+
+    fn question_event(&mut self, terminal_id: &str, value: &Value) -> Option<QueuedEvent> {
+        let timestamp = OffsetDateTime::parse(value["timestamp"].as_str()?, &Rfc3339).ok()?;
+        let input = self.questions.observe(&value["payload"])?;
+        // Use the record offset to distinguish multiple replies within one turn.
+        let event = AgentEvent {
+            event_key: format!(
+                "codex-input:{terminal_id}:{}:{}",
+                self.session_id, self.cursor
+            ),
+            agent_type: "codex".into(),
+            native_session_id: Some(self.session_id.clone()),
+            terminal_id: terminal_id.into(),
+            event_type: "agent.thinking".into(),
+            detail: json!({"source": "codex-rollout"}),
+            created_at: (timestamp.unix_timestamp_nanos() / 1_000_000) as i64,
+        };
+        Some(QueuedEvent {
+            event,
+            input: Some(input),
+        })
     }
 
     fn map_event(&self, terminal_id: &str, value: &Value) -> Option<AgentEvent> {

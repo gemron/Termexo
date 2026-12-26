@@ -10,6 +10,10 @@ try {
   const input = readFileSync(0, 'utf8');
   let payload;
   try { payload = JSON.parse(input); } catch { payload = { raw: input }; }
+  const revision = Number(process.env.TERMEXO_CODEX_RUNTIME_REVISION);
+  if (Number.isSafeInteger(revision) && revision >= 0 && payload && typeof payload === 'object' && !Array.isArray(payload)) {
+    payload.runtime_revision = revision;
+  }
   const receivedAt = Date.now();
   const event = { eventKey: `${receivedAt}-${process.pid}`, agentType: 'codex', terminalId, receivedAt, payload };
   mkdirSync(dirname(eventFile), { recursive: true });
