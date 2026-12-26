@@ -9,7 +9,7 @@
     >
       <app-icon name="panel-close" [size]="15" />
     </button>
-    <strong>{{ 'inspector.title' | t }}</strong>
+    <strong>{{ (tabbed() && workspace()?.name) || ('inspector.title' | t) }}</strong>
     <app-floating-widget-toggle
       class="inspector-floating-toggle"
       [compact]="true"

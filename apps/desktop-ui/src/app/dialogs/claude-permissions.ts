@@ -37,8 +37,12 @@ export function claudeLaunchPermissions(choice: ClaudePermissionChoice) {
         <option value="review">{{ 'launch.permissionSkip' | t }}</option>
       </select>
     </label>
-    @if (choice() === 'auto') {
-      <small role="status">{{ 'launch.claudeAutoHelp' | t }}</small>
+    @if (choice() === 'auto' || choice() === 'default') {
+      <small role="status">
+        @if (choice() === 'default') { {{ 'launch.claudeDefaultHelp' | t }} }
+        @if (customEndpoint()) { {{ 'launch.claudeGatewayHelp' | t }} }
+        @else if (choice() === 'auto') { {{ 'launch.claudeAutoHelp' | t }} }
+      </small>
     } @else if (choice() === 'acceptEdits') {
       <small role="status">{{ 'launch.claudeEditsHelp' | t }}</small>
     } @else if (choice() === 'dontAsk') {
@@ -115,6 +119,7 @@ export class ClaudePermissionsComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly choice = input.required<ClaudePermissionChoice>();
   readonly busy = input(false);
+  readonly customEndpoint = input(false);
   readonly changed = output<ClaudePermissionChoice>();
 
   protected choose(event: Event): void {

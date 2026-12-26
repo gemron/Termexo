@@ -34,6 +34,10 @@ interface PreviewFlow {
   inspectorOpen: WritableSignal<boolean>;
   inspectorVisible(): boolean;
   filesDockedRight(): boolean;
+  projectFilesVisible(): boolean;
+  rightTab(): 'files' | 'status';
+  selectRightTab(tab: 'files' | 'status'): void;
+  navigateRightTabs(event: KeyboardEvent): void;
   toggleInspector(): void;
   workspaceSidebarOpen: WritableSignal<boolean>;
   filesFloating: WritableSignal<boolean>;
@@ -51,6 +55,7 @@ describe('content preview tab', () => {
   let preview: ProjectPreviewService;
   beforeEach(async () => {
     localStorage.removeItem('termexo.projectFilesPinnedRight');
+    localStorage.removeItem('termexo.rightDockTab');
     localStorage.removeItem('termexo.projectFilesPinned');
     localStorage.removeItem(workspaceToolsStorageKey);
     vi.spyOn(App.prototype as unknown as { initialize(): Promise<void> }, 'initialize')
@@ -68,6 +73,7 @@ describe('content preview tab', () => {
   });
   afterEach(() => {
     localStorage.removeItem('termexo.projectFilesPinnedRight');
+    localStorage.removeItem('termexo.rightDockTab');
     localStorage.removeItem('termexo.projectFilesPinned');
     localStorage.removeItem(workspaceToolsStorageKey);
     vi.restoreAllMocks();
@@ -109,10 +115,16 @@ describe('content preview tab', () => {
     expect(flow.filesDockedRight()).toBe(true);
     expect(localStorage.getItem('termexo.projectFilesPinnedRight')).toBe('true');
     expect(flow.inspectorVisible()).toBe(false);
+    expect(flow.projectFilesVisible()).toBe(true);
     flow.toggleInspector();
-    expect(flow.filesDocked()).toBe(false);
-    expect(flow.inspectorVisible()).toBe(true);
+    expect(flow.filesDockedRight()).toBe(true);
+    expect(flow.rightTab()).toBe('status');
+    expect(flow.projectFilesVisible()).toBe(false);
+    expect(flow.inspectorVisible()).toBe(false);
+    expect(localStorage.getItem('termexo.rightDockTab')).toBe('status');
     flow.toggleProjectFiles();
+    expect(flow.rightTab()).toBe('files');
+    expect(flow.projectFilesVisible()).toBe(true);
     expect(flow.filesDockedRight()).toBe(true);
     flow.workspaceView.set('preview');
     expect(flow.filesDockedRight()).toBe(true);
@@ -123,6 +135,63 @@ describe('content preview tab', () => {
     flow.pinProjectFiles(false);
     expect(flow.inspectorOpen()).toBe(true);
     expect(flow.filesFloating()).toBe(true);
+  });
+
+  it('collapses and restores the shared dock without opening the standalone inspector', () => {
+    flow.inspectorOpen.set(false);
+    flow.workspaceWithInspectorWidth.set(900);
+    flow.pinProjectFiles(true, true);
+    flow.selectRightTab('status');
+    flow.toggleInspector();
+    expect(flow.filesDockedRight()).toBe(false);
+    expect(flow.inspectorVisible()).toBe(false);
+    flow.toggleInspector();
+    expect(flow.filesDockedRight()).toBe(true);
+    expect(flow.rightTab()).toBe('status');
+    flow.workspaceWithInspectorWidth.set(420);
+    expect(flow.filesDockedRight()).toBe(false);
+    expect(flow.inspectorVisible()).toBe(false);
+    flow.workspaceWithInspectorWidth.set(900);
+    expect(flow.rightTab()).toBe('status');
+    flow.pinProjectFiles(false);
+    expect(flow.inspectorOpen()).toBe(false);
+    expect(flow.filesFloating()).toBe(true);
+  });
+
+  it('wraps arrow navigation, supports Home and End, and leaves modified keys alone', () => {
+    flow.workspaceWithInspectorWidth.set(900);
+    flow.pinProjectFiles(true, true);
+    const tabs = document.createElement('div');
+    tabs.innerHTML = '<button id="right-tab-files"></button><button id="right-tab-status"></button>';
+    document.body.append(tabs);
+    tabs.addEventListener('keydown', e => flow.navigateRightTabs(e));
+    try {
+      for (const [key, expected] of [['ArrowLeft', 'status'], ['ArrowRight', 'files'], ['End', 'status'], ['Home', 'files']]) {
+        const event = new KeyboardEvent('keydown', { key, cancelable: true });
+        tabs.dispatchEvent(event);
+        expect(event.defaultPrevented).toBe(true);
+        expect(flow.rightTab()).toBe(expected);
+        expect(document.activeElement?.id).toBe(`right-tab-${expected}`);
+      }
+      tabs.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', ctrlKey: true }));
+      expect(flow.rightTab()).toBe('files');
+    } finally {
+      tabs.remove();
+    }
+  });
+
+  it('switches the pinned dock to Files when revealing a preview from Work status', () => {
+    const tab = preview.createTab(state.activeWorkspace()!.id);
+    const path = 'D:/project/src/main.ts';
+    tab.file.set({ path, kind: 'text', content: '', mime: 'text/plain' });
+    flow.workspaceWithInspectorWidth.set(900);
+    flow.pinProjectFiles(true, true);
+    flow.selectRightTab('status');
+    flow.revealProjectFile(tab);
+    expect(flow.rightTab()).toBe('files');
+    expect(flow.filesDockedRight()).toBe(true);
+    expect(flow.filesFloating()).toBe(false);
+    expect(preview.revealInTree()).toEqual({ workspaceId: tab.workspaceId(), path });
   });
 
   it('reveals a file in the popover without reopening the workspace sidebar', () => {

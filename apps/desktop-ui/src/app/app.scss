@@ -141,7 +141,7 @@ app-inspector-panel {
       'files pinned-actions'
       'status status';
 
-    > app-project-files {
+    > .project-dock:not(.tabbed) > app-project-files {
       grid-area: files;
     }
 
@@ -152,6 +152,82 @@ app-inspector-panel {
         'workbench files'
         'pinned-actions files'
         'status files';
+    }
+  }
+}
+
+// Keep the same file tree mounted when docking, or when the other tab takes focus.
+.project-dock {
+  display: contents;
+
+  &.tabbed {
+    position: relative;
+    display: grid;
+    grid-area: files;
+    grid-template: var(--panel-header-height) minmax(0, 1fr) / minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    background: var(--surface-1);
+
+    > .sidebar-resizer {
+      position: absolute;
+      inset: 0 auto 0 -2px;
+    }
+    > [role='tabpanel'] {
+      min-width: 0;
+      min-height: 0;
+    }
+    > [hidden] {
+      display: none;
+    }
+    app-inspector-panel {
+      height: 100%;
+    }
+  }
+}
+
+.right-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px 5px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-0);
+
+  button {
+    display: flex;
+    flex: 1;
+    gap: 5px;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    padding: 0 5px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--text-secondary);
+    font-size: var(--ui-text-12);
+    font-weight: 550;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--text);
+      background: var(--surface-raised);
+    }
+    &[aria-selected='true'] {
+      border-color: color-mix(in oklab, var(--accent) 34%, var(--border));
+      color: var(--text);
+      background: color-mix(in oklab, var(--accent) 13%, var(--surface-1));
+
+      app-icon { color: var(--accent); }
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -1px;
+    }
+    span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 }

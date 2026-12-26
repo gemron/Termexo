@@ -69,6 +69,7 @@ export class ProjectFilesComponent {
   readonly floating = input(false);
   readonly docked = input(false);
   readonly dockedRight = input(false);
+  readonly dockTitle = input('');
   readonly canDockRight = input(false);
   readonly pinRightRequested = output<void>();
   readonly canDock = input(false);

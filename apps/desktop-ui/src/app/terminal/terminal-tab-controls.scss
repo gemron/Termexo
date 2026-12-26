@@ -217,6 +217,33 @@
   font-size: var(--ui-text-11);
 }
 
+.permission-details {
+  margin: 2px 0;
+  padding: 7px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  background: var(--surface-inset);
+  font-size: var(--ui-text-11);
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+
+  dl {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    gap: 4px 8px;
+    margin: 0;
+  }
+  dd {
+    margin: 0;
+    color: var(--text);
+    font-weight: 550;
+    text-align: end;
+  }
+  p { margin: 6px 0 0; }
+  .attention { color: var(--color-warning); }
+}
+
 .menu-auto {
   margin: 2px 6px 6px;
   line-height: 1.5;

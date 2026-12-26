@@ -297,7 +297,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
           }
 
           @if (targetAgent() === 'claude') {
-            <app-claude-permissions [choice]="claudePermission()" [busy]="busy()"
+            <app-claude-permissions [choice]="claudePermission()" [customEndpoint]="customClaudeEndpoint()" [busy]="busy()"
               (changed)="claudePermission.set($event)" />
           } @else if (targetAgent() !== 'amp' && targetAgent() !== 'pi') {
             <div class="auto-confirm-section">
@@ -1024,6 +1024,9 @@ export class SessionResumeDialogComponent {
     computation: ({ session, target }) =>
       target === session.agentType && untracked(() => Boolean(this.previousProfiles()?.autoConfirm)),
   });
+  protected readonly customClaudeEndpoint = computed(() =>
+    !!this.agentModelProfiles().find(profile => profile.id === this.profileChoice())?.claudeBaseUrl?.trim(),
+  );
   protected readonly claudePermission = linkedSignal({
     source: () => ({
       session: this.session(), target: this.targetAgent(), profile: this.profileChoice(),

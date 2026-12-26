@@ -99,6 +99,7 @@ export class InspectorPanelComponent {
   private readonly i18n = inject(I18nService);
   protected readonly restore = inject(TerminalRestoreService);
   readonly workspace = input<Workspace | null>(null);
+  readonly tabbed = input(false);
   readonly activeTerminal = input<TerminalSession | null>(null);
   readonly events = input<AgentEvent[]>([]);
   readonly quotas = input<ProviderQuota[]>([]);

@@ -1,7 +1,8 @@
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
 import { Component, computed, inject, input, model, output, type OutputEmitterRef } from '@angular/core';
 
-import { type AccountProfile, terminalAccountName } from '../core/models/agent.models';
+import { type AccountProfile, type ModelProfile, terminalAccountName } from '../core/models/agent.models';
+import { CLI_NATIVE_PROFILE_ID } from '../core/models/launch-model-choice';
 import { AGENT_ICONS, type TerminalSession } from '../core/models/workspace.models';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
@@ -28,6 +29,22 @@ export class TerminalTabControlsComponent {
   private readonly permissions = inject(AgentPermissionsService);
   protected readonly permission = computed(() => this.permissions.status(this.terminal()));
   readonly accountProfiles = input<AccountProfile[]>([]);
+  readonly modelProfiles = input<ModelProfile[]>([]);
+  protected readonly claudeDetails = computed(() => {
+    const terminal = this.terminal();
+    const details = this.permissions.claudeDetails(terminal);
+    if (!details) return null;
+    const account = this.accountProfiles().find(profile =>
+      profile.agentType === 'claude' && profile.id === terminal.accountProfileId);
+    // Describe the linked settings without exposing a path, URL, token or command line.
+    const profile = this.modelProfiles().find(profile => profile.id === terminal.profileId);
+    const model = profile?.claudeBaseUrl?.trim() ? 'terminal.configEndpoint' : 'terminal.configProfile';
+    return {
+      ...details,
+      account: account ? (account.isSystem ? 'terminal.configSystem' : 'terminal.configSeparate') : null,
+      model: terminal.profileId === CLI_NATIVE_PROFILE_ID ? 'terminal.configCli' : profile ? model : null,
+    };
+  });
   readonly layoutAction = input<TerminalPaneLayoutAction | null>(null);
   readonly focusMode = input(false);
   readonly selected = output<string>();

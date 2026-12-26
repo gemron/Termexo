@@ -169,7 +169,7 @@ const CONTEXT_1M_OFF = 'off';
             <option [value]="contextOff">{{ 'launch.context1mOff' | t }}</option>
           </select>
         </label>
-        <app-claude-permissions [choice]="permission()" [busy]="launching()"
+        <app-claude-permissions [choice]="permission()" [customEndpoint]="customClaudeEndpoint()" [busy]="launching()"
           (changed)="permission.set($event)" />
       </div>
     </app-launch-dialog-shell>
@@ -207,6 +207,9 @@ export class ClaudeLaunchDialogComponent {
   protected readonly profileId = signal('');
   protected readonly mcpProfileId = signal('');
   protected readonly accountProfileId = signal('');
+  protected readonly customClaudeEndpoint = computed(() =>
+    !!this.claudeProfiles().find(profile => profile.id === this.resolvedProfileId())?.claudeBaseUrl?.trim(),
+  );
   protected readonly permission = linkedSignal({
     source: () => [this.workingDirectory(), this.resolvedAccountProfileId(), this.resolvedProfileId(), this.mcpProfileId()],
     computation: (_, previous): ClaudePermissionChoice =>

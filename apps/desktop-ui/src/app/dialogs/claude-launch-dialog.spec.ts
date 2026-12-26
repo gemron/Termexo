@@ -71,6 +71,27 @@ describe('Claude launch model selection', () => {
     launch.click();
     expect(launches[1].skipPermissions).toBeUndefined();
   });
+  it('explains Auto at custom endpoints without changing the selected profile or mode', async () => {
+    fixture.componentRef.setInput('profiles', [{ ...custom, claudeBaseUrl: 'https://example.test' }]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const mode = root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
+    const note = () => root.querySelector('app-claude-permissions small')?.textContent;
+    expect(note()).toContain('permissions.defaultMode');
+    expect(note()).toContain('Auto mode server');
+    expect(mode.value).toBe('default');
+    const launches: ClaudeLaunchDialogValue[] = [];
+    fixture.componentInstance.launched.subscribe(value => launches.push(value));
+    root.querySelector<HTMLButtonElement>('footer .primary')!.click();
+    expect(launches[0]).toMatchObject({ profileId: 'custom', accountProfileId: 'claude-system' });
+    expect(launches[0].autoConfirm).toBeUndefined();
+    expect(launches[0].claudePermissionMode).toBeUndefined();
+    expect(launches[0].skipPermissions).toBeUndefined();
+    choose('official:');
+    expect(note()).not.toContain('Auto mode server');
+    expect(mode.value).toBe('default');
+  });
+
   it('starts through the CLI default with no saved profile', async () => {
     fixture.componentRef.setInput('profiles', []); fixture.detectChanges(); await fixture.whenStable();
     const launches: ClaudeLaunchDialogValue[] = [];

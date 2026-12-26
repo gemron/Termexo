@@ -160,6 +160,170 @@ describe('Windows terminal IME', () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  function shiftToggle(type: 'keydown' | 'keyup', process: boolean, right = false): void {
+    textarea.dispatchEvent(new KeyboardEvent(type, {
+      key: process ? 'Process' : 'Shift', code: right ? 'ShiftRight' : 'ShiftLeft',
+      keyCode: process ? 229 : 16, shiftKey: type === 'keydown', bubbles: true, cancelable: true,
+    }));
+  }
+
+  // Chromium can report only a composed insertText pair when Sogou switches to English.
+  // The composed flag is essential here. xterm handles non-composed events on its own.
+  function insertText(text: string, composed = true, type = 'insertText'): void {
+    const init = { data: text, inputType: type, composed, bubbles: true, isComposing: false };
+    if (!textarea.dispatchEvent(new InputEvent('beforeinput', { ...init, cancelable: true }))) return;
+    textarea.value += text;
+    textarea.dispatchEvent(new InputEvent('input', init));
+  }
+
+  it.each([
+    { process: false, delay: 0, right: false, text: 'abc' },
+    { process: true, delay: 30, right: true, text: 'Test123' },
+    { process: true, delay: 0, right: false, text: 'x' },
+  ])('delivers a standalone Sogou Shift commit exactly once with %o', ({ process, delay, right, text }) => {
+    openPanel();
+    shiftToggle('keydown', process, right);
+    vi.advanceTimersByTime(delay);
+    insertText(text);
+    shiftToggle('keyup', false, right);
+    vi.advanceTimersByTime(250);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, text);
+  });
+
+  it('lets xterm win for immediate insertText with both Shift key variants', () => {
+    openPanel();
+    shiftToggle('keydown', false);
+    insertText('first', false);
+    shiftToggle('keyup', false);
+    shiftToggle('keydown', true);
+    insertText('second');
+    vi.advanceTimersByTime(1);
+    shiftToggle('keyup', false);
+    expect(write.mock.calls.map(([, text]) => text)).toEqual(['first', 'second']);
+  });
+
+  it('does not treat a new identical gesture as a duplicate', () => {
+    openPanel();
+    for (let index = 0; index < 2; index++) {
+      shiftToggle('keydown', false);
+      insertText('abc');
+      shiftToggle('keyup', false);
+      vi.advanceTimersByTime(1);
+    }
+    expect(write.mock.calls.map(([, text]) => text)).toEqual(['abc', 'abc']);
+  });
+
+  it.each(['paste', 'control', 'blur', 'shortcut', 'other key', 'still composing'])(
+    'never reconstructs unrelated input after Shift: %s', (cause) => {
+      openPanel();
+      shiftToggle('keydown', false);
+      if (cause === 'blur') textarea.dispatchEvent(new FocusEvent('blur'));
+      if (cause === 'other key') keydown('a', 65, false);
+      if (cause === 'shortcut') keydown('Tab', 9, false);
+      if (cause === 'still composing') composition('compositionstart');
+      insertText(cause === 'control' ? 'cmd\r' : 'draft', true, cause === 'paste' ? 'insertFromPaste' : 'insertText');
+      vi.advanceTimersByTime(5);
+      const expected = cause === 'shortcut' ? ['\t'] : cause === 'other key' ? ['a'] : [];
+      expect(write.mock.calls.map(([, text]) => text)).toEqual(expected);
+    });
+
+  it('recovers delayed text following an empty preedit with no visible draft', () => {
+    openPanel();
+    composition('compositionstart');
+    shiftToggle('keydown', true);
+    composition('compositionend');
+    vi.advanceTimersByTime(22);
+    insertText('sogou');
+    shiftToggle('keyup', false);
+    vi.advanceTimersByTime(200);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, 'sogou');
+  });
+
+  it('does not duplicate a Shift draft that is also committed as insertText after keyup', () => {
+    openPanel();
+    composition('compositionstart');
+    update('sogou');
+    shiftToggle('keydown', true);
+    update('');
+    composition('compositionend');
+    vi.advanceTimersByTime(16);
+    shiftToggle('keyup', false);
+    insertText('sogou');
+    vi.advanceTimersByTime(200);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, 'sogou');
+  });
+
+  it('does not swallow another identical input after an ordinary composition', () => {
+    openPanel();
+    composition('compositionstart');
+    update('ok');
+    update('');
+    composition('compositionend', 'ok');
+    vi.advanceTimersByTime(10);
+    insertText('ok');
+    vi.advanceTimersByTime(200);
+    expect(write.mock.calls.map(([, data]) => data)).toEqual(['ok', 'ok']);
+  });
+
+  it('does not lose the final text when the Shift draft and native commit differ', () => {
+    openPanel();
+    composition('compositionstart');
+    update('hello');
+    shiftToggle('keydown', true);
+    update('');
+    composition('compositionend');
+    insertText('Hello');
+    shiftToggle('keyup', false);
+    vi.advanceTimersByTime(200);
+    expect(write).toHaveBeenCalledExactlyOnceWith(session, 'Hello');
+  });
+
+  it('does not duplicate a Process commit when a navigation key follows immediately', () => {
+    openPanel();
+    shiftToggle('keydown', true);
+    insertText('check');
+    shiftToggle('keyup', false);
+    keydown('ArrowLeft', 37, false);
+    vi.advanceTimersByTime(200);
+    expect(write.mock.calls.map(([, data]) => data)).toEqual(['check', '\x1b[D']);
+  });
+
+  it('does not send a delayed DEL after a Process commit and Enter with prior text', () => {
+    openPanel();
+    shiftToggle('keydown', false);
+    insertText('first');
+    shiftToggle('keyup', false);
+    vi.advanceTimersByTime(30);
+    shiftToggle('keydown', true);
+    insertText('second');
+    shiftToggle('keyup', false);
+    keydown('Enter', 13, false);
+    vi.advanceTimersByTime(200);
+    expect(write.mock.calls.map(([, data]) => data)).toEqual(['first', 'second', '\r']);
+  });
+
+  it('leaves a non-Latin native insert and normal Process typing to xterm', () => {
+    openPanel();
+    shiftToggle('keydown', true);
+    insertText('中文');
+    shiftToggle('keyup', false);
+    vi.advanceTimersByTime(25);
+    keydown('Process', 229, false);
+    insertText('!');
+    vi.advanceTimersByTime(25);
+    expect(write.mock.calls.map(([, data]) => data)).toEqual(['中文', '!']);
+  });
+
+  it.each([true, false])('places an insertText-only commit before an immediate Enter (Process: %s)', process => {
+    openPanel();
+    shiftToggle('keydown', process);
+    insertText('check');
+    shiftToggle('keyup', false);
+    keydown('Enter', 13, false);
+    vi.advanceTimersByTime(200);
+    expect(write.mock.calls.map(([, data]) => data)).toEqual(['check', '\r']);
+  });
+
   it.each([true, false])('forwards Shift-committed Latin text once (cleared textarea: %s)', cleared => {
     openPanel();
     composition('compositionstart');

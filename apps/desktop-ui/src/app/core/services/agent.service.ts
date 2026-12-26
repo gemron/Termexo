@@ -382,7 +382,7 @@ export class AgentService {
     }
     const launch = await invoke<AgentLaunchSpec>('prepare_claude_launch', { request });
     // Hosts predating the additional modes can ignore an unfamiliar JSON field.
-    const choice = request.claudePermissionMode;
+    const choice = request.autoConfirm ? 'auto' : request.claudePermissionMode;
     if (choice && !((launch.baseCommand ?? launch.command) + ' ').includes(' --permission-mode ' + choice + ' ')) {
       throw new Error(this.i18n.t('launch.permissionUnsupported', { choice }));
     }

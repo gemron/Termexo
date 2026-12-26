@@ -3,6 +3,8 @@ import type { Terminal } from '@xterm/xterm';
 // The IME may consume the physical keydown. Only keep a canceled-looking
 // composition long enough to pair it with the release of that same key.
 const RELEASE_WINDOW_MS = 180;
+const LATIN_COMMIT = /^[a-zA-Z][a-zA-Z0-9]*$/;
+type CommitSource = 'input' | 'shift' | 'composition';
 
 function isShift(event: KeyboardEvent): boolean {
   if (event.ctrlKey || event.altKey || event.metaKey) return false;
@@ -31,25 +33,35 @@ export function installWindowsIme(
   let draft = '';
   let shift = false;
   let waitingForRelease = '';
-  let pendingCommit = '';
+  let shiftHeld = false;
+  let recoveredDraft = '';
+  let pendingCommit: { text: string; source: CommitSource } | undefined;
   let pending: number | undefined;
   const reset = () => {
     composing = false;
     draft = '';
     shift = false;
     waitingForRelease = '';
-    pendingCommit = '';
+    shiftHeld = false;
+    recoveredDraft = '';
+    pendingCommit = undefined;
     window.clearTimeout(pending);
     pending = undefined;
   };
   const flushCommit = () => {
-    const text = pendingCommit;
+    if (!pendingCommit) return;
+    const { text, source } = pendingCommit;
     reset();
-    if (text) terminal.input(text);
+    terminal.input(text);
+    if (source === 'shift') {
+      // Some IMEs report the very same commit once more as insertText after Shift-up.
+      recoveredDraft = text;
+      pending = window.setTimeout(reset, RELEASE_WINDOW_MS);
+    }
   };
-  const recover = (text: string) => {
+  const recover = (text: string, source: CommitSource) => {
     reset();
-    pendingCommit = text;
+    pendingCommit = { text, source };
     // xterm queues its read first. Its onData cancels this deferred fallback.
     pending = window.setTimeout(flushCommit, 0);
   };
@@ -59,6 +71,26 @@ export function installWindowsIme(
     // An empty read means the WebView already cleared it. Restore it before Enter.
     else if (pendingCommit) flushCommit();
   });
+  // xterm captures keydown and input on the textarea. Observe the parent first.
+  const host = textarea.parentElement ?? textarea;
+  const capture = { ...options, capture: true };
+  host.addEventListener('keydown', (event) => {
+    if (event.target !== textarea) return;
+    if (pendingCommit?.source === 'input') flushCommit();
+    if (recoveredDraft) reset();
+    shiftHeld = isShift(event);
+    // Outside composition xterm interprets 229 as a request to diff the textarea
+    // next tick. For an IME Shift toggle that can resend the commit, or send DEL
+    // after Enter clears the textarea. Let the native input event deliver it instead.
+    if (shiftHeld && !composing && event.keyCode === 229) event.stopPropagation();
+  }, capture);
+  host.addEventListener('input', (event) => {
+    if (event.target !== textarea || !recoveredDraft || !(event instanceof InputEvent)) return;
+    if (!event.isComposing && event.inputType === 'insertText' && event.data === recoveredDraft) {
+      event.stopPropagation();
+    }
+    reset();
+  }, capture);
   textarea.addEventListener('blur', reset, options);
   textarea.addEventListener(
     'compositionstart',
@@ -76,8 +108,15 @@ export function installWindowsIme(
     options,
   );
   const rememberInput = (event: Event) => {
-    if (!composing || !(event instanceof InputEvent)) return;
-    if (event.inputType === 'insertCompositionText' && event.data) draft = event.data;
+    if (!(event instanceof InputEvent)) return;
+    if (composing && event.inputType === 'insertCompositionText' && event.data) draft = event.data;
+    // Windows Sogou can commit Latin text without any composition events. While
+    // Shift is down xterm can ignore composed insertText. If xterm did send it,
+    // onData already cleared shiftHeld before this listener runs.
+    if (event.type === 'input' && shiftHeld && !composing && !event.isComposing &&
+        event.inputType === 'insertText' && event.data && LATIN_COMMIT.test(event.data)) {
+      recover(event.data, 'input');
+    }
   };
   textarea.addEventListener('beforeinput', rememberInput, options);
   textarea.addEventListener('input', rememberInput, options);
@@ -104,8 +143,9 @@ export function installWindowsIme(
     'keyup',
     (event) => {
       if (!isShift(event)) return;
+      shiftHeld = false;
       if (composing) shift = true;
-      else if (waitingForRelease) recover(waitingForRelease);
+      else if (waitingForRelease) recover(waitingForRelease, 'shift');
     },
     options,
   );
@@ -114,10 +154,12 @@ export function installWindowsIme(
     (event) => {
       if (!composing) return;
       const text = event.data || draft;
-      const committed = shift || !!event.data;
+      const viaShift = shift;
+      const expectInsert = shiftHeld && !text;
       reset();
-      if (!/^[a-zA-Z][a-zA-Z0-9]*$/.test(text)) return;
-      if (committed) recover(text);
+      shiftHeld = expectInsert;
+      if (!LATIN_COMMIT.test(text)) return;
+      if (viaShift || event.data) recover(text, viaShift ? 'shift' : 'composition');
       else {
         waitingForRelease = text;
         pending = window.setTimeout(reset, RELEASE_WINDOW_MS);

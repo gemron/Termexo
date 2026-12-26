@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { TerminalSession } from '../core/models/workspace.models';
+import { AgentPermissionsService } from '../core/services/agent-permissions.service';
 import { TerminalTabControlsComponent } from './terminal-tab-controls';
 
 function mount(overrides: Partial<TerminalSession> = {}) {
@@ -48,6 +49,34 @@ describe('Terminal session toolbar', () => {
     fixture.detectChanges();
     expect(button.getAttribute('aria-controls')).toBe('terminal-session-actions-second');
     expect(root.querySelector('#terminal-session-actions-second .menu-summary')?.textContent).toContain('Review');
+  });
+
+  it('shows last observed Auto information in the session menu, without account paths or raw PTY text', () => {
+    const { fixture, root, controls, update } = mount({ agentType: 'claude', accountProfileId: 'other', profileId: 'custom' });
+    fixture.componentRef.setInput('accountProfiles', [
+      { agentType: 'claude', id: 'other', name: 'Personal', configDir: 'private-directory' },
+    ]);
+    fixture.componentRef.setInput('modelProfiles', [
+      { id: 'custom', claudeBaseUrl: 'https://example.test/private-url' },
+    ]);
+    root.querySelector<HTMLButtonElement>('.more-actions')!.click();
+    fixture.detectChanges();
+    const menu = () => root.querySelector('[data-testid="claude-permission-details"]');
+    expect(menu()?.textContent).toContain('/status');
+    expect(menu()?.textContent).not.toContain('private-directory');
+    expect(menu()?.textContent).not.toContain('private-url');
+    expect(menu()?.textContent).toMatch(/Custom endpoint|自定义接口/);
+    const permissions = TestBed.inject(AgentPermissionsService);
+    permissions.observeOutput(controls.terminal(), 'Auto mode server: Disabled (no result came back) sensitive-content', 0);
+    fixture.detectChanges();
+    expect(menu()?.querySelector('dd.attention')).toBeTruthy();
+    expect(menu()?.textContent).not.toContain('sensitive-content');
+    expect(root.querySelector('.auto-confirm')).toBeNull();
+    update({ id: 'different', agentType: 'codex' });
+    expect(menu()).toBeNull();
+    update({ agentType: 'claude', command: 'claude attach abc' });
+    expect(menu()).toBeNull();
+    expect(root.querySelector('.auto-confirm')?.textContent).toBe('LIVE');
   });
 
   it('keeps read-only model labels and omits irrelevant controls for a shell', () => {

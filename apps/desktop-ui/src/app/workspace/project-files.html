@@ -19,7 +19,7 @@
   <div class="heading">
     <div class="tree-title" [title]="projectPath()">
       <app-icon name="folder-tree" [size]="15" class="heading-icon" />
-      <span>{{ 'files.title' | t }}</span>
+      <span>{{ dockTitle() || ('files.title' | t) }}</span>
     </div>
     @if (connected()) {
       @if (!query()) {

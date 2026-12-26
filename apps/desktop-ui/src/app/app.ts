@@ -299,6 +299,12 @@ const PHONE_LAYOUT_MAX_WIDTH = 640;
 const FILES_DOCK_MIN_WIDTH = 580;
 const FILES_PIN_KEY = 'termexo.projectFilesPinned';
 const FILES_RIGHT_KEY = 'termexo.projectFilesPinnedRight';
+const RIGHT_DOCK_TAB_KEY = 'termexo.rightDockTab';
+const RIGHT_DOCK_TABS = [
+  { id: 'files', icon: 'folder-tree', label: 'files.title' },
+  { id: 'status', icon: 'gauge', label: 'inspector.title' },
+] as const;
+type RightDockTab = (typeof RIGHT_DOCK_TABS)[number]['id'];
 const TAB_DRAG_EDGE_PX = 32;
 /** How often the repository is re-read while a view that shows it is open and unwatched. */
 const GIT_POLL_INTERVAL_MS = 3_000;
@@ -541,11 +547,18 @@ export class App {
   protected readonly canDockFilesRight = computed(() =>
     !this.phoneLayout() && this.workspaceWithInspectorWidth() >= FILES_DOCK_MIN_WIDTH,
   );
-  protected readonly filesDocked = computed(() =>
-    !this.paneWindow && this.filesPinned() && !this.filesHidden() && (this.filesRight() ? this.canDockFilesRight() : this.canDockFiles()) &&
-    !!this.workspaceTabScope() && !this.terminalFocusMode(),
+  private readonly filesDockAvailable = computed(() =>
+    !this.paneWindow && this.filesPinned() && !!this.workspaceTabScope() &&
+    !this.terminalFocusMode() && (this.filesRight() ? this.canDockFilesRight() : this.canDockFiles()),
   );
+  protected readonly filesDocked = computed(() => this.filesDockAvailable() && !this.filesHidden());
   protected readonly filesDockedRight = computed(() => this.filesDocked() && this.filesRight());
+  protected readonly rightTabs = RIGHT_DOCK_TABS;
+  protected readonly rightTab = signal<RightDockTab>(
+    RIGHT_DOCK_TABS.find(tab => tab.id === readStoredString(RIGHT_DOCK_TAB_KEY, 'files'))?.id ?? 'files',
+  );
+  protected readonly projectFilesVisible = computed(() => this.filesFloating() ||
+    (this.filesDocked() && (!this.filesRight() || this.rightTab() === 'files')));
   // Use the total width (including the inspector) so hiding it can't trigger an
   // immediate reopen loop. An explicit reveal still wins in the current split.
   private readonly tightSplit = computed(() => {
@@ -559,7 +572,7 @@ export class App {
     source: this.tightSplit, computation: (): boolean => false,
   });
   protected readonly inspectorVisible = computed(() => !this.paneWindow && this.inspectorOpen() &&
-    !this.filesDockedRight() && (!this.tightSplit() || this.revealTightInspector()));
+    !(this.filesDockAvailable() && this.filesRight()) && (!this.tightSplit() || this.revealTightInspector()));
   protected readonly filesFloating = linkedSignal({
     source: () => this.filesDocked() || this.terminalFocusMode() ? null : this.workspaceTabScope(),
     computation: () => false,
@@ -1619,7 +1632,8 @@ export class App {
     // current while agents are producing events. The non-forced refresh preserves the backend's
     // provider-specific cache windows; the refresh buttons remain the explicit way to bypass caches.
     effect((onCleanup) => {
-      if (!this.inspectorOpen() && !this.floatingWidget.enabled()) return;
+      const showingStatus = this.filesDockedRight() ? this.rightTab() === 'status' : this.inspectorVisible();
+      if (!showingStatus && !this.floatingWidget.enabled()) return;
       untracked(() => void this.refreshProviderQuotas());
       const timer = window.setInterval(() => {
         const activityCutoff = Date.now() - QUOTA_RECENT_ACTIVITY_WINDOW_MS;
@@ -1797,16 +1811,42 @@ export class App {
     await this.preview.browse(workspace.id);
   }
 
+  protected selectRightTab(tab: RightDockTab): void {
+    this.rightTab.set(tab);
+    this.storePreference(RIGHT_DOCK_TAB_KEY, tab);
+  }
+
+  protected navigateRightTabs(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+    const tabs = this.rightTabs;
+    const index = tabs.findIndex(tab => tab.id === this.rightTab());
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+      case 'ArrowRight': next = (index + 1) % tabs.length; break;
+      case 'Home': next = 0; break;
+      case 'End': next = tabs.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const id = tabs[next].id;
+    this.selectRightTab(id);
+    (event.currentTarget as HTMLElement).querySelector<HTMLElement>(`#right-tab-${id}`)
+      ?.focus({ preventScroll: true });
+  }
+
   protected showProjectFiles(): void {
     this.closeTabRecents(false);
     this.agentMenuOpen.set(false);
     if (this.phoneLayout()) this.closeOverlayPanels();
     this.filesHidden.set(false);
+    if (this.filesDockedRight()) this.selectRightTab('files');
     if (!this.filesDocked()) this.filesFloating.set(true);
   }
 
   protected toggleProjectFiles(): void {
-    if (this.filesDocked()) this.filesHidden.set(true);
+    if (this.filesDocked() && this.projectFilesVisible()) this.filesHidden.set(true);
     else if (this.filesFloating()) this.filesFloating.set(false);
     else this.showProjectFiles();
   }
@@ -1815,6 +1855,7 @@ export class App {
     if (pinned && !(right ? this.canDockFilesRight() : this.canDockFiles())) return;
     this.filesHidden.set(false);
     this.filesRight.set(pinned && right);
+    if (pinned && right) this.selectRightTab('files');
     this.storePreference(FILES_RIGHT_KEY, pinned && right);
     this.filesPinned.set(pinned);
     this.storePreference(FILES_PIN_KEY, pinned);
@@ -4226,12 +4267,11 @@ export class App {
   }
 
   protected toggleInspector(): void {
-    if (this.filesDockedRight()) {
-      this.filesHidden.set(true);
-      if (this.inspectorOpen()) {
-        this.revealTightInspector.set(true);
-        return;
-      }
+    // The combined dock can be collapsed without changing the standalone inspector preference.
+    if (this.filesDockAvailable() && this.filesRight()) {
+      this.filesHidden.set(this.filesDockedRight() && this.rightTab() === 'status');
+      this.selectRightTab('status');
+      return;
     }
     if (this.tightSplit()) {
       if (this.inspectorOpen()) {
@@ -4265,10 +4305,11 @@ export class App {
     }
     event.preventDefault();
     this.resizeStartX = event.clientX;
+    const handle = event.currentTarget as HTMLElement | null;
+    const dockWidth = this.filesDockedRight() && handle?.parentElement?.getBoundingClientRect().width;
     this.resizeStartWidth = target === 'workspace'
       ? this.workspaceSidebarWidth()
-      : this.inspectorWidth();
-    const handle = event.currentTarget as HTMLElement | null;
+      : dockWidth || this.inspectorWidth();
     handle?.setPointerCapture?.(event.pointerId);
     this.resizingSidebar.set(target);
   }

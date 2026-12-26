@@ -61,6 +61,16 @@ describe('AgentService CLI detection', () => {
     await expect(service.prepareLaunch(request)).resolves.toMatchObject({ command: 'claude --permission-mode acceptEdits' });
   });
 
+  it('rejects a missing Auto flag, but leaves permission selection to Claude by default', async () => {
+    const request = { terminalId: 'tab', autoConfirm: true };
+    invoke.mockResolvedValueOnce({ command: 'claude --permission-mode acceptEdits', executablePath: 'claude' });
+    await expect(service.prepareLaunch(request)).rejects.toThrow(/auto/);
+    invoke.mockResolvedValueOnce({ command: 'claude --permission-mode auto', executablePath: 'claude' });
+    await expect(service.prepareLaunch(request)).resolves.toMatchObject({ command: 'claude --permission-mode auto' });
+    invoke.mockResolvedValueOnce({ command: 'claude', executablePath: 'claude' });
+    await expect(service.prepareLaunch({ terminalId: 'tab' })).resolves.toMatchObject({ command: 'claude' });
+  });
+
   it('loads tool data without duplicating the primary event loop in secondary windows', async () => {
     invoke.mockImplementation(async (command) => command.startsWith('detect_')
       ? installed(command.replace('detect_', '') as ManagedAgentType)

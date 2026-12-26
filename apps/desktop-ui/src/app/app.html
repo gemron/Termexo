@@ -404,16 +404,16 @@
             type="button"
             class="add-tab files-button"
             data-testid="project-files-toggle"
-            [class.active]="filesDocked() || filesFloating()"
+            [class.active]="projectFilesVisible()"
             [attr.aria-label]="'files.title' | t"
             [title]="'files.title' | t"
-            [attr.aria-expanded]="filesDocked() || filesFloating()"
+            [attr.aria-expanded]="projectFilesVisible()"
             [attr.aria-haspopup]="filesDocked() ? null : 'dialog'"
-            [attr.aria-controls]="filesDocked() || filesFloating() ? 'project-files' : null"
+            [attr.aria-controls]="projectFilesVisible() ? 'project-files' : null"
             (click)="toggleProjectFiles()"
             (keydown.arrowdown)="$event.preventDefault(); showProjectFiles()"
           >
-            <app-icon [name]="filesDocked() || filesFloating() ? 'tree-folder-open' : 'folder'" [size]="15" />
+            <app-icon [name]="projectFilesVisible() ? 'tree-folder-open' : 'folder'" [size]="15" />
           </button>
         }
         <div #newTabAnchor class="menu-anchor">
@@ -565,7 +565,7 @@
         (gridDimensionChange)="adjustGridDimension($event.axis, $event.delta)"
         (gridSwapRequested)="swapGridDimensions()"
       />
-      @if (!inspectorVisible() && hasVisibleTerminal() && !terminalFocusMode()) {
+      @if (!inspectorVisible() && !filesDockedRight() && hasVisibleTerminal() && !terminalFocusMode()) {
         <button
           type="button"
           class="rail-reveal inspector-reveal"
@@ -780,22 +780,56 @@
   <section #workspaceMain class="workspace-main" [class.files-docked]="filesDocked()" [class.files-right]="filesDockedRight()">
     @let anchor = filesButton()?.nativeElement;
     @if (currentWorkspace && anchor) {
-      <app-project-files
-        [workspaceId]="currentWorkspace.id"
-        [projectPath]="currentWorkspace.projectPath"
-        [target]="fileTarget()"
-        (insertRequested)="insertFileReference($event)"
-        [anchor]="anchor"
-        [floating]="filesFloating()"
-        [docked]="filesDocked()"
-        [canDock]="canDockFiles()"
-        [canDockRight]="canDockFilesRight()"
-        [dockedRight]="filesDockedRight()"
-        (pinChanged)="pinProjectFiles($event)"
-        (pinRightRequested)="pinProjectFiles(true, true)"
-        (dismissed)="filesFloating.set(false)"
-        (closed)="toggleProjectFiles()"
-      />
+      <div class="project-dock" [class.tabbed]="filesDockedRight()">
+        @if (filesDockedRight()) {
+          <div
+            class="sidebar-resizer"
+            role="separator"
+            [attr.aria-label]="'files.resizeDock' | t"
+            aria-orientation="vertical"
+            (pointerdown)="startSidebarResize('inspector', $event)"
+          ></div>
+          <div class="right-tabs" role="tablist" [attr.aria-label]="'files.rightDock' | t"
+            (keydown)="navigateRightTabs($event)">
+            @for (tab of rightTabs; track tab.id) {
+              <button type="button" role="tab" [id]="'right-tab-' + tab.id"
+                [attr.aria-controls]="'right-panel-' + tab.id" [attr.aria-selected]="rightTab() === tab.id"
+                [tabIndex]="rightTab() === tab.id ? 0 : -1" [title]="tab.label | t"
+                (click)="selectRightTab(tab.id)">
+                <app-icon [name]="tab.icon" [size]="14" />
+                <span>{{ tab.label | t }}</span>
+              </button>
+            }
+          </div>
+        }
+        <app-project-files
+          [attr.id]="filesDockedRight() ? 'right-panel-files' : null"
+          [attr.role]="filesDockedRight() ? 'tabpanel' : null"
+          [attr.aria-labelledby]="filesDockedRight() ? 'right-tab-files' : null"
+          [hidden]="filesDockedRight() && rightTab() !== 'files'"
+          [dockTitle]="filesDockedRight() ? currentWorkspace.name : ''"
+          [workspaceId]="currentWorkspace.id"
+          [projectPath]="currentWorkspace.projectPath"
+          [target]="fileTarget()"
+          (insertRequested)="insertFileReference($event)"
+          [anchor]="anchor"
+          [floating]="filesFloating()"
+          [docked]="filesDocked()"
+          [canDock]="canDockFiles()"
+          [canDockRight]="canDockFilesRight()"
+          [dockedRight]="filesDockedRight()"
+          (pinChanged)="pinProjectFiles($event)"
+          (pinRightRequested)="pinProjectFiles(true, true)"
+          (dismissed)="filesFloating.set(false)"
+          (closed)="toggleProjectFiles()"
+        />
+        @if (filesDockedRight()) {
+          <div id="right-panel-status" role="tabpanel" aria-labelledby="right-tab-status"
+            [hidden]="rightTab() !== 'status'">
+            <ng-container *ngTemplateOutlet="inspectorContent" />
+          </div>
+        }
+      </div>
     }
 
     @if (attentionBanner(); as banner) {
@@ -845,6 +879,7 @@
         [menuOpen]="terminalMenuId() === terminal.id"
         (menuOpenChange)="setTerminalMenu(terminal.id, $event)"
         [accountProfiles]="agents.accountProfiles()"
+        [modelProfiles]="agents.modelProfiles()"
         [layoutAction]="paneLayoutAction()"
         [focusMode]="terminalFocusMode()"
         (completionConfirmed)="confirmTerminalCompletion($event)"
@@ -1331,19 +1366,11 @@
     </footer>
   </section>
 
-  @if (inspectorVisible() && hasVisibleTerminal()) {
-    @if (!phoneLayout()) {
-      <div
-        class="sidebar-resizer inspector-resizer"
-        role="separator"
-        [attr.aria-label]="'inspector.resize' | t"
-        aria-orientation="vertical"
-        (pointerdown)="startSidebarResize('inspector', $event)"
-      ></div>
-    }
+  <ng-template #inspectorContent>
     @defer (on immediate) {
       <app-inspector-panel
         id="agent-inspector"
+        [tabbed]="filesDockedRight()"
         [workspace]="state.activeWorkspace()"
         [activeTerminal]="state.activeTerminal()"
         [events]="agents.events()"
@@ -1366,6 +1393,18 @@
         </ng-container>
       </app-inspector-panel>
     }
+  </ng-template>
+  @if (inspectorVisible() && hasVisibleTerminal()) {
+    @if (!phoneLayout()) {
+      <div
+        class="sidebar-resizer inspector-resizer"
+        role="separator"
+        [attr.aria-label]="'inspector.resize' | t"
+        aria-orientation="vertical"
+        (pointerdown)="startSidebarResize('inspector', $event)"
+      ></div>
+    }
+    <ng-container *ngTemplateOutlet="inspectorContent" />
   }
 </main>
 

@@ -120,7 +120,35 @@
         <i class="status-dot" aria-hidden="true"></i>{{ statusLabel }}
       </span>
     </div>
-    @if (permission(); as permissionInfo) {
+    @if (claudeDetails(); as details) {
+      <div class="permission-details" data-testid="claude-permission-details">
+        <dl>
+          <dt>{{ 'terminal.savedPermission' | t }}</dt>
+          <dd>{{ details.requested || ('launch.permissionDefault' | t) }}</dd>
+          <dt>{{ 'terminal.reportedPermission' | t }}</dt>
+          <dd>{{ details.mode || ('terminal.modeUnknown' | t) }}</dd>
+          <dt>Auto mode server</dt>
+          <dd [class.attention]="details.server === 'noResult'">
+            {{ ('terminal.server.' + (details.server ?? 'unknown')) | t }}
+          </dd>
+          @if (details.account || details.model) {
+            <dt>{{ 'terminal.configSource' | t }}</dt>
+            <dd>
+              @if (details.account) { {{ details.account | t }} }
+              @if (details.account && details.model) { · }
+              @if (details.model) { {{ details.model | t }} }
+            </dd>
+          }
+        </dl>
+        @if (details.unavailable) {
+          <p class="attention">{{ 'terminal.autoUnavailable' | t }}</p>
+        } @else if (details.requested && details.mode && details.mode !== details.requested) {
+          <p class="attention">{{ 'terminal.permissionMismatch' | t: { requested: details.requested } }}</p>
+        } @else {
+          <p>{{ ('terminal.serverHelp.' + (details.server ?? 'unknown')) | t }}</p>
+        }
+      </div>
+    } @else if (permission(); as permissionInfo) {
       <p class="menu-auto">{{ permissionInfo.title }}</p>
     }
     @if (accountName(); as account) {

@@ -50,6 +50,74 @@ describe('Agent permission reports', () => {
     expect(session.autoConfirm).toBe(true);
   });
 
+  it('recognizes the configured Auto mode even when Termexo passed no permission option', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    const local = { ...session, autoConfirm: undefined };
+    service.observeOutput(local, "Auto mode can't check actions in this session", 0);
+    expect(service.status(local)?.badge).toBe('AUTO!');
+    expect(service.claudeDetails(local)).toMatchObject({ unavailable: true, requested: undefined });
+    service.observeOutput(local, 'Auto mode server: Enabled', 0);
+    expect(service.status(local)?.badge).toBe('AUTO!');
+    service.observe([event('acceptEdits')]);
+    expect(service.status(local)?.badge).toBe('EDIT');
+    expect(service.claudeDetails(local)?.server).toBeUndefined();
+    service.observeOutput(local, "Auto mode can't check actions in this session", 0);
+    expect(service.status(local)?.badge).toBe('EDIT');
+  });
+
+  it('separates /status server information from the permission reported by the hook', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    const local = { ...session, autoConfirm: false };
+    const row = 'Auto mode server:           Disabled (no result came back)';
+    for (let i = 0; i <= row.length; i++) {
+      const tab = { ...local, id: String(i) };
+      const prefix = service.observeOutput(tab, row.slice(0, i), 0);
+      service.observeOutput(tab, row.slice(i), prefix);
+      expect(service.claudeDetails(tab)?.server).toBe('noResult');
+      expect(service.status(tab)).toBeNull();
+    }
+    expect(service.claudeDetails(local)?.server).toBeUndefined();
+    service.observeOutput(local, '\x1b[2KAuto mode server:\x1b[9CEnabled\x1b[0m', 0);
+    expect(service.claudeDetails(local)?.server).toBe('enabled');
+    expect(service.status(local)).toBeNull();
+    service.observe([event('auto')]);
+    expect(service.claudeDetails(local)).toMatchObject({ mode: 'auto', server: 'enabled' });
+    service.observeOutput(local, row + '\nAuto mode server: Disabled', 0);
+    expect(service.claudeDetails(local)?.server).toBe('disabled');
+    expect(service.status(local)?.badge).toBe('AUTO');
+    service.observe([event('acceptEdits', 4, 2)]);
+    expect(service.claudeDetails(local)?.server).toBeUndefined();
+    expect(service.claudeDetails(local)?.mode).toBe('acceptEdits');
+  });
+
+  it('handles a colored /status row split inside CSI sequences and does not retain other text', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    const row = 'Auto \x1b[2mmode\x1b[0m server:\x1b[12C\x1b[38;2;188;144;90mDisabled\x1b[0m (no result came back)';
+    for (let i = 1; i < row.length; i++) {
+      const tab = { ...session, id: String(i) };
+      const prefix = service.observeOutput(tab, 'sensitive-content ' + row.slice(0, i), 0);
+      expect(JSON.stringify(prefix)).not.toContain('sensitive-content');
+      service.observeOutput(tab, row.slice(i), prefix);
+      expect(service.claudeDetails(tab)?.server, 'split at ' + i).toBe('noResult');
+    }
+  });
+
+  it('isolates revisions and ignores incidental text, logins, attached sessions and other agents', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    service.observeOutput(session, 'Server: Enabled. Auto mode enabled. No result came back.', 0);
+    expect(service.claudeDetails(session)?.server).toBeUndefined();
+    service.observe([event('auto', 5, 8)]);
+    service.observeOutput(session, "Auto mode can't check actions in this session", 0);
+    const current = { ...session, runtimeRevision: 5 };
+    expect(service.status(current)?.badge).toBe('AUTO');
+    service.observeOutput(current, 'Auto mode server: Disabled (no result came back)', 0);
+    expect(service.claudeDetails(current)?.server).toBe('noResult');
+    expect(service.claudeDetails({ ...session, runtimeRevision: 6 })?.server).toBeUndefined();
+    expect(service.claudeDetails({ ...session, accountLogin: true })).toBeNull();
+    expect(service.claudeDetails({ ...session, command: 'claude attach abc' })).toBeNull();
+    expect(service.claudeDetails({ ...session, agentType: 'codex' })).toBeNull();
+  });
+
   it('describes only valid agent flags and never offers a fake Pi or Amp switch', () => {
     const service = TestBed.inject(AgentPermissionsService);
     for (const [agentType, flag] of [
