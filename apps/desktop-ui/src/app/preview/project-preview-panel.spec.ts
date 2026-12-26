@@ -29,6 +29,8 @@ describe('read-only project preview and code references', () => {
     root: () => 'D:/代码 project',
     close: vi.fn(),
     browse: vi.fn(),
+    listPathOptions: vi.fn(),
+    openUserPath: vi.fn(),
     openFile: vi.fn(),
     openUrl: vi.fn(),
     external: vi.fn(),
@@ -49,6 +51,8 @@ describe('read-only project preview and code references', () => {
     preview.loading.set(false);
     preview.listing.set(false);
     preview.browse.mockReset();
+    preview.listPathOptions.mockReset();
+    preview.openUserPath.mockReset();
     preview.openFile.mockReset();
     preview.openUrl.mockReset();
     vi.stubGlobal('navigator', {
@@ -144,18 +148,58 @@ describe('read-only project preview and code references', () => {
     }
   });
 
+  it('distinguishes local files outside the project and never tries to reveal them in the tree', () => {
+    const external = { ...preview.file(), path: 'C:/user/CLAUDE.md', outsideProject: true };
+    preview.file.set(external);
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="preview-outside"]')).not.toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="preview-reveal-in-tree"]'),
+    ).toBeNull();
+    expect(fixture.nativeElement.querySelector('textarea').readOnly).toBe(true);
+  });
+
   it('reveals the current file without reopening it or leaving two directory panes open', () => {
     preview.directory.set({ path: 'D:/代码 project/src', entries: [], truncated: false });
     const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
     const reveal = vi.fn();
     fixture.componentInstance.revealRequested.subscribe(reveal);
     fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.file-browser')).toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="preview-file-browser-toggle"]'),
+    ).toBeNull();
     fixture.nativeElement.querySelector('[data-testid="preview-reveal-in-tree"]').click();
     fixture.detectChanges();
     expect(reveal).toHaveBeenCalledOnce();
     expect(fixture.nativeElement.querySelector('.file-browser')).toBeNull();
     expect(fixture.nativeElement.querySelector('textarea').value).toBe(content);
     expect(preview.openFile).not.toHaveBeenCalled();
+  });
+
+  it('opens a sibling in a fresh preview without changing the source tab', async () => {
+    const sibling = 'D:/代码 project/src/说明.md';
+    preview.listPathOptions.mockResolvedValueOnce({
+      entries: [{ name: '说明.md', path: sibling, directory: false }],
+      path: 'D:/代码 project/src',
+    });
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    fixture.detectChanges();
+    const panel = fixture.nativeElement as HTMLElement;
+    const source = panel.querySelector('textarea')!;
+    source.setSelectionRange(2, 6);
+    panel.querySelector<HTMLButtonElement>('.filename')!.click();
+    await fixture.whenStable();
+    expect(preview.listPathOptions).toHaveBeenCalledWith('w', 'D:/代码 project/src');
+    panel.querySelector<HTMLButtonElement>('.path-option')!.click();
+    await fixture.whenStable();
+    expect(preview.openUserPath).toHaveBeenCalledWith('w', sibling);
+    expect(preview.openFile).not.toHaveBeenCalled();
+    expect(preview.file().path).toBe(path);
+    expect(source.selectionStart).toBe(2);
+    expect(source.selectionEnd).toBe(6);
+    expect(panel.querySelector('.path-picker')).toBeNull();
   });
 
   it('quotes the first empty line at its real location without a selection', async () => {
@@ -207,7 +251,7 @@ describe('read-only project preview and code references', () => {
     expect(fixture.nativeElement.textContent.match(/文件不存在。/g)?.length).toBe(1);
   });
 
-  it('keeps files available after opening and reopens the same directory after collapsing', async () => {
+  it('keeps the directory available in a detached preview with no shared project tree', async () => {
     const directory = 'D:/project/src';
     const first = `${directory}/first.ts`;
     const second = `${directory}/second.ts`;
@@ -223,7 +267,11 @@ describe('read-only project preview and code references', () => {
       preview.file.set({ path: nextPath, content: nextPath, kind: 'text', mime: 'text/plain' });
     });
     const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    fixture.componentRef.setInput('projectTreeAvailable', false);
     fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="preview-reveal-in-tree"]'),
+    ).toBeNull();
     await fixture.whenStable();
     const entries = () =>
       [...fixture.nativeElement.querySelectorAll('.file-entry')] as HTMLButtonElement[];
@@ -330,6 +378,7 @@ describe('read-only project preview and code references', () => {
       truncated: false,
     });
     const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    fixture.componentRef.setInput('projectTreeAvailable', false);
     fixture.detectChanges();
     const input = fixture.nativeElement.querySelector(
       '[aria-label="筛选当前目录文件"]',

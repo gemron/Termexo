@@ -2,6 +2,7 @@ import { computed, effect, inject, Injectable, signal, untracked } from '@angula
 
 import { createId } from '../models/identifiers';
 import { isDevelopmentAddress, previewWebAddress } from '../models/preview-address';
+import { relativeFilePath } from '../../preview/preview-navigation';
 import { AppStateService } from './app-state.service';
 import { invoke } from './backend-bridge';
 import { hasBackend, runtimeMode } from './tauri-runtime';
@@ -13,11 +14,13 @@ export interface ProjectEntry {
 }
 export interface ProjectDirectory {
   path: string;
+  outsideProject?: boolean;
   entries: ProjectEntry[];
   truncated: boolean;
 }
 export interface ProjectPreview {
   path: string;
+  outsideProject?: boolean;
   kind: 'text' | 'markdown' | 'image' | 'pdf' | 'unsupported';
   mime: string;
   content: string;
@@ -34,8 +37,32 @@ interface PreviewPathContinuation {
   column?: number;
 }
 
+type PreviewAccess = 'project' | 'user';
+
+// Keep the capability on each individual request. MCP can reuse a tab the user opened.
+function localRequest(access: PreviewAccess, root: string, path?: string): boolean {
+  if (access !== 'user' || runtimeMode() !== 'desktop' || !path) return false;
+  if (/^~[\\/]/.test(path)) return true;
+  if (!/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(path)) return false;
+  // Keep normal project links on the original API, including its guard against escaping symlinks.
+  return relativeFilePath(path, root) === path || /[\\/]\.\.(?:[\\/]|$)/.test(path);
+}
+
+async function readDirectory(
+  workspaceId: string,
+  root: string,
+  path: string | undefined,
+  access: PreviewAccess,
+): Promise<ProjectDirectory> {
+  if (!hasBackend()) throw new Error('项目文件读取需要连接桌面应用；浏览器预览可查看网页。');
+  const command = localRequest(access, root, path)
+    ? 'list_local_preview_directory'
+    : 'list_project_directory';
+  return invoke<ProjectDirectory>(command, { workspaceId, path });
+}
+
 function resolvePreviewPath(path: string, workingDirectory?: string): string {
-  return workingDirectory && !/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(path)
+  return workingDirectory && !/^(?:[a-z]:[\\/]|~[\\/]|\\\\|\/)/i.test(path)
     ? `${workingDirectory.replace(/[\\/]$/, '')}/${path}`
     : path;
 }
@@ -78,7 +105,9 @@ export class ProjectPreviewSession {
   private directoryGeneration = 0;
 
   readonly title = computed(() => {
-    const path = this.file()?.path;
+    const path =
+      this.file()?.path ||
+      (this.directory()?.outsideProject && !this.url() ? this.directory()?.path : '');
     if (path) return path.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) || this.label;
     if (this.url()) return new URL(this.url()).host;
     return this.label;
@@ -112,8 +141,12 @@ export class ProjectPreviewSession {
     ++this.directoryGeneration;
   }
 
-  async browse(workspaceId: string, path?: string): Promise<void> {
-    this.root(workspaceId);
+  async browse(
+    workspaceId: string,
+    path?: string,
+    access: PreviewAccess = 'project',
+  ): Promise<void> {
+    const root = this.root(workspaceId);
     ++this.generation;
     this.loading.set(false);
     this.failedPath.set('');
@@ -128,11 +161,7 @@ export class ProjectPreviewSession {
     this.listing.set(true);
     this.error.set('');
     try {
-      if (!hasBackend()) throw new Error('项目文件读取需要连接桌面应用；浏览器预览可查看网页。');
-      const directory = await invoke<ProjectDirectory>('list_project_directory', {
-        workspaceId,
-        path,
-      });
+      const directory = await readDirectory(workspaceId, root, path, access);
       if (generation === this.directoryGeneration) this.directory.set(directory);
     } catch (error) {
       if (generation === this.directoryGeneration)
@@ -149,12 +178,15 @@ export class ProjectPreviewSession {
     line = 1,
     column = 1,
     continuation?: PreviewPathContinuation,
+    access: PreviewAccess = 'project',
   ): Promise<void> {
-    this.root(workspaceId);
+    const root = this.root(workspaceId);
     const generation = ++this.generation;
+    // A delayed listing must not repopulate the sidebar after switching to another file.
+    ++this.directoryGeneration;
+    this.listing.set(false);
     if (this.workspaceId() !== workspaceId) {
       this.directory.set(null);
-      ++this.directoryGeneration;
     }
     this.workspaceId.set(workspaceId);
     this.loading.set(true);
@@ -162,13 +194,14 @@ export class ProjectPreviewSession {
     this.url.set('');
     this.file.set(null);
     const resolved = resolvePreviewPath(path, workingDirectory);
+    const local = localRequest(access, root, resolved);
     this.failedPath.set(resolved);
     this.location.set({ line: Math.max(1, line), column: Math.max(1, column) });
     try {
       if (!hasBackend()) throw new Error('项目文件读取需要连接桌面应用。');
       const file = await invoke<
         Omit<ProjectPreview, 'kind'> & { kind: ProjectPreview['kind'] | 'directory'; usedContinuation?: boolean }
-      >('read_project_preview', {
+      >(local ? 'read_local_preview' : 'read_project_preview', {
         workspaceId,
         path: resolved,
         ...(continuation && { continuedPath: resolvePreviewPath(continuation.path, workingDirectory) }),
@@ -178,8 +211,11 @@ export class ProjectPreviewSession {
         this.location.set({ line: continuation.line ?? 1, column: continuation.column ?? 1 });
       }
       if (file.kind === 'directory') {
-        await this.browse(workspaceId, file.path);
+        await this.browse(workspaceId, file.path, access);
         return;
+      }
+      if (!!this.directory()?.outsideProject !== !!file.outsideProject) {
+        this.directory.set(null);
       }
       this.file.set(file as ProjectPreview);
       this.failedPath.set('');
@@ -321,9 +357,43 @@ export class ProjectPreviewService {
     return tab;
   }
 
-  async browse(workspaceId: string, path?: string): Promise<ProjectPreviewSession> {
+  async browse(
+    workspaceId: string,
+    path?: string,
+    access: PreviewAccess = 'project',
+  ): Promise<ProjectPreviewSession> {
     const tab = this.createTab(workspaceId);
-    await tab.browse(workspaceId, path);
+    await tab.browse(workspaceId, path, access);
+    return tab;
+  }
+
+  /** A breadcrumb menu must not navigate the active tab or change its loading/error state. */
+  async listPathOptions(workspaceId: string, path: string): Promise<ProjectDirectory> {
+    return readDirectory(workspaceId, this.root(workspaceId), path, 'user');
+  }
+
+  /** Explicit file opens in the desktop UI. Tree and MCP requests always use the project API. */
+  async openUserPath(
+    workspaceId: string,
+    path: string,
+    options: {
+      tab?: ProjectPreviewSession;
+      workingDirectory?: string;
+      line?: number;
+      column?: number;
+      continuation?: PreviewPathContinuation;
+    } = {},
+  ): Promise<ProjectPreviewSession> {
+    const tab = options.tab ?? this.createTab(workspaceId);
+    await tab.openFile(
+      workspaceId,
+      path,
+      options.workingDirectory,
+      options.line,
+      options.column,
+      options.continuation,
+      'user',
+    );
     return tab;
   }
 

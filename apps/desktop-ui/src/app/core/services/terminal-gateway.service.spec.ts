@@ -255,6 +255,37 @@ describe('TerminalGatewayService attachment', () => {
       }));
     });
 
+    it('keeps a remote reader on incremental updates and fetches history only for a replacement', async () => {
+      const grid = { cols: 100, rows: 25 };
+      const read = vi
+        .fn()
+        .mockResolvedValueOnce({ ...frame, grid })
+        .mockResolvedValueOnce({ ...frame, grid, delta: true, data: 'suffix', sequence: 9 })
+        .mockResolvedValueOnce({ ...frame, grid, historyRows: 50, sequence: 10 })
+        .mockResolvedValueOnce({
+          ...frame,
+          grid,
+          historyRows: 51,
+          data: 'history + screen',
+          sequence: 11,
+        });
+      commandHandler = read;
+      await service.connect('terminal-1', 3, write, state, {
+        grid: () => grid,
+        prepareSnapshot: vi.fn(),
+        refresh: vi.fn(),
+        readingHistory: () => true,
+      });
+      await service.replayInitial('terminal-1');
+      await service.replayAll();
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(write).toHaveBeenLastCalledWith('suffix', true);
+      await service.replayAll();
+      expect(read.mock.calls[3][1].request).toEqual({ kind: 'screen', includeScrollback: true });
+      expect(write).toHaveBeenCalledTimes(3);
+      expect(write).toHaveBeenLastCalledWith(reset + 'history + screen', true);
+    });
+
     it('retains a matching delta but replaces even an empty delta at the wrong grid', async () => {
       const grid = { cols: 120, rows: 24 };
       let local = grid;

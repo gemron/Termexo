@@ -118,6 +118,20 @@ describe('detectTerminalLinks', () => {
     expect(link.text).toBe('D:\\devlop\\Termexo\\src\\main.rs');
   });
 
+  it('preserves home, Unix and Windows paths from Agent replies without claiming slash commands', () => {
+    const links = detectTerminalLinks(
+      'C:\\Users\\Demo\\.claude\\CLAUDE.md /Users/Zoë/.claude/settings.json:4:2 ~/.claude/rules/ "/home/小林/my files" /status',
+    );
+    expect(links.map((link) => link.text)).toEqual([
+      'C:\\Users\\Demo\\.claude\\CLAUDE.md',
+      '/Users/Zoë/.claude/settings.json',
+      '~/.claude/rules',
+      '/home/小林/my files',
+    ]);
+    expect(links[1]).toMatchObject({ line: 4, column: 2 });
+    expect(detectTerminalLinks('/status /config /help `/status` "/permissions"')).toEqual([]);
+  });
+
   it('takes a quoted path whole, which is the only way one may hold spaces', () => {
     const [link] = detectTerminalLinks('opening "C:\\Program Files\\app\\readme.md" now');
 

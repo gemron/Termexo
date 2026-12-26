@@ -391,6 +391,8 @@ pub fn run() {
             commands::preview::list_project_directory,
             commands::preview::search_project_files,
             commands::preview::read_project_preview,
+            commands::preview::read_local_preview,
+            commands::preview::list_local_preview_directory,
             commands::remote::read_development_preview,
             commands::storage::read_storage_overview,
             commands::storage::relocate_application_data,

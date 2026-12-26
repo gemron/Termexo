@@ -86,6 +86,7 @@
     <app-workspace-onboarding
       [workspace]="workspace()"
       (launchRequested)="launchRequested.emit($event)"
+      (shellDirectoryRequested)="shellDirectoryRequested.emit()"
       (installRequested)="installRequested.emit($event)"
     />
   }

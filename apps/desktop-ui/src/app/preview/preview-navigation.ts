@@ -41,7 +41,25 @@ export function relativePreviewPath(path: string, root: string): string {
   return relative === '.' ? '项目根目录' : relative;
 }
 
-export function previewBreadcrumbs(path: string, root: string): { name: string; path: string }[] {
+export function previewParentPath(path: string): string {
+  if (/^(?:[a-z]:)?[\\/]$/i.test(path)) return path;
+  return path.replace(/[\\/]+$/, '').replace(/([\\/])[^\\/]+$/, '$1');
+}
+
+export function previewBreadcrumbs(
+  path: string,
+  root: string,
+  outsideProject = false,
+): { name: string; path: string }[] {
+  if (outsideProject) {
+    const absolute = path.replaceAll('\\', '/');
+    const drive = absolute.match(/^(?:[a-z]:)?\//i)?.[0] ?? '/';
+    const items = [{ name: drive, path: drive }];
+    for (const name of absolute.slice(drive.length).split('/').filter(Boolean)) {
+      items.push({ name, path: items.at(-1)!.path.replace(/\/$/, '') + '/' + name });
+    }
+    return items;
+  }
   const result = [{ name: '项目根目录', path: root }];
   const relative = relativePreviewPath(path, root);
   if (relative === '项目根目录' || relative === path) return result;

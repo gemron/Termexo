@@ -27,6 +27,7 @@ pub struct ProjectEntry {
 #[serde(rename_all = "camelCase")]
 pub struct ProjectDirectory {
     path: String,
+    outside_project: bool,
     entries: Vec<ProjectEntry>,
     truncated: bool,
 }
@@ -35,6 +36,7 @@ pub struct ProjectDirectory {
 #[serde(rename_all = "camelCase")]
 pub struct ProjectPreview {
     path: String,
+    outside_project: bool,
     kind: &'static str,
     mime: &'static str,
     content: String,
@@ -66,8 +68,7 @@ fn project_root(database: &WorkspaceDatabase, workspace_id: &str) -> Result<Path
     Ok(root)
 }
 
-/// Canonical paths reject traversal and links leading outside this project. This module never writes.
-fn project_path(
+fn resolve_preview_path(
     root: &Path,
     path: &str,
     continued_path: Option<&str>,
@@ -80,10 +81,93 @@ fn project_path(
         (resolved, _) => (resolved, false),
     };
     let resolved = resolved.map_err(|_| "文件或目录不存在，或无法读取。")?;
+    Ok((resolved, used_continuation))
+}
+
+/// The project API is also called by remote clients and MCP. Never accept a scope flag over IPC.
+fn project_path(
+    root: &Path,
+    path: &str,
+    continued_path: Option<&str>,
+) -> Result<(PathBuf, bool), String> {
+    let (resolved, used_continuation) = resolve_preview_path(root, path, continued_path)?;
     if !resolved.starts_with(root) {
         return Err("只读预览仅支持当前项目目录内的文件。".into());
     }
     Ok((resolved, used_continuation))
+}
+
+/// Expand a leading home component without shell evaluation, environment expansion or ~otheruser.
+#[cfg(feature = "desktop")]
+fn expand_local_home(path: &str) -> Result<String, String> {
+    let Ok(relative) = Path::new(path).strip_prefix("~") else {
+        return Ok(path.to_owned());
+    };
+    let home = crate::platform::home_dir().ok_or("无法定位当前用户的主目录。")?;
+    Ok(display_path(&home.join(relative)))
+}
+
+/// Only explicit, absolute local paths from desktop previews may cross the project boundary.
+/// Reject network and device namespaces before attempting to resolve them.
+#[cfg(feature = "desktop")]
+fn local_path(
+    root: &Path,
+    path: &str,
+    continued_path: Option<&str>,
+) -> Result<(PathBuf, bool), String> {
+    fn validate(path: &str) -> Result<(), String> {
+        let local = Path::new(path).is_absolute() && !path.starts_with("//");
+        #[cfg(windows)]
+        let local = local
+            && matches!(Path::new(path).components().next(),
+                Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
+            && !path[2..].contains(':');
+        #[cfg(unix)]
+        let local = local
+            && !["/dev", "/proc", "/sys"]
+                .iter()
+                .any(|base| Path::new(path).starts_with(base));
+        if local {
+            Ok(())
+        } else {
+            Err("请选择本机文件或目录的完整路径。".into())
+        }
+    }
+    let path = expand_local_home(path)?;
+    let continued_path = continued_path.map(expand_local_home).transpose()?;
+    validate(&path)?;
+    if let Some(continued) = &continued_path {
+        validate(continued)?;
+    }
+    let (resolved, used_continuation) =
+        resolve_preview_path(root, &path, continued_path.as_deref())?;
+    validate(&display_path(&resolved))?;
+    Ok((resolved, used_continuation))
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command(async)]
+pub fn read_local_preview(
+    workspace_id: String,
+    path: String,
+    continued_path: Option<String>,
+    database: State<'_, WorkspaceDatabase>,
+) -> Result<ProjectPreview, String> {
+    let root = project_root(&database, &workspace_id)?;
+    let (resolved, continued) = local_path(&root, &path, continued_path.as_deref())?;
+    read_resolved(&root, &resolved, continued)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command(async)]
+pub fn list_local_preview_directory(
+    workspace_id: String,
+    path: String,
+    database: State<'_, WorkspaceDatabase>,
+) -> Result<ProjectDirectory, String> {
+    let root = project_root(&database, &workspace_id)?;
+    let (directory, _) = local_path(&root, &path, None)?;
+    list_resolved(&root, &directory)
 }
 
 #[crate::runtime::command(async)]
@@ -98,7 +182,11 @@ pub fn list_project_directory(
 
 fn list_directory(root: &Path, path: &str) -> Result<ProjectDirectory, String> {
     let (directory, _) = project_path(root, path, None)?;
-    let iterator = std::fs::read_dir(&directory).map_err(|_| "无法读取此文件夹。")?;
+    list_resolved(root, &directory)
+}
+
+fn list_resolved(root: &Path, directory: &Path) -> Result<ProjectDirectory, String> {
+    let iterator = std::fs::read_dir(directory).map_err(|_| "无法读取此文件夹。")?;
     let mut entries = Vec::new();
     let mut truncated = false;
     for entry in iterator {
@@ -124,7 +212,8 @@ fn list_directory(root: &Path, path: &str) -> Result<ProjectDirectory, String> {
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
     Ok(ProjectDirectory {
-        path: display_path(&directory),
+        path: display_path(directory),
+        outside_project: !directory.starts_with(root),
         entries,
         truncated,
     })
@@ -235,6 +324,7 @@ fn search_files(root: &Path, query: &str) -> Result<ProjectDirectory, String> {
     truncated |= matches.len() > MAX_SEARCH_RESULTS;
     Ok(ProjectDirectory {
         path: display_path(root),
+        outside_project: false,
         entries: matches
             .into_iter()
             .take(MAX_SEARCH_RESULTS)
@@ -261,9 +351,19 @@ fn read_preview(
     continued_path: Option<&str>,
 ) -> Result<ProjectPreview, String> {
     let (resolved, used_continuation) = project_path(root, path, continued_path)?;
+    read_resolved(root, &resolved, used_continuation)
+}
+
+fn read_resolved(
+    root: &Path,
+    resolved: &Path,
+    used_continuation: bool,
+) -> Result<ProjectPreview, String> {
+    let outside_project = !resolved.starts_with(root);
     if resolved.is_dir() {
         return Ok(ProjectPreview {
-            path: display_path(&resolved),
+            path: display_path(resolved),
+            outside_project,
             kind: "directory",
             mime: "",
             content: String::new(),
@@ -297,7 +397,8 @@ fn read_preview(
         _ => ("text", "text/plain"),
     };
     let mut preview = ProjectPreview {
-        path: display_path(&resolved),
+        path: display_path(resolved),
+        outside_project,
         kind,
         mime,
         content: String::new(),
@@ -313,7 +414,7 @@ fn read_preview(
     } else {
         MAX_TEXT_BYTES
     };
-    let file = std::fs::File::open(&resolved).map_err(|_| "无法读取文件。")?;
+    let file = std::fs::File::open(resolved).map_err(|_| "无法读取文件。")?;
     let mut bytes = Vec::new();
     // Bound the read itself: the file may grow after metadata was checked.
     file.take(limit + 1)
@@ -348,6 +449,75 @@ fn read_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn only_desktop_previews_expand_a_leading_home_component() {
+        if let Some(home) = crate::platform::home_dir() {
+            assert_eq!(
+                Path::new(&expand_local_home("~/.claude/CLAUDE.md").unwrap()),
+                home.join(".claude").join("CLAUDE.md")
+            );
+        }
+        for path in ["~other/CLAUDE.md", "docs/~/test.md", "$HOME/CLAUDE.md"] {
+            assert_eq!(expand_local_home(path).unwrap(), path);
+        }
+    }
+
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn desktop_preview_can_show_a_local_file_and_folder_without_expanding_the_project_api() {
+        let temp = tempfile::tempdir().unwrap();
+        let workspace = temp.path().join("workspace");
+        let external = temp.path().join("用户目录").join(".claude");
+        std::fs::create_dir(&workspace).unwrap();
+        std::fs::create_dir_all(&external).unwrap();
+        let root = workspace.canonicalize().unwrap();
+        let path = external.join("CLAUDE.md");
+        std::fs::write(&path, "first\r\nsecond").unwrap();
+        let name = display_path(&path);
+        let dir = display_path(&external);
+        let (file, continued) = local_path(&root, &name, None).unwrap();
+        let preview = read_resolved(&root, &file, continued).unwrap();
+        assert!(preview.outside_project);
+        assert_eq!(preview.kind, "markdown");
+        assert_eq!(preview.content, "first\nsecond");
+        let (folder, _) = local_path(&root, &dir, None).unwrap();
+        assert_eq!(
+            read_resolved(&root, &folder, false).unwrap().kind,
+            "directory"
+        );
+        let listing = list_resolved(&root, &folder).unwrap();
+        assert!(listing.outside_project);
+        assert_eq!(listing.entries[0].path, preview.path);
+        assert_eq!(std::fs::read(&path).unwrap(), b"first\r\nsecond");
+        let short = display_path(&external.join("CLAU"));
+        assert_eq!(
+            local_path(&root, &short, Some(&name)).unwrap(),
+            (file, true)
+        );
+        assert!(read_preview(&root, &name, None).is_err());
+        assert!(read_preview(&root, &short, Some(&name)).is_err());
+        assert!(list_directory(&root, &dir).is_err());
+        assert!(local_path(&root, "../outside", None).is_err());
+        assert!(local_path(&root, &short, Some("../outside")).is_err());
+        assert!(local_path(&root, "//host/share/file", None).is_err());
+        #[cfg(windows)]
+        for unsafe_path in [
+            r"\\host\share\a",
+            r"\\.\pipe\pipe",
+            r"C:\name:stream",
+            r"\\?\C:\a",
+        ] {
+            assert!(local_path(&root, unsafe_path, None)
+                .unwrap_err()
+                .contains("完整路径"));
+        }
+        std::fs::write(&path, [1, 0, 2]).unwrap();
+        assert!(read_resolved(&root, &path, false).is_err());
+        std::fs::write(&path, vec![b'a'; MAX_TEXT_BYTES as usize + 1]).unwrap();
+        assert!(read_resolved(&root, &path, false).is_err());
+    }
 
     #[test]
     fn file_search_ranks_names_supports_relative_paths_and_skips_dependencies() {

@@ -86,6 +86,9 @@
   }
   &.dragging {
     opacity: 0.5;
+    .dock-tab {
+      cursor: grabbing;
+    }
   }
   &.before::before,
   &.after::after {
@@ -122,10 +125,7 @@ button {
 .dock-tab {
   user-select: none;
   -webkit-user-drag: none;
-  cursor: grab;
-  &:active {
-    cursor: grabbing;
-  }
+  cursor: pointer;
   min-width: 0;
   height: 100%;
   padding: 0 4px 0 9px;

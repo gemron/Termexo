@@ -25,6 +25,7 @@ type TerminalGrid = Pick<TerminalResizedEvent, 'cols' | 'rows'>;
 
 interface RemoteScreenView {
   grid(): TerminalGrid;
+  readingHistory?(): boolean;
   /** Drop pending writes superseded by the snapshot and align the emulator before parsing it. */
   prepareSnapshot(grid?: TerminalGrid): void;
   refresh(): void;
@@ -90,6 +91,10 @@ const CLEAR_SCREEN = '\x1b[H\x1b[2J\x1b[3J';
 // A full remote replacement may have missed the program leaving the alternate screen, disabling
 // mouse tracking, or finishing an escape sequence. Cancel partial input and reset those modes.
 const RESET_REMOTE_SCREEN = '\x18\x1bc';
+
+export function replacesTerminalHistory(data: string): boolean {
+  return data.startsWith(CLEAR_SCREEN) || data.startsWith(RESET_REMOTE_SCREEN);
+}
 
 const TERMINAL_OUTPUT_EVENT = 'terminal-output';
 const TERMINAL_EXIT_EVENT = 'terminal-exit';
@@ -937,13 +942,32 @@ export class TerminalGatewayService {
     const current = () => this.connections.get(connection.id) === connection &&
       (!remote || remote.controller === controller);
     try {
-      const screen = await this.readScrollback(
+      let screen = await this.readScrollback(
         connection.id,
         request,
         remote ? REMOTE_READ_TIMEOUTS[attempt] : REPLAY_TIMEOUT_MS,
         controller,
       );
       if (!current()) return false;
+      // A resume delta preserves the reader's local buffer. Only fetch history when the
+      // host fell back to a screen-only snapshot that would erase the row being read.
+      if (
+        remote &&
+        clearScreen &&
+        !includeScrollback &&
+        !screen.delta &&
+        screen.historyRows &&
+        screen.runtimeRevision === connection.runtimeRevision &&
+        remote.view?.readingHistory?.()
+      ) {
+        screen = await this.readScrollback(
+          connection.id,
+          { kind: 'screen', includeScrollback: true },
+          REMOTE_READ_TIMEOUTS[attempt],
+          controller,
+        );
+        if (!current()) return false;
+      }
       if (screen.runtimeRevision !== connection.runtimeRevision) {
         remote?.onSync?.('failed');
         return false;

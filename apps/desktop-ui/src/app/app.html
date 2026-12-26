@@ -399,21 +399,29 @@
         }
         @if (!terminalFocusMode()) {
         @if (currentWorkspace) {
+          @let sharedDock = rightDockAvailable();
+          @let expanded = sharedDock ? filesDockedRight() : projectFilesVisible();
+          @let dockLabel = sharedDock
+            ? ((expanded ? 'files.collapseRight' : 'files.expandRight') | t) + ' · ' +
+              ((rightTab() === 'status' ? 'inspector.title' : 'files.title') | t)
+            : ('files.title' | t);
           <button
             #filesButton
             type="button"
             class="add-tab files-button"
             data-testid="project-files-toggle"
-            [class.active]="projectFilesVisible()"
-            [attr.aria-label]="'files.title' | t"
-            [title]="'files.title' | t"
-            [attr.aria-expanded]="projectFilesVisible()"
-            [attr.aria-haspopup]="filesDocked() ? null : 'dialog'"
-            [attr.aria-controls]="projectFilesVisible() ? 'project-files' : null"
+            [class.active]="expanded"
+            [attr.aria-label]="dockLabel"
+            [title]="dockLabel"
+            [attr.aria-expanded]="expanded"
+            [attr.aria-haspopup]="filesDockAvailable() ? null : 'dialog'"
+            [attr.aria-controls]="sharedDock ? 'right-dock' : expanded ? 'project-files' : null"
             (click)="toggleProjectFiles()"
-            (keydown.arrowdown)="$event.preventDefault(); showProjectFiles()"
+            (keydown.arrowdown)="$event.preventDefault(); showFilesPanel(true)"
           >
-            <app-icon [name]="projectFilesVisible() ? 'tree-folder-open' : 'folder'" [size]="15" />
+            <app-icon [name]="sharedDock
+              ? (expanded ? 'panel-close' : 'panel-right-open')
+              : (expanded ? 'tree-folder-open' : 'folder')" [size]="15" />
           </button>
         }
         <div #newTabAnchor class="menu-anchor">
@@ -449,6 +457,7 @@
                     [includePreview]="true"
                     [compact]="phoneLayout()"
                     (optionSelected)="newTerminalButton.focus(); launchAgent($event)"
+                    (shellDirectoryRequested)="newTerminalButton.focus(); openPlainTerminal(true)"
                     (previewRequested)="newTerminalButton.focus(); openProjectPreview()"
                   />
                 }
@@ -565,7 +574,7 @@
         (gridDimensionChange)="adjustGridDimension($event.axis, $event.delta)"
         (gridSwapRequested)="swapGridDimensions()"
       />
-      @if (!inspectorVisible() && !filesDockedRight() && hasVisibleTerminal() && !terminalFocusMode()) {
+      @if (!inspectorVisible() && !rightDockAvailable() && hasVisibleTerminal() && !terminalFocusMode()) {
         <button
           type="button"
           class="rail-reveal inspector-reveal"
@@ -780,7 +789,7 @@
   <section #workspaceMain class="workspace-main" [class.files-docked]="filesDocked()" [class.files-right]="filesDockedRight()">
     @let anchor = filesButton()?.nativeElement;
     @if (currentWorkspace && anchor) {
-      <div class="project-dock" [class.tabbed]="filesDockedRight()">
+      <div class="project-dock" [class.tabbed]="filesDockedRight()" [attr.id]="rightDockAvailable() ? 'right-dock' : null">
         @if (filesDockedRight()) {
           <div
             class="sidebar-resizer"
@@ -1023,6 +1032,7 @@
                 [attr.aria-labelledby]="'content-preview-tab-' + tab.id"
               >
                 <app-project-preview-panel [session]="tab" (revealRequested)="revealProjectFile(tab)"
+                  [projectTreeAvailable]="!paneWindow && !terminalFocusMode()"
                   [target]="tab.workspaceId() === activeWorkspace.id ? fileTarget() : null"
                   (insertRequested)="insertFileReference($event)" />
               </div>
@@ -1070,6 +1080,7 @@
               (terminalRenamed)="state.renameTerminal($event.terminalId, $event.name)"
               (terminalModelSwitchRequested)="openSingleModelSwitch($event)"
               (launchRequested)="launchAgent($event)"
+              (shellDirectoryRequested)="openPlainTerminal(true)"
               (installRequested)="installAgent($event)"
               (terminalStatusChanged)="handleTerminalStatus($event)"
               (terminalRuntimeAttached)="handleTerminalAttached($event)"

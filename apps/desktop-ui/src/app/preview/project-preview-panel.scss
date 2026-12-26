@@ -20,12 +20,22 @@
   gap: 4px;
 }
 .readonly-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 38%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 2px 6px;
   border: 1px solid var(--border);
   border-radius: 4px;
   color: var(--text-muted);
   font-size: var(--ui-text-10);
   white-space: nowrap;
+  &.outside {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  }
 }
 .icon-button,
 .text-button,
@@ -340,11 +350,9 @@ button[aria-pressed='true'],
   gap: 10px;
   padding: 9px 12px 7px;
 }
-.file-identity {
-  display: grid;
+app-preview-path {
   flex: 1 1 0;
   min-width: 0;
-  gap: 3px;
 }
 .file-tools {
   flex-wrap: wrap;
@@ -359,21 +367,6 @@ button[aria-pressed='true'],
 }
 .text-button.reference-action:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
-}
-.file-identity strong,
-.file-identity small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.file-identity strong {
-  color: var(--text);
-  font-size: var(--ui-text-13);
-  font-weight: 600;
-}
-.file-identity small {
-  color: var(--text-muted);
-  font: var(--ui-text-10)/1.5 var(--mono);
 }
 .content-tools {
   display: flex;
@@ -603,9 +596,19 @@ iframe.document {
   }
 }
 @container preview (max-width: 500px) {
-  .readonly-badge,
+  app-preview-path {
+    flex-basis: 100%;
+  }
+  .file-heading {
+    row-gap: 4px;
+  }
+  .readonly-badge:not(.outside),
+  .readonly-badge.outside span,
   .file-tools .copy-file-path {
     display: none;
+  }
+  .readonly-badge.outside {
+    max-width: 25%;
   }
 }
 @container preview (max-width: 365px) {
@@ -777,6 +780,14 @@ iframe.document {
 :host ::ng-deep .menu-selection mark {
   outline: none;
 }
+// The selectable textarea is transparent above highlighted text. A scrollbar based on
+// currentColor would also be transparent, even though both axes can still scroll.
+.code,
+.markdown,
+:host ::ng-deep .markdown :is(pre, .table-scroll) {
+  scrollbar-color: color-mix(in srgb, var(--text-secondary) 70%, var(--surface-inset))
+    var(--surface-inset);
+}
 .code {
   resize: none;
   outline: none;
@@ -946,6 +957,7 @@ iframe.document {
   }
   th,
   td {
+    min-width: 6em;
     padding: 8px 12px;
     border-bottom: 1px solid var(--border);
     text-align: left;

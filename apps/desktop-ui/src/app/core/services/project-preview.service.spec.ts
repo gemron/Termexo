@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppStateService } from './app-state.service';
 import { ProjectPreviewService } from './project-preview.service';
+import { remoteBridgeClient } from './remote-bridge-client';
 
 const invoke = vi.fn();
 
@@ -19,6 +20,128 @@ describe('ProjectPreviewService', () => {
   });
   afterEach(() => {
     delete (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];
+    document.querySelector('meta[name="termexo-remote"]')?.remove();
+    vi.restoreAllMocks();
+  });
+
+  it('allows explicit desktop file clicks but never lends that access to MCP reusing a tab', async () => {
+    const path = 'C:\\Users\\Demo\\.claude\\CLAUDE.md';
+    invoke.mockResolvedValueOnce({
+      path,
+      kind: 'markdown',
+      content: 'hello',
+      outsideProject: true,
+      usedContinuation: true,
+    });
+    const tab = await service.openUserPath('w', path.slice(0, -3), {
+      continuation: { path, line: 4, column: 7 },
+    });
+    expect(invoke).toHaveBeenCalledWith(
+      'read_local_preview',
+      {
+        workspaceId: 'w',
+        path: path.slice(0, -3),
+        continuedPath: path,
+      },
+      undefined,
+    );
+    expect(tab.file()?.outsideProject).toBe(true);
+    expect(tab.location()).toEqual({ line: 4, column: 7 });
+    invoke.mockRejectedValueOnce('outside');
+    await expect(service.openFile('w', path, undefined, 1, 1, tab.id)).rejects.toBe('outside');
+    expect(invoke).toHaveBeenLastCalledWith(
+      'read_project_preview',
+      { workspaceId: 'w', path },
+      undefined,
+    );
+    expect(tab.file()).toBeNull();
+  });
+
+  it('lists an explicitly opened desktop directory and clears it on return to project files', async () => {
+    const path = '/Users/test/.claude';
+    invoke.mockResolvedValueOnce({ path, kind: 'directory', outsideProject: true });
+    invoke.mockResolvedValueOnce({ path, outsideProject: true, entries: [], truncated: false });
+    const tab = await service.openUserPath('w', path);
+    expect(invoke).toHaveBeenLastCalledWith(
+      'list_local_preview_directory',
+      { workspaceId: 'w', path },
+      undefined,
+    );
+    expect(tab.directory()?.outsideProject).toBe(true);
+    invoke.mockResolvedValueOnce({ path: 'D:/项目/a.ts', kind: 'text', content: 'ok' });
+    await service.openUserPath('w', 'a.ts', { tab });
+    expect(invoke).toHaveBeenLastCalledWith(
+      'read_project_preview',
+      { workspaceId: 'w', path: 'a.ts' },
+      undefined,
+    );
+    expect(tab.directory()).toBeNull();
+    expect(tab.file()?.content).toBe('ok');
+  });
+
+  it('resolves local home paths separately and keeps ordinary project clicks on the project API', async () => {
+    const workingDirectory = 'D:/项目';
+    invoke.mockResolvedValue({ kind: 'text', path: 'file', content: 'example' });
+    await service.openUserPath('w', '~/.claude/CLAUDE.md', { workingDirectory });
+    await service.openUserPath('w', 'src/index.ts', { workingDirectory });
+    await service.openUserPath('w', 'd:\\项目\\docs\\readme.md');
+    await service.openUserPath('w', '../shared/README.md', { workingDirectory });
+    expect(invoke.mock.calls.map(([name, { path }]) => [name, path])).toEqual([
+      ['read_local_preview', '~/.claude/CLAUDE.md'],
+      ['read_project_preview', 'D:/项目/src/index.ts'],
+      ['read_project_preview', 'd:\\项目\\docs\\readme.md'],
+      ['read_local_preview', 'D:/项目/../shared/README.md'],
+    ]);
+  });
+
+  it('ignores a delayed outside directory response after the user opens a project file', async () => {
+    const tab = service.createTab('w');
+    let resolve!: (directory: unknown) => void;
+    invoke.mockReturnValueOnce(new Promise((done) => (resolve = done)));
+    const pending = tab.browse('w', 'C:/old', 'user');
+    invoke.mockResolvedValueOnce({ path: 'D:/项目/src/main.ts', kind: 'text', content: 'ok' });
+    await service.openUserPath('w', 'src/main.ts', { tab });
+    resolve({ path: 'C:/old', outsideProject: true, entries: [], truncated: false });
+    await pending;
+    expect(tab.directory()).toBeNull();
+    expect(tab.listing()).toBe(false);
+    expect(tab.file()?.content).toBe('ok');
+  });
+
+  it('lists sibling choices without navigating the current tab or clearing its selection', async () => {
+    const path = 'D:/项目/main.ts';
+    invoke.mockResolvedValueOnce({ path, kind: 'text', content: 'demo' });
+    const tab = await service.openFile('w', path, undefined, 7, 4);
+    for (const [directory, command] of [
+      ['D:/项目', 'list_project_directory'],
+      ['C:/shared', 'list_local_preview_directory'],
+    ]) {
+      invoke.mockResolvedValueOnce({ path: directory, entries: [], truncated: false });
+      await service.listPathOptions('w', directory);
+      expect(invoke).toHaveBeenLastCalledWith(command, { workspaceId: 'w', path: directory }, undefined);
+    }
+    expect(service.activeTab()).toBe(tab);
+    expect(tab.file()?.path).toBe(path);
+    expect(tab.location()).toEqual({ line: 7, column: 4 });
+    expect(tab.directory()).toBeNull();
+    expect(tab.error()).toBe('');
+  });
+
+  it('keeps absolute paths project-scoped on a remote client, even when a Tauri marker is present', async () => {
+    const marker = document.createElement('meta');
+    marker.name = 'termexo-remote';
+    marker.content = JSON.stringify({ version: '0.30.0', secure: true });
+    document.head.append(marker);
+    const remote = vi.spyOn(remoteBridgeClient(), 'invoke').mockRejectedValue('outside');
+    await expect(service.openUserPath('w', '/home/user/.claude/CLAUDE.md')).rejects.toBe('outside');
+    await service.browse('w', '/home/user', 'user');
+    await expect(service.listPathOptions('w', '/home/user')).rejects.toBe('outside');
+    expect(remote.mock.calls.map(([command]) => command)).toEqual([
+      'read_project_preview',
+      'list_project_directory',
+      'list_project_directory',
+    ]);
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it('reuses an existing file at its current line and preserves manually opened tabs', async () => {

@@ -101,11 +101,16 @@ describe('WorkspaceOnboardingComponent', () => {
     fixture.componentInstance.createRequested.subscribe(() => created++);
     root.querySelector<HTMLButtonElement>('[data-testid="onboarding-create-workspace"]')!.click();
     expect(created).toBe(1);
+    expect(root.querySelector('[data-testid="onboarding-shell-directory"]')).toBeNull();
 
     fixture.componentRef.setInput('workspace', { name: 'Demo', projectPath: 'D:/demo' });
     fixture.detectChanges();
     expect(root.querySelector('[data-testid="onboarding-create-workspace"]')).toBeNull();
     expect(root.querySelector('.project-path')?.textContent).toBe('D:/demo');
+    const choose = vi.fn();
+    fixture.componentInstance.shellDirectoryRequested.subscribe(choose);
+    root.querySelector<HTMLButtonElement>('[data-testid="onboarding-shell-directory"]')!.click();
+    expect(choose).toHaveBeenCalledOnce();
     expect(root.querySelector('[data-agent="codex"]')!.closest('details')).toBeNull();
     expect(root.querySelector('[data-agent="opencode"]')!.closest('details')?.open).toBe(false);
     agents.codexInstallation.set(installation('codex', false));

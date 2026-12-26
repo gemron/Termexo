@@ -52,6 +52,18 @@ interface AgentLaunchGroup {
               }
             </div>
           </button>
+          @if (option.type === 'shell') {
+            <button
+              type="button"
+              [attr.role]="variant() === 'menu' ? 'menuitem' : null"
+              data-action="shell-directory"
+              [attr.aria-label]="'terminal.shellElsewhere' | t"
+              [title]="'terminal.shellElsewhere' | t"
+              (click)="shellDirectoryRequested.emit()"
+            >
+              <app-icon name="tree-folder-open" [size]="15" />
+            </button>
+          }
         }
         @if (group.kind === 'terminal' && includePreview()) {
           <button
@@ -173,14 +185,37 @@ interface AgentLaunchGroup {
       margin-top: 3px;
     }
 
-    .compact {
+    .launch-options {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: minmax(0, 1fr) 34px;
       column-gap: 4px;
     }
 
-    .compact > * {
+    .launch-options > * {
       grid-column: 1 / -1;
+    }
+
+    .launch-options > [data-agent='shell'] {
+      grid-column: 1;
+    }
+
+    .launch-options > [data-action='shell-directory'] {
+      grid-column: 2;
+      align-self: center;
+      grid-template-columns: 1fr;
+      justify-items: center;
+      min-height: 34px;
+      padding: 0;
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .compact {
+      grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1fr);
+    }
+
+    .compact > [data-action='shell-directory'] {
+      min-height: 40px;
     }
 
     .compact > :is([data-agent='shell'], [data-action='preview']) {
@@ -199,6 +234,7 @@ export class AgentLaunchOptionsComponent {
   readonly includePreview = input(false);
   readonly compact = input(false);
   readonly previewRequested = output<void>();
+  readonly shellDirectoryRequested = output<void>();
   readonly optionSelected = output<AgentType>();
 
   protected readonly groups = computed<AgentLaunchGroup[]>(() => {

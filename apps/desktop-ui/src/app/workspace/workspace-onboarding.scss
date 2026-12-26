@@ -144,10 +144,24 @@ strong {
   border-radius: var(--radius-box);
 }
 footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
+
+  .other-directory {
+    color: var(--text-secondary);
+    font-size: var(--ui-text-12);
+    font-weight: 500;
+  }
 }
 @container (max-width: 520px) {
+  footer button {
+    min-height: 40px;
+  }
+
   .onboarding {
     padding: 16px 12px;
   }

@@ -892,6 +892,11 @@ app-inspector-panel {
   align-items: center;
   gap: 6px;
 
+  // Keep the switcher, files and New next to the layout tools when the tab strip is absent.
+  &.split-tools {
+    justify-content: flex-end;
+  }
+
   > .menu-anchor {
     flex: none;
   }

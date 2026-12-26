@@ -30,6 +30,7 @@ export class WorkspaceOnboardingComponent {
   readonly workspace = input<Pick<Workspace, 'name' | 'projectPath'> | null>(null);
   readonly createRequested = output<void>();
   readonly launchRequested = output<AgentType>();
+  readonly shellDirectoryRequested = output<void>();
   readonly installRequested = output<ManagedAgentType>();
 
   protected readonly agentRows = computed(() => {

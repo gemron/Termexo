@@ -34,7 +34,11 @@ import { hasTouchInput } from '../core/services/input-device';
 import { readClipboardFilePaths, readClipboardText, writeClipboardText } from '../core/services/clipboard-text';
 import { PtyBackendService } from '../core/services/pty-backend.service';
 import { runtimeMode, workbenchWindowId } from '../core/services/tauri-runtime';
-import { type ScreenSyncState, TerminalGatewayService } from '../core/services/terminal-gateway.service';
+import {
+  replacesTerminalHistory,
+  type ScreenSyncState,
+  TerminalGatewayService,
+} from '../core/services/terminal-gateway.service';
 import { AccountLoginFeedbackService } from '../core/services/account-login-feedback.service';
 import { AppStateService } from '../core/services/app-state.service';
 import { CodexUpdateDetector } from '../core/models/codex-update';
@@ -66,6 +70,12 @@ import {
   TerminalRow,
 } from './terminal-links';
 import { TerminalReplayGate } from './terminal-replay-gate';
+import {
+  captureReadingPosition,
+  readingHistory,
+  type ReadingPosition,
+  restoredReadingLine,
+} from './terminal-reading-position';
 import { TerminalHistoryComponent } from './terminal-history';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import './terminal-remote.i18n';
@@ -247,6 +257,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   private lastMobileHostHeight: number | null = null;
   private mobileFitColumns: { width: number; cols: number } | null = null;
   private readingPositionAfterResize?: IMarker;
+  private replayPosition?: ReadingPosition;
   private fitFrame?: number;
   private stabilizationFrame?: number;
   private activationFrame?: number;
@@ -618,6 +629,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.runtimeCleanup = undefined;
         this.outputBuffer.reset();
         this.cancelPendingReplayChunks();
+        this.replayPosition = undefined;
         this.resetScrollbackHydration();
         this.terminal.reset();
         if (!this.remoteOutput || this.visible()) void this.initializeRuntime();
@@ -804,6 +816,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (this.readOnly()) return;
     const session = this.session();
     if (isFinishedCommonAction(session)) return;
+    this.replayPosition = undefined;
     this.inputCaptured.emit({ terminalId: session.id, data });
     // Read before the key reaches the agent, while the screen still shows what it answers.
     const status = this.inputStatus.statusAfterInput(data, {
@@ -1082,6 +1095,8 @@ export class TerminalPanelComponent implements AfterViewInit {
         },
         {
           grid: () => ({ cols: this.terminal.cols, rows: this.terminal.rows }),
+          readingHistory: () =>
+            !this.hydratingScrollback && readingHistory(this.terminal.buffer.active),
           refresh: () => this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1)),
           prepareSnapshot: (grid) => {
             // A suspended browser can still have a partially parsed frame and queued writes.
@@ -1375,15 +1390,17 @@ export class TerminalPanelComponent implements AfterViewInit {
       if (this.readingPositionAfterResize !== marker) return;
       this.readingPositionAfterResize = undefined;
       if (!this.destroyRef.destroyed && this.visible() && !marker.isDisposed) {
-        const buffer = this.terminal.buffer.active;
-        const line = Math.min(marker.line, buffer.baseY);
-        this.terminal.scrollToLine(line);
-        // xterm's relative scroll can start from a scrollbar offset left over from before resize.
-        // Once it has reconciled that offset, complete the move in the same frame.
-        if (buffer.viewportY !== line) this.terminal.scrollToLine(line);
+        this.restoreReadingLine(Math.min(marker.line, this.terminal.buffer.active.baseY));
       }
       marker.dispose();
     });
+  }
+
+  private restoreReadingLine(line: number): void {
+    this.terminal.scrollToLine(line);
+    // xterm's relative scroll can start from a scrollbar offset left over from before a
+    // resize or a full replay. Once reconciled, complete the move in the same frame.
+    if (this.terminal.buffer.active.viewportY !== line) this.terminal.scrollToLine(line);
   }
 
   private scheduleFit(stabilize = true): void {
@@ -1689,6 +1706,14 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   private finishReplayWrite(writeId: number): void {
+    if (this.replayPosition && writeId === this.replayWriteId && !this.destroyRef.destroyed) {
+      const position = this.replayPosition;
+      this.replayPosition = undefined;
+      const buffer = this.terminal.buffer.active;
+      if (buffer.type === 'normal' && buffer.baseY > 0) {
+        this.restoreReadingLine(restoredReadingLine(buffer, position));
+      }
+    }
     if (this.hydrateWriteId !== writeId) return;
     this.hydrateWriteId = null;
     if (!this.hydratingScrollback) {
@@ -2084,15 +2109,16 @@ export class TerminalPanelComponent implements AfterViewInit {
     try {
       await (kind === 'url'
         ? Promise.resolve(this.projectPreview.openUrl(text, this.workspaceId()))
-        : this.projectPreview.openFile(
-            this.workspaceId(),
-            text,
-            this.session().workingDirectory,
+        : this.projectPreview.openUserPath(this.workspaceId(), text, {
+            workingDirectory: this.session().workingDirectory,
             line,
             column,
-            undefined,
-            continuation && { path: continuation.text, line: continuation.line, column: continuation.column },
-          ));
+            continuation: continuation && {
+              path: continuation.text,
+              line: continuation.line,
+              column: continuation.column,
+            },
+          }));
     } catch (error) {
       this.zone.run(() =>
         this.interactionFailed.emit(
@@ -2423,6 +2449,9 @@ export class TerminalPanelComponent implements AfterViewInit {
     }
     if (replayed) {
       const writeId = ++this.replayWriteId;
+      if (!this.hydratingScrollback && replacesTerminalHistory(data)) {
+        this.replayPosition ??= captureReadingPosition(this.terminal.buffer.active);
+      }
       if (this.hydrateAwaitingOutput) {
         this.hydrateAwaitingOutput = false;
         this.hydrateWriteId = writeId;

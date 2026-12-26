@@ -30,7 +30,8 @@ const URL_PATTERN =
   /https?:\/\/[^\s<>"'`，。！？；：、]+|(?<![\w.@/:\\-])(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d{4,5}(?![\w:-]|\.\w)(?:[/?#][^\s<>"'`，。！？；：、]*)?/gi;
 
 /** Terminal output may quote or use inline code around a path with spaces. */
-const QUOTED_PATH_PATTERN = /(["'`])((?:\/?[A-Za-z]:[\\/]|\.{1,2}[\\/])[^\r\n]+?)\1/g;
+const QUOTED_PATH_PATTERN =
+  /(["'`])((?:\/?[A-Za-z]:[\\/]|(?:\.{1,2}|~)[\\/]|\/(?!\/)(?=[^"'`\r\n]+\/))[^\r\n]+?)\1/g;
 
 /** Unquoted paths stop at whitespace, reserved Windows characters and CJK sentence punctuation. */
 const PATH_BODY = String.raw`[^\s<>"'\u0060|?*:，。！？；：、]`;
@@ -44,6 +45,12 @@ const PATH_BODY = String.raw`[^\s<>"'\u0060|?*:，。！？；：、]`;
 const ABSOLUTE_PATH_PATTERN = new RegExp(
   String.raw`(?<![A-Za-z0-9])/?[A-Za-z]:[\\/](?![\\/])${PATH_BODY}*(?::\d+){0,2}`,
   'g',
+);
+
+// Keep the leading slash on Unix hosts. A lone slash command such as /status is not a path.
+const POSIX_PATH_PATTERN = new RegExp(
+  String.raw`(?<![\p{L}\p{M}\p{N}_.@~+\\/:-])\/(?!\/)(?=${PATH_BODY}+\/)${PATH_BODY}+(?::\d+){0,2}`,
+  'gu',
 );
 
 /**
@@ -94,7 +101,12 @@ export function detectTerminalLinks(line: string): TerminalLink[] {
     addPath(links, claim, match.index, match[0].length, match[2]);
   }
 
-  for (const pattern of [ABSOLUTE_PATH_PATTERN, RELATIVE_PATH_PATTERN, FILE_LOCATION_PATTERN]) {
+  for (const pattern of [
+    ABSOLUTE_PATH_PATTERN,
+    POSIX_PATH_PATTERN,
+    RELATIVE_PATH_PATTERN,
+    FILE_LOCATION_PATTERN,
+  ]) {
     for (const match of line.matchAll(pattern)) {
       const matched = unquotedLinkText(match[0]);
       if (matched) {

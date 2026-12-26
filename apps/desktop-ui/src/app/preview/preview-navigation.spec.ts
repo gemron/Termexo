@@ -5,11 +5,27 @@ import {
   parsePreviewAddress,
   previewBreadcrumbs,
   previewOffset,
+  previewParentPath,
   previewMatchMarkup,
   relativePreviewPath,
 } from './preview-navigation';
 
 describe('preview paths and positions', () => {
+  it('keeps the actual drive or filesystem root on outside-project paths', () => {
+    expect(previewParentPath('C:\\CLAUDE.md')).toBe('C:\\');
+    expect(previewParentPath('/Users/')).toBe('/');
+    expect(previewBreadcrumbs('C:\\Users\\测试\\.claude', 'D:/work', true)).toEqual([
+      { name: 'C:/', path: 'C:/' },
+      { name: 'Users', path: 'C:/Users' },
+      { name: '测试', path: 'C:/Users/测试' },
+      { name: '.claude', path: 'C:/Users/测试/.claude' },
+    ]);
+    expect(previewBreadcrumbs('/tmp', '/project', true)).toEqual([
+      { name: '/', path: '/' },
+      { name: 'tmp', path: '/tmp' },
+    ]);
+  });
+
   it('accepts quoted paths, Windows drive letters and copied line references', () => {
     expect(parsePreviewAddress('"D:/代码 project/main.ts:12:3"')).toEqual({
       path: 'D:/代码 project/main.ts',

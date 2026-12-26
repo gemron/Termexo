@@ -26,7 +26,9 @@ try {
   const createShell = async () => {
     await openNewMenu();
     await page.locator('.agent-menu [data-agent="shell"]').click();
-    await confirmDirectory();
+    if (await page.locator('app-directory-prompt-dialog [role="dialog"]').isVisible()) {
+      throw new Error('the plain terminal should start in the active project without a prompt');
+    }
   };
   const assertWithinViewport = async (locator, label) => {
     await locator.waitFor();

@@ -49,7 +49,7 @@ describe('AgentLaunchOptionsComponent', () => {
   });
 
   function optionTypes(): (string | null)[] {
-    return Array.from(root.querySelectorAll('button')).map((button) =>
+    return Array.from(root.querySelectorAll('button[data-agent]')).map((button) =>
       button.getAttribute('data-agent'),
     );
   }
@@ -76,11 +76,11 @@ describe('AgentLaunchOptionsComponent', () => {
       Array.from(root.querySelectorAll('button')).map(
         (button) => button.dataset['agent'] ?? button.dataset['action'],
       );
-    expect(actions().slice(0, 3)).toEqual(['shell', 'preview', 'codex']);
-    expect(new Set(actions()).size).toBe(10);
+    expect(actions().slice(0, 4)).toEqual(['shell', 'shell-directory', 'preview', 'codex']);
+    expect(new Set(actions()).size).toBe(11);
     fixture.componentRef.setInput('compact', false);
     fixture.detectChanges();
-    expect(actions().slice(-2)).toEqual(['shell', 'preview']);
+    expect(actions().slice(-3)).toEqual(['shell', 'shell-directory', 'preview']);
     expect(actions()[0]).toBe('codex');
   });
 
@@ -111,6 +111,10 @@ describe('AgentLaunchOptionsComponent', () => {
     root.querySelector<HTMLButtonElement>('button[data-agent="claude"]')?.click();
     root.querySelector<HTMLButtonElement>('button[data-agent="grok"]')?.click();
     root.querySelector<HTMLButtonElement>('button[data-agent="shell"]')?.click();
+    const choose = vi.fn();
+    fixture.componentInstance.shellDirectoryRequested.subscribe(choose);
+    root.querySelector<HTMLButtonElement>('button[data-action="shell-directory"]')!.click();
+    expect(choose).toHaveBeenCalledOnce();
 
     expect(picked).toEqual(['claude', 'grok', 'shell']);
   });

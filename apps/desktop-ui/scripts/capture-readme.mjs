@@ -36,7 +36,6 @@ try {
 
   await page.getByTestId('new-terminal-menu').click();
   await page.locator('.agent-menu [data-agent="shell"]').click();
-  await page.getByRole('button', { name: '使用此目录', exact: true }).click();
   const shellPanel = page.locator('.terminal-panel').last();
   await shellPanel.getByText('运行中', { exact: true }).waitFor();
   await page.getByTitle('网格布局').click();

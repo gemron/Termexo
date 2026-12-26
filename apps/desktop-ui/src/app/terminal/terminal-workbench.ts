@@ -67,6 +67,7 @@ export class TerminalWorkbenchComponent {
   readonly terminalSwapRequested = output<{ sourceId: string; targetId: string }>();
   /** Which of the empty state's launch options was picked; the host opens it. */
   readonly launchRequested = output<AgentType>();
+  readonly shellDirectoryRequested = output<void>();
   readonly installRequested = output<ManagedAgentType>();
   readonly terminalStatusChanged = output<{ terminalId: string; status: TerminalStatus }>();
   readonly terminalRuntimeAttached = output<{ terminalId: string; runtimeRevision: number }>();

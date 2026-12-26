@@ -33,6 +33,7 @@ interface PreviewFlow {
   workspaceWithInspectorWidth: WritableSignal<number>;
   inspectorOpen: WritableSignal<boolean>;
   inspectorVisible(): boolean;
+  rightDockAvailable(): boolean;
   filesDockedRight(): boolean;
   projectFilesVisible(): boolean;
   rightTab(): 'files' | 'status';
@@ -122,6 +123,10 @@ describe('content preview tab', () => {
     expect(flow.projectFilesVisible()).toBe(false);
     expect(flow.inspectorVisible()).toBe(false);
     expect(localStorage.getItem('termexo.rightDockTab')).toBe('status');
+    flow.selectRightTab('files');
+    expect(flow.projectFilesVisible()).toBe(true);
+    flow.toggleProjectFiles();
+    expect(flow.filesDockedRight()).toBe(false);
     flow.toggleProjectFiles();
     expect(flow.rightTab()).toBe('files');
     expect(flow.projectFilesVisible()).toBe(true);
@@ -134,6 +139,33 @@ describe('content preview tab', () => {
     expect(flow.filesDockedRight()).toBe(true);
     flow.pinProjectFiles(false);
     expect(flow.inspectorOpen()).toBe(true);
+    expect(flow.filesFloating()).toBe(true);
+  });
+
+  it('keeps one right sidebar control and the selected tab when collapsing from either panel', () => {
+    flow.workspaceMainWidth.set(900);
+    flow.workspaceWithInspectorWidth.set(900);
+    flow.inspectorOpen.set(true);
+    flow.pinProjectFiles(true, true);
+    for (const tab of ['status', 'files'] as const) {
+      flow.selectRightTab(tab);
+      flow.toggleProjectFiles();
+      expect(flow.filesDockedRight()).toBe(false);
+      expect(flow.rightDockAvailable()).toBe(true);
+      expect(flow.inspectorVisible()).toBe(false);
+      expect(flow.filesFloating()).toBe(false);
+      expect(localStorage.getItem('termexo.rightDockTab')).toBe(tab);
+      flow.toggleProjectFiles();
+      expect(flow.filesDockedRight()).toBe(true);
+      expect(flow.rightTab()).toBe(tab);
+      expect(flow.projectFilesVisible()).toBe(tab === 'files');
+    }
+    flow.pinProjectFiles(true, false);
+    expect(flow.rightDockAvailable()).toBe(false);
+    expect(flow.filesDocked()).toBe(true);
+    expect(flow.inspectorVisible()).toBe(true);
+    flow.pinProjectFiles(false);
+    expect(flow.rightDockAvailable()).toBe(false);
     expect(flow.filesFloating()).toBe(true);
   });
 
@@ -150,9 +182,11 @@ describe('content preview tab', () => {
     expect(flow.rightTab()).toBe('status');
     flow.workspaceWithInspectorWidth.set(420);
     expect(flow.filesDockedRight()).toBe(false);
+    expect(flow.rightDockAvailable()).toBe(false);
     expect(flow.inspectorVisible()).toBe(false);
     flow.workspaceWithInspectorWidth.set(900);
     expect(flow.rightTab()).toBe('status');
+    expect(flow.rightDockAvailable()).toBe(true);
     flow.pinProjectFiles(false);
     expect(flow.inspectorOpen()).toBe(false);
     expect(flow.filesFloating()).toBe(true);

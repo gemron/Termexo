@@ -1,21 +1,36 @@
 <header class="navigation-bar" aria-label="内容预览">
-  <button
-    type="button"
-    class="browser-toggle"
-    [attr.aria-label]="browserOpen() ? '收起目录' : '浏览目录'"
-    [class.expanded]="browserOpen()"
-    [attr.aria-expanded]="browserOpen()"
-    [attr.aria-controls]="browserId()"
-    data-testid="preview-file-browser-toggle"
-    [title]="preview.root()"
-    (click)="toggleBrowser()"
-  >
-    <app-icon name="folder" [size]="15" /><span>{{ browserOpen() ? '收起目录' : '浏览目录' }}</span>
-  </button>
+  @if (useProjectTree()) {
+    <button
+      type="button"
+      class="browser-toggle"
+      [attr.aria-label]="'files.reveal' | t"
+      [title]="'files.reveal' | t"
+      data-testid="preview-reveal-in-tree"
+      (click)="revealRequested.emit()"
+    >
+      <app-icon name="folder-tree" [size]="15" /><span>{{ 'files.title' | t }}</span>
+    </button>
+  } @else {
+    <button
+      type="button"
+      class="browser-toggle"
+      [attr.aria-label]="browserOpen() ? '收起目录' : '浏览目录'"
+      [class.expanded]="browserOpen()"
+      [attr.aria-expanded]="browserOpen()"
+      [attr.aria-controls]="browserId()"
+      data-testid="preview-file-browser-toggle"
+      [title]="preview.directory()?.path || preview.file()?.path || preview.root()"
+      (click)="toggleBrowser()"
+    >
+      <app-icon name="folder" [size]="15" /><span>{{
+        browserOpen() ? '收起目录' : '浏览目录'
+      }}</span>
+    </button>
+  }
   <form class="address" (ngSubmit)="navigate()">
     <input
       class="input input-sm"
-      aria-label="项目文件路径或网页地址"
+      aria-label="文件路径或网页地址"
       placeholder="文件路径、path:行号 或 https://…"
       spellcheck="false"
       [title]="currentAddress()"
@@ -34,20 +49,18 @@
       <app-icon name="arrow-right" [size]="15" />
     </button>
   </form>
-  <span class="readonly-badge">只读</span>
+  @if (outsideProject()) {
+    <span
+      class="readonly-badge outside"
+      [title]="'files.outsideHint' | t"
+      data-testid="preview-outside"
+    >
+      {{ 'files.outside' | t }}<span> · {{ 'files.readOnly' | t }}</span>
+    </span>
+  } @else {
+    <span class="readonly-badge">{{ 'files.readOnly' | t }}</span>
+  }
   <div class="header-actions">
-    @if (preview.file()) {
-      <button
-        type="button"
-        class="icon-button"
-        [attr.aria-label]="'files.reveal' | t"
-        [title]="'files.reveal' | t"
-        data-testid="preview-reveal-in-tree"
-        (click)="browserOpen.set(false); revealRequested.emit()"
-      >
-        <app-icon name="locate" [size]="15" />
-      </button>
-    }
     <button
       type="button"
       class="icon-button"
@@ -87,8 +100,8 @@
   <p class="notice" role="status">{{ message() }}</p>
 }
 <div class="preview-layout">
-  @if (browserOpen()) {
-    <aside [id]="browserId()" class="file-browser" aria-label="项目文件">
+  @if (browserOpen() && !useProjectTree()) {
+    <aside [id]="browserId()" class="file-browser" aria-label="浏览文件">
       <div class="browser-heading">
         <strong>当前目录</strong>
         <div class="browser-actions">
@@ -131,7 +144,7 @@
           >
             {{ crumb.name }}
           </button>
-          @if (!last) {
+          @if (!last && !crumb.name.endsWith('/')) {
             <span aria-hidden="true">/</span>
           }
         }
@@ -211,12 +224,13 @@
     }
     @if (preview.file(); as file) {
       <div class="file-heading">
-        <div class="file-identity">
-          <strong [title]="file.path">{{ filename() }}</strong>
-          @if (displayPath() !== filename()) {
-            <small [title]="file.path">{{ displayPath() }}</small>
-          }
-        </div>
+        <app-preview-path
+          [path]="file.path"
+          [root]="preview.root()"
+          [outsideProject]="!!file.outsideProject"
+          [workspaceId]="preview.workspaceId()"
+          (openRequested)="openInNewTab($event)"
+        />
         <div class="file-tools">
           <button
             type="button"
@@ -549,7 +563,13 @@
       <div class="empty-state">
         <span class="empty-icon"><app-icon name="layout" [size]="30" /></span>
         <h3>{{ preview.error() ? '暂时无法预览内容' : '选择文件，开始预览' }}</h3>
-        <p>浏览项目文件，或粘贴文件路径、代码位置和网页地址。</p>
+        <p>
+          {{
+            preview.directory()?.outsideProject
+              ? ('files.outsideFolder' | t)
+              : '浏览项目文件，或粘贴文件路径、代码位置和网页地址。'
+          }}
+        </p>
         <div class="empty-actions">
           <button type="button" class="btn btn-outline btn-sm" (click)="browse()">
             浏览项目文件

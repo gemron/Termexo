@@ -132,9 +132,20 @@
       type="button"
       class="btn btn-ghost btn-sm"
       data-testid="onboarding-shell"
+      [title]="workspace()?.projectPath ?? ''"
       (click)="launchRequested.emit('shell')"
     >
       <app-icon name="terminal" [size]="15" />{{ 'onboarding.shell' | t }}
     </button>
+    @if (workspace()) {
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm other-directory"
+        data-testid="onboarding-shell-directory"
+        (click)="shellDirectoryRequested.emit()"
+      >
+        <app-icon name="tree-folder-open" [size]="14" />{{ 'terminal.shellElsewhere' | t }}
+      </button>
+    }
   </footer>
 </section>

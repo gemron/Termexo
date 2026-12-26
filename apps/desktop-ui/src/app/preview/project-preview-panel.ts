@@ -28,6 +28,7 @@ import { codeLanguage, highlightCode } from './code-highlight';
 import { runtimeMode } from '../core/services/tauri-runtime';
 import { isDevelopmentAddress, previewWebAddress } from '../core/models/preview-address';
 import { DevelopmentPreviewComponent } from './development-preview';
+import { PreviewPathComponent } from './preview-path';
 import { FileActionsComponent, fileMenu, type FileMenu } from './file-actions';
 import {
   agentReference,
@@ -42,6 +43,7 @@ import {
   parsePreviewAddress,
   previewBreadcrumbs,
   previewFilename,
+  previewParentPath,
   previewMatchMarkup,
   previewOffset,
   relativePreviewPath,
@@ -55,6 +57,7 @@ import {
     TranslatePipe,
     FileActionsComponent,
     DevelopmentPreviewComponent,
+    PreviewPathComponent,
   ],
   templateUrl: './project-preview-panel.html',
   styleUrl: './project-preview-panel.scss',
@@ -62,6 +65,7 @@ import {
 })
 export class ProjectPreviewPanelComponent {
   readonly session = input<ProjectPreviewSession | null>(null);
+  readonly projectTreeAvailable = input(true);
   readonly revealRequested = output<void>();
   readonly target = input<ReferenceTarget | null>(null);
   readonly insertRequested = output<FileInsertion>();
@@ -158,8 +162,9 @@ export class ProjectPreviewPanelComponent {
   protected readonly filename = computed(() =>
     previewFilename(this.preview.file()?.path ?? this.preview.url()),
   );
-  protected readonly displayPath = computed(() =>
-    relativePreviewPath(this.preview.file()?.path ?? '', this.preview.root()),
+  protected readonly useProjectTree = computed(
+    () =>
+      this.projectTreeAvailable() && !!this.preview.file() && !this.preview.file()?.outsideProject,
   );
   protected readonly lineCount = computed(
     () => (this.preview.file()?.content ?? '').split('\n').length,
@@ -173,9 +178,18 @@ export class ProjectPreviewPanelComponent {
       entry.name.toLocaleLowerCase().includes(query),
     );
   });
-  protected readonly breadcrumbs = computed(() =>
-    previewBreadcrumbs(this.preview.directory()?.path ?? this.preview.root(), this.preview.root()),
+  protected readonly outsideProject = computed(
+    () =>
+      !!(this.preview.file() ?? this.preview.directory())?.outsideProject && !this.preview.url(),
   );
+  protected readonly breadcrumbs = computed(() => {
+    const directory = this.preview.directory();
+    return previewBreadcrumbs(
+      directory?.path ?? this.preview.root(),
+      this.preview.root(),
+      directory?.outsideProject,
+    );
+  });
   protected readonly searchResults = computed(() =>
     findPreviewMatches(this.preview.file()?.content ?? '', this.findQuery(), this.matchCase()),
   );
@@ -194,6 +208,7 @@ export class ProjectPreviewPanelComponent {
       if (path !== previousDirectory) {
         previousDirectory = path;
         this.fileFilter.set('');
+        if (path && !this.preview.url() && !this.preview.file()) this.browserOpen.set(true);
       }
     });
     effect(() => this.address.set(this.currentAddress()));
@@ -223,7 +238,9 @@ export class ProjectPreviewPanelComponent {
         this.findQuery.set('');
         this.lineOpen.set(false);
         this.imageActualSize.set(false);
-        if (!untracked(() => this.preview.directory())) this.browserOpen.set(false);
+        if (this.useProjectTree() || !untracked(() => this.preview.directory())) {
+          this.browserOpen.set(false);
+        }
       }
       this.frameState.set('正在加载网页…若空白、拒绝连接或需要登录，请外部打开。');
       this.selection.set({ start: 0, end: 0 });
@@ -285,45 +302,55 @@ export class ProjectPreviewPanelComponent {
         this.browserOpen.set(false);
       } else {
         const target = parsePreviewAddress(value);
-        await this.preview.openFile(
-          this.preview.workspaceId(),
-          target.path,
-          undefined,
-          target.line,
-          target.column,
-        );
+        await this.openPath(target.path, target.line, target.column);
       }
     });
   }
 
   protected async browse(path?: string): Promise<void> {
     this.browserOpen.set(true);
-    await this.preview.browse(this.preview.workspaceId(), path);
+    if (path && (this.preview.directory()?.outsideProject || this.preview.file()?.outsideProject)) {
+      await this.preview.browse(this.preview.workspaceId(), path, 'user');
+    } else await this.preview.browse(this.preview.workspaceId(), path);
   }
 
   protected atRoot(): boolean {
-    return (
-      !this.preview.directory() ||
-      relativePreviewPath(this.preview.directory()!.path, this.preview.root()) === '项目根目录'
-    );
+    const directory = this.preview.directory();
+    if (!directory) return true;
+    if (directory.outsideProject) return /^(?:[a-z]:)?[\\/]$/i.test(directory.path);
+    return relativePreviewPath(directory.path, this.preview.root()) === '项目根目录';
   }
 
   protected parent(): string {
-    const path = this.preview.directory()?.path ?? this.preview.root();
-    return `${path.replace(/[\\/]$/, '')}/..`;
+    return previewParentPath(this.preview.directory()?.path ?? this.preview.root());
+  }
+
+  private async openPath(path: string, line = 1, column = 1): Promise<void> {
+    if (runtimeMode() === 'desktop') {
+      await this.previewService.openUserPath(this.preview.workspaceId(), path, {
+        tab: this.session() ?? this.previewService.activeTab() ?? undefined,
+        line,
+        column,
+      });
+    } else {
+      await this.preview.openFile(this.preview.workspaceId(), path, undefined, line, column);
+    }
+    if (this.preview.directory() && !this.preview.file()) this.browserOpen.set(true);
   }
 
   protected async open(path: string, directory = false): Promise<void> {
     if (directory) await this.browse(path);
-    else await this.perform(() => this.preview.openFile(this.preview.workspaceId(), path));
+    else await this.perform(() => this.openPath(path));
   }
 
   protected toggleBrowser(): void {
     if (this.browserOpen()) this.browserOpen.set(false);
-    else
+    else {
+      const file = this.preview.file();
       void this.browse(
-        this.preview.directory()?.path || this.preview.file()?.path.replace(/[\\/][^\\/]+$/, ''),
+        this.preview.directory()?.path || (file ? previewParentPath(file.path) : undefined),
       );
+    }
   }
 
   protected async refresh(): Promise<void> {
@@ -342,22 +369,14 @@ export class ProjectPreviewPanelComponent {
     const path = file?.path || this.preview.failedPath();
     if (path) {
       const location = this.cursor();
-      await this.perform(() =>
-        this.preview.openFile(
-          this.preview.workspaceId(),
-          path,
-          undefined,
-          location.line,
-          location.column,
-        ),
-      );
+      await this.perform(() => this.openPath(path, location.line, location.column));
     } else await this.browse(this.preview.directory()?.path);
   }
 
   protected async openInNewTab(path?: string): Promise<void> {
     const file = path || this.preview.file()?.path;
     await this.perform(async () => {
-      if (file) await this.previewService.openFile(this.preview.workspaceId(), file);
+      if (file) await this.previewService.openUserPath(this.preview.workspaceId(), file);
       else if (this.preview.url())
         this.previewService.openUrl(this.preview.url(), this.preview.workspaceId());
     });

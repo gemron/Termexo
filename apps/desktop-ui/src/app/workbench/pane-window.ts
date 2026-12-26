@@ -9,6 +9,7 @@ export type PaneTarget = { workspaceId: string | null } & (
       url?: string;
       path?: string;
       directory?: string;
+      outsideProject?: boolean;
       line: number;
       column: number;
     }

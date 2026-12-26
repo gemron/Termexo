@@ -1,0 +1,114 @@
+<button
+  #filename
+  class="filename"
+  type="button"
+  [title]="path()"
+  aria-haspopup="dialog"
+  [attr.aria-expanded]="picker()?.anchor === filename"
+  (click)="toggle(filename, folders().length)"
+  (keydown.arrowdown)="$event.preventDefault(); toggle(filename, folders().length)"
+>
+  <strong>{{ name() }}</strong>
+  <app-icon name="chevron-down" [size]="12" />
+</button>
+<nav class="path-trail" [attr.aria-label]="'files.browsePath' | t">
+  @for (item of folders(); track item.path; let i = $index) {
+    <button
+      #segment
+      type="button"
+      class="path-segment"
+      [title]="item.path"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="picker()?.anchor === segment"
+      (click)="toggle(segment, i)"
+      (keydown.arrowdown)="$event.preventDefault(); toggle(segment, i)"
+    >
+      @if (i) {
+        <app-icon name="chevron-down" [size]="11" />
+      }
+      <span>{{ item.name }}</span>
+    </button>
+  }
+</nav>
+
+@if (picker(); as menu) {
+  <section
+    #panel
+    class="path-picker"
+    role="dialog"
+    [attr.aria-label]="'files.browsePath' | t"
+    [appAnchoredMenu]="menu.anchor"
+    appAnchoredMenuAlign="start"
+    (dismissed)="picker.set(null)"
+    (keydown)="keydown($event, panel, menu)"
+    (focusout)="leave($event, menu)"
+  >
+    <header>
+      <button
+        type="button"
+        [disabled]="menu.trail.length === 1"
+        [title]="'files.parentFolder' | t"
+        [attr.aria-label]="'files.parentFolder' | t"
+        (click)="load(menu.anchor, menu.trail.slice(0, -1))"
+      >
+        <app-icon name="arrow-up" [size]="14" />
+      </button>
+      <strong [title]="menu.folder.path">{{ menu.folder.name }}</strong>
+      <button type="button" [attr.aria-label]="'common.close' | t" (click)="close(menu)">
+        <app-icon name="x" [size]="14" />
+      </button>
+    </header>
+    <label>
+      <app-icon name="search" [size]="13" />
+      <input
+        #filterInput
+        type="search"
+        [attr.autofocus]="focusSearch ? '' : null"
+        [attr.aria-label]="'files.filterFolder' | t"
+        [placeholder]="'files.filterFolder' | t"
+        [value]="filter()"
+        (input)="filter.set(filterInput.value)"
+      />
+    </label>
+    <div class="path-list">
+      @if (error()) {
+        <div class="path-state" role="alert">
+          {{ error() }}
+          <button type="button" (click)="load(menu.anchor, menu.trail)">
+            {{ 'common.retry' | t }}
+          </button>
+        </div>
+      } @else if (!directory()) {
+        <div class="path-state" role="status">{{ 'common.loading' | t }}…</div>
+      } @else {
+        @for (entry of entries(); track entry.path) {
+          <button
+            type="button"
+            class="path-option"
+            [attr.aria-current]="current() === entry.name ? 'location' : null"
+            [title]="entry.directory ? entry.path : ('files.openNewTab' | t) + ' · ' + entry.path"
+            (click)="select(entry, menu)"
+          >
+            <app-icon [name]="entry.icon" [size]="14" />
+            <span class="entry-name"
+              ><span>{{ entry.stem }}</span
+              >{{ entry.suffix }}</span
+            >
+            @if (current() === entry.name) {
+              <app-icon name="check" [size]="13" />
+            } @else if (entry.directory) {
+              <app-icon class="next" name="chevron-down" [size]="12" />
+            }
+          </button>
+        } @empty {
+          <div class="path-state" role="status">
+            {{ (filter() ? 'files.noMatches' : 'files.empty') | t }}
+          </div>
+        }
+        @if (directory()?.truncated) {
+          <small>{{ 'files.truncated' | t }}</small>
+        }
+      }
+    </div>
+  </section>
+}

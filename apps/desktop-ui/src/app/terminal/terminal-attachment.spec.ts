@@ -706,6 +706,65 @@ describe('terminal view attachment', () => {
     }
   });
 
+  it.each(['claude', 'codex', 'shell'] as const)(
+    'keeps a %s reader on the same line across a hidden-tab redraw',
+    async (agentType) => {
+      fixture.componentRef.setInput('session', { ...session, agentType });
+      fixture.detectChanges();
+      const terminal = handlers.terminal;
+      const lines = Array.from({ length: 160 }, (_, i) => `Review row ${i + 1}`);
+      await new Promise<void>((resolve) => terminal.write(lines.join('\r\n'), resolve));
+      terminal.scrollToLine(91);
+      fixture.componentRef.setInput('visible', false);
+      fixture.detectChanges();
+      handlers.handleOutput('\r\nWorker updated');
+      fixture.componentRef.setInput('visible', true);
+      fixture.detectChanges();
+      const redraw = (rows: string[]) =>
+        handlers.handleOutput('\x1b[H\x1b[2J\x1b[3J' + rows.join('\r\n'), true);
+      redraw([...lines, 'Worker updated']);
+      await vi.waitFor(() => {
+        expect(handlers.replayGate.replaying).toBe(false);
+        expect(terminal.buffer.active.viewportY).toBe(91);
+      });
+
+      // The host may retain fewer history rows than the local emulator.
+      redraw([...lines.slice(10), 'Worker updated', 'More output']);
+      await vi.waitFor(() => {
+        const buffer = terminal.buffer.active;
+        expect(handlers.replayGate.replaying).toBe(false);
+        expect(buffer.getLine(buffer.viewportY)?.translateToString(true)).toBe('Review row 92');
+      });
+      terminal.scrollToBottom();
+      redraw([...lines, 'New tail']);
+      await vi.waitFor(() => {
+        expect(handlers.replayGate.replaying).toBe(false);
+        expect(terminal.buffer.active.viewportY).toBe(terminal.buffer.active.baseY);
+      });
+    },
+  );
+
+  it('keeps a remote reader on the same row when a resume requires a full reset', async () => {
+    remotePanel();
+    await handlers.initializeRuntime();
+    const [, , output, , view] = gateway.connect.mock.calls[0] as Parameters<
+      TerminalGatewayService['connect']
+    >;
+    const rows = Array.from({ length: 120 }, (_, i) => 'line ' + i).join('\r\n');
+    const terminal = handlers.terminal;
+    await new Promise<void>((resolve) => terminal.write(rows, resolve));
+    expect(view?.readingHistory?.()).toBe(false);
+    terminal.scrollToLine(39);
+    expect(view?.readingHistory?.()).toBe(true);
+    view!.prepareSnapshot({ cols: 80, rows: 24 });
+    output('\x18\x1bc' + rows + '\r\nAfter resume', true);
+    await vi.waitFor(() => {
+      const buffer = terminal.buffer.active;
+      expect(buffer.getLine(buffer.length - 1)?.translateToString(true)).toBe('After resume');
+      expect(buffer.viewportY).toBe(39);
+    });
+  });
+
   it('hydrates remote ANSI scrollback on wheel-up instead of opening the history snapshot modal', async () => {
     remotePanel();
     fixture.componentRef.setInput('session', { ...session, agentType: 'antigravity', status: 'IDLE' });

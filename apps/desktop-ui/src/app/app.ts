@@ -547,12 +547,14 @@ export class App {
   protected readonly canDockFilesRight = computed(() =>
     !this.phoneLayout() && this.workspaceWithInspectorWidth() >= FILES_DOCK_MIN_WIDTH,
   );
-  private readonly filesDockAvailable = computed(() =>
+  protected readonly filesDockAvailable = computed(() =>
     !this.paneWindow && this.filesPinned() && !!this.workspaceTabScope() &&
     !this.terminalFocusMode() && (this.filesRight() ? this.canDockFilesRight() : this.canDockFiles()),
   );
   protected readonly filesDocked = computed(() => this.filesDockAvailable() && !this.filesHidden());
-  protected readonly filesDockedRight = computed(() => this.filesDocked() && this.filesRight());
+  // The shared switch stays in place even when both right panes are collapsed.
+  protected readonly rightDockAvailable = computed(() => this.filesDockAvailable() && this.filesRight());
+  protected readonly filesDockedRight = computed(() => this.rightDockAvailable() && !this.filesHidden());
   protected readonly rightTabs = RIGHT_DOCK_TABS;
   protected readonly rightTab = signal<RightDockTab>(
     RIGHT_DOCK_TABS.find(tab => tab.id === readStoredString(RIGHT_DOCK_TAB_KEY, 'files'))?.id ?? 'files',
@@ -572,7 +574,7 @@ export class App {
     source: this.tightSplit, computation: (): boolean => false,
   });
   protected readonly inspectorVisible = computed(() => !this.paneWindow && this.inspectorOpen() &&
-    !(this.filesDockAvailable() && this.filesRight()) && (!this.tightSplit() || this.revealTightInspector()));
+    !this.rightDockAvailable() && (!this.tightSplit() || this.revealTightInspector()));
   protected readonly filesFloating = linkedSignal({
     source: () => this.filesDocked() || this.terminalFocusMode() ? null : this.workspaceTabScope(),
     computation: () => false,
@@ -1799,7 +1801,7 @@ export class App {
         this.openAmpLaunch();
         break;
       case 'shell':
-        await this.createTerminal('shell');
+        await this.openPlainTerminal();
         break;
     }
   }
@@ -1836,19 +1838,28 @@ export class App {
       ?.focus({ preventScroll: true });
   }
 
-  protected showProjectFiles(): void {
+  protected showFilesPanel(focusTab = false): void {
     this.closeTabRecents(false);
     this.agentMenuOpen.set(false);
     if (this.phoneLayout()) this.closeOverlayPanels();
     this.filesHidden.set(false);
-    if (this.filesDockedRight()) this.selectRightTab('files');
     if (!this.filesDocked()) this.filesFloating.set(true);
+    if (focusTab && this.filesDockedRight()) {
+      afterNextRender(() => {
+        document.getElementById(`right-tab-${this.rightTab()}`)?.focus({ preventScroll: true });
+      }, { injector: this.injector });
+    }
+  }
+
+  private collapseFilesDock(): void {
+    this.filesHidden.set(true);
+    this.filesButton()?.nativeElement.focus({ preventScroll: true });
   }
 
   protected toggleProjectFiles(): void {
-    if (this.filesDocked() && this.projectFilesVisible()) this.filesHidden.set(true);
+    if (this.filesDocked()) this.collapseFilesDock();
     else if (this.filesFloating()) this.filesFloating.set(false);
-    else this.showProjectFiles();
+    else this.showFilesPanel();
   }
 
   protected pinProjectFiles(pinned: boolean, right = false): void {
@@ -1865,7 +1876,8 @@ export class App {
   protected revealProjectFile(tab: ProjectPreviewSession): void {
     const path = tab.file()?.path;
     if (!path || tab.workspaceId() !== this.state.activeWorkspace()?.id) return;
-    this.showProjectFiles();
+    this.showFilesPanel();
+    if (this.filesDockedRight()) this.selectRightTab('files');
     this.preview.revealInTree.set({ workspaceId: tab.workspaceId(), path });
   }
 
@@ -2007,14 +2019,16 @@ export class App {
     }
   }
 
-  protected async createTerminal(agentType: AgentType): Promise<void> {
+  protected async openPlainTerminal(chooseDirectory = false): Promise<void> {
     this.agentMenuOpen.set(false);
-    const workingDirectory = await this.selectTerminalDirectory();
-    if (!workingDirectory) {
-      return;
-    }
+    const workspace = this.state.activeWorkspace();
+    if (!workspace) return;
+    const workingDirectory = chooseDirectory
+      ? await this.selectTerminalDirectory()
+      : workspace.projectPath;
+    if (!workingDirectory || this.state.activeWorkspace()?.id !== workspace.id) return;
 
-    const terminal = this.state.createTerminal({ agentType, workingDirectory });
+    const terminal = this.state.createTerminal({ agentType: 'shell', workingDirectory });
     if (terminal) {
       this.revealCreatedTerminal(terminal.id);
       this.showToast(this.i18n.t('terminal.created', { name: terminal.name }));
@@ -4177,7 +4191,9 @@ export class App {
       : tab.view === 'preview'
         ? { kind: 'preview', workspaceId, url: tab.preview.url(),
             path: tab.preview.file()?.path || tab.preview.failedPath(),
-            directory: tab.preview.directory()?.path, ...tab.preview.location() }
+            directory: tab.preview.directory()?.path,
+            outsideProject: (tab.preview.file() ?? tab.preview.directory())?.outsideProject,
+            ...tab.preview.location() }
         : { kind: 'tool', workspaceId, tool: tab.view };
     try {
       await openPaneWindow(target, () => {
@@ -4268,9 +4284,12 @@ export class App {
 
   protected toggleInspector(): void {
     // The combined dock can be collapsed without changing the standalone inspector preference.
-    if (this.filesDockAvailable() && this.filesRight()) {
-      this.filesHidden.set(this.filesDockedRight() && this.rightTab() === 'status');
-      this.selectRightTab('status');
+    if (this.rightDockAvailable()) {
+      if (this.filesDockedRight() && this.rightTab() === 'status') this.collapseFilesDock();
+      else {
+        this.showFilesPanel();
+        this.selectRightTab('status');
+      }
       return;
     }
     if (this.tightSplit()) {
@@ -6892,7 +6911,14 @@ export class App {
       this.selectTerminal(target.terminalId);
     } else if (target.kind === 'preview' && id) {
       if (target.url) this.preview.openUrl(target.url, id);
-      else if (target.path) {
+      else if (target.outsideProject && (target.path || target.directory)) {
+        await this.preview
+          .openUserPath(id, target.path || target.directory!, {
+            line: target.line,
+            column: target.column,
+          })
+          .catch(() => {});
+      } else if (target.path) {
         await this.preview.openFile(id, target.path, undefined, target.line, target.column).catch(() => {});
       } else await this.preview.browse(id, target.directory);
       this.workspaceView.set('preview');

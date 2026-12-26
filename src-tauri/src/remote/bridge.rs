@@ -248,6 +248,8 @@ pub const REMOTE_DENIED: &[&str] = &[
     "open_terminal_url",
     "open_support_email",
     "open_terminal_path",
+    "read_local_preview",
+    "list_local_preview_directory",
     "open_directory",
     "download_update",
     "install_downloaded_update",
@@ -660,6 +662,10 @@ mod tests {
         assert!(!is_remote_command_allowed("plugin:list_workspaces"));
         assert!(!is_remote_command_allowed("paste_windows_clipboard_image"));
         assert!(!is_remote_command_allowed("read_clipboard_file_paths"));
+        for command in ["read_local_preview", "list_local_preview_directory"] {
+            assert!(!is_remote_command_allowed(command));
+            assert!(!is_read_only_command_allowed(command));
+        }
         assert!(!is_remote_command_allowed("download_update"));
         assert!(!is_remote_command_allowed("install_downloaded_update"));
         assert!(!is_remote_command_allowed("unknown_command"));

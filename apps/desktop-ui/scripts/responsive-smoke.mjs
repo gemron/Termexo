@@ -532,6 +532,25 @@ try {
   const workStatus = page.locator('#agent-inspector');
   await preview.waitFor();
   await workStatus.waitFor({ state: 'hidden' });
+  // The source text is transparent above the syntax layer. A scrollbar that inherits
+  // currentColor still scrolls but has an invisible thumb in Chromium and WebView2.
+  const sourcePanel = preview.locator('app-project-preview-panel');
+  await sourcePanel.evaluate((panel) => {
+    const tab = globalThis.ng.getComponent(panel).session();
+    tab.file.set({ path: tab.root() + '/wide.html', kind: 'text', mime: 'text/html', content: 'wide '.repeat(240) });
+  });
+  const sourceArea = sourcePanel.locator('textarea.code');
+  await sourceArea.waitFor();
+  const visibleScroll = await sourceArea.evaluate((area) => {
+    const style = getComputedStyle(area);
+    const thumb = style.scrollbarColor.split(') ')[0];
+    return area.scrollWidth > area.clientWidth && style.overflowX === 'auto' &&
+      !/(?:\/\s*0|,\s*0)$/.test(thumb);
+  });
+  if (!visibleScroll) throw new Error('wide source needs a visible horizontal scrollbar');
+  await sourceArea.evaluate((area) => { area.scrollLeft = area.scrollWidth; });
+  await sourcePanel.locator('.code-body[style*="--code-scroll-x: -"]').waitFor();
+  await sourcePanel.evaluate((panel) => globalThis.ng.getComponent(panel).session().file.set(null));
   for (const width of [1440, 2048]) {
     await page.setViewportSize({ width, height: 800 });
     const remaining = await preview.evaluate((tab) =>
@@ -881,11 +900,19 @@ try {
   await page.locator(`[id="terminal-pane-${confirmedId}"] .terminal-panel.active`).waitFor();
   await panePreview.waitFor({ state: 'hidden' });
 
-  // Verify switcher trigger sits before the New (+) button and supports toggling between stack & split views.
+  // Splitting removes the tab strip, but must keep its actions next to the layout controls.
   const switcherBox = await switcher.boundingBox();
+  const filesBox = await page.getByTestId('project-files-toggle').boundingBox();
   const newBtnBox = await page.getByTestId('new-terminal-menu').boundingBox();
-  if (!switcherBox || !newBtnBox || switcherBox.x + switcherBox.width > newBtnBox.x + 1) {
-    throw new Error('tab switcher trigger should sit immediately before the New (+) button');
+  const layoutBox = await page.locator('.terminal-tabs app-terminal-toolbar').boundingBox();
+  if (
+    !switcherBox || !filesBox || !newBtnBox || !layoutBox ||
+    switcherBox.x + switcherBox.width > filesBox.x + 1 ||
+    filesBox.x + filesBox.width > newBtnBox.x + 1 ||
+    Math.abs(layoutBox.x - newBtnBox.x - newBtnBox.width) > 12 ||
+    await page.locator('.terminal-tabs app-dock-tabs').count()
+  ) {
+    throw new Error('split views should keep the switcher, files and New grouped beside layout controls');
   }
   await switcher.click();
   await page.locator('.recents-stage.is-stack-mode').waitFor();
