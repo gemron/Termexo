@@ -2,6 +2,15 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.30.1-beta.2
+
+- **Return to the line you were reading.** Opening a link and closing its preview now keeps your place in terminal history when that line is still available. Terminals at the bottom keep following new output.
+- **Navigate by path.** Click a filename to see its folder, or a path segment to browse sibling folders. Choose a file to open it in a new tab. You can still type a path in the address bar. Choose **Project files** to locate the current file in the existing tree.
+- **Preview local paths outside the project on desktop.** Ctrl-click a path such as `~/.claude/CLAUDE.md` in the terminal to open a read-only preview. Remote, Server and MCP previews remain scoped to the project.
+- **Read the ends of long lines.** Fixed invisible scrollbars in HTML, Markdown and other source views. Wide Markdown tables and code blocks are easier to scroll.
+- **Keep split-view controls together.** The tab switcher, project files and New stay next to the layout buttons. Pin the tree on the right to toggle both panels with one button and reopen the last selected tab.
+- **Start a shell in the current project.** Use the adjacent folder button to choose another directory. Hovering over a tab shows a pointer until you start dragging.
+
 ## V0.30.1-beta.1
 
 - **Know when Codex needs an answer.** Open the waiting banner to jump to the session that asked. Background tools keep running without clearing the alert. Multi-part questions stay open through the last answer.
