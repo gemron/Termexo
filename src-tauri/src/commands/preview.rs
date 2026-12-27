@@ -11,9 +11,6 @@ const MAX_DIRECTORY_ENTRIES: usize = 500;
 const MAX_SEARCH_ENTRIES: usize = 25_000;
 const MAX_SEARCH_RESULTS: usize = 100;
 const SEARCH_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(800);
-const MAX_TEXT_LINES: usize = 30_000;
-const MAX_TEXT_BYTES: u64 = 1024 * 1024;
-const MAX_MEDIA_BYTES: u64 = 24 * 1024 * 1024;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -409,23 +406,10 @@ fn read_resolved(
         preview.message = Some("此格式暂不支持内置预览，请使用外部应用打开。".into());
         return Ok(preview);
     }
-    let limit = if kind == "image" || kind == "pdf" {
-        MAX_MEDIA_BYTES
-    } else {
-        MAX_TEXT_BYTES
-    };
-    let file = std::fs::File::open(resolved).map_err(|_| "无法读取文件。")?;
+    let mut file = std::fs::File::open(resolved).map_err(|_| "无法读取文件。")?;
     let mut bytes = Vec::new();
-    // Bound the read itself: the file may grow after metadata was checked.
-    file.take(limit + 1)
-        .read_to_end(&mut bytes)
+    file.read_to_end(&mut bytes)
         .map_err(|_| "读取文件失败。")?;
-    if bytes.len() as u64 > limit {
-        return Err(format!(
-            "文件超过内置预览大小限制（{} MB），请使用外部应用打开。",
-            limit / 1024 / 1024
-        ));
-    }
     if kind == "image" || kind == "pdf" {
         preview.content = STANDARD.encode(bytes);
     } else {
@@ -433,9 +417,6 @@ fn read_resolved(
             String::from_utf8(bytes).map_err(|_| "此文件不是 UTF-8 文本，请使用外部应用打开。")?;
         if text.contains('\0') {
             return Err("此文件包含二进制内容，请使用外部应用打开。".into());
-        }
-        if text.lines().count() > MAX_TEXT_LINES {
-            return Err("文件超过 30000 行，请使用外部应用打开。".into());
         }
         preview.content = text
             .strip_prefix('\u{feff}')
@@ -515,8 +496,9 @@ mod tests {
         }
         std::fs::write(&path, [1, 0, 2]).unwrap();
         assert!(read_resolved(&root, &path, false).is_err());
-        std::fs::write(&path, vec![b'a'; MAX_TEXT_BYTES as usize + 1]).unwrap();
-        assert!(read_resolved(&root, &path, false).is_err());
+        let large = vec![b'a'; 1024 * 1024 + 128];
+        std::fs::write(&path, &large).unwrap();
+        assert_eq!(read_resolved(&root, &path, false).unwrap().content.len(), large.len());
     }
 
     #[test]
@@ -579,12 +561,12 @@ mod tests {
         assert!(read_preview(&root, "missing", None).is_err());
         std::fs::write(root.join("binary"), [0, 1, 2]).unwrap();
         assert!(read_preview(&root, "binary", None).is_err());
-        std::fs::write(
-            root.join("large.txt"),
-            vec![b'a'; MAX_TEXT_BYTES as usize + 1],
-        )
-        .unwrap();
-        assert!(read_preview(&root, "large.txt", None).is_err());
+        let large_text = "line\n".repeat(35_000);
+        std::fs::write(root.join("large.txt"), &large_text).unwrap();
+        assert_eq!(
+            read_preview(&root, "large.txt", None).unwrap().content,
+            large_text
+        );
         std::fs::write(root.join("example.docx"), b"not a document").unwrap();
         assert_eq!(
             read_preview(&root, "example.docx", None).unwrap().kind,

@@ -4,8 +4,12 @@ import type { Terminal } from '@xterm/xterm';
 import { vi } from 'vitest';
 import { I18nService } from '../core/i18n/i18n.service';
 import type { TerminalSession } from '../core/models/workspace.models';
+import { ProjectPreviewService } from '../core/services/project-preview.service';
 import { PtyBackendService } from '../core/services/pty-backend.service';
-import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
+import {
+  supportsDesktopImagePaste,
+  TerminalGatewayService,
+} from '../core/services/terminal-gateway.service';
 import { TerminalPanelComponent } from './terminal-panel';
 import type { TerminalReplayGate } from './terminal-replay-gate';
 
@@ -26,6 +30,8 @@ interface ClipboardHandlers {
   handleContextMenu(event: MouseEvent): void;
   pasteFromClipboard(): Promise<void>;
   copyForProgram(payload: string): boolean;
+  activateOscLink(event: MouseEvent, uri: string): void;
+  openLink(link: { kind: 'url' | 'path'; text: string; line?: number; column?: number }): Promise<void>;
 }
 
 describe('terminal clipboard interactions', () => {
@@ -34,6 +40,9 @@ describe('terminal clipboard interactions', () => {
   const write = vi.fn();
   const pasteImage = vi.fn();
   const pasteWindowsClipboardImage = vi.fn();
+  const openUrl = vi.fn();
+  const previewOpenUrl = vi.fn();
+  const previewOpenUserPath = vi.fn();
   const session: TerminalSession = {
     id: 'paste-terminal',
     name: 'PowerShell',
@@ -59,13 +68,19 @@ describe('terminal clipboard interactions', () => {
     write.mockResolvedValue(undefined);
     pasteImage.mockResolvedValue(undefined);
     pasteWindowsClipboardImage.mockResolvedValue(true);
+    openUrl.mockResolvedValue(undefined);
+    previewOpenUserPath.mockResolvedValue(undefined);
     readPaths.mockResolvedValue(null);
     vi.mocked(readText).mockResolvedValue('  中文\r\nsecond line\t ');
     TestBed.configureTestingModule({
       providers: [
         {
           provide: TerminalGatewayService,
-          useValue: { write, pasteImage, pasteWindowsClipboardImage, setPalette: vi.fn(), setVisible: vi.fn(), onReconnected: () => () => undefined },
+          useValue: { write, pasteImage, pasteWindowsClipboardImage, openUrl, setPalette: vi.fn(), setVisible: vi.fn(), onReconnected: () => () => undefined },
+        },
+        {
+          provide: ProjectPreviewService,
+          useValue: { openUrl: previewOpenUrl, openUserPath: previewOpenUserPath },
         },
         { provide: PtyBackendService, useValue: { backend: signal(null) } },
       ],
@@ -567,5 +582,81 @@ describe('terminal clipboard interactions', () => {
     handlers.replayGate.end();
     handlers.copyForProgram('c;' + btoa('program text'));
     expect(writeText).toHaveBeenCalledExactlyOnceWith('program text');
+  });
+
+  it.each(['codex', 'claude', 'antigravity', 'opencode', 'grok', 'pi', 'amp', 'kimi'] as const)(
+    'supports desktop Ctrl+V image paste in %s on Windows and non-Windows desktop', async (agentType) => {
+      expect(supportsDesktopImagePaste(agentType)).toBe(true);
+      expect(supportsDesktopImagePaste('shell')).toBe(false);
+
+      const agent: TerminalSession = { ...session, id: `${agentType}-1`, agentType, runtimeRevision: 7 };
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+      openPanel(agent);
+      expect(windowsPasteKey()).toBe(false);
+      await vi.waitFor(() => expect(pasteWindowsClipboardImage).toHaveBeenCalledExactlyOnceWith(agent, 7));
+      expect(readText).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+
+      // Falls back cleanly to bracketed text when Windows clipboard has no bitmap.
+      pasteWindowsClipboardImage.mockResolvedValueOnce(false);
+      expect(windowsPasteKey()).toBe(false);
+      await vi.waitFor(() =>
+        expect(write).toHaveBeenCalledExactlyOnceWith(agent, '\x1b[200~  中文\nsecond line\t \x1b[201~'),
+      );
+
+      // Non-Windows desktop agent accepts browser paste images via pasteImage.
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Linux');
+      openPanel(agent);
+      const image = new File(['agent-img'], 'clip.png', { type: 'image/png' });
+      expect(handlers.terminal.textarea!.dispatchEvent(browserPaste('fallback', [image]))).toBe(false);
+      await vi.waitFor(() => expect(pasteImage).toHaveBeenCalledExactlyOnceWith(agent, 7, btoa('agent-img')));
+    },
+  );
+
+  it('opens external OSC 8 and plain terminal URLs in the system browser while keeping localhost in preview', async () => {
+    const agy: TerminalSession = {
+      ...session,
+      id: 'agy-links',
+      agentType: 'antigravity',
+      workingDirectory: 'D:/devlop/Termexo',
+    };
+    openPanel(agy);
+    fixture.componentRef.setInput('workspaceId', 'ws-termexo');
+
+    // Direct left-click on an OSC 8 external URL (as printed by agy) pops open the system browser.
+    handlers.terminal.options.linkHandler!.activate(
+      new MouseEvent('mouseup', { button: 0 }),
+      'https://www.termexo.com/',
+      { start: { x: 1, y: 1 }, end: { x: 24, y: 1 } },
+    );
+    await vi.waitFor(() => expect(openUrl).toHaveBeenCalledExactlyOnceWith('https://www.termexo.com/'));
+    expect(previewOpenUrl).not.toHaveBeenCalled();
+
+    // Direct left-click on an OSC 8 local file URI opens the file preview at the target line.
+    handlers.terminal.options.linkHandler!.activate(
+      new MouseEvent('mouseup', { button: 0 }),
+      'file:///D:/devlop/Termexo/README.md#L12-L20',
+      { start: { x: 1, y: 2 }, end: { x: 10, y: 2 } },
+    );
+    await vi.waitFor(() =>
+      expect(previewOpenUserPath).toHaveBeenCalledExactlyOnceWith('ws-termexo', 'D:/devlop/Termexo/README.md', {
+        workingDirectory: 'D:/devlop/Termexo',
+        line: 12,
+        column: 1,
+        continuation: undefined,
+      }),
+    );
+
+    // Localhost development URLs stay in the in-app web preview tab.
+    await handlers.openLink({ kind: 'url', text: 'http://localhost:5173/orders' });
+    expect(previewOpenUrl).toHaveBeenCalledExactlyOnceWith('http://localhost:5173/orders', 'ws-termexo');
+    expect(openUrl).toHaveBeenCalledTimes(1);
+
+    // Non-primary clicks, active text selections, and unsafe schemes are ignored.
+    handlers.activateOscLink(new MouseEvent('mouseup', { button: 2 }), 'https://example.com/');
+    handlers.activateOscLink(new MouseEvent('mouseup', { button: 0 }), 'javascript:alert(1)');
+    vi.spyOn(handlers.terminal, 'hasSelection').mockReturnValue(true);
+    handlers.activateOscLink(new MouseEvent('mouseup', { button: 0 }), 'https://example.com/');
+    expect(openUrl).toHaveBeenCalledTimes(1);
   });
 });

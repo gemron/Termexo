@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   detectTerminalLinks,
   locateTerminalLinks,
+  parseTerminalOscLink,
   readLogicalLine,
   terminalPreviewLinks,
   TerminalCell,
@@ -366,5 +367,42 @@ describe('readLogicalLine', () => {
     ]);
 
     expect(text).toBe('a b');
+  });
+});
+
+describe('parseTerminalOscLink', () => {
+  it('accepts credential-free http and https links', () => {
+    expect(parseTerminalOscLink('https://www.termexo.com/')).toEqual({
+      kind: 'url',
+      text: 'https://www.termexo.com/',
+    });
+    expect(parseTerminalOscLink('http://localhost:5173/orders?limit=5')).toEqual({
+      kind: 'url',
+      text: 'http://localhost:5173/orders?limit=5',
+    });
+    expect(parseTerminalOscLink('https://user:secret@example.com/')).toBeNull();
+  });
+
+  it('converts local file URIs to normalized paths with optional line numbers', () => {
+    expect(parseTerminalOscLink('file:///D:/devlop/Termexo/README.md#L12-L20')).toEqual({
+      kind: 'path',
+      text: 'D:/devlop/Termexo/README.md',
+      line: 12,
+      column: 1,
+    });
+    expect(parseTerminalOscLink('file:///Users/dev/my%20notes/spec.ts#L9C4')).toEqual({
+      kind: 'path',
+      text: '/Users/dev/my notes/spec.ts',
+      line: 9,
+      column: 4,
+    });
+    expect(parseTerminalOscLink('file://attacker-host/share/payload.exe')).toBeNull();
+  });
+
+  it('rejects unsafe or malformed schemes', () => {
+    expect(parseTerminalOscLink('javascript:alert(1)')).toBeNull();
+    expect(parseTerminalOscLink('data:text/html,<h1>hi</h1>')).toBeNull();
+    expect(parseTerminalOscLink('mailto:test@example.com')).toBeNull();
+    expect(parseTerminalOscLink('not a url')).toBeNull();
   });
 });

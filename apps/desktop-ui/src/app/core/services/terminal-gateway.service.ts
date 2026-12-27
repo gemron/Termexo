@@ -96,6 +96,11 @@ export function replacesTerminalHistory(data: string): boolean {
   return data.startsWith(CLEAR_SCREEN) || data.startsWith(RESET_REMOTE_SCREEN);
 }
 
+/** All interactive coding agent terminals accept staged clipboard image paths via Ctrl+V. */
+export function supportsDesktopImagePaste(agentType: TerminalSession['agentType']): boolean {
+  return agentType !== 'shell';
+}
+
 const TERMINAL_OUTPUT_EVENT = 'terminal-output';
 const TERMINAL_EXIT_EVENT = 'terminal-exit';
 const TERMINAL_RESIZED_EVENT = 'terminal-resized';
@@ -619,7 +624,9 @@ export class TerminalGatewayService {
 
   async pasteImage(session: TerminalSession, runtimeRevision: number, imageBase64: string): Promise<void> {
     const mode = runtimeMode();
-    const supported = mode === 'remote' || (mode === 'desktop' && session.agentType === 'codex');
+    const supported =
+      mode === 'remote' ||
+      (mode === 'desktop' && supportsDesktopImagePaste(session.agentType) && !session.commonActionId);
     if (!supported || this.remoteConnection.readOnly() || session.accountLogin) {
       throw new Error('Image paste is unavailable in this terminal');
     }
@@ -633,8 +640,8 @@ export class TerminalGatewayService {
 
   /** A local shortcut can use Windows bitmap formats that WebView2 does not expose. */
   async pasteWindowsClipboardImage(session: TerminalSession, runtimeRevision: number): Promise<boolean> {
-    if (runtimeMode() !== 'desktop' || session.agentType !== 'codex' ||
-        this.remoteConnection.readOnly() || session.accountLogin) {
+    if (runtimeMode() !== 'desktop' || !supportsDesktopImagePaste(session.agentType) ||
+        this.remoteConnection.readOnly() || session.accountLogin || session.commonActionId) {
       throw new Error('Local clipboard image paste is unavailable in this terminal');
     }
     return invoke<boolean>('paste_windows_clipboard_image', { terminalId: session.id, runtimeRevision });

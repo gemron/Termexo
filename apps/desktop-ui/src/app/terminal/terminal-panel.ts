@@ -1,5 +1,6 @@
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
-import { ProjectPreviewService } from '../core/services/project-preview.service';
+import { isDevelopmentAddress } from '../core/models/preview-address';
+import { previewUrl, ProjectPreviewService } from '../core/services/project-preview.service';
 import {
   AfterViewInit,
   Component,
@@ -37,6 +38,7 @@ import { runtimeMode, workbenchWindowId } from '../core/services/tauri-runtime';
 import {
   replacesTerminalHistory,
   type ScreenSyncState,
+  supportsDesktopImagePaste,
   TerminalGatewayService,
 } from '../core/services/terminal-gateway.service';
 import { AccountLoginFeedbackService } from '../core/services/account-login-feedback.service';
@@ -61,6 +63,7 @@ import {
 } from './terminal-key-sequences';
 import {
   locateTerminalLinks,
+  parseTerminalOscLink,
   terminalPreviewLinks,
   type LocatedTerminalLink,
   readLogicalLine,
@@ -234,6 +237,10 @@ export class TerminalPanelComponent implements AfterViewInit {
     minimumContrastRatio: 4.5,
     allowTransparency: true,
     theme: createTerminalTheme(undefined, this.appearance.theme()),
+    linkHandler: {
+      allowNonHttpProtocols: true,
+      activate: (event: MouseEvent, uri: string) => this.activateOscLink(event, uri),
+    },
   });
   private readonly fitAddon = new FitAddon();
   /** Absent whenever the GPU renderer is unavailable or its context was lost. */
@@ -1854,17 +1861,17 @@ export class TerminalPanelComponent implements AfterViewInit {
         (event.key === 'Unidentified' && event.code === 'KeyV'))
     ) {
       event.preventDefault();
-      if (!event.repeat) void this.pasteFromClipboard(this.isDesktopCodex());
+      if (!event.repeat) void this.pasteFromClipboard(this.acceptsDesktopImagePaste());
       return false;
     }
     if (terminalPasteShortcut(event, this.remoteOutput)) {
       // Let the WebView deliver both image and text formats in a single paste event.
       // macOS binds native paste to Cmd+V, so Ctrl+V there needs an explicit clipboard read.
-      const codexPaste = this.isDesktopCodex() && event.ctrlKey && !event.shiftKey;
-      const nativePaste = this.remoteOutput || (codexPaste && !/Macintosh/.test(navigator.userAgent));
+      const desktopImagePaste = this.acceptsDesktopImagePaste() && event.ctrlKey && !event.shiftKey;
+      const nativePaste = this.remoteOutput || (desktopImagePaste && !/Macintosh/.test(navigator.userAgent));
       if (nativePaste && !event.repeat) return false;
       event.preventDefault();
-      if (!event.repeat) void this.pasteFromClipboard(codexPaste);
+      if (!event.repeat) void this.pasteFromClipboard(desktopImagePaste);
       return false;
     }
     const sequence = terminalKeySequence(event);
@@ -2102,13 +2109,33 @@ export class TerminalPanelComponent implements AfterViewInit {
    */
   private readonly projectPreview = inject(ProjectPreviewService);
 
+  private activateOscLink(event: MouseEvent, uri: string): void {
+    if (event.button !== 0 || this.terminal.hasSelection()) return;
+    const link = parseTerminalOscLink(uri);
+    if (!link) return;
+    void this.openLink(link);
+  }
+
+  private async openUrlLink(raw: string): Promise<void> {
+    const url = previewUrl(raw);
+    if (isDevelopmentAddress(url)) {
+      this.projectPreview.openUrl(url, this.workspaceId());
+      return;
+    }
+    if (this.desktop) {
+      await this.gateway.openUrl(url);
+      return;
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
   private async openLink(
-    { kind, text, line = 1, column = 1 }: TerminalLink,
+    { kind, text, line = 1, column = 1 }: Omit<TerminalLink, 'start' | 'end'>,
     continuation?: TerminalLink,
   ): Promise<void> {
     try {
       await (kind === 'url'
-        ? Promise.resolve(this.projectPreview.openUrl(text, this.workspaceId()))
+        ? this.openUrlLink(text)
         : this.projectPreview.openUserPath(this.workspaceId(), text, {
             workingDirectory: this.session().workingDirectory,
             line,
@@ -2167,6 +2194,15 @@ export class TerminalPanelComponent implements AfterViewInit {
     return this.desktop && this.session().agentType === 'codex' && !this.session().accountLogin;
   }
 
+  private acceptsDesktopImagePaste(): boolean {
+    const session = this.session();
+    return (
+      this.desktop &&
+      supportsDesktopImagePaste(session.agentType) &&
+      this.isAgentInput(session)
+    );
+  }
+
   private isAgentInput(session: TerminalSession): boolean {
     return session.agentType !== 'shell' && !session.accountLogin && !session.commonActionId;
   }
@@ -2189,7 +2225,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   private readonly handleBrowserPaste = (event: ClipboardEvent): void => {
-    const acceptsImage = this.remoteOutput || this.isDesktopCodex();
+    const acceptsImage = this.remoteOutput || this.acceptsDesktopImagePaste();
     if (!acceptsImage && !this.isAgentInput(this.session())) return;
     if (!event.clipboardData || event.defaultPrevented) return;
     event.preventDefault();
@@ -2276,7 +2312,7 @@ export class TerminalPanelComponent implements AfterViewInit {
           return;
         }
       }
-      if (readImage && this.windowsDesktop && this.isDesktopCodex() && revision !== null) {
+      if (readImage && this.windowsDesktop && this.acceptsDesktopImagePaste() && revision !== null) {
         if (await this.tryPasteWindowsImage(session, revision) || !current()) return;
       } else {
         const image = captured?.image ?? (readImage ? await readBrowserClipboardImage() : null);

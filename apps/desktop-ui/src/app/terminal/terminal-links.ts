@@ -24,6 +24,49 @@ export interface TerminalLink {
   readonly end: number;
 }
 
+/**
+ * Parses an explicit OSC 8 hyperlink emitted by a CLI (e.g. Antigravity / Claude / Codex).
+ *
+ * Only credential-free HTTP(S) URLs and local `file:///` paths are accepted; arbitrary schemes
+ * such as `javascript:` or remote UNC `file://host/...` shares are rejected.
+ */
+export function parseTerminalOscLink(uri: string): Omit<TerminalLink, 'start' | 'end'> | null {
+  const trimmed = uri.trim();
+  if (!trimmed || /[\x00-\x1f\x7f]/.test(trimmed)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+    if (parsed.username || parsed.password) return null;
+    return { kind: 'url', text: parsed.href };
+  }
+  if (parsed.protocol === 'file:') {
+    if (parsed.hostname && parsed.hostname.toLowerCase() !== 'localhost') return null;
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(parsed.pathname);
+    } catch {
+      return null;
+    }
+    if (!decoded || /[\x00-\x1f\x7f]/.test(decoded)) return null;
+    const normalized = decoded.replace(/^\/(?=[A-Za-z]:\/)/, '');
+    const hashLocation = /^#L?(\d+)(?:(?:C|:)(\d+))?(?:-L?\d+(?:(?:C|:)\d+)?)?$/i.exec(parsed.hash);
+    const suffixLocation = !hashLocation ? /:(\d+)(?::(\d+))?$/.exec(normalized) : null;
+    const path = suffixLocation ? normalized.slice(0, suffixLocation.index) : normalized;
+    if (!path) return null;
+    const match = hashLocation ?? suffixLocation;
+    return {
+      kind: 'path',
+      text: path,
+      ...(match ? { line: Number(match[1]), column: Number(match[2] ?? 1) } : {}),
+    };
+  }
+  return null;
+}
+
 /** Development servers also print bare host:port addresses. Don't capture a
  * hostname embedded in a file, email, or an unsupported protocol. */
 const URL_PATTERN =

@@ -257,7 +257,9 @@ export class ProjectPreviewPanelComponent {
       if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
       this.objectUrl = '';
       if (file?.kind === 'image' || file?.kind === 'pdf') {
-        const bytes = Uint8Array.from(atob(file.content), (character) => character.charCodeAt(0));
+        const binary = atob(file.content);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
         this.objectUrl = URL.createObjectURL(new Blob([bytes], { type: file.mime }));
         this.media.set(this.objectUrl);
         this.mediaFrame.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.objectUrl));
