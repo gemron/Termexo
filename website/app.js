@@ -27,9 +27,9 @@ const translations = {
     "navGuide": "User guide",
     "menuLabel": "Menu",
     "eyebrow": "Local-first · Open source",
-    "heroLine1": "Many agents.",
-    "heroLine2": "One workbench.",
-    "heroLead": "Run Claude Code, Codex and six more CLIs side by side in local terminals. Triage every project from one Global Work Center, keep project decisions across agents, and hand off work cleanly.",
+    "heroLine1": "Your private",
+    "heroLine2": "AI engineering team.",
+    "heroLead": "One developer, multiple AI agents, shipping continuously from anywhere. Run Claude Code, Codex, Antigravity and five more CLIs side by side with a Global Work Center, project memory, and mobile host queue.",
     "heroDemo": "Try the live demo",
     "heroDownload": "Download Termexo",
     "agentStrip": "Bring your CLI",
@@ -232,9 +232,9 @@ const translations = {
     "navGuide": "使用说明",
     "menuLabel": "菜单",
     "eyebrow": "本地优先 · 开源",
-    "heroLine1": "多个 Agent，",
-    "heroLine2": "一个工作台。",
-    "heroLead": "在本地分屏运行 Claude Code、Codex 等八种编程 Agent。按 Ctrl+Shift+K 在全局工作中心统一处理待办，沉淀跨 Agent 项目记忆，随时顺滑交接。",
+    "heroLine1": "你的私人",
+    "heroLine2": "AI 研发团队。",
+    "heroLead": "一个人，多个 AI，随时随地，持续开发。在本地分屏运行 Claude Code、Codex、Antigravity 等八款编程 Agent，用全局工作中心、项目记忆与手机主机队列协同交付。",
     "heroDemo": "在线体验",
     "heroDownload": "下载 Termexo",
     "agentStrip": "支持的 CLI",
@@ -437,8 +437,8 @@ function setLanguage(language) {
   });
   document.title =
     language === "zh"
-      ? "Termexo — 本地 AI 编程终端工作台"
-      : "Termexo — A terminal workbench for AI coding agents";
+      ? "Termexo — 你的私人 AI 研发团队"
+      : "Termexo — Your private AI engineering team";
 
   translatedElements.forEach((element) => {
     const value = dictionary[element.dataset.i18n];

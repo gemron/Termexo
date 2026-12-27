@@ -4,7 +4,7 @@
 
 <h1 align="center">Termexo</h1>
 
-<p align="center"><strong>在本地终端并排运行你的编程 Agent</strong></p>
+<p align="center"><strong>你的私人 AI 研发团队</strong></p>
 
 <p align="center">
   <a href="./README.md">English</a> · <strong>简体中文</strong>
@@ -30,7 +30,7 @@
   <a href="./CONTRIBUTING.cn.md">参与贡献</a>
 </p>
 
-让 Claude Code 改功能，让 Codex 在旁边审查改动。Termexo 把每个 Agent 放在项目自己的终端里。你可以按 **`Ctrl+Shift+K` 打开全局 AI 工作中心**一眼看清谁在等你回复，沉淀跨 Agent 项目记忆，或通过本地 MCP 让一个 Agent 给另一个派活。支持 Claude Code、Codex CLI、OpenCode、Pi Agent、Grok Build、Antigravity、Kimi Code CLI 和 Amp CLI。
+一个人，多个 AI，随时随地，持续开发。让 Claude Code 改功能，让 Codex 在旁边审查改动。Termexo 把每个 Agent 放在项目自己的终端里。你可以按 **`Ctrl+Shift+K` 打开全局 AI 工作中心**一眼看清谁在等你回复，沉淀跨 Agent 项目记忆，或通过本地 MCP 让一个 Agent 给另一个派活。支持 Claude Code、Codex CLI、OpenCode、Pi Agent、Grok Build、Antigravity、Kimi Code CLI 和 Amp CLI。
 
 **v0.31 测试版全功能实景演示 — 独立开发者的一个下午：** [打开 QuickMark 交互式导览与双语 1080p 演示视频](https://www.termexo.com/quickmark.html)，或[在本地运行零依赖 QuickMark 示例仓库](./examples/quickmark/README.cn.md)，完整体验工作中心、项目记忆、手机主机队列、Issue 交付与可分享工作流。
 

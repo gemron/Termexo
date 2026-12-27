@@ -159,8 +159,8 @@ test("remote guide follows language changes and preserves the remote chapter", (
     assert.equal(
       context.document.title,
       lang === "zh"
-        ? "Termexo — 本地 AI 编程终端工作台"
-        : "Termexo — A terminal workbench for AI coding agents",
+        ? "Termexo — 你的私人 AI 研发团队"
+        : "Termexo — Your private AI engineering team",
     );
     const guide = readFileSync(
       new URL(link.attrs.href.split("#")[0], site),

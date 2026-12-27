@@ -1,6 +1,6 @@
 # Termexo
 
-This package runs the Windows, macOS or Linux desktop application for
+**Your private AI engineering team.** This package runs the Windows, macOS or Linux desktop application for
 [Termexo](https://www.termexo.com/). Let a connected AI use MCP to operate
 Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI
 and Amp CLI. Find a terminal, send a prompt and read the reply. All eight agents
