@@ -2,6 +2,15 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.0-beta.1
+
+- **Global AI Work Center (`Ctrl+Shift+K`).** Centralize prompts waiting for input, approval requests, failures, and tasks awaiting review across workspaces with combined filters, `/` search, direct jumps, and one-click return restoring split layout, focus, and scroll line.
+- **Cross-agent project memory and work scenes.** Store local project decisions with source excerpts, search local session transcripts safely, resolve concurrent edits, preview selected decisions before sending to another agent, and snapshot/restore split work scenes directly from the workspace menu.
+- **Termexo Server mobile host queue.** Enqueue saved non-interactive actions from mobile with command/revision preview; runs survive disconnects, report exit codes and log tails, and mark restarts without auto-replay.
+- **GitHub Issue delivery and local drafts.** Import public issues or offline snapshots, triage follow-up comments explicitly, fill the current Git HEAD with one click, attach passing checks, and generate local Markdown verification reports, beta release notes, and issue replies.
+- **Portable workflow templates and Fleet verification hooks.** Share sanitized JSON v1 templates between Termexo and Termexo Fleet (including a QuickMark bug-fix & beta example) alongside desktop MCP verification endpoints.
+- **Seven-language localization and usability fixes.** Removed hardcoded Chinese strings in the preview panel, completed 7-language translations for new modules, and fixed narrow-screen board overlays and transcript search partial reporting.
+
 ## V0.30.1-beta.2
 
 - **Return to the line you were reading.** Opening a link and closing its preview now keeps your place in terminal history when that line is still available. Terminals at the bottom keep following new output.
