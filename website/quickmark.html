@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Termexo v0.31 Beta end-to-end interactive tour: fix a GitHub Issue with follow-up comments and prepare a Beta release using Global Work Center, Project Memory, Mobile Host Queue, Fleet Acceptance, and Portable Workflows.">
+  <link rel="canonical" href="https://www.termexo.com/quickmark.html">
+  <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml">
+  <title>Termexo · QuickMark 全功能交互演示 / End-to-End Interactive Tour</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1117;
+      --panel: #111923;
+      --panel-2: #162230;
+      --border: #253445;
+      --border-strong: #354a63;
+      --text: #e6edf3;
+      --muted: #93a4b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.14);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top right, #112233, var(--bg) 52%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+      min-height: 100dvh;
+    }
+    .shell {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 18px 16px 40px;
+      display: grid;
+      gap: 16px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: rgba(17, 25, 35, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      backdrop-filter: blur(8px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9, #22d3ee);
+      color: #06121b; font-weight: 800; display: grid; place-items: center; font-size: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 17px; }
+    .brand small { color: var(--muted); font-size: 12.5px; display: block; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    button, select {
+      font: inherit; font-size: 13px; color: var(--text);
+      background: var(--panel-2); border: 1px solid var(--border-strong);
+      border-radius: 9px; padding: 7px 12px; cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); background: #1c2c3f; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #f8fafc; font-weight: 600; }
+    button.primary:hover:not(:disabled) { background: #0369a1; }
+    button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+    .workspace {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 900px) { .workspace { grid-template-columns: 1fr; } }
+    .chapters {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+      padding: 10px; display: grid; gap: 6px;
+    }
+    .chapter-btn {
+      text-align: left; display: grid; gap: 2px; padding: 10px 12px;
+      background: transparent; border: 1px solid transparent; border-radius: 11px;
+    }
+    .chapter-btn:hover { background: rgba(255,255,255,0.03); }
+    .chapter-btn.current { background: var(--accent-soft); border-color: rgba(56,189,248,0.45); }
+    .chapter-btn .meta { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+    .chapter-btn strong { font-size: 13.5px; font-weight: 600; }
+    .chapter-btn small { font-size: 12px; color: var(--muted); }
+    .stage {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+      overflow: hidden; display: grid;
+    }
+    .stage-header {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 12px; padding: 3px 10px; border-radius: 999px;
+      border: 1px solid var(--border-strong); background: var(--panel-2); color: var(--muted);
+    }
+    .pill.ok { color: var(--ok); background: var(--ok-soft); border-color: rgba(52,211,153,0.4); }
+    .pill.warn { color: var(--warn); background: var(--warn-soft); border-color: rgba(251,191,36,0.4); }
+    .pill.danger { color: var(--danger); background: var(--danger-soft); border-color: rgba(248,113,113,0.4); }
+    .stage-body { padding: 20px; display: grid; gap: 16px; }
+    .narration {
+      padding: 14px 16px; border-radius: 12px;
+      background: linear-gradient(135deg, rgba(56,189,248,0.09), rgba(14,165,233,0.03));
+      border: 1px solid rgba(56,189,248,0.28);
+      font-size: 15px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px; display: grid; gap: 10px; align-content: start;
+    }
+    .card h3 { margin: 0; font-size: 14.5px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    pre, code { font-family: var(--mono); font-size: 12.5px; }
+    pre {
+      margin: 0; padding: 12px; border-radius: 10px; background: #090e14;
+      border: 1px solid #1e2d3d; overflow-x: auto; white-space: pre-wrap; word-break: break-word;
+    }
+    .phone-frame {
+      width: min(355px, 100%); margin: 0 auto; background: #0f172a;
+      border: 2px solid #334155; border-radius: 20px; padding: 14px; overflow: hidden;
+    }
+    .phone-frame.broken .demo-pre { white-space: pre; overflow-x: visible; width: 520px; background: #1e293b; padding: 10px; border-radius: 8px; color: #f8fafc; font-family: var(--mono); font-size: 11.5px; }
+    .phone-frame.fixed .demo-pre { white-space: pre; overflow-x: auto; max-width: 100%; background: #1e293b; padding: 10px; border-radius: 8px; color: #34d399; font-family: var(--mono); font-size: 11.5px; }
+    .broken-img {
+      padding: 18px; border: 1px dashed var(--danger); border-radius: 10px;
+      color: var(--danger); background: var(--danger-soft); text-align: center; font-size: 12.5px;
+    }
+    .progress-bar { height: 4px; background: #1c2938; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #0ea5e9, #34d399); transition: width 0.25s linear; }
+    .stage-footer {
+      padding: 12px 20px; border-top: 1px solid var(--border);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(9, 14, 20, 0.5);
+    }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .list-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: #0d151f;
+    }
+    .list-item.highlight { border-color: var(--warn); background: rgba(251, 191, 36, 0.08); }
+    .list-item.ok { border-color: var(--ok); background: rgba(52, 211, 153, 0.08); }
+    .list-item.fail { border-color: var(--danger); background: rgba(248, 113, 113, 0.08); }
+    .kbd {
+      display: inline-block; padding: 1px 6px; border-radius: 5px;
+      border: 1px solid var(--border-strong); background: #0d151f; font-family: var(--mono); font-size: 12px;
+    }
+    .disclaimer {
+      font-size: 12px; color: var(--muted); text-align: center; padding-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">T</div>
+        <div>
+          <h1 id="app-title"></h1>
+          <small id="app-subtitle"></small>
+        </div>
+      </div>
+      <div class="controls">
+        <a href="./" id="link-home" style="color:var(--muted);text-decoration:none;font-size:13px;padding:7px 10px;border:1px solid var(--border);border-radius:10px;">← Termexo</a>
+        <button type="button" id="btn-mode-video" class="active"></button>
+        <button type="button" id="btn-mode-lab"></button>
+        <select id="pace-select" aria-label="Playback speed">
+          <option value="0.75">0.75x</option>
+          <option value="1" selected>1.0x</option>
+          <option value="1.25">1.25x</option>
+        </select>
+        <button type="button" id="btn-lang" class="primary"></button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <nav class="chapters" id="chapter-list" aria-label="Chapters"></nav>
+      <main class="stage">
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        <div class="stage-header">
+          <div>
+            <div class="pill" id="chapter-badge"></div>
+            <h2 id="chapter-title" style="margin:6px 0 0;font-size:18px;"></h2>
+          </div>
+          <div class="pill ok" id="chapter-feature"></div>
+        </div>
+        <div class="stage-body">
+          <div id="video-panel" style="display:grid;gap:10px;">
+            <video id="tour-video" controls playsinline preload="metadata" style="width:100%;aspect-ratio:16/9;border-radius:12px;background:#070c12;border:1px solid var(--border-strong);"></video>
+            <div class="row" style="justify-content:space-between;">
+              <div class="row">
+                <button type="button" id="btn-replay" class="primary"></button>
+                <a id="link-download-mp4" download style="color:var(--accent);font-size:13px;text-decoration:none;"></a>
+              </div>
+              <small id="video-hint" style="color:var(--muted);"></small>
+            </div>
+          </div>
+          <div class="narration" id="chapter-narration"></div>
+          <div id="interactive-stage"></div>
+        </div>
+        <div class="stage-footer">
+          <div class="row">
+            <button type="button" id="btn-prev"></button>
+            <button type="button" id="btn-next" class="primary"></button>
+          </div>
+          <small id="kbd-hint" style="color:var(--muted);"></small>
+        </div>
+      </main>
+    </div>
+
+    <div class="disclaimer" id="disclaimer"></div>
+  </div>
+
+  <script>
+    const VIDEO_CHAPTERS = {
+      zh: { file: 'assets/quickmark/Termexo-QuickMark-zh.mp4', starts: [0, 43.91, 74.41, 122.31, 150.01, 179.69, 226.33, 256.53] },
+      en: { file: 'assets/quickmark/Termexo-QuickMark-en.mp4', starts: [0, 39.62, 67.16, 108.58, 134.12, 161.24, 201.93, 230.78] },
+    };
+
+    const initialLang = (() => {
+      const q = new URLSearchParams(location.search).get('lang');
+      if (q === 'en' || q === 'zh') return q;
+      try {
+        const saved = localStorage.getItem('termexo.website.language');
+        if (saved === 'en' || saved === 'zh') return saved;
+      } catch {}
+      return navigator.language && navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+    })();
+
+    const state = {
+      lang: initialLang,
+      mode: 'video',
+      chapter: 0,
+      pace: 1,
+      // Interactive sandbox states across chapters
+      commentChoice: 'pending',
+      scopeConfirmed: false,
+      previewFixed: false,
+      workReturned: false,
+      codexAnswered: false,
+      selectedMemory: [true, true, true],
+      sceneSaved: false,
+      serverQueued: false,
+      serverOfflineDone: false,
+      winRetried: false,
+      fleetAccepted: false,
+      headLoaded: false,
+      draftTab: 'reply',
+    };
+
+    const COPY = {
+      zh: {
+        title: 'Termexo · QuickMark 全功能交互演示',
+        subtitle: '你的私人 AI 研发团队：一个人，多个 AI，随时随地，持续开发',
+        modeVideo: '🎬 1080p 有声视频 + 互动',
+        modeLab: '🧪 纯互动演练',
+        replay: '↺ 重看本章视频',
+        downloadMp4: '⬇ 下载当前 1080p MP4',
+        videoHint: '点击左侧章节可精准跳转视频时间点，支持 0.75x 慢速与每步暂停',
+        langBtn: 'Switch to English',
+        prev: '← 上一章',
+        next: '下一章 →',
+        kbd: '快捷键：← / → 切章 · L 切换中英文（自动同步视频与章节）',
+        disclaimer: '说明：本页完全离线运行，交互数据基于仓库中真实可运行的 examples/quickmark（6 项自动化测试已通过）；不调用外部模型，也不向 GitHub 发布。',
+        chapters: [
+          {
+            time: '00:00', feature: '阶段 5 · GitHub 交付导入',
+            title: '1. 收到带追加评论的 Issue，不漏掉任何需求',
+            short: 'Issue #42 + 追加评论 #1842',
+            narration: '周五下午，你的开源小工具 QuickMark 收到一条 GitHub Issue：长代码块把手机页面撑破了。十分钟后用户又在评论区补了一句：图片文件名带空格也会裂图。在 Termexo 交付页导入链接，追加评论会单独高亮等待判断，确认范围后再建待办。',
+          },
+          {
+            time: '00:26', feature: '多 Agent 分屏 + 文件预览',
+            title: '2. 左右分屏并行开发，一眼对照修复前后',
+            short: 'Claude 写代码 · Codex 补测试',
+            narration: '把任务分给两位助手：左屏 Claude Code 修改样式与路径转义，右屏 Codex CLI 写边界测试并审查代码。打开文件树直接预览导出效果，点击下方开关即可实时对比 375px 手机宽度下修复前后的差异。',
+          },
+          {
+            time: '00:54', feature: '阶段 1 · 全局 AI 工作中心',
+            title: '3. 按 Ctrl+Shift+K 处理跨项目等待，原样回到代码行',
+            short: '多项目提醒去重 · 一键返回',
+            narration: '同时维护 3 个项目、开着十几个终端时，不必挨个翻标签。按下 Ctrl+Shift+K 打开全局工作中心，待回答、报错和待验收排在最前；答复 Codex 的方案确认后，点「回到原项目」即可回到原来的分屏和第 107 行。',
+          },
+          {
+            time: '01:20', feature: '阶段 2 · 项目记忆与工作现场',
+            title: '4. 沉淀项目决定，换 Agent 也不用重讲一遍',
+            short: '带出处记忆 · 预览确认发送',
+            narration: '把刚拍板的约定存成项目记忆，保留原始会话出处。换新 Agent 接手时，手动勾选要交接的条款、预览发送内容后再确认提交；下班前再存一个工作现场，次日一键恢复分屏和文件位置。',
+          },
+          {
+            time: '01:46', feature: '阶段 3 · Server 手机主机队列',
+            title: '5. 离开电脑，手机照样排队跑回归测试',
+            short: '断线不断跑 · 日志与退出码',
+            narration: '下班出门后，用手机连接常开的 Termexo Server。在主机队列里选择已保存的常用操作，核对命令与 Git 版本后入队；即使关闭浏览器或手机断网，主机也会按顺序跑完，回来随时查看退出码和日志。',
+          },
+          {
+            time: '02:10', feature: '阶段 4 · Fleet 多机验收',
+            title: '6. Windows / Linux 核对同一提交，只重试失败节点',
+            short: '双机版本校验 · 单独重试',
+            narration: '发版前用 Termexo Fleet 让 Windows 和 Linux 对同一个 Git Commit 跑检查。Windows 抓出了反斜杠路径 Bug（退出码 1）。修复后无需全量重跑，只重试失败的 Windows 节点；双机同一干净提交全部退出码 0 后由你人工验收。',
+          },
+          {
+            time: '02:38', feature: '阶段 5 · 读取 HEAD 与 Beta 草稿',
+            title: '7. 一键读取当前 HEAD，生成三份本地 Beta 草稿',
+            short: 'v0.4.1-beta.1 · 逐条回应评论',
+            narration: '回到 Termexo 交付页，点击「读取当前 HEAD」自动填入 40 位提交号，勾选通过的检查记录并确认复核。按默认测试版规则在本地生成验证报告、Beta 发布说明和逐条回应主贴与评论 #1842 的回复草稿。',
+          },
+          {
+            time: '03:04', feature: '阶段 6 · 工作流模板与历史对照',
+            title: '8. 把成功经验变成模板，用真实历史数据选 Agent',
+            short: '跨产品 JSON · 通过率与实付',
+            narration: '把这套「复现 → 跨模型审查 → 双机验收」导出为脱敏 JSON 模板，在 Termexo 与 Fleet 间复用；下次分工前，Fleet 会基于真实历史验收记录展示各 Agent 的一次通过率、用时中位数和手录实付对照。',
+          },
+        ],
+      },
+      en: {
+        title: 'Termexo · QuickMark End-to-End Interactive Tour',
+        subtitle: 'Your personal AI engineering team: one developer, multiple coding agents, continuous delivery from anywhere',
+        modeVideo: '🎬 1080p Narrated Video + Lab',
+        modeLab: '🧪 Interactive Lab Only',
+        replay: '↺ Replay This Chapter',
+        downloadMp4: '⬇ Download 1080p MP4',
+        videoHint: 'Click any chapter on the left to seek the video directly; 0.75x pace supported',
+        langBtn: '切换为中文',
+        prev: '← Previous',
+        next: 'Next →',
+        kbd: 'Shortcuts: ← / → Chapters · L Switch ZH/EN (auto-syncs video)',
+        disclaimer: 'Note: Runs 100% offline. Interactive results match the real runnable examples/quickmark test suite (6/6 tests passing). No external agents or GitHub posts are triggered.',
+        chapters: [
+          {
+            time: '00:00', feature: 'Phase 5 · GitHub Delivery Import',
+            title: '1. Triage an Issue & its Follow-up Comment Without Missing Anything',
+            short: 'Issue #42 + Comment #1842',
+            narration: 'Friday afternoon. Your open-source tool QuickMark gets GitHub Issue #42: long code blocks overflow on mobile. Ten minutes later, the reporter adds Comment #1842: spaces in image filenames break too. Termexo Delivery highlights unreviewed follow-ups so nothing slips through.',
+          },
+          {
+            time: '00:26', feature: 'Multi-Agent Split + Live Preview',
+            title: '2. Parallel Split Panes with Instant Before / After Preview',
+            short: 'Claude implements · Codex tests',
+            narration: 'Split the fix across two panes: Claude Code updates CSS and path escaping on the left, while Codex CLI adds edge-case tests and reviews on the right. Toggle the 375px phone preview below to see the exact before/after difference.',
+          },
+          {
+            time: '00:54', feature: 'Phase 1 · Global AI Work Center',
+            title: '3. Press Ctrl+Shift+K to Answer Prompts & Return to Your Exact Line',
+            short: 'Cross-project inbox · Return',
+            narration: 'Juggling 3 projects and a dozen terminals? Press Ctrl+Shift+K for Global Work Center. Questions, failures, and pending reviews come first. Reply to Codex, then click Return to restore your previous split layout and line 107.',
+          },
+          {
+            time: '01:20', feature: 'Phase 2 · Project Memory & Work Scenes',
+            title: '4. Save Decisions Once — Switch Agents Without Re-Explaining',
+            short: 'Sourced memory · Preview first',
+            narration: 'Save settled conventions to local Project Memory with their original conversation excerpt. When handing off to another agent, pick only the decisions you want, preview the exact message before sending, and snapshot your split scene for tomorrow.',
+          },
+          {
+            time: '01:46', feature: 'Phase 3 · Server Mobile Queue',
+            title: '5. Step Away — Queue Regression Checks from Your Phone',
+            short: 'Survives disconnect · Logs',
+            narration: 'Away from your laptop? Connect from your phone to Termexo Server. Pick a saved Common Action, review its command and Git revision, and enqueue it. Even if you close the tab or go offline, the host finishes the run and saves the exit code and output tail.',
+          },
+          {
+            time: '02:10', feature: 'Phase 4 · Fleet Multi-Node Acceptance',
+            title: '6. Verify One Clean Commit Across Windows & Linux — Retry Only Failures',
+            short: 'Cross-OS SHA check · Partial retry',
+            narration: 'Before shipping, Termexo Fleet runs checks on Windows and Linux against the exact same Git commit. Windows catches a backslash path bug (Exit 1). After fixing, retry ONLY the failed Windows node—once both match the same clean commit with Exit 0, sign off.',
+          },
+          {
+            time: '02:38', feature: 'Phase 5 · Use HEAD & Beta Drafts',
+            title: '7. One-Click Current HEAD & Three Local Beta Release Drafts',
+            short: 'v0.4.1-beta.1 · Full reply',
+            narration: 'Back in Delivery, click Use current HEAD to fill the full 40-char SHA, attach passing receipts, and sign off. Under beta defaults, Termexo generates a local verification report, v0.4.1-beta.1 release notes, and an issue reply addressing both the main bug and Comment #1842.',
+          },
+          {
+            time: '03:04', feature: 'Phase 6 · Templates & History Comparison',
+            title: '8. Export a Reusable Template & Compare Agent Track Records',
+            short: 'Portable JSON · First-pass rate',
+            narration: 'Export your proven workflow as sanitized JSON shared across Termexo and Fleet. Before your next mission, check Fleet’s historical comparison of first-pass rate, median duration, and manually recorded actual cost.',
+          },
+        ],
+      },
+    };
+
+    const LIGHTHOUSE_SVG = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#fde68a"/></linearGradient></defs><rect width="640" height="150" fill="url(#s)"/><circle cx="510" cy="70" r="28" fill="#fef08a"/><rect y="150" width="640" height="90" fill="#0369a1"/><rect x="132" y="72" width="22" height="78" rx="3" fill="#fff"/><rect x="132" y="96" width="22" height="14" fill="#ef4444"/><polygon points="128,72 158,72 143,54" fill="#dc2626"/><text x="20" y="218" fill="#e2e8f0" font-family="sans-serif" font-size="14">assets/sea%20view.svg · Loaded cleanly offline</text></svg>')}`;
+
+    function t(zh, en) { return state.lang === 'zh' ? zh : en; }
+
+    function renderInteractive(ch) {
+      const box = document.getElementById('interactive-stage');
+      if (ch === 0) {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="card">
+              <h3><span>Issue #42 · quickmark</span><span class="pill warn">${t('含追加评论', 'Has follow-up')}</span></h3>
+              <pre>${t(
+                '主贴：导出 HTML 在 375px 手机屏打开时，长代码块把页面横向撑破。\n\n期望：代码块在容器内部横向滚动，不影响页面布局。',
+                'Body: Opening exported HTML on a 375px phone breaks layout when <pre> has a long command.\n\nExpected: <pre> scrolls horizontally inside its box.'
+              )}</pre>
+              <div class="list-item ${state.commentChoice === 'include' ? 'ok' : 'highlight'}">
+                <div>
+                  <strong>${t('追加评论 #1842 · 10 分钟后', 'Follow-up #1842 · +10 min')}</strong>
+                  <div style="font-size:12.5px;color:var(--muted);">${t('图片文件名带空格（如 assets\\sea view.svg）也会裂图，请保留原文件名。', 'Local images with spaces (e.g. assets\\sea view.svg) also fail to load. Keep original filenames.')}</div>
+                </div>
+                <select id="sel-comment">
+                  <option value="pending" ${state.commentChoice === 'pending' ? 'selected' : ''}>${t('待判断', 'Pending')}</option>
+                  <option value="include" ${state.commentChoice === 'include' ? 'selected' : ''}>${t('纳入本次', 'Include')}</option>
+                  <option value="context" ${state.commentChoice === 'context' ? 'selected' : ''}>${t('仅作背景', 'Context only')}</option>
+                </select>
+              </div>
+            </div>
+            <div class="card">
+              <h3><span>${t('动手试一试 · 确认需求范围', 'Try it · Confirm Scope')}</span><span class="pill ${state.scopeConfirmed ? 'ok' : ''}">${state.scopeConfirmed ? t('范围已确认', 'Confirmed') : t('待确认', 'Unconfirmed')}</span></h3>
+              <p style="margin:0;font-size:13px;color:var(--muted);">${t('只有逐条判断完追加评论后，「确认需求范围」才会解锁，防止遗漏评论区需求。', 'Confirm Scope stays disabled until every follow-up comment is triaged.')}</p>
+              <div class="row">
+                <button type="button" id="btn-confirm-scope" class="primary" ${state.commentChoice === 'pending' ? 'disabled' : ''}>
+                  ${state.scopeConfirmed ? t('✓ 已确认并生成 1 条待办（待人工启动）', '✓ Confirmed · 1 Pending Task Created') : t('确认需求范围并创建待办', 'Confirm Scope & Create Task')}
+                </button>
+              </div>
+              ${state.scopeConfirmed ? `<pre>${t('已创建看板待办（执行次数 0）：\n1. 修复 375px 手机端 <pre> 横向溢出\n2. 规范化 Windows 反斜杠并转义图片路径空格（保留原文件名）', 'Board task created (0 runs, awaiting manual start):\n1. Fix 375px mobile <pre> horizontal overflow\n2. Normalize Windows backslashes & URL-encode image spaces')}</pre>` : ''}
+            </div>
+          </div>`;
+        document.getElementById('sel-comment').onchange = (e) => {
+          state.commentChoice = e.target.value;
+          if (state.commentChoice === 'pending') state.scopeConfirmed = false;
+          render();
+        };
+        document.getElementById('btn-confirm-scope').onclick = () => {
+          state.scopeConfirmed = true;
+          render();
+        };
+      } else if (ch === 1) {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="card">
+              <h3><span>${t('双 Agent 分屏协作', 'Dual-Agent Split Panes')}</span><span class="pill ok">Claude + Codex</span></h3>
+              <pre>${t(
+                '【左屏 · Claude Code】修改 export.mjs\n+ pre { max-width: 100%; overflow-x: auto; }\n+ normalizeAssetHref(): 反斜杠转 / 并逐段 encodeURIComponent\n\n【右屏 · Codex CLI】补充 export.test.mjs\n✓ 6 / 6 自动化边界检查通过（含空格、反斜杠、XSS 转义）',
+                '[Left · Claude Code] Edit export.mjs\n+ pre { max-width: 100%; overflow-x: auto; }\n+ normalizeAssetHref(): \\ -> / and encodeURIComponent per segment\n\n[Right · Codex CLI] Add export.test.mjs\n✓ 6 / 6 automated edge-case checks passing'
+              )}</pre>
+              <div class="row">
+                <button type="button" id="btn-before" class="${!state.previewFixed ? 'active' : ''}">${t('修复前（Bug 现场）', 'Before Fix (Bug)')}</button>
+                <button type="button" id="btn-after" class="${state.previewFixed ? 'active' : ''}">${t('修复后（375px 预览）', 'After Fix (375px)')}</button>
+              </div>
+            </div>
+            <div class="card">
+              <h3><span>${t('实时导出页面预览 · 375px 手机宽度', 'Live Exported HTML Preview · 375px Mobile')}</span><span class="pill ${state.previewFixed ? 'ok' : 'danger'}">${state.previewFixed ? t('正常', 'Fixed') : t('溢出 + 裂图', 'Overflow + Broken Img')}</span></h3>
+              <div class="phone-frame ${state.previewFixed ? 'fixed' : 'broken'}">
+                <div style="font-size:12px;color:#94a3b8;margin-bottom:6px;">release-note.html · 375px</div>
+                <div class="demo-pre">curl -sS https://releases.quickmark.local/v0.4.1-beta.1/checksums.txt --retry 3 | sha256sum --check</div>
+                <div style="margin-top:10px;">
+                  ${state.previewFixed
+                    ? `<img src="${LIGHTHOUSE_SVG}" alt="sea view" style="width:100%;border-radius:10px;display:block;">`
+                    : `<div class="broken-img">⚠ Broken Image: <code>src="assets\\sea view.svg"</code><br>${t('未转义空格 + 反斜杠导致浏览器加载失败', 'Unencoded space + backslash failed to load')}</div>`
+                  }
+                </div>
+              </div>
+            </div>
+          </div>`;
+        document.getElementById('btn-before').onclick = () => { state.previewFixed = false; render(); };
+        document.getElementById('btn-after').onclick = () => { state.previewFixed = true; render(); };
+      } else if (ch === 2) {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="card">
+              <h3><span>${t('全局 AI 工作中心', 'Global AI Work Center')}</span><span class="kbd">Ctrl+Shift+K</span></h3>
+              <div class="list-item ${state.codexAnswered ? 'ok' : 'highlight'}">
+                <div>
+                  <strong>QuickMark · Codex CLI</strong>
+                  <div style="font-size:12.5px;color:var(--muted);">${state.codexAnswered ? t('已回复：保留原文件名，仅做 URL 编码', 'Replied: Keep original filename, URL-encode href only') : t('等待输入（4 分钟）：图片空格要改文件名还是只做 URL 编码？', 'Waiting for input (4m): Rename image files or URL-encode href only?')}</div>
+                </div>
+                <button type="button" id="btn-answer-codex" class="primary" ${state.codexAnswered ? 'disabled' : ''}>${state.codexAnswered ? t('✓ 已处理', '✓ Done') : t('跳转并回复', 'Jump & Reply')}</button>
+              </div>
+              <div class="list-item fail">
+                <div><strong>BillingAPI · Shell</strong><div style="font-size:12.5px;color:var(--muted);">${t('执行失败 · 退出码 1（9 分钟前）', 'Failed · Exit 1 (9m ago)')}</div></div>
+                <span class="pill danger">${t('需处理', 'Needs you')}</span>
+              </div>
+              <div class="list-item">
+                <div><strong>Termexo · ${t('看板任务', 'Board Task')}</strong><div style="font-size:12.5px;color:var(--muted);">${t('待人工验收', 'Awaiting review')}</div></div>
+                <span class="pill warn">${t('待验收', 'Review')}</span>
+              </div>
+            </div>
+            <div class="card">
+              <h3><span>${t('一键返回原分屏现场', 'One-Click Return to Exact Split & Line')}</span></h3>
+              <p style="margin:0;font-size:13px;color:var(--muted);">${t('处理完 QuickMark 的提问后，点击下方按钮回到刚才正在阅读的另一项目。', 'After replying in QuickMark, click below to jump right back to your prior project.')}</p>
+              <button type="button" id="btn-return-work" class="primary" ${!state.codexAnswered ? 'disabled' : ''}>
+                ${state.workReturned ? t('✓ 已回到 DocsSite · 分屏 + 第 107 行 + 焦点恢复', '✓ Returned to DocsSite · Split + Line 107 + Focus restored') : t('← 回到 DocsSite（第 107 行）', '← Back to DocsSite (Line 107)')}
+              </button>
+              <pre>${state.workReturned ? t('当前工作区：DocsSite\n分屏布局：左/右双栏（已恢复）\n阅读首行：第 107 行（未漂移）\n键盘焦点：原终端输入框', 'Active workspace: DocsSite\nSplit layout: 2-column (restored)\nTop visible line: Line 107 (unchanged)\nFocus: Original terminal input') : t('提示：先在左侧点击「跳转并回复」处理 Codex 提问。', 'Tip: Click "Jump & Reply" on the left first.')}</pre>
+            </div>
+          </div>`;
+        document.getElementById('btn-answer-codex').onclick = () => { state.codexAnswered = true; render(); };
+        document.getElementById('btn-return-work').onclick = () => { state.workReturned = true; render(); };
+      } else if (ch === 3) {
+        const items = [
+          t('导出 HTML 必须完全离线可用，不依赖外链 CDN。', 'Exported HTML must work 100% offline with zero external CDN links.'),
+          t('保留原图片文件名不重命名，仅规范化反斜杠并对路径分段 URL 编码。', 'Preserve original image filenames; normalize backslashes and URL-encode path segments.'),
+          t('发布版本默认走 Beta 测试版渠道（vX.Y.Z-beta.N），明确指定才发正式版。', 'Default to the Beta release channel (vX.Y.Z-beta.N) unless stable is explicitly requested.'),
+        ];
+        const chosen = items.filter((_, i) => state.selectedMemory[i]);
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="card">
+              <h3><span>${t('已确认的项目记忆（仅本机）', 'Confirmed Project Memory (Local Only)')}</span></h3>
+              ${items.map((txt, i) => `
+                <label class="list-item" style="cursor:pointer;">
+                  <span style="display:flex;gap:8px;align-items:flex-start;font-size:13px;">
+                    <input type="checkbox" data-mem="${i}" ${state.selectedMemory[i] ? 'checked' : ''} style="margin-top:3px;">
+                    <span>${txt}</span>
+                  </span>
+                </label>`).join('')}
+              <button type="button" id="btn-save-scene" class="primary">${state.sceneSaved ? t('✓ 已保存当前工作现场（分屏 + 3 标签 + 行号）', '✓ Work Scene Saved (Split + 3 Tabs + Line Positions)') : t('保存当前工作现场', 'Save Current Work Scene')}</button>
+            </div>
+            <div class="card">
+              <h3><span>${t('发送给新 Agent 前的预览', 'Preview Before Sending to Next Agent')}</span><span class="pill ok">${chosen.length} / 3</span></h3>
+              <pre>${chosen.length ? (t('以下是已确认的项目背景，仅供参考（不授予操作权限）：\n', 'Confirmed project background only (does not authorize actions):\n') + chosen.map((c, idx) => `${idx + 1}. ${c}`).join('\n')) : t('请至少勾选 1 条项目记忆。', 'Select at least one decision.')}</pre>
+            </div>
+          </div>`;
+        box.querySelectorAll('input[data-mem]').forEach((el) => {
+          el.onchange = () => { state.selectedMemory[Number(el.dataset.mem)] = el.checked; render(); };
+        });
+        document.getElementById('btn-save-scene').onclick = () => { state.sceneSaved = true; render(); };
+      } else if (ch === 4) {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="card">
+              <h3><span>${t('手机端 · Termexo Server 主机队列', 'Mobile · Termexo Server Host Queue')}</span><span class="pill ${state.serverOfflineDone ? 'ok' : 'warn'}">${state.serverOfflineDone ? t('已完成 · 退出码 0', 'Passed · Exit 0') : state.serverQueued ? t('运行中（可关页面）', 'Running (Safe to close)') : t('待提交', 'Ready')}</span></h3>
+              <pre>${t('工作区：quickmark\n常用操作：Run QuickMark Tests\n命令：node --test export.test.mjs\n代码版本：7c81e42a9d10 · 干净', 'Workspace: quickmark\nSaved Action: Run QuickMark Tests\nCommand: node --test export.test.mjs\nRevision: 7c81e42a9d10 · Clean')}</pre>
+              <div class="row">
+                <button type="button" id="btn-enqueue" class="primary" ${state.serverQueued ? 'disabled' : ''}>${t('1. 确认并加入主机队列', '1. Confirm & Queue')}</button>
+                <button type="button" id="btn-offline" ${!state.serverQueued || state.serverOfflineDone ? 'disabled' : ''}>${t('2. 模拟关闭浏览器并重连查看结果', '2. Simulate Disconnect & Reconnect')}</button>
+              </div>
+            </div>
+            <div class="card">
+              <h3><span>${t('主机日志末尾输出', 'Host Log Tail')}</span></h3>
+              <pre>${state.serverOfflineDone
+                ? `✔ 1. mobile code blocks scrollable (1.4ms)\n✔ 2. image spaces percent-encoded (0.6ms)\n✔ 3. Windows backslashes normalized (0.5ms)\n✔ 4. original asset filename preserved (2.1ms)\n✔ 5. external URLs untouched (0.3ms)\n✔ 6. HTML & alt safely escaped (0.4ms)\n\n# tests 6 · pass 6 · fail 0 · Exit 0`
+                : state.serverQueued
+                  ? t('任务已在主机后台排队执行，请求编号已持久化（断线重试不会重复执行）。', 'Job running on host with persistent request ID (reconnects never replay).')
+                  : t('点击左侧「确认并加入主机队列」体验离开电脑后的后台检查。', 'Click "Confirm & Queue" to simulate a headless check from your phone.')
+              }</pre>
+            </div>
+          </div>`;
+        document.getElementById('btn-enqueue').onclick = () => { state.serverQueued = true; render(); };
+        document.getElementById('btn-offline').onclick = () => { state.serverOfflineDone = true; render(); };
+      } else if (ch === 5) {
+        const ready = state.winRetried;
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="card">
+              <h3><span>${t('Termexo Fleet · 多机验收单', 'Termexo Fleet · Multi-Node Acceptance')}</span><span class="pill ${state.fleetAccepted ? 'ok' : ready ? 'ok' : 'danger'}">${state.fleetAccepted ? t('已验收', 'Accepted') : ready ? t('待人工验收', 'Ready to Accept') : t('1 项失败 · 退出码 1', '1 Failed · Exit 1')}</span></h3>
+              <div class="list-item ok">
+                <div><strong>Linux Workstation · x86_64</strong><div style="font-size:12px;color:var(--muted);">commit <code>7c81e42a9d</code> · ${t('干净 · 退出码 0', 'Clean · Exit 0')}</div></div>
+                <span class="pill ok">${t('检查通过', 'Passed')}</span>
+              </div>
+              <div class="list-item ${ready ? 'ok' : 'fail'}">
+                <div><strong>Windows Laptop · x86_64</strong><div style="font-size:12px;color:var(--muted);">commit <code>7c81e42a9d</code> · ${ready ? t('干净 · 退出码 0（仅重试此节点）', 'Clean · Exit 0 (retried alone)') : t('退出码 1 · assets\\sea view.svg 未转义', 'Exit 1 · backslash path failed')}</div></div>
+                <span class="pill ${ready ? 'ok' : 'danger'}">${ready ? t('检查通过', 'Passed') : t('检查失败', 'Failed')}</span>
+              </div>
+              <div class="row">
+                <button type="button" id="btn-retry-win" class="primary" ${ready ? 'disabled' : ''}>${t('仅重试失败的 Windows 节点', 'Retry ONLY Windows Node')}</button>
+                <button type="button" id="btn-accept-fleet" class="primary" ${!ready || state.fleetAccepted ? 'disabled' : ''}>${state.fleetAccepted ? t('✓ 已确认验收（同一干净提交）', '✓ Accepted (Same Clean Commit)') : t('人工确认验收', 'Confirm Acceptance')}</button>
+              </div>
+            </div>
+            <div class="card">
+              <h3><span>${t('防误验收护栏', 'Acceptance Safeguards')}</span></h3>
+              <pre>${t(
+                '• 两台节点必须核对完全一致的 40 位 Git Commit SHA\n• 执行前后及验收确认时工作区都必须干净\n• 重试仅影响失败节点，保留 Linux 通过回执与历次日志\n• 任一节点提交号变化或出现未提交文件，验收自动失效',
+                '• Every node must match the exact same 40-char Git commit SHA\n• Working trees must be clean before, after, and at sign-off\n• Partial retry keeps Linux receipt and prior logs intact\n• Any later checkout edit invalidates acceptance automatically'
+              )}</pre>
+            </div>
+          </div>`;
+        document.getElementById('btn-retry-win').onclick = () => { state.winRetried = true; render(); };
+        document.getElementById('btn-accept-fleet').onclick = () => { state.fleetAccepted = true; render(); };
+      } else if (ch === 6) {
+        const drafts = {
+          reply: t(
+            '已在 `v0.4.1-beta.1`（提交 `7c81e42a9d10...`）中修复：\n1. 为导出 HTML 的 `<pre>` 补充 `max-width: 100%; overflow-x: auto`，375px 手机屏不再横向溢出。\n2. 针对追加评论 #1842：规范化 Windows 反斜杠路径并对路径空格做 URL 编码，保留原图文件名。\n\n欢迎试用测试版并按以下步骤复测：\n- 运行 `node export.mjs` 并在手机宽度打开 `dist/release-note.html`。',
+            'Fixed in `v0.4.1-beta.1` (commit `7c81e42a9d10...`):\n1. Added `max-width: 100%; overflow-x: auto` to `<pre>` so long code blocks scroll cleanly at 375px.\n2. Addressing follow-up #1842: normalized Windows backslashes and URL-encoded spaces in image paths while preserving original filenames.\n\nRetest steps:\n- Run `node export.mjs` and open `dist/release-note.html` at mobile width.'
+          ),
+          release: t(
+            '## QuickMark v0.4.1-beta.1（测试版）\n- 修复长代码块在移动端导出页面横向溢出的问题（#42）\n- 修复带空格与 Windows 反斜杠的本地图片路径加载失败问题（#42 评论 #1842）\n- 验证环境：Windows x64 + Linux x64，同一提交 6/6 自动化测试通过',
+            '## QuickMark v0.4.1-beta.1 (Pre-release)\n- Fixed mobile viewport overflow for long code blocks (#42)\n- Normalized Windows backslashes & URL-encoded spaces in local image paths (#42 comment #1842)\n- Verified: Windows x64 + Linux x64, 6/6 automated checks on the same clean commit'
+          ),
+          report: t(
+            '本地验证报告（仅本机保存，未公开外发）\n- Commit: 7c81e42a9d104f3b8c2a1d9e0f5a6b7c8d9e0f1a\n- 检查回执：Windows x64 (Exit 0) / Linux x64 (Exit 0)\n- 复核状态：人工已复核 · 渠道 Beta (v0.4.1-beta.1)',
+            'Local Verification Report (stored locally, not published)\n- Commit: 7c81e42a9d104f3b8c2a1d9e0f5a6b7c8d9e0f1a\n- Receipts: Windows x64 (Exit 0) / Linux x64 (Exit 0)\n- Review: Human sign-off · Channel Beta (v0.4.1-beta.1)'
+          ),
+        };
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="card">
+              <h3><span>${t('交付验证 · 一键读取当前 HEAD', 'Delivery Verify · Use Current HEAD')}</span></h3>
+              <div class="row">
+                <input type="text" readonly value="${state.headLoaded ? '7c81e42a9d104f3b8c2a1d9e0f5a6b7c8d9e0f1a' : ''}" placeholder="${t('点击右侧一键读取 40 位提交号', 'Click button to load 40-char HEAD')}" style="flex:1;padding:7px 10px;border-radius:8px;border:1px solid var(--border-strong);background:#090e14;color:var(--text);font-family:var(--mono);font-size:12px;">
+                <button type="button" id="btn-read-head" class="primary">${t('读取当前 HEAD', 'Use current HEAD')}</button>
+              </div>
+              <div class="pill ${state.headLoaded ? 'ok' : ''}">${state.headLoaded ? t('✓ 已锁定干净提交 · 渠道默认测试版 v0.4.1-beta.1', '✓ Clean HEAD loaded · Beta channel v0.4.1-beta.1') : t('免手动复制 40 位 SHA', 'No manual 40-char SHA copy-paste')}</div>
+            </div>
+            <div class="card">
+              <h3><span>${t('本地生成的 3 份 Markdown 草稿', '3 Local Markdown Drafts')}</span></h3>
+              <div class="row">
+                <button type="button" data-draft="reply" class="${state.draftTab === 'reply' ? 'active' : ''}">${t('Issue 回复草稿', 'Reply Draft')}</button>
+                <button type="button" data-draft="release" class="${state.draftTab === 'release' ? 'active' : ''}">${t('Beta 发布说明', 'Release Notes')}</button>
+                <button type="button" data-draft="report" class="${state.draftTab === 'report' ? 'active' : ''}">${t('本地验证报告', 'Local Report')}</button>
+              </div>
+              <pre>${drafts[state.draftTab]}</pre>
+            </div>
+          </div>`;
+        document.getElementById('btn-read-head').onclick = () => { state.headLoaded = true; render(); };
+        box.querySelectorAll('button[data-draft]').forEach((b) => {
+          b.onclick = () => { state.draftTab = b.dataset.draft; render(); };
+        });
+      } else {
+        box.innerHTML = `
+          <div class="grid-2">
+            <div class="card">
+              <h3><span>${t('脱敏工作流模板（Termexo ↔ Fleet 通用）', 'Sanitized Workflow Template (Termexo ↔ Fleet)')}</span><span class="pill ok">JSON · v1</span></h3>
+              <pre>{
+  "format": "termexo.workflow",
+  "version": 1,
+  "title": "${t('QuickMark · 修复 GitHub Bug 并交付测试版', 'QuickMark · Fix GitHub Bug & Prepare Beta Release')}",
+  "workflow": "multi_node",
+  "commands": ["node --version", "node export.mjs", "node --test export.test.mjs"],
+  "access": "project-write",
+  "network": "none"
+}</pre>
+            </div>
+            <div class="card">
+              <h3><span>${t('Fleet · Agent 历史对照（示例样本）', 'Fleet · Agent History Comparison (Sample)')}</span><span class="pill ok">${t('建议 Codex CLI', 'Suggested: Codex CLI')}</span></h3>
+              <div class="list-item ok">
+                <div><strong>Codex CLI</strong><div style="font-size:12px;color:var(--muted);">${t('一次通过 5 / 6（83.3%）· 中位用时 3 分 10 秒 · 实付中位 USD 0.42', 'First pass 5 / 6 (83.3%) · Median 3m 10s · Actual USD 0.42')}</div></div>
+                <span class="pill ok">${t('建议', 'Suggested')}</span>
+              </div>
+              <div class="list-item">
+                <div><strong>Claude Code</strong><div style="font-size:12px;color:var(--muted);">${t('一次通过 4 / 6（66.7%）· 中位用时 2 分 45 秒 · 实付中位 USD 0.58', 'First pass 4 / 6 (66.7%) · Median 2m 45s · Actual USD 0.58')}</div></div>
+                <span class="pill">${t('6 组样本', '6 missions')}</span>
+              </div>
+              <small style="color:var(--muted);">${t('说明：以上为演示用样例统计，不代表对任意模型的性能评测；实付均来自用户手录账单。', 'Demo sample metrics only, not a benchmark; actual costs come from manual invoice entries.')}</small>
+            </div>
+          </div>`;
+      }
+    }
+
+    let loadedVideoSrc = '';
+    const videoEl = document.getElementById('tour-video');
+
+    function syncVideo(seek = false, autoplay = false) {
+      const panel = document.getElementById('video-panel');
+      panel.style.display = state.mode === 'video' ? 'grid' : 'none';
+      if (state.mode !== 'video') {
+        videoEl.pause();
+        return;
+      }
+      const cfg = VIDEO_CHAPTERS[state.lang];
+      const targetTime = cfg.starts[state.chapter] ?? 0;
+      if (loadedVideoSrc !== cfg.file) {
+        loadedVideoSrc = cfg.file;
+        videoEl.src = cfg.file;
+        videoEl.addEventListener('loadedmetadata', () => {
+          videoEl.playbackRate = state.pace;
+          videoEl.currentTime = targetTime;
+          if (autoplay) videoEl.play().catch(() => {});
+        }, { once: true });
+      } else if (seek) {
+        videoEl.currentTime = targetTime;
+        videoEl.playbackRate = state.pace;
+        if (autoplay) videoEl.play().catch(() => {});
+      } else {
+        videoEl.playbackRate = state.pace;
+      }
+    }
+
+    videoEl.addEventListener('timeupdate', () => {
+      if (state.mode !== 'video') return;
+      const starts = VIDEO_CHAPTERS[state.lang].starts;
+      const tNow = videoEl.currentTime + 0.15;
+      let active = 0;
+      for (let i = 0; i < starts.length; i++) {
+        if (tNow >= starts[i]) active = i;
+      }
+      if (active !== state.chapter) {
+        state.chapter = active;
+        render(false);
+      }
+    });
+
+    function render(shouldSyncVideo = true, seekVideo = false, autoplay = false) {
+      const c = COPY[state.lang];
+      const ch = c.chapters[state.chapter];
+      const cfg = VIDEO_CHAPTERS[state.lang];
+      document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+      document.getElementById('app-title').textContent = c.title;
+      document.getElementById('app-subtitle').textContent = c.subtitle;
+      document.getElementById('btn-mode-video').textContent = c.modeVideo;
+      document.getElementById('btn-mode-lab').textContent = c.modeLab;
+      document.getElementById('btn-mode-video').className = state.mode === 'video' ? 'active' : '';
+      document.getElementById('btn-mode-lab').className = state.mode === 'lab' ? 'active' : '';
+      document.getElementById('btn-replay').textContent = c.replay;
+      const dl = document.getElementById('link-download-mp4');
+      dl.textContent = c.downloadMp4;
+      dl.href = cfg.file;
+      document.getElementById('video-hint').textContent = c.videoHint;
+      document.getElementById('btn-lang').textContent = c.langBtn;
+      document.getElementById('btn-prev').textContent = c.prev;
+      document.getElementById('btn-next').textContent = c.next;
+      document.getElementById('btn-prev').disabled = state.chapter === 0;
+      document.getElementById('btn-next').disabled = state.chapter === c.chapters.length - 1;
+      document.getElementById('kbd-hint').textContent = c.kbd;
+      document.getElementById('disclaimer').textContent = c.disclaimer;
+
+      const fmtSec = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+      document.getElementById('chapter-badge').textContent = `${fmtSec(cfg.starts[state.chapter])} · ${state.chapter + 1} / ${c.chapters.length}`;
+      document.getElementById('chapter-title').textContent = ch.title;
+      document.getElementById('chapter-feature').textContent = ch.feature;
+      document.getElementById('chapter-narration').textContent = ch.narration;
+      document.getElementById('progress-fill').style.width = `${((state.chapter + 1) / c.chapters.length) * 100}%`;
+
+      const nav = document.getElementById('chapter-list');
+      nav.innerHTML = c.chapters.map((item, i) => `
+        <button type="button" class="chapter-btn ${i === state.chapter ? 'current' : ''}" data-ch="${i}">
+          <div class="meta"><span>0${i + 1}</span><span>${fmtSec(cfg.starts[i])}</span></div>
+          <strong>${item.title.replace(/^\d+\.\s*/, '')}</strong>
+          <small>${item.short}</small>
+        </button>`).join('');
+      nav.querySelectorAll('button[data-ch]').forEach((btn) => {
+        btn.onclick = () => {
+          state.chapter = Number(btn.dataset.ch);
+          render(true, true, !videoEl.paused);
+        };
+      });
+
+      if (shouldSyncVideo) syncVideo(seekVideo, autoplay);
+      renderInteractive(state.chapter);
+    }
+
+    document.getElementById('btn-mode-video').onclick = () => { state.mode = 'video'; render(true, true, false); };
+    document.getElementById('btn-mode-lab').onclick = () => { state.mode = 'lab'; render(true, false, false); };
+    document.getElementById('btn-replay').onclick = () => { render(true, true, true); };
+    document.getElementById('pace-select').onchange = (e) => {
+      state.pace = Number(e.target.value);
+      videoEl.playbackRate = state.pace;
+    };
+    document.getElementById('btn-lang').onclick = () => {
+      const wasPlaying = !videoEl.paused;
+      state.lang = state.lang === 'zh' ? 'en' : 'zh';
+      render(true, true, wasPlaying);
+    };
+    document.getElementById('btn-prev').onclick = () => {
+      if (state.chapter > 0) { state.chapter--; render(true, true, !videoEl.paused); }
+    };
+    document.getElementById('btn-next').onclick = () => {
+      if (state.chapter < 7) { state.chapter++; render(true, true, !videoEl.paused); }
+    };
+    window.addEventListener('keydown', (e) => {
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
+      if (e.key === 'ArrowRight' && state.chapter < 7) { state.chapter++; render(true, true, !videoEl.paused); }
+      else if (e.key === 'ArrowLeft' && state.chapter > 0) { state.chapter--; render(true, true, !videoEl.paused); }
+      else if (e.key.toLowerCase() === 'l') { document.getElementById('btn-lang').click(); }
+    });
+
+    render(true, false, false);
+  </script>
+</body>
+</html>

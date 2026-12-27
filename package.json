@@ -2,7 +2,7 @@
   "name": "termexo",
   "version": "0.31.0-beta.1",
   "stableVersion": "0.30.0",
-  "description": "Local-first workspace for AI coding agents, models, and terminals",
+  "description": "Local-first terminal workbench for AI coding agents with Global Work Center, cross-agent project memory, MCP control, Issue delivery, mobile host queue, and portable workflows",
   "private": true,
   "license": "MIT",
   "scripts": {

@@ -4,10 +4,11 @@ This package runs the Windows, macOS or Linux desktop application for
 [Termexo](https://www.termexo.com/). Let a connected AI use MCP to operate
 Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI
 and Amp CLI. Find a terminal, send a prompt and read the reply. All eight agents
-run in a local workbench you can view and take over. Keep projects, native sessions,
-content previews and optional phone access together. MIT licensed, with no Termexo
-account required. Install and sign in to the Agent CLIs you use; Termexo does not
-include a model subscription.
+run in a local workbench you can view and take over — with a Global AI Work Center
+(`Ctrl+Shift+K`), cross-agent project memory, GitHub Issue delivery drafts,
+portable workflow templates, content previews, and optional phone access. MIT
+licensed, with no Termexo account required. Install and sign in to the Agent CLIs
+you use; Termexo does not include a model subscription.
 
 ## Install
 
@@ -41,7 +42,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For v0.30.0, run `npx termexo@0.30.0`.
+For stable v0.30.0, run `npx termexo@0.30.0`. To try the latest beta (`v0.31.0-beta.1`), run `npx termexo@beta`.
 
 ### GitHub Packages
 
@@ -95,6 +96,12 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Beta preview: 0.31.0-beta.1 (`npx termexo@beta`)
+
+- **Global AI Work Center (`Ctrl+Shift+K`).** Triage agents waiting for input, approval requests, execution failures, and tasks awaiting review across every workspace, and return with your split layout, focus, and reading line intact.
+- **Cross-agent project memory & work scenes.** Save local project decisions linked to native session excerpts, search transcripts safely, preview selected notes before sending to another agent, and save/restore split scenes.
+- **Server mobile host queue, Issue delivery & portable workflows.** Enqueue non-interactive checks on Termexo Server that survive disconnects, triage GitHub Issue follow-up comments with one-click HEAD verification and local beta drafts, and share sanitized JSON v1 workflow templates with Termexo Fleet.
 
 ## Version 0.30.0
 

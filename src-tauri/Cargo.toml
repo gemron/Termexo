@@ -1,7 +1,7 @@
 [package]
 name = "termexo"
 version = "0.31.0-beta.1"
-description = "Local-first AI coding workspace"
+description = "Local-first AI coding workbench with Global Work Center, project memory, MCP, Issue delivery, and host queue"
 authors = ["Termexo contributors"]
 edition = "2021"
 rust-version = "1.88"

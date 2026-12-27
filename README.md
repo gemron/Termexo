@@ -30,7 +30,9 @@
   <a href="./CONTRIBUTING.md">Contribute</a>
 </p>
 
-Let Claude Code implement a change while Codex reviews the diff beside it. Termexo gives each agent a terminal in your project. Read its output, answer a question, or use local MCP to ask one agent to give another a task. The workbench supports Claude Code, Codex CLI, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI, and Amp CLI.
+Let Claude Code implement a change while Codex reviews the diff beside it. Termexo gives each agent a terminal in your project. Read its output, answer a question, open the **Global AI Work Center (`Ctrl+Shift+K`)** to jump straight to whichever agent needs you, capture cross-agent project memory, or use local MCP to ask one agent to give another a task. The workbench supports Claude Code, Codex CLI, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI, and Amp CLI.
+
+**New in v0.31 Beta — follow an indie developer's afternoon end to end:** [Watch the QuickMark interactive tour & 1080p walkthrough](https://www.termexo.com/quickmark.html) or [run the zero-dependency QuickMark repo locally](./examples/quickmark/) to see Global Work Center, Project Memory, Mobile Host Queue, GitHub Issue Delivery, and Portable Workflows working together.
 
 **Would you trust two reports that both say 37?** [Find the two missing orders in your browser](https://www.termexo.com/order-audit.html?lang=en) or [run the checks in two terminals](./examples/order-audit/). See how to answer the agent from your phone in this [44-second walkthrough](https://www.termexo.com/#orders).
 
@@ -43,10 +45,13 @@ Let Claude Code implement a change while Codex reviews the diff beside it. Terme
 
 ### When several agents are at work
 
+- **One Work Center across every project (`Ctrl+Shift+K`).** See agents waiting for input, approval requests, failures, and tasks awaiting review across every workspace. Filter by project, agent, or status, search with `/`, jump straight to the target terminal, and return with your split layout, focus, and reading line intact. [Work Center guide](./docs/work-center.md)
+- **Keep project decisions across agents.** Save local project decisions linked to their original conversation excerpts, search local transcripts across sessions, preview selected notes before sending to another agent, and save/restore split work scenes. [End-to-end guide](./docs/roadmap-validation.md)
 - **Hand a conversation to another agent.** Open the handoff from the current terminal or Session Center, choose the receiving CLI and model, and continue with the available context. The source terminal stays open. [Watch Claude Code hand off to Codex](https://www.termexo.com/#session-handoff)
 - **See which terminal needs you.** Open the floating HUD from **Work status**. While you edit, it shows which agent needs input or approval. Select a notice to return to that terminal. [Watch the HUD tour](https://www.termexo.com/#floating-hud-promo)
-- **Reply from your phone.** Leave Termexo running and reconnect to the same terminal through your own relay, a trusted LAN, or a VPN. Read the latest output and send a reply. [Phone setup guide](https://www.termexo.com/guide.en.html#remote)
-- **Route tasks across machines.** Termexo Fleet, a separate companion app, matches task difficulty to accounts and models on connected nodes. Open the corresponding Termexo terminal to follow execution. [Explore Fleet](https://www.termexo.com/#fleet)
+- **Reply and queue checks from your phone.** Leave Termexo or Termexo Server running and reconnect through your own relay, a trusted LAN, or a VPN. Queue saved non-interactive checks that keep running after you disconnect, with clear restart checkpoints and no automatic replay. [Phone setup guide](https://www.termexo.com/guide.en.html#remote)
+- **Track GitHub Issues to release drafts & share workflows.** Import public GitHub Issues (with follow-up comment triage), load the current Git HEAD with one click, attach passing verification receipts, generate local Markdown beta release notes & replies without auto-publishing, and share sanitized JSON workflow templates with Fleet. [QuickMark example](./examples/quickmark/)
+- **Route tasks across machines.** Termexo Fleet, a separate companion app, matches task difficulty to accounts and models on connected nodes, verifies multi-node clean-commit acceptance receipts, compares agent history, and opens the corresponding Termexo terminal to follow execution. [Explore Fleet](https://www.termexo.com/#fleet)
 
 <details>
 <summary>See more use cases for individuals and teams</summary>
@@ -175,12 +180,21 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers](https://github.com/gemron/Termexo/releases/latest)**. [What's new in v0.30.0](docs/releases/v0.30.0.md)
+**[Stable release and installers (v0.30.0)](https://github.com/gemron/Termexo/releases/latest)** · [What's new in v0.30.0](docs/releases/v0.30.0.md)
 
 - **Point an agent to the exact lines.** Pin the project tree on either side, select lines in a code preview and insert a reference such as `@a.log#L10-15` into the terminal. Add your instructions before sending.
 - **Keep the terminal beside the result.** Drag tabs to a pane edge to split or to the center to merge. Arrange files, web previews, common actions, tasks, Git and the session center alongside terminals. Desktop users can also open separate windows.
 - **Terminal input and permissions.** Improved Shift handling for Windows IMEs. Ctrl+C copies selected text and still interrupts a command when nothing is selected. Claude can now accept file edits or deny actions that need approval.
 - **Remote access and updates.** Closing a remote tab hides the view. Read-only development previews require per-port approval on the host. Updates default to stable, with an optional beta channel in Settings.
+
+### Beta preview: v0.31.0-beta.1
+
+Try the latest beta via **Settings → App updates → Beta**, `npx termexo@beta`, or [GitHub Pre-releases](https://github.com/gemron/Termexo/releases/tag/v0.31.0-beta.1) ([release notes](docs/releases/v0.31.0-beta.1.md)):
+
+- **Global AI Work Center (`Ctrl+Shift+K`)** — cross-workspace triage for prompts, approvals, failures, and reviews with one-click return restoring split layout, focus, and scroll line.
+- **Cross-agent Project Memory & Work Scenes** — local decisions with source excerpts, conflict-safe transcript search, preview-before-send, and restorable split scenes.
+- **Termexo Server Mobile Host Queue** — queue saved non-interactive actions from mobile with command/revision preview, disconnect survival, and restart checkpoints without auto-replay.
+- **GitHub Issue Delivery & Portable Workflows** — import issues with follow-up comment triage, one-click current HEAD verification, local beta release/reply drafts, and sanitized JSON workflow templates shared with Fleet ([QuickMark tour](https://www.termexo.com/quickmark.html)).
 
 [Full changelog](CHANGELOG.md).
 
@@ -329,6 +343,11 @@ Set `TERMEXO_PI_PATH` to override the executable. Session discovery respects `PI
 | Capability               | Current implementation                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | Workspace management     | Create, rename, theme, drag to reorder, and switch workspaces; persist paths, layouts, and terminal configuration |
+| Global AI Work Center    | Cross-workspace triage (`Ctrl+Shift+K`) for prompts, approvals, failures, and reviews with combined filters, `/` search, and one-click return restoring split layout and reading line |
+| Project memory & scenes  | Local project decisions linked to native session excerpts, full-text transcript search, preview-before-send to another agent, and restorable split work scenes |
+| Issue delivery & drafts  | Import public GitHub Issues or offline snapshots, triage follow-up comments, fill current Git HEAD with one click, attach verification receipts, and generate local Markdown release/reply drafts |
+| Portable workflows       | Export and import sanitized JSON v1 workflow templates across Termexo and Termexo Fleet (including the QuickMark example) |
+| Server mobile host queue | Enqueue saved non-interactive actions on Termexo Server with revision preview, disconnect survival, log tails, and restart checkpoints without auto-replay |
 | Multi-terminal workbench | Fixed-width tabs, drag to split, independent windows, configurable 1–6 row/column grids, pane/workspace maximize and real PTYs |
 | Content previews | Files, images and websites beside terminals, code references, MCP opening and read-only previews of host-approved development ports |
 | Saved project actions | Search, filter and reorder compact or detailed entries. Actions with matching folders, commands and environments merge automatically. |
@@ -554,6 +573,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.24.1 | Paste images with Ctrl+V in desktop Codex terminals | [Release notes](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git repository switching and AI tasks, sortable actions, faster mobile terminal loading and PixPin paste support | [Release notes](docs/releases/v0.25.0.md) |
 | V0.25.2 | Mobile terminal screen recovery, manual refresh and scrolling to the last terminal | [Release notes](docs/releases/v0.25.2.md) |
+| V0.31.0-beta.1 | Global AI Work Center (`Ctrl+Shift+K`), cross-agent project memory & work scenes, Termexo Server mobile host queue, GitHub Issue delivery drafts, and portable workflow templates | [Beta release notes](docs/releases/v0.31.0-beta.1.md) |
 | V0.30.0 | Shared tabs, split views, code references, remote previews, input and permission improvements, update channels | [Release notes](docs/releases/v0.30.0.md) |
 | V0.29.0 | Pinnable project tree, Windows session recovery and input fixes, and Claude permission choices | [Release notes](docs/releases/v0.29.0.md) |
 | V0.28.1 | Remote access scrolling fixes, provider allowance account routing fix, and direct MCP common-action creation & editing | [Release notes](docs/releases/v0.28.1.md) |
