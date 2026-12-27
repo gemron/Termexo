@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.0-beta.2
+
+- **Fixed Work Center auto-closing during multi-terminal startup.** Anchored menus now dismiss on scroll only when the anchor's scroll container or document scrolls (ignoring unrelated `.xterm-viewport` scrolls), and mounting terminals no longer steal focus while Work Center is open.
+- **Desktop `Ctrl+V` image paste for all 8 coding agents.** Extended clipboard image pasting beyond Codex to Claude Code, OpenCode, Pi Agent, Grok Build, Antigravity (`agy`), Kimi Code CLI, and Amp CLI across Windows, macOS, and Linux.
+- **Open terminal links in the system browser.** Added an OSC 8 hyperlink handler and unified URL routing so external `http(s)://` links open in the default browser, local `file:///` links open in file preview at the target line, and localhost dev URLs remain in web preview.
+- **Removed preview file size and line limits.** Lifted the 1 MB text, 30,000-line, and 24 MB media limits in file preview and optimized large image/PDF decoding while keeping binary and path-boundary checks intact.
+
 ## V0.31.0-beta.1
 
 - **Global AI Work Center (`Ctrl+Shift+K`).** Centralize prompts waiting for input, approval requests, failures, and tasks awaiting review across workspaces with combined filters, `/` search, direct jumps, and one-click return restoring split layout, focus, and scroll line.
