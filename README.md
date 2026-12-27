@@ -3,8 +3,13 @@
 官网为静态 HTML/CSS/JavaScript；生产域名为 https://www.termexo.com/ 。
 GitHub Pages 从 `gh-pages` 分支根目录发布。仅修改 `main` 下的 `website/` 不会自动上线。
 发布时将经过验证的官网文件同步到 `gh-pages`，保留 CNAME 和 .nojekyll，等待 Pages 构建成功。
-修改首页脚本、样式或指南样式后，先运行 `node scripts/version-website-assets.mjs` 更新三个 HTML 页面引用的内容版本，
+修改首页、订单示例或指南的脚本和样式后，先运行 `node scripts/version-website-assets.mjs` 更新对应 HTML 页面引用的内容版本，
 再将这些页面与对应资源一起发布，避免回访用户拿到新页面和缓存中的旧脚本或样式。
+
+## 37 笔订单进阶题
+
+[免安装示例](https://www.termexo.com/order-audit.html?lang=zh) 只在浏览器内核对模拟订单。首页通过 `?lang=en` 和 `?lang=zh` 指定语言。
+修改数据时，同步检查 `examples/order-audit/check.mjs` 的 `balanced` 和 `paid` 两组输出。前者有 37 行、编号总和 703，却只有 35 个不同的编号。后者的 37 个编号各出现一次。
 
 ## 在线工作台 Demo
 
@@ -88,8 +93,10 @@ node --test scripts/website-guide.test.mjs
 | `#floating-hud-promo` | 从紧凑悬浮窗展开活动、查看通知并返回的操作录像。 |
 | `#fleet-promo` | Fleet 配套应用的 Mission Deck 示例，展示任务预设、路由预测和终端抽屉。 |
 | `#ai-control` | 交互式 MCP 示例，可逐步查看指令与示例输出，或打开本地连接说明。 |
+| `#orders` | 「消失的 37 笔订单」44 秒中英文情景短片。下方可切换统计日期，比较两个月的示例笔数。模拟回复只在页面内切换，不连接终端。测试代码见 [讨论 #64](https://github.com/gemron/Termexo/discussions/64)。 |
+| `#v31-beta` / `quickmark.html` | `v0.31.0-beta.1` 全功能概览与 QuickMark 端到端交互式导览（含中英文 1080p 有声演示与沙盒互动），默认桌面/服务下载入口仍保留正式版 `v0.30.0`。 |
 
-四个短片按需播放。切换演示或滚出可见区域时暂停，关闭 JavaScript 也可使用原生播放器。工作台截图同时作为中英文 README 主图与分享卡片的图片。重新录制与素材来源见[官网演示录制说明](demo-recording.md)。
+短片按需播放。切换演示或滚出可见区域时暂停，关闭 JavaScript 也可使用原生播放器。工作台截图同时作为中英文 README 主图与分享卡片的图片。重新录制与素材来源见[官网演示录制说明](demo-recording.md)。
 
 ## 校验与发布命令
 

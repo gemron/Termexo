@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Run Claude Code, Codex and OpenCode side by side in Termexo, an open-source terminal workbench for Windows, macOS and Linux. See which agent needs your input."
+      content="Run Claude Code, Codex, OpenCode, Pi, Grok, Antigravity, Kimi and Amp side by side in Termexo, a local-first terminal workbench with Global AI Work Center, project memory, MCP, Issue delivery, and mobile host queue."
     />
     <meta name="theme-color" content="#101c17" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Termexo — A terminal workbench for AI coding agents" />
     <meta
       property="og:description"
-      content="Run Claude Code, Codex and OpenCode in real terminals. See which agent needs input, resume a session, or reconnect from your phone."
+      content="Run 8 coding agents in real local terminals. Triage every project in one Global Work Center, keep cross-agent project memory, track GitHub Issues to beta drafts, or queue checks from your phone."
     />
     <meta property="og:image" content="https://www.termexo.com/assets/workspace-tour.webp?v=a5eb0252689e" />
     <meta property="og:url" content="https://www.termexo.com/" />
@@ -20,7 +20,7 @@
     <meta name="twitter:title" content="Termexo — A terminal workbench for AI coding agents" />
     <meta
       name="twitter:description"
-      content="Run Claude Code, Codex and OpenCode in real terminals. See which agent needs input, resume a session, or reconnect from your phone."
+      content="Run 8 coding agents in real local terminals. Triage every project in one Global Work Center, keep cross-agent project memory, track GitHub Issues to beta drafts, or queue checks from your phone."
     />
     <meta name="twitter:image" content="https://www.termexo.com/assets/workspace-tour.webp?v=a5eb0252689e" />
     <meta property="og:site_name" content="Termexo" />
@@ -35,7 +35,7 @@
         "@type": "SoftwareApplication",
         "name": "Termexo",
         "url": "https://www.termexo.com/",
-        "description": "A local-first Windows, macOS and Linux workbench whose MCP server lets a connected AI read and operate Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI and Amp CLI terminals and manage tasks. The workbench also offers native session recovery and optional remote access.",
+        "description": "A local-first Windows, macOS and Linux terminal workbench for Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI and Amp CLI — with Global AI Work Center, cross-agent project memory, local MCP control, GitHub Issue delivery drafts, Termexo Server mobile host queue, and portable workflow templates.",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows 10/11 x64, macOS 12+ (Apple Silicon and Intel), Linux x64 and ARM64 (glibc)",
         "license": "https://github.com/gemron/Termexo/blob/main/LICENSE",
@@ -49,7 +49,7 @@
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
-    <link rel="stylesheet" href="home.css?v=c6c579ba57f4" />
+    <link rel="stylesheet" href="home.css?v=82da3b7a3687" />
     <link rel="stylesheet" href="workshop.css?v=0d76ffe5fbe6" />
     <link rel="stylesheet" href="install.css?v=379112a033b9" />
     <noscript
@@ -79,7 +79,7 @@
         }
       </style></noscript
     >
-    <script src="app.js?v=e7e5257f23d5" defer></script>
+    <script src="app.js?v=4e469efa5c7a" defer></script>
     <script src="signals.js?v=c7f80aba90ca" defer></script>
     <script src="workshop.js?v=da777f3b7999" defer></script>
     <script src="install.js?v=5936e467ac42" defer></script>
@@ -144,8 +144,8 @@
               <span data-i18n="heroLine1">Many agents.</span> <em data-i18n="heroLine2">One workbench.</em>
             </h1>
             <p class="hero-lead" data-i18n="heroLead">
-              Run Claude Code and Codex side by side in local terminals. See who needs a reply and pass the
-              conversation to the next agent.
+              Run Claude Code, Codex and six more CLIs side by side in local terminals. Triage every project
+              from one Global Work Center, keep project decisions across agents, and hand off work cleanly.
             </p>
             <div class="hero-actions">
               <a class="button primary" href="https://www.termexo.com/demo/"
@@ -666,6 +666,74 @@
           </div>
         </div>
       </section>
+      <section id="v31-beta" class="beta-release" aria-labelledby="beta-title">
+        <div class="shell">
+          <div class="beta-head">
+            <div>
+              <p class="eyebrow" data-i18n="betaEyebrow">v0.31.0-beta.1 · End-to-end developer workflow</p>
+              <h2 id="beta-title" data-i18n="betaTitle">From GitHub Issue to beta release, without losing your place.</h2>
+              <p class="beta-lead" data-i18n="betaLead">
+                Follow an indie developer’s afternoon fixing a real QuickMark issue with follow-up comments across
+                Global Work Center, Project Memory, Mobile Host Queue, Fleet Acceptance, and Portable Workflows.
+              </p>
+            </div>
+            <figure class="beta-preview">
+              <a href="quickmark.html" data-quickmark-tour>
+                <img
+                  src="assets/quickmark/Termexo-QuickMark-preview.gif"
+                  alt="QuickMark interactive walkthrough preview showing Work Center, Issue Delivery, and Mobile Host Queue"
+                  data-i18n-alt="betaPreviewAlt"
+                  width="960"
+                  height="540"
+                  loading="lazy"
+                />
+              </a>
+              <figcaption>
+                <span data-i18n="betaPreviewCap">Interactive tour + bilingual 1080p walkthrough (ZH / EN)</span>
+                <a href="quickmark.html" data-quickmark-tour data-i18n="betaOpenTour">Open tour ↗</a>
+              </figcaption>
+            </figure>
+          </div>
+          <div class="beta-grid">
+            <article class="beta-card">
+              <h3 data-i18n="betaCard1Title">Global AI Work Center</h3>
+              <p data-i18n="betaCard1Body">Press Ctrl+Shift+K to triage prompts, approvals, failures, and pending reviews across every workspace, then return to your exact split layout and reading line.</p>
+            </article>
+            <article class="beta-card">
+              <h3 data-i18n="betaCard2Title">Project Memory &amp; Work Scenes</h3>
+              <p data-i18n="betaCard2Body">Capture local project decisions linked to native session excerpts, search transcripts safely, preview before sending to another agent, and restore split scenes.</p>
+            </article>
+            <article class="beta-card">
+              <h3 data-i18n="betaCard3Title">Server Mobile Host Queue</h3>
+              <p data-i18n="betaCard3Body">Queue saved non-interactive checks from your phone with revision preview. Runs survive disconnects and mark restart checkpoints clearly with zero auto-replay.</p>
+            </article>
+            <article class="beta-card">
+              <h3 data-i18n="betaCard4Title">GitHub Issue Delivery</h3>
+              <p data-i18n="betaCard4Body">Import public issues and triage follow-up comments explicitly, fill current Git HEAD with one click, attach passing receipts, and export local beta drafts safely.</p>
+            </article>
+            <article class="beta-card">
+              <h3 data-i18n="betaCard5Title">Portable Workflows</h3>
+              <p data-i18n="betaCard5Body">Export and import sanitized JSON v1 workflow templates across Termexo and Termexo Fleet, starting with the runnable QuickMark bug-fix &amp; beta example.</p>
+            </article>
+            <article class="beta-card">
+              <h3 data-i18n="betaCard6Title">Fleet Multi-Node Acceptance</h3>
+              <p data-i18n="betaCard6Body">Verify clean-commit receipts across Windows, macOS, and Linux nodes, compare historical agent pass rates and spend, and switch Fleet between English and Chinese.</p>
+            </article>
+          </div>
+          <div class="beta-actions">
+            <a class="button primary" href="quickmark.html" data-quickmark-tour
+              ><span data-i18n="betaWatchCta">Open QuickMark interactive tour</span> <span aria-hidden="true">↗</span></a
+            >
+            <a class="text-link" href="https://github.com/gemron/Termexo/blob/main/docs/releases/v0.31.0-beta.1.md" rel="noopener"
+              ><span data-i18n="betaNotesLink">Read v0.31.0-beta.1 release notes</span> ↗</a
+            >
+            <a class="text-link" href="https://github.com/gemron/Termexo/tree/main/examples/quickmark" rel="noopener"
+              ><span data-i18n="betaRepoLink">Run QuickMark locally on GitHub</span> ↗</a
+            >
+            <p class="beta-hint" data-i18n="betaTryHint">Try the beta with npx termexo@beta or Settings → App updates → Beta. Default downloads below stay on stable v0.30.0.</p>
+          </div>
+        </div>
+      </section>
       <section id="handoff-guide" class="handoff-story shell" aria-labelledby="handoff-title">
         <div class="story-copy">
           <p class="eyebrow" data-i18n="handoffLabel">Session handoff</p>
@@ -906,8 +974,9 @@
               </p>
               <h2 data-i18n="fleetTitle">A desk for the whole fleet.</h2>
               <p data-i18n="fleetIntro">
-                When a task spans agents or machines, use the Fleet companion to route the stages of a
-                mission. Open a worker’s Termexo terminal to see what actually ran.
+                When a task spans agents or machines, use the Fleet companion to route mission stages, verify
+                clean-commit checks across nodes, compare agent history, and share portable JSON workflows.
+                Open any worker’s Termexo terminal to see what actually ran.
               </p>
               <div class="fleet-links">
                 <a class="button primary" href="https://github.com/gemron/Termexo-Fleet"

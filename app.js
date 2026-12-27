@@ -29,7 +29,7 @@ const translations = {
     "eyebrow": "Local-first · Open source",
     "heroLine1": "Many agents.",
     "heroLine2": "One workbench.",
-    "heroLead": "Run Claude Code and Codex side by side in local terminals. See who needs a reply and pass the conversation to the next agent.",
+    "heroLead": "Run Claude Code, Codex and six more CLIs side by side in local terminals. Triage every project from one Global Work Center, keep project decisions across agents, and hand off work cleanly.",
     "heroDemo": "Try the live demo",
     "heroDownload": "Download Termexo",
     "agentStrip": "Bring your CLI",
@@ -132,7 +132,7 @@ const translations = {
     "mcpBoundary": "MCP tools can read and write existing terminals with the permissions you select. Read the output to check how a task finished.",
     "mcpFullGuide": "Open the step-by-step MCP guide →",
     "fleetTitle": "A desk for the whole fleet.",
-    "fleetIntro": "When a task spans agents or machines, use the Fleet companion to route the stages of a mission. Open a worker’s Termexo terminal to see what actually ran.",
+    "fleetIntro": "When a task spans agents or machines, use the Fleet companion to route mission stages, verify clean-commit checks across nodes, compare agent history, and share portable JSON workflows. Open any worker’s Termexo terminal to see what actually ran.",
     "fleetLink": "Explore Fleet",
     "fleetFilm": "Watch the Fleet film",
     "fleetAlt": "Mission Deck with a sample three-stage workflow and worker route",
@@ -180,7 +180,29 @@ const translations = {
     "previewCaption": "Handoff settings · Active terminal",
     "zoomImage": "100%",
     "fitImage": "Fit",
-    "closeImage": "Close"
+    "closeImage": "Close",
+    "betaEyebrow": "v0.31.0-beta.1 · End-to-end developer workflow",
+    "betaTitle": "From GitHub Issue to beta release, without losing your place.",
+    "betaLead": "Follow an indie developer’s afternoon fixing a real QuickMark issue with follow-up comments across Global Work Center, Project Memory, Mobile Host Queue, Fleet Acceptance, and Portable Workflows.",
+    "betaPreviewAlt": "QuickMark interactive walkthrough preview showing Work Center, Issue Delivery, and Mobile Host Queue",
+    "betaPreviewCap": "Interactive tour + bilingual 1080p walkthrough (ZH / EN)",
+    "betaOpenTour": "Open tour ↗",
+    "betaCard1Title": "Global AI Work Center",
+    "betaCard1Body": "Press Ctrl+Shift+K to triage prompts, approvals, failures, and pending reviews across every workspace, then return to your exact split layout and reading line.",
+    "betaCard2Title": "Project Memory & Work Scenes",
+    "betaCard2Body": "Capture local project decisions linked to native session excerpts, search transcripts safely, preview before sending to another agent, and restore split scenes.",
+    "betaCard3Title": "Server Mobile Host Queue",
+    "betaCard3Body": "Queue saved non-interactive checks from your phone with revision preview. Runs survive disconnects and mark restart checkpoints clearly with zero auto-replay.",
+    "betaCard4Title": "GitHub Issue Delivery",
+    "betaCard4Body": "Import public issues and triage follow-up comments explicitly, fill current Git HEAD with one click, attach passing receipts, and export local beta drafts safely.",
+    "betaCard5Title": "Portable Workflows",
+    "betaCard5Body": "Export and import sanitized JSON v1 workflow templates across Termexo and Termexo Fleet, starting with the runnable QuickMark bug-fix & beta example.",
+    "betaCard6Title": "Fleet Multi-Node Acceptance",
+    "betaCard6Body": "Verify clean-commit receipts across Windows, macOS, and Linux nodes, compare historical agent pass rates and spend, and switch Fleet between English and Chinese.",
+    "betaWatchCta": "Open QuickMark interactive tour",
+    "betaNotesLink": "Read v0.31.0-beta.1 release notes",
+    "betaRepoLink": "Run QuickMark locally on GitHub",
+    "betaTryHint": "Try the beta with npx termexo@beta or Settings → App updates → Beta. Default downloads below stay on stable v0.30.0."
   },
   "zh": {
     "caseJump": "看短片 · 消失的 37 笔订单",
@@ -212,7 +234,7 @@ const translations = {
     "eyebrow": "本地优先 · 开源",
     "heroLine1": "多个 Agent，",
     "heroLine2": "一个工作台。",
-    "heroLead": "在本地分屏运行 Claude Code 和 Codex。随时查看谁在等你回复，还能把对话交给另一个 Agent 接手。",
+    "heroLead": "在本地分屏运行 Claude Code、Codex 等八种编程 Agent。按 Ctrl+Shift+K 在全局工作中心统一处理待办，沉淀跨 Agent 项目记忆，随时顺滑交接。",
     "heroDemo": "在线体验",
     "heroDownload": "下载 Termexo",
     "agentStrip": "支持的 CLI",
@@ -315,7 +337,7 @@ const translations = {
     "mcpBoundary": "MCP 工具按你选择的权限读写已有终端。可以读回输出，核对任务的实际结果。",
     "mcpFullGuide": "打开 MCP 逐步使用说明 →",
     "fleetTitle": "让整支 Agent 团队协作。",
-    "fleetIntro": "当一项任务需要跨 Agent 或跨设备完成，用配套的 Fleet 分配各个阶段。点开执行者的 Termexo 终端，就能看到实际运行的过程。",
+    "fleetIntro": "当任务需要跨 Agent 或跨设备协作，用配套的 Fleet 编排任务阶段、核对多机同提交验收单、对照历史 Agent 表现，并与 Termexo 共享脱敏工作流模板。点开执行者终端即可查看真实过程。",
     "fleetLink": "了解 Fleet",
     "fleetFilm": "观看 Fleet 短片",
     "fleetAlt": "Fleet Mission Deck 中的三阶段示例任务和执行路由",
@@ -363,7 +385,29 @@ const translations = {
     "previewCaption": "会话交接配置 · 当前终端",
     "zoomImage": "原图",
     "fitImage": "适应",
-    "closeImage": "关闭"
+    "closeImage": "关闭",
+    "betaEyebrow": "v0.31.0-beta.1 测试版 · 完整研发交付闭环",
+    "betaTitle": "从一条 GitHub Issue 到测试版发布，全程不丢现场。",
+    "betaLead": "跟随独立开发者的一个下午，看 QuickMark 如何用全局工作中心、项目记忆、手机主机队列、Fleet 多机验收与可分享工作流修完带追加评论的 Bug 并准备 Beta。",
+    "betaPreviewAlt": "QuickMark 全功能交互导览预览，展示全局工作中心、Issue 交付与手机主机队列",
+    "betaPreviewCap": "交互式沙盒 + 中英双语 1080p 有声演示",
+    "betaOpenTour": "打开交互导览 ↗",
+    "betaCard1Title": "全局 AI 工作中心",
+    "betaCard1Body": "按 Ctrl+Shift+K 跨工作区集中处理待回答、待审批、失败与待验收，一键跳回原终端并在处理完后原位恢复分屏布局与阅读行。",
+    "betaCard2Title": "项目记忆与工作现场",
+    "betaCard2Body": "在本机记录带原始会话出处的项目决定，支持跨会话正文检索、发送前勾选预览，以及一键保存与恢复当前分屏现场。",
+    "betaCard3Title": "Server 手机主机队列",
+    "betaCard3Body": "手机远程排队执行已保存的非交互检查，提交前预览命令与 Git 版本；断网继续运行，服务重启清晰标出中断点且绝不自动重放。",
+    "betaCard4Title": "GitHub Issue 交付管理",
+    "betaCard4Body": "导入公开 Issue 并逐条确认追加评论，一键读取当前 Git HEAD 核验检查回执，在本地生成验证报告、测试版发布说明与回复草稿。",
+    "betaCard5Title": "可分享工作流模板",
+    "betaCard5Body": "在 Termexo 与 Termexo Fleet 之间导入导出脱敏 JSON v1 工作流模板，内置可本地运行的 QuickMark 修 Bug 发 Beta 示例。",
+    "betaCard6Title": "Fleet 多机同提交验收",
+    "betaCard6Body": "核对多台节点同一干净提交的验收回执，对照不同 Agent 的历史通过率与耗时实付，并支持 Fleet 界面一键中英切换。",
+    "betaWatchCta": "打开 QuickMark 全功能交互导览",
+    "betaNotesLink": "查看 v0.31.0-beta.1 测试版发布说明",
+    "betaRepoLink": "在 GitHub 获取 QuickMark 示例仓库",
+    "betaTryHint": "可通过 npx termexo@beta 或「设置 → 应用更新 → 测试版」抢先体验；下方默认下载入口继续保持正式版 v0.30.0。"
   }
 };
 
@@ -387,6 +431,9 @@ function setLanguage(language) {
   });
   document.querySelectorAll("[data-order-lab]").forEach((link) => {
     link.href = "order-audit.html?lang=" + activeLanguage;
+  });
+  document.querySelectorAll("[data-quickmark-tour]").forEach((link) => {
+    link.href = "quickmark.html?lang=" + activeLanguage;
   });
   document.title =
     language === "zh"

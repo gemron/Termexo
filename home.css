@@ -838,3 +838,99 @@ summary { cursor: pointer; font-weight: 620; font-size: 14px; }
 @media (max-width: 306px) {
   .repo-link svg { display: none; }
 }
+.beta-release {
+  padding-block: clamp(54px, 6.2vw, 96px);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #f0f3e6 0%, var(--paper) 100%);
+}
+.beta-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  gap: clamp(24px, 4vw, 56px);
+  align-items: center;
+  margin-bottom: clamp(28px, 3.6vw, 44px);
+}
+.beta-head .eyebrow { color: var(--accent); }
+.beta-head h2 {
+  margin: 14px 0 14px;
+  font-size: clamp(36px, 4vw, 56px);
+  line-height: 1.04;
+  letter-spacing: -.045em;
+}
+.beta-lead {
+  max-width: 52ch;
+  color: var(--muted);
+  font-size: clamp(15px, 1.15vw, 17px);
+  line-height: 1.65;
+}
+.beta-preview {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0b1611;
+  box-shadow: 0 18px 40px -28px rgba(8, 24, 17, .45);
+}
+.beta-preview img { width: 100%; height: auto; }
+.beta-preview figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  font: 12px var(--mono);
+  color: #c5d1c6;
+  background: #0c1b14;
+  border-top: 1px solid #24362b;
+}
+.beta-preview figcaption a { color: var(--lime); white-space: nowrap; }
+.beta-preview figcaption a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.beta-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.beta-card {
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fcfcf8;
+}
+.beta-card h3 {
+  font-size: 16px;
+  font-weight: 660;
+  letter-spacing: -.02em;
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+.beta-card p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.beta-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  margin-top: 24px;
+}
+.beta-actions .text-link {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.beta-actions .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.beta-hint {
+  flex: 1 0 100%;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+@media (max-width: 900px) {
+  .beta-head { grid-template-columns: 1fr; }
+  .beta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 580px) {
+  .beta-grid { grid-template-columns: 1fr; }
+}

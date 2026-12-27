@@ -1,0 +1,79 @@
+1
+00:00:00,350 --> 00:00:10,790
+Friday afternoon. Your open-source tool QuickMark gets a bug report: long code blocks overflow on mobile, and image filenames with spaces break.
+
+2
+00:00:12,740 --> 00:00:24,380
+Import Issue 42 in Termexo Delivery. Comment 1842—posted ten minutes later—is highlighted as Pending so follow-up requirements never slip through.
+
+3
+00:00:26,430 --> 00:00:38,118
+Mark comment 1842 as Include, confirm the scope, and create one board task. Nothing runs automatically—you stay in control before starting any agent.
+
+4
+00:00:39,968 --> 00:00:50,456
+Split the workbench across two agents: Claude Code fixes CSS overflow and path escaping on the left, while Codex CLI writes six edge-case tests on the right.
+
+5
+00:00:52,506 --> 00:01:04,962
+Open the file tree to preview the real output. Before: overflowing code and a broken image. After: clean horizontal scroll and the space-named lighthouse graphic.
+
+6
+00:01:07,512 --> 00:01:19,464
+While reading line 107 in another project, Work Center lights up with 3 pending items. Skip tab hunting—just press Ctrl+Shift+K from anywhere.
+
+7
+00:01:21,214 --> 00:01:32,734
+Work Center puts questions, failures, and reviews first. Right at the top, Codex in QuickMark asks whether to rename image files or only URL-encode the href.
+
+8
+00:01:34,884 --> 00:01:46,884
+Jump in to reply: keep original filenames and URL-encode only. One click on Back restores your previous split layout, focus, and exact line 107.
+
+9
+00:01:48,934 --> 00:01:59,350
+Open Project Memory straight from the workspace menu. Save your three settled rules locally—each linked back to its original conversation excerpt.
+
+10
+00:02:01,300 --> 00:02:12,220
+When another agent takes over, pick the exact rules and preview the message before sending. Save a Work Scene before logging off to restore your panes tomorrow.
+
+11
+00:02:14,470 --> 00:02:25,702
+Away from your desk, connect from your phone to Termexo Server. Pick your saved test action in Host Queue, review the command and Git revision, and enqueue it.
+
+12
+00:02:27,652 --> 00:02:39,436
+Even if you close the browser or lose signal, the server finishes the check in order. Reconnect anytime to see Exit 0 and all six passing tests in the log tail.
+
+13
+00:02:41,586 --> 00:02:52,602
+Before shipping cross-platform, run Fleet Acceptance Review on Windows and Linux against the same commit. Windows catches a backslash path bug with Exit 1.
+
+14
+00:02:54,752 --> 00:03:06,104
+After fixing the bug, there is no need to rerun everything. Retry only the failed Windows node while keeping Linux’s verified receipt and prior logs intact.
+
+15
+00:03:07,954 --> 00:03:20,026
+Both Windows and Linux now verify the exact same clean commit with Exit 0. You sign off manually—and any later file edit automatically invalidates old acceptance.
+
+16
+00:03:22,276 --> 00:03:33,052
+Back in Termexo Delivery, click Use current HEAD to fill the full 40-character commit SHA automatically, attach the passing receipts, and confirm your review.
+
+17
+00:03:35,002 --> 00:03:48,682
+Under beta defaults, Termexo generates three local Markdown files: a verification report, v0.4.1-beta.1 release notes, and a reply covering both the main bug and comment 1842.
+
+18
+00:03:51,132 --> 00:04:03,156
+Once a workflow proves itself, export it as a sanitized JSON template. Reuse it across Termexo and Fleet with zero accounts, tokens, or private logs included.
+
+19
+00:04:05,106 --> 00:04:15,042
+Before your next run, check Fleet’s history comparison to see first-pass rates, median durations, and manually recorded costs across eligible agents.
+
+20
+00:04:17,292 --> 00:04:28,884
+One developer, multiple coding agents, continuous delivery from anywhere. From desktop splits to mobile queues and multi-node acceptance—meet Termexo.
