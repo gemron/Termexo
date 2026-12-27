@@ -165,7 +165,15 @@ export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
   }
 
   private readonly onScroll = (event: Event): void => {
-    // Scrolling a long menu is allowed; scrolling its anchor's container closes the menu.
-    if (!this.element.contains(event.target as Node | null)) this.dismissed.emit();
+    // Scrolling inside the menu or inside an unrelated pane (e.g. a starting terminal's xterm
+    // viewport) does not move the anchor. Only dismiss when an ancestor of the anchor scrolls.
+    const target = event.target;
+    if (
+      target instanceof Node &&
+      !this.element.contains(target) &&
+      (target === this.document || target.contains(this.appAnchoredMenu()))
+    ) {
+      this.dismissed.emit();
+    }
   };
 }

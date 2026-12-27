@@ -6,7 +6,8 @@ import { AnchoredMenuDirective } from './anchored-menu.directive';
 @Component({
   imports: [AnchoredMenuDirective],
   template: `
-    <button #anchor>More</button>
+    <div class="anchor-scroller"><button #anchor>More</button></div>
+    <div class="unrelated-terminal-viewport"></div>
     @if (open) {
       <ul [appAnchoredMenu]="anchor" [appAnchoredMenuAlign]="align" (dismissed)="open = false" role="menu">
         <li><button>First</button></li>
@@ -90,14 +91,26 @@ describe('AnchoredMenuDirective', () => {
     expect(document.activeElement).toBe(anchor);
   });
 
-  it('allows menu scrolling but dismisses when the surrounding document scrolls', async () => {
+  it('allows menu and unrelated pane scrolling but dismisses when the anchor container or document scrolls', async () => {
     const { menu, root, fixture } = await render(100, 100);
     menu.dispatchEvent(new Event('scroll'));
     fixture.detectChanges();
     expect(root.querySelector('ul')).toBeTruthy();
-    document.dispatchEvent(new Event('scroll'));
+
+    // Unrelated scrollable panes (e.g. starting terminals' xterm viewports) must keep the menu open.
+    root.querySelector('.unrelated-terminal-viewport')!.dispatchEvent(new Event('scroll'));
+    fixture.detectChanges();
+    expect(root.querySelector('ul')).toBeTruthy();
+
+    // Scrolling the anchor's own container moves the trigger and dismisses the menu.
+    root.querySelector('.anchor-scroller')!.dispatchEvent(new Event('scroll'));
     fixture.detectChanges();
     expect(root.querySelector('ul')).toBeNull();
+
+    const second = await render(100, 100);
+    document.dispatchEvent(new Event('scroll'));
+    second.fixture.detectChanges();
+    expect(second.root.querySelector('ul')).toBeNull();
   });
 
   it('dismisses on outside pointer input', async () => {
