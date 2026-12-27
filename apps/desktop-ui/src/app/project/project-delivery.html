@@ -1,0 +1,664 @@
+<div class="top">
+  <select
+    data-testid="delivery-select"
+    [attr.aria-label]="'delivery.choose' | t"
+    [ngModel]="record()?.id ?? ''"
+    [disabled]="busy() || pendingChanges() || !records()?.items?.length"
+    (ngModelChange)="select($event)"
+  >
+    <option value="">{{ 'delivery.choose' | t }}</option>
+    @for (item of records()?.items; track item.id) {
+      <option [value]="item.id">#{{ item.id.split('/').at(-1) }} · {{ item.source.title }}</option>
+    }
+  </select>
+  <button
+    (click)="select('')"
+    [disabled]="busy() || !records() || adding()"
+    data-testid="delivery-new"
+  >
+    <app-icon name="plus" [size]="14" />{{ 'delivery.add' | t }}
+  </button>
+  @if (record()) {
+    <button
+      [title]="'delivery.remove' | t"
+      [attr.aria-label]="'delivery.remove' | t"
+      data-testid="delivery-remove"
+      [disabled]="busy() || pendingChanges()"
+      (click)="removing.set(true)"
+    >
+      <app-icon name="trash" [size]="14" />
+    </button>
+  }
+</div>
+@if (error()) {
+  <div role="alert">
+    {{ error() }}
+    @if (!records() || conflict()) {
+      <button (click)="load()" [disabled]="busy()">{{ 'delivery.retry' | t }}</button>
+    }
+  </div>
+}
+@if (notice()) {
+  <div role="status">{{ notice() }}</div>
+}
+@if (discard()) {
+  <div role="alert">
+    {{ 'delivery.unsaved' | t }}
+    <button data-testid="delivery-discard" (click)="reset()" [disabled]="busy()">
+      {{ 'delivery.discard' | t }}
+    </button>
+    <button data-testid="delivery-keep" (click)="keepEditing()">
+      {{ 'delivery.keep' | t }}
+    </button>
+  </div>
+}
+@if (removing() && !pendingChanges()) {
+  <div role="alert">
+    {{ 'delivery.removeAsk' | t }}
+    <button (click)="remove()" [disabled]="busy()">{{ 'delivery.remove' | t }}</button>
+    <button (click)="removing.set(false)">{{ 'delivery.cancel' | t }}</button>
+  </div>
+}
+@if (busy()) {
+  <div role="status">{{ 'delivery.busy' | t }}</div>
+}
+@if (adding()) {
+  <main class="add">
+    <h3>{{ 'delivery.intro' | t }}</h3>
+    <p>{{ 'delivery.guide' | t }}</p>
+    @if (native) {
+      <label class="inline"
+        ><input
+          type="checkbox"
+          [checked]="offline()"
+          (change)="offline.set(!offline())"
+          [disabled]="busy()"
+        />{{ 'delivery.paste' | t }}</label
+      >
+    }
+    @if (offline()) {
+      <label
+        >{{ 'delivery.snapshot' | t }}
+        <textarea
+          data-testid="delivery-json"
+          rows="6"
+          [ngModel]="pasted()"
+          (ngModelChange)="pasted.set($event)"
+          [disabled]="busy()"
+          maxlength="680000"
+          spellcheck="false"
+          placeholder='{"url":"https://github.com/owner/repo/issues/1","title":"…","body":"…","state":"open","updatedAt":"…","comments":[{"id":"1","body":"…","updatedAt":"…"}]}'
+        ></textarea>
+      </label>
+    } @else {
+      <label
+        >{{ 'delivery.link' | t
+        }}<input
+          data-testid="delivery-url"
+          type="url"
+          placeholder="https://github.com/owner/repo/issues/123"
+          [ngModel]="url()"
+          [disabled]="busy()"
+          (ngModelChange)="url.set($event)"
+          (keydown.enter)="importIssue()"
+      /></label>
+    }
+    <div class="line">
+      @if (hasInput() || records()?.items?.length) {
+        <button data-testid="delivery-cancel-import" (click)="cancelImport()" [disabled]="busy()">
+          {{ 'delivery.cancel' | t }}
+        </button>
+      }
+      <button
+        class="primary"
+        data-testid="delivery-import"
+        (click)="importIssue()"
+        [disabled]="busy() || !(offline() ? pasted().trim() : url().trim())"
+      >
+        <app-icon name="download" [size]="14" />{{
+          (error() ? 'delivery.retryImport' : 'delivery.read') | t
+        }}
+      </button>
+    </div>
+  </main>
+} @else if (record(); as d) {
+  <nav>
+    @for (tab of pages; track tab; let i = $index) {
+      <button
+        [attr.data-testid]="'delivery-' + tab"
+        [attr.aria-pressed]="page() === tab"
+        [disabled]="busy() || !!manual() || !!plan()"
+        (click)="switchTab(tab)"
+      >
+        <b>{{ i + 1 }}</b
+        >{{ 'delivery.' + tab | t }}
+      </button>
+    }
+  </nav>
+  <main>
+    <fieldset [disabled]="busy()">
+      @if (page() === 'scope') {
+        <div class="line">
+          <small
+            >{{ d.source.url }} · {{ d.offline ? ('delivery.snapshot' | t) : d.source.state }} ·
+            {{ d.checkedAt | date: 'MM-dd HH:mm' }}</small
+          >
+          @if (native) {
+            <button data-testid="delivery-refresh" (click)="importIssue(true)" [disabled]="dirty()">
+              <app-icon name="refresh" [size]="13" />{{ 'delivery.refresh' | t }}
+            </button>
+          }
+        </div>
+        <details>
+          <summary>{{ 'delivery.base' | t }} · {{ d.source.title }}</summary>
+          <pre>{{ d.source.body }}</pre>
+        </details>
+        @for (c of d.source.comments; track c.id) {
+          <article
+            [class.pending]="d.choices[c.id] === 'pending'"
+            [attr.data-linked-comment]="commentId() === c.id ? c.id : null"
+          >
+            <div class="line">
+              <small>{{ 'delivery.follow' | t }} #{{ c.id }} · {{ c.updatedAt }}</small>
+              <select
+                [attr.aria-label]="('delivery.follow' | t) + ' ' + c.id"
+                class="decision"
+                [ngModel]="d.choices[c.id]"
+                (ngModelChange)="decide(c.id, $event)"
+              >
+                @for (choice of ['pending', 'include', 'context']; track choice) {
+                  <option [value]="choice">{{ 'delivery.' + choice | t }}</option>
+                }
+              </select>
+            </div>
+            <pre>{{ c.body }}</pre>
+          </article>
+        }
+        <label
+          >{{ 'delivery.scopeText' | t
+          }}<textarea
+            data-testid="scope-text"
+            rows="2"
+            maxlength="8000"
+            [ngModel]="d.scope"
+            (ngModelChange)="change('scope', $event)"
+          ></textarea>
+        </label>
+        <label
+          >{{ 'delivery.criteria' | t
+          }}<textarea
+            data-testid="scope-criteria"
+            rows="3"
+            maxlength="8000"
+            [ngModel]="d.criteria"
+            (ngModelChange)="change('criteria', $event)"
+          ></textarea>
+        </label>
+        @if (d.taskId) {
+          <small>{{ 'delivery.oldTasks' | t }}</small>
+        }
+      } @else if (!d.confirmedAt) {
+        <p>{{ 'delivery.before' | t }}</p>
+      } @else if (page() === 'fix') {
+        <label
+          >{{ 'delivery.existing' | t }}
+          <select
+            data-testid="delivery-task"
+            [ngModel]="d.taskId"
+            (ngModelChange)="change('taskId', $event)"
+          >
+            <option value="">{{ 'delivery.noTask' | t }}</option>
+            @for (item of tasks(); track item.id) {
+              <option [value]="item.id">
+                {{ item.title }} · {{ 'delivery.stage.' + item.stage | t }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (task(); as t) {
+          <p>{{ t.title }} · {{ labels[t.agentType] }} · {{ 'delivery.stage.' + t.stage | t }}</p>
+          @if (!taskReady(d)) {
+            <small>{{ 'delivery.verifyTask' | t }}</small>
+          }
+          @if (t.validations.length) {
+            <details>
+              <summary>{{ 'delivery.review' | t }}</summary>
+              @for (record of t.validations; track record.id) {
+                <pre>{{ 'delivery.' + record.outcome | t }} · {{ record.note }}</pre>
+              }
+            </details>
+          }
+        } @else {
+          @if (d.taskId) {
+            <p>{{ 'delivery.missing' | t }}</p>
+          }
+          <div class="task-line">
+            <select
+              [attr.aria-label]="'delivery.selectProject' | t"
+              [ngModel]="project() || projects()[0]?.id"
+              (ngModelChange)="project.set($event)"
+            >
+              @for (p of projects(); track p.id) {
+                <option [value]="p.id">{{ p.name }}</option>
+              }
+            </select>
+            <select aria-label="Agent" [ngModel]="agent()" (ngModelChange)="agent.set($event)">
+              @for (a of agents; track a) {
+                <option [value]="a">{{ labels[a] }}</option>
+              }
+            </select>
+            <button
+              data-testid="delivery-add-task"
+              [disabled]="!projects().length"
+              (click)="createTask()"
+            >
+              <app-icon name="plus" [size]="13" />{{ 'delivery.newTask' | t }}
+            </button>
+          </div>
+          <small>{{ (projects().length ? 'delivery.private' : 'delivery.noBoard') | t }}</small>
+        }
+        <label
+          >{{ 'delivery.result' | t
+          }}<textarea
+            data-testid="delivery-result"
+            rows="3"
+            maxlength="8000"
+            [ngModel]="d.change"
+            (ngModelChange)="change('change', $event)"
+          ></textarea>
+        </label>
+        <label
+          >{{ 'delivery.steps' | t
+          }}<textarea
+            data-testid="delivery-steps"
+            rows="3"
+            maxlength="8000"
+            [ngModel]="d.steps"
+            (ngModelChange)="change('steps', $event)"
+          ></textarea>
+        </label>
+        <label
+          >{{ 'delivery.limits' | t
+          }}<textarea
+            data-testid="delivery-limits"
+            rows="2"
+            maxlength="8000"
+            [ngModel]="d.limits"
+            (ngModelChange)="change('limits', $event)"
+          ></textarea>
+        </label>
+      } @else if (page() === 'verify') {
+        <div class="code-field">
+          <label
+            >{{ 'delivery.code' | t
+            }}<input
+              spellcheck="false"
+              data-testid="delivery-code"
+              [ngModel]="d.code"
+              [disabled]="!!plan() || !!manual()"
+              (ngModelChange)="change('code', $event.trim())"
+              maxlength="64"
+          /></label>
+          @if (native) {
+            <button
+              type="button"
+              data-testid="delivery-read-head"
+              [disabled]="busy() || !!plan() || !!manual()"
+              (click)="readHead()"
+            >
+              <app-icon name="git-branch" [size]="13" />{{ 'delivery.readHead' | t }}
+            </button>
+          }
+        </div>
+        <small>{{ (manual() ? 'delivery.locked' : 'delivery.headHint') | t }}</small>
+        @if (plan(); as plan) {
+          <article data-testid="delivery-plan" tabindex="0" [attr.aria-label]="plan.actionName">
+            <strong>{{ plan.actionName }}</strong>
+            <p>{{ plan.system }} · {{ plan.shell }} · {{ plan.directory }}</p>
+            <p>
+              {{ plan.version.head || ('delivery.unknown' | t) }}
+              @if (plan.version.dirty !== false) {
+                · {{ 'delivery.stale' | t }}
+              }
+            </p>
+            <pre>{{ plan.command }}</pre>
+            @if (plan.environmentNames.length) {
+              <code>{{ plan.environmentNames.join(', ') }}</code>
+            }
+            <p>{{ 'delivery.checkHint' | t }}</p>
+            <div class="line">
+              <label class="inline"
+                ><input
+                  type="number"
+                  data-testid="delivery-minutes"
+                  min="1"
+                  max="120"
+                  step="1"
+                  required
+                  [attr.aria-invalid]="!validMinutes()"
+                  [attr.aria-describedby]="!validMinutes() ? 'delivery-invalid-time' : null"
+                  [ngModel]="minutes()"
+                  (ngModelChange)="minutes.set($event)"
+                />{{ 'delivery.budget' | t }}</label
+              >
+              <button data-testid="delivery-edit-plan" (click)="closePlan()">
+                {{ 'delivery.cancel' | t }}
+              </button>
+              <button
+                data-testid="delivery-start"
+                class="primary"
+                [disabled]="!validMinutes()"
+                (click)="enqueue()"
+              >
+                {{ 'delivery.start' | t }}
+              </button>
+            </div>
+            @if (!validMinutes()) {
+              <small role="alert" id="delivery-invalid-time">{{
+                'delivery.invalidTime' | t
+              }}</small>
+            }
+          </article>
+        } @else if (manual()) {
+          <article>
+            <label
+              >{{ 'delivery.name' | t
+              }}<input
+                data-testid="manual-name"
+                [ngModel]="entry().name"
+                maxlength="1000"
+                (ngModelChange)="manualField('name', $event)"
+            /></label>
+            <div class="line">
+              <label
+                >{{ 'delivery.system' | t
+                }}<input
+                  data-testid="manual-env"
+                  [ngModel]="entry().system"
+                  maxlength="240"
+                  (ngModelChange)="manualField('system', $event)"
+              /></label>
+              <label
+                >{{ 'delivery.exit' | t
+                }}<input
+                  data-testid="manual-exit"
+                  inputmode="numeric"
+                  [ngModel]="entry().exit"
+                  maxlength="11"
+                  (ngModelChange)="manualField('exit', $event)"
+              /></label>
+            </div>
+            <label
+              >{{ 'delivery.summary' | t
+              }}<textarea
+                data-testid="manual-summary"
+                rows="2"
+                maxlength="2500"
+                [ngModel]="entry().summary"
+                (ngModelChange)="manualField('summary', $event)"
+              ></textarea>
+            </label>
+            <div class="line manual-actions">
+              @if (cancelEntry()) {
+                <span role="alert">{{ 'delivery.confirmDiscard' | t }}</span>
+                <button data-testid="keep-manual" (click)="keepEditing()">
+                  {{ 'delivery.keep' | t }}
+                </button>
+                <button data-testid="discard-manual" (click)="closeManual(true)">
+                  {{ 'delivery.discard' | t }}
+                </button>
+              } @else {
+                <button data-testid="cancel-manual" (click)="closeManual()">
+                  {{ 'delivery.cancel' | t }}
+                </button>
+                <button class="primary" data-testid="add-evidence" (click)="addManual()">
+                  {{ 'delivery.addRun' | t }}
+                </button>
+              }
+            </div>
+          </article>
+        } @else {
+          <div class="task-line">
+            @if (native && actions().length) {
+              <select
+                data-testid="delivery-action"
+                [attr.aria-label]="'delivery.selectAction' | t"
+                [ngModel]="selectedAction()"
+                (ngModelChange)="selectedAction.set($event)"
+              >
+                <option value="">{{ 'delivery.selectAction' | t }}</option>
+                @for (a of actions(); track a.id) {
+                  <option [value]="a.id">{{ a.name }}</option>
+                }
+              </select>
+              <button
+                data-testid="delivery-prepare"
+                [disabled]="!actionAvailable()"
+                (click)="prepare()"
+              >
+                {{ 'delivery.preview' | t }}
+              </button>
+            } @else if (native) {
+              <small data-testid="delivery-setup">{{ 'delivery.noActions' | t }}</small>
+            }
+            <button
+              data-testid="delivery-manual"
+              [disabled]="!validHead(d.code)"
+              (click)="openManual()"
+            >
+              {{ 'delivery.manual' | t }}
+            </button>
+          </div>
+        }
+        @for (r of d.runs; track r.id) {
+          <article
+            [attr.data-run-index]="$index"
+            [attr.data-current-run]="r.era === d.era ? '' : null"
+          >
+            <div class="line">
+              <strong>{{ r.name }}</strong>
+              <span [class.good]="r.state === 'passed'"
+                >{{ 'delivery.' + r.state | t }}
+                @if (r.exitCode !== null) {
+                  · {{ 'delivery.exit' | t }} {{ r.exitCode }}
+                }
+              </span>
+            </div>
+            <small [title]="r.version">
+              {{ 'delivery.' + r.kind | t }} · {{ r.system }} ·
+              {{ r.version.slice(0, 12) || ('delivery.unknown' | t) }} ·
+              {{ r.at | date: 'MM-dd HH:mm' }}
+            </small>
+            @if (
+              r.era === d.era && r.included && validHead(d.code) && !sameCommit(r.version, d.code)
+            ) {
+              <p class="revision-warning" data-testid="delivery-mismatch">
+                {{ 'delivery.differentCommit' | t }}
+              </p>
+            }
+            @if (r.summary) {
+              <p>{{ r.summary }}</p>
+            }
+            <div class="line">
+              @if (r.era !== d.era) {
+                <small>{{ 'delivery.previous' | t }}</small>
+              } @else {
+                <label class="inline"
+                  ><input
+                    type="checkbox"
+                    [attr.aria-label]="('delivery.use' | t) + ' · ' + r.name"
+                    [checked]="r.included"
+                    (change)="toggle(r)"
+                  />{{ 'delivery.use' | t }}</label
+                >
+              }
+              @if (native && r.kind === 'host') {
+                <button
+                  #readLog
+                  [attr.data-testid]="'delivery-receipt-' + $index"
+                  (click)="manage(r, 'read')"
+                >
+                  {{ 'delivery.log' | t }}
+                </button>
+                @if (log(); as receipt) {
+                  @if (receipt.id === r.id) {
+                    <button (click)="log.set(null); readLog.focus()">
+                      {{ 'common.close' | t }}
+                    </button>
+                  }
+                }
+                @if (r.state === 'running' || r.state === 'queued') {
+                  @if (stopping() === r.id) {
+                    <strong>{{ 'delivery.stopAsk' | t }}</strong>
+                    <button (click)="stopping.set('')">{{ 'delivery.cancel' | t }}</button>
+                    <button (click)="manage(r, 'cancel')">{{ 'delivery.stopConfirm' | t }}</button>
+                  } @else {
+                    <button (click)="stopping.set(r.id)">{{ 'delivery.stop' | t }}</button>
+                  }
+                }
+                @if (r.state === 'failed' || r.state === 'interrupted' || r.state === 'stale') {
+                  <button (click)="manage(r, 'acknowledge')">{{ 'delivery.mark' | t }}</button>
+                }
+              }
+            </div>
+            @if (log(); as receipt) {
+              @if (receipt.id === r.id) {
+                <pre
+                  role="region"
+                  [attr.aria-label]="('delivery.receipt' | t) + ' · ' + r.name"
+                  tabindex="0"
+                  data-testid="delivery-log"
+                  >{{ receipt.text }}</pre>
+              }
+            }
+          </article>
+        } @empty {
+          <p>{{ 'delivery.empty' | t }}</p>
+        }
+        <label
+          >{{ 'delivery.review' | t
+          }}<textarea
+            data-testid="delivery-review"
+            rows="3"
+            maxlength="8000"
+            [ngModel]="d.review"
+            (ngModelChange)="change('review', $event)"
+          ></textarea>
+        </label>
+        @if (!taskReady(d)) {
+          <small>{{ 'delivery.verifyTask' | t }}</small>
+        } @else if (!canReview(d)) {
+          <small>{{ 'delivery.reviewHint' | t }}</small>
+        }
+      } @else {
+        <div class="task-line">
+          <select
+            data-testid="delivery-channel"
+            [attr.aria-label]="'delivery.draft' | t"
+            [ngModel]="d.channel"
+            (ngModelChange)="change('channel', $event)"
+          >
+            <option value="beta">{{ 'delivery.beta' | t }}</option>
+            <option value="stable">{{ 'delivery.stable' | t }}</option>
+          </select>
+          <input
+            data-testid="delivery-version"
+            [attr.aria-label]="'delivery.tagHint' | t"
+            [placeholder]="d.channel === 'beta' ? 'X.Y.Z-beta.1' : 'X.Y.Z'"
+            [ngModel]="d.version"
+            maxlength="70"
+            (ngModelChange)="change('version', $event)"
+          />
+        </div>
+        @if (!validTag(d)) {
+          <small>{{ 'delivery.tagHint' | t }}</small>
+        }
+        <label class="inline"
+          ><input
+            data-testid="delivery-existing"
+            type="checkbox"
+            [checked]="d.released"
+            [disabled]="!validTag(d)"
+            (change)="change('released', !d.released)"
+          />{{ 'delivery.released' | t }}</label
+        >
+        <p>{{ 'delivery.draftHint' | t }}</p>
+        @if (!d.reviewedAt || !canReview(d) || (validTag(d) && !ready(d))) {
+          <p>{{ 'delivery.goReview' | t }}</p>
+        }
+        @if (docs(); as docs) {
+          <div class="line">
+            @for (type of types; track type) {
+              <button
+                [attr.data-testid]="'delivery-' + type"
+                [attr.aria-pressed]="output() === type"
+                (click)="output.set(type)"
+              >
+                {{ 'delivery.' + type | t }}
+              </button>
+            }
+          </div>
+          <pre class="output" data-testid="delivery-output" tabindex="0">{{ docs[output()] }}</pre>
+        }
+      }
+    </fieldset>
+  </main>
+  @if (!manual() && !plan()) {
+    <footer>
+      @if (guidance(); as next) {
+        <button
+          class="jump"
+          data-testid="delivery-locate"
+          [disabled]="busy()"
+          (click)="locateRequirement()"
+        >
+          <app-icon name="locate" [size]="14" />
+          <span aria-live="polite">{{
+            'delivery.' + next.label | t: { count: next.count ?? 0 }
+          }}</span>
+        </button>
+      }
+      @if (dirty()) {
+        <button data-testid="delivery-save" (click)="save()" [disabled]="busy()">
+          {{ 'delivery.save' | t }}
+        </button>
+      } @else if (!guidance()) {
+        <small>{{ 'delivery.local' | t }}</small>
+      }
+      @if (page() === 'scope') {
+        <button
+          class="primary"
+          data-testid="delivery-confirm"
+          [disabled]="busy() || !confirm(d)"
+          (click)="confirmScope()"
+        >
+          {{ (d.confirmedAt ? 'delivery.continue' : 'delivery.confirmScope') | t }}
+        </button>
+      } @else if (!d.confirmedAt) {
+        <button (click)="switchTab('scope')">{{ 'delivery.scope' | t }}</button>
+      } @else if (page() === 'fix') {
+        <button class="primary" [disabled]="busy()" (click)="switchTab('verify')">
+          {{ 'delivery.next' | t }}
+        </button>
+      } @else if (page() === 'verify') {
+        <button
+          class="primary"
+          data-testid="delivery-sign"
+          [disabled]="busy() || !canReview(d)"
+          (click)="sign()"
+        >
+          {{ 'delivery.sign' | t }}
+        </button>
+      } @else {
+        <button
+          data-testid="delivery-export"
+          class="primary"
+          [disabled]="busy() || !ready(d)"
+          (click)="export()"
+        >
+          <app-icon name="download" [size]="14" />{{ 'delivery.export' | t }}
+        </button>
+      }
+    </footer>
+  }
+}

@@ -28,6 +28,10 @@ Export B replaces order 19 with a second copy of 18. The row count survives. An 
 
 The fourth command runs the browser challenge. Replacing 18 with 19 and 21 with 20 keeps the sum at 703. Check the frequency of each ID to catch both changes. To run all five regression tests from a checkout, use `node --test check.test.mjs`.
 
+## Try the workflow in Termexo and Fleet
+
+In the development builds, import the [English template](./workflow.en.json) or the [Chinese template](./workflow.cn.json). Review the commands, access, network requirements and stop conditions. Confirming creates a pending task or fills in a draft. Choose the agents and targets yourself. For a multi-node check, prepare two clean checkouts of the same commit. Run `node --test check.test.mjs` for the passing case. Use `node check.mjs duplicate` to see how a failure blocks approval. [Walkthrough in Chinese](../../docs/roadmap-validation.md#templates).
+
 ## Give two agents different jobs
 
 Open this directory in [Termexo Desktop](https://github.com/gemron/Termexo/releases/latest). Try the first prompt in Claude Code and the second in Codex. You can also [hand off the session](https://www.termexo.com/#session-handoff) after the first answer.

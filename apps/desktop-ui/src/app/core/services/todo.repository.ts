@@ -4,6 +4,8 @@ import type { TodoWorkspaceSnapshot } from '../models/todo.models';
 import { invoke, listen, type UnlistenFn } from './backend-bridge';
 import { hasBackend, runtimeClientId } from './tauri-runtime';
 
+export type StoredTodoBoard = TodoWorkspaceSnapshot | { workspaceId: string; unavailable: true };
+
 export interface TodoSnapshotChange {
   workspaceId: string;
   snapshot: TodoWorkspaceSnapshot | null;
@@ -15,8 +17,8 @@ export class TodoRepository {
     return hasBackend();
   }
 
-  list(): Promise<TodoWorkspaceSnapshot[]> {
-    return invoke('list_todo_snapshots');
+  list(): Promise<StoredTodoBoard[]> {
+    return invoke('list_todo_snapshots', { allowPartial: true });
   }
 
   save(snapshot: TodoWorkspaceSnapshot): Promise<void> {

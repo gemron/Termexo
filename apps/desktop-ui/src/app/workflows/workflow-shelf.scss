@@ -1,0 +1,247 @@
+:host {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  --focus: var(--accent-bright, var(--accent));
+  --quiet: var(--text-secondary, var(--text-muted));
+  --wash: var(--primary-soft, color-mix(in srgb, var(--focus) 10%, transparent));
+  --field: var(--surface-2, var(--surface));
+  --rule: var(--border);
+  font-size: var(--ui-text-12, 13px);
+  container-type: inline-size;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+.toolbar,
+.actions,
+footer,
+div[role='alert'] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.toolbar,
+footer,
+div[role='alert'],
+div[role='status'] {
+  flex: none;
+  padding: 10px 18px;
+}
+.toolbar {
+  border-bottom: 1px solid var(--rule);
+}
+.toolbar small {
+  margin-left: auto;
+}
+footer {
+  border-top: 1px solid var(--rule);
+  justify-content: flex-end;
+}
+section {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  scrollbar-gutter: stable;
+  padding: 16px 18px;
+  overscroll-behavior: contain;
+  outline-offset: -2px;
+}
+button,
+input:not([type='checkbox'], [type='file']),
+textarea,
+select {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  line-height: 1.45;
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--text);
+  padding: 7px 10px;
+  border: 1px solid var(--border-strong);
+}
+input:not([type='checkbox'], [type='file']),
+select,
+textarea {
+  width: 100%;
+}
+button {
+  cursor: pointer;
+  min-height: 32px;
+  font-weight: 550;
+}
+button:hover:not(:disabled),
+button[aria-pressed='true'],
+button.main {
+  color: var(--focus);
+  background: var(--wash);
+  border-color: color-mix(in srgb, var(--focus) 55%, transparent);
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+:is(button, textarea, input, select, section):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  margin: 12px 0 6px;
+  color: var(--quiet);
+  font-weight: 530;
+}
+input[type='checkbox'] {
+  accent-color: var(--focus);
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 2px 0 0;
+}
+.consent {
+  display: flex;
+  align-items: flex-start;
+  padding: 10px 12px;
+  gap: 8px;
+  color: var(--text);
+  background: var(--wash);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0 12px;
+}
+textarea {
+  resize: vertical;
+  min-height: 76px;
+  max-height: 360px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+textarea.code {
+  font: normal 12px/1.65 var(--font-mono, monospace);
+}
+p,
+h3,
+h4,
+pre {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+p,
+small {
+  color: var(--quiet);
+}
+h3 {
+  font-size: 1.2em;
+  font-weight: 650;
+}
+h4 {
+  font-size: 1em;
+}
+pre {
+  white-space: pre-wrap;
+  font: inherit;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--field);
+  border: 1px solid var(--rule);
+}
+[role='alert'],
+.issue {
+  color: var(--danger, var(--color-error, var(--warning)));
+}
+div[role='alert'] {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+div[role='status'] {
+  color: var(--focus);
+  background: var(--wash);
+}
+@container (max-width:470px) {
+  .toolbar,
+  footer,
+  div[role='alert'],
+  div[role='status'],
+  section {
+    padding: 9px 10px;
+  }
+  .toolbar small {
+    display: none;
+  }
+  button {
+    padding: 6px 8px;
+  }
+  .toolbar,
+  footer {
+    gap: 6px;
+  }
+}
+@media (pointer: coarse) {
+  button,
+  select {
+    min-height: 40px;
+  }
+}
+
+.result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.result button {
+  flex: none;
+  color: var(--focus);
+}
+button.next-field {
+  color: var(--focus);
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 3px;
+  margin-inline-start: auto;
+}
+.consent,
+select {
+  scroll-margin-block: 12px;
+}
+@media (max-height: 420px) {
+  .toolbar,
+  footer {
+    padding-block: 4px;
+  }
+  section {
+    padding-block: 8px;
+  }
+}
+
+:is(input, textarea)[aria-invalid='true'] {
+  border-color: var(--danger, var(--color-error, var(--warning)));
+}
+@media (max-height: 470px) {
+  section {
+    container-type: size;
+  }
+  textarea {
+    min-height: min(76px, max(48px, 100cqh));
+    max-height: clamp(48px, 100cqh, 360px);
+  }
+  div[role='alert'] {
+    padding-block: 5px;
+    max-height: 72px;
+    overflow: auto;
+  }
+}

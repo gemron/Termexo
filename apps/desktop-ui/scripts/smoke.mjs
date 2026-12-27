@@ -495,13 +495,15 @@ try {
   }
 
   const globalNoticeTrigger = page.getByRole('button', {
-    name: /^全局 Agent 提示 \(\d+\)$/,
+    name: /^工作中心 \(\d+\)$/,
   });
   await globalNoticeTrigger.waitFor();
   await globalNoticeTrigger.click();
-  const globalNoticePanel = page.getByRole('dialog', { name: '全局 Agent 提示' });
+  const globalNoticePanel = page.getByRole('dialog', { name: '工作中心' });
   await globalNoticePanel.waitFor();
-  await assertWithinViewport(globalNoticePanel, 'global Agent notice panel');
+  await assertWithinViewport(globalNoticePanel, 'work center');
+  const beforeViewing = await globalNoticeTrigger.getAttribute('aria-label');
+  await globalNoticePanel.getByTestId('work-filter-status').selectOption('WAITING_INPUT');
   const globalNoticeItem = globalNoticePanel
     .locator('.global-notice-item[data-status="WAITING_INPUT"]')
     .filter({ hasText: globalNoticeSeed.workspaceName })
@@ -511,6 +513,16 @@ try {
 
   const waitingPanel = page.locator('.terminal-panel[data-status="WAITING_INPUT"]');
   await waitingPanel.waitFor();
+  await globalNoticeTrigger.click();
+  await globalNoticeItem.waitFor();
+  if ((await globalNoticeTrigger.getAttribute('aria-label')) !== beforeViewing ||
+      !(await globalNoticeItem.evaluate((node) => node.classList.contains('viewed')))) {
+    throw new Error('viewing a question should mark it read without resolving it');
+  }
+  await globalNoticePanel.getByTestId('work-center-notices').click();
+  await page.getByRole('dialog', { name: '全局 Agent 提示' }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#global-notice-panel').waitFor({ state: 'hidden' });
   const waitingStatus = page.locator('app-terminal-tab-controls .terminal-status[data-tone="attention"]');
   await waitingStatus.waitFor();
   const waitingVisual = await waitingStatus.evaluate((status) => {

@@ -1087,7 +1087,7 @@ button:disabled {
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: 20px 16px;
   background: rgb(5 8 12 / 70%);
   backdrop-filter: blur(4px);
 }
@@ -1095,7 +1095,8 @@ button:disabled {
 .board-dialog {
   display: grid;
   width: min(580px, calc(100vw - 32px));
-  max-height: calc(100vh - 40px);
+  max-height: calc(100dvh - 40px);
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   padding: 0;
   overflow: hidden;
@@ -1116,6 +1117,16 @@ button:disabled {
 
   > header {
     padding: 16px 16px 0;
+
+    > div {
+      min-width: 0;
+      max-height: 32dvh;
+      overflow-y: auto;
+      overflow-wrap: anywhere;
+      scrollbar-width: thin;
+    }
+
+    > button { flex: none; }
   }
 
   > footer {
@@ -1489,7 +1500,6 @@ button:disabled {
  */
 .board-dialog.task-detail {
   width: min(460px, calc(100vw - 32px));
-  max-height: calc(100dvh - 40px);
   grid-template-rows: auto minmax(0, 1fr);
 }
 
@@ -1513,9 +1523,20 @@ button:disabled {
 
 .task-detail-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 14px;
   padding: 14px 18px 18px;
   overflow-y: auto;
+
+  .task-error {
+    display: block;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    color: var(--color-error);
+    font-size: var(--ui-text-12);
+  }
 
   section {
     display: grid;
@@ -1537,6 +1558,10 @@ button:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+
+  [data-status='failed'] {
+    color: var(--color-error);
+  }
 }
 
 .task-detail-meta {
@@ -1613,6 +1638,7 @@ button:disabled {
 
 .task-detail-body .task-detail-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   border-top: 1px solid var(--border);

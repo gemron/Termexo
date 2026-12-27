@@ -302,6 +302,9 @@ impl McpManager {
         if !settings.enabled || !tools::allowed(&tool, &settings) {
             return Err("MCP access to this tool is disabled".into());
         }
+        if name.starts_with("verification_") {
+            return crate::verification::desktop::call(&self.app, name, arguments).await;
+        }
         let id = generate_token().map_err(|e| e.to_string())?;
         let (sender, receiver) = oneshot::channel();
         self.pending
@@ -384,6 +387,9 @@ fn is_read_only_tool(name: &str) -> bool {
             | "terminal_read"
             | "task_list"
             | "settings_get"
+            | "verification_catalog"
+            | "verification_plan"
+            | "verification_read"
             | "common_action_list"
             | "wechat_notification_status"
     )

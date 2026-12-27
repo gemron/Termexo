@@ -434,6 +434,19 @@ app-inspector-panel {
 }
 
 .global-notice-trigger {
+  &.work-center-trigger {
+    position: relative;
+
+    .completion-dot {
+      position: absolute;
+      inset: 3px 4px auto auto;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--color-success);
+    }
+  }
+
   b {
     display: grid;
     min-width: 17px;
@@ -456,6 +469,29 @@ app-inspector-panel {
       animation: global-notice-pulse 2.4s ease-in-out infinite;
     }
   }
+}
+
+@container terminal-tabs (max-width: 900px) {
+  .work-center-trigger > span { display: none; }
+}
+
+@container terminal-tabs (max-width: 560px) {
+  .global-notice-trigger.work-center-trigger {
+    justify-content: flex-start;
+    align-items: flex-end;
+    padding: 0 0 4px 3px;
+    &:not(:has(b)) { align-items: center; justify-content: center; padding: 0; }
+    > b { top: 0; right: 0; height: 13px; font-size: var(--ui-text-9); }
+  }
+}
+
+.task-load-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  color: var(--text-secondary);
 }
 
 .global-notice-panel {
@@ -1614,6 +1650,11 @@ app-inspector-panel {
   isolation: isolate;
   transform-origin: center top;
   transition: transform 220ms ease, opacity 180ms ease;
+
+  // Let the fixed task dialog cover the sticky tabs, including when the board is in a split.
+  &:has(> .workspace-tool-panel:not([hidden]) > app-todo-board > .board-backdrop) {
+    isolation: auto;
+  }
 
   > app-terminal-workbench.workspace-hidden { display: none; }
 

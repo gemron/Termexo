@@ -15,7 +15,9 @@ import { FormsModule } from '@angular/forms';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
 
 import { writeClipboardText } from '../core/services/clipboard-text';
+import { I18nService, registerTranslations } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { PROJECT_PREVIEW_TRANSLATIONS } from './project-preview.i18n';
 import {
   codePosition,
   codeReference,
@@ -49,6 +51,8 @@ import {
   relativePreviewPath,
 } from './preview-navigation';
 
+registerTranslations(PROJECT_PREVIEW_TRANSLATIONS);
+
 @Component({
   selector: 'app-project-preview-panel',
   imports: [
@@ -71,6 +75,7 @@ export class ProjectPreviewPanelComponent {
   readonly insertRequested = output<FileInsertion>();
   protected readonly menu = signal<FileMenu | null>(null);
   private readonly previewService = inject(ProjectPreviewService);
+  private readonly i18n = inject(I18nService);
   protected get preview() {
     return this.session() ?? this.previewService;
   }
@@ -113,7 +118,8 @@ export class ProjectPreviewPanelComponent {
   protected readonly browserOpen = signal(true);
   protected readonly sourceMode = signal(false);
   protected readonly message = signal('');
-  protected readonly frameState = signal('正在加载网页…若空白、拒绝连接或需要登录，请外部打开。');
+  protected readonly frameStateKey = signal<'webLoading' | 'webReloading' | 'webLoaded' | 'webError'>('webLoading');
+  protected readonly frameState = computed(() => this.i18n.t(`preview.${this.frameStateKey()}`));
   protected readonly media = signal('');
   protected readonly mediaFrame = signal<SafeResourceUrl | null>(null);
   protected readonly frame = computed(() =>
@@ -225,7 +231,7 @@ export class ProjectPreviewPanelComponent {
     effect(() => {
       if (this.preview.url()) {
         this.browserOpen.set(false);
-        this.frameState.set('正在加载网页…若空白、拒绝连接或需要登录，请外部打开。');
+        this.frameStateKey.set('webLoading');
       }
     });
     let previousFile = '';
@@ -242,7 +248,7 @@ export class ProjectPreviewPanelComponent {
           this.browserOpen.set(false);
         }
       }
-      this.frameState.set('正在加载网页…若空白、拒绝连接或需要登录，请外部打开。');
+      this.frameStateKey.set('webLoading');
       this.selection.set({ start: 0, end: 0 });
       this.menu.set(null);
       this.message.set('');
@@ -268,6 +274,10 @@ export class ProjectPreviewPanelComponent {
     inject(DestroyRef).onDestroy(() => {
       if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     });
+  }
+
+  protected setNotice(key: string): void {
+    this.message.set(this.i18n.t(key));
   }
 
   protected async perform(operation: () => Promise<unknown>): Promise<void> {
@@ -360,7 +370,7 @@ export class ProjectPreviewPanelComponent {
       return;
     }
     if (this.preview.url()) {
-      this.frameState.set('正在重新加载网页…');
+      this.frameStateKey.set('webReloading');
       const frame = this.webFrame()?.nativeElement;
       if (frame) frame.src = this.preview.url();
       return;
@@ -412,7 +422,7 @@ export class ProjectPreviewPanelComponent {
   protected goToLine(): void {
     const value = Number(this.lineValue());
     if (!Number.isInteger(value) || value < 1 || value > this.lineCount()) {
-      this.message.set(`请输入 1 至 ${this.lineCount()} 之间的行号。`);
+      this.message.set(this.i18n.t('preview.invalidLineRange', { max: this.lineCount() }));
       return;
     }
     const element = this.code()?.nativeElement;
@@ -511,7 +521,7 @@ export class ProjectPreviewPanelComponent {
   protected async copyText(value: string): Promise<void> {
     await this.perform(async () => {
       await writeClipboardText(value);
-      this.message.set('已复制。');
+      this.message.set(this.i18n.t('preview.copied'));
     });
   }
 
@@ -542,7 +552,7 @@ export class ProjectPreviewPanelComponent {
         text += `\n${body}`;
       }
       await writeClipboardText(text);
-      this.message.set('已复制。');
+      this.message.set(this.i18n.t('preview.copied'));
     });
   }
 
@@ -557,7 +567,7 @@ export class ProjectPreviewPanelComponent {
       try {
         id = decodeURIComponent(href.slice(1));
       } catch {
-        this.message.set('章节链接格式无效。');
+        this.message.set(this.i18n.t('preview.invalidAnchor'));
         return;
       }
       // Angular strips user-controlled IDs from innerHTML. Resolve anchors within this document's headings.
@@ -572,7 +582,7 @@ export class ProjectPreviewPanelComponent {
         return slug + (count ? '-' + count : '') === id;
       });
       if (heading) heading.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      else this.message.set('未找到此文档章节。');
+      else this.message.set(this.i18n.t('preview.missingAnchor'));
       return;
     }
     if (/^https?:\/\//i.test(href)) {

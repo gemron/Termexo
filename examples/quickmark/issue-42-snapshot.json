@@ -1,0 +1,14 @@
+{
+  "url": "https://github.com/example/quickmark/issues/42",
+  "title": "Exported HTML overflows mobile viewport on long code blocks",
+  "body": "When exporting a Markdown note containing a long shell command and opening the offline HTML on a 375px phone screen, the <pre> code block stretches past the viewport and breaks the whole page layout.\n\nExpected: code blocks scroll horizontally inside their container without overflowing the page.",
+  "state": "open",
+  "updatedAt": "2026-12-27T06:20:00Z",
+  "comments": [
+    {
+      "id": "1842",
+      "body": "Follow-up: also noticed that local images with spaces in the filename (such as `assets\\sea view.svg` on Windows) render as broken images in the exported HTML. Please keep original filenames intact so existing notes keep working.",
+      "updatedAt": "2026-12-27T06:30:00Z"
+    }
+  ]
+}

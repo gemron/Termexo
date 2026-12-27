@@ -263,6 +263,9 @@ async fn handle<B: McpBackend>(
 }
 
 #[cfg(test)]
+mod fleet_nodes;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::{

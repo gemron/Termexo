@@ -1,5 +1,6 @@
 //! Standalone host. The service manager owns daemonization, restart and logging.
 mod cli;
+use crate::verification as jobs;
 pub mod credentials;
 pub mod runtime;
 
@@ -152,6 +153,8 @@ async fn run_host(host: &runtime::Host, options: Options, store: CredentialStore
             relay_only,
             preview_ports,
         } => {
+            let jobs = jobs::ServerJobs::start(&options.root)?;
+            app.manage(jobs.clone());
             let outcome = async {
                 remote.start_service(bind, port, relay_only, preview_ports).await?;
                 crate::email::refresh(&app);
@@ -166,6 +169,7 @@ async fn run_host(host: &runtime::Host, options: Options, store: CredentialStore
                 Ok(())
             }.await;
             remote.stop_service().await;
+            jobs.shutdown();
             app.state::<PtyManager>().stop_process_trees();
             tracing::info!("Termexo server stopped");
             return outcome;

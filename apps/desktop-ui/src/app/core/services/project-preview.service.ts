@@ -313,18 +313,23 @@ export class ProjectPreviewService {
     return workspace.projectPath;
   }
 
-  createTab(workspaceId: string): ProjectPreviewSession {
+  /** Prepare a restored file without activating a pane while disk reads are in flight. */
+  prepareTab(workspaceId: string): ProjectPreviewSession {
     this.root(workspaceId);
     const id = createId();
-    const tab = new ProjectPreviewSession(
+    return new ProjectPreviewSession(
       this.state,
       id,
       workspaceId,
       `内容预览 ${this.nextNumber++}`,
       () => this.close(id),
     );
+  }
+
+  createTab(workspaceId: string): ProjectPreviewSession {
+    const tab = this.prepareTab(workspaceId);
     this.tabs.update((tabs) => [...tabs, tab]);
-    this.activate(id);
+    this.activate(tab.id);
     return tab;
   }
 

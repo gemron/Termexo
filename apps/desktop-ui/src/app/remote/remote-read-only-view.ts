@@ -1,4 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { remoteRuntimeInfo } from '../core/services/tauri-runtime';
+import { ServerQueueComponent } from './server-queue';
 import { FormsModule } from '@angular/forms';
 import '../core/i18n/remote-read-only.i18n';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
@@ -10,7 +12,7 @@ import { RemoteConnectionBadgeComponent } from './remote-connection-badge';
 /** A viewing link has no editing controls or process lifecycle actions. Navigation stays local. */
 @Component({
   selector: 'app-remote-read-only-view',
-  imports: [FormsModule, TranslatePipe, TerminalPanelComponent, LanguageSelectorComponent, RemoteConnectionBadgeComponent],
+  imports: [ServerQueueComponent, FormsModule, TranslatePipe, TerminalPanelComponent, LanguageSelectorComponent, RemoteConnectionBadgeComponent],
   template: `
     <section class="viewer">
       <header>
@@ -22,6 +24,7 @@ import { RemoteConnectionBadgeComponent } from './remote-connection-badge';
             }
           </select>
         </label>
+        @if (standalone) { <app-server-queue /> }
         <app-remote-connection-badge /><app-language-selector />
       </header>
       <nav [attr.aria-label]="'terminal.tabs' | t">
@@ -58,6 +61,7 @@ import { RemoteConnectionBadgeComponent } from './remote-connection-badge';
   `,
 })
 export class RemoteReadOnlyViewComponent {
+  protected readonly standalone = !!remoteRuntimeInfo()?.headless;
   protected readonly state = inject(AppStateService);
   protected readonly selectedId = signal('');
   protected readonly selected = computed(() => {

@@ -1,0 +1,26 @@
+{
+  "format": "termexo.workflow",
+  "version": 1,
+  "title": "37 orders, which report can we trust?",
+  "workflow": "multi_node",
+  "goal": "Check two monthly reports. Count a successful order once, in the month of its UTC payment time.",
+  "steps": [
+    "Confirm the reporting rule. Check Node.js in the folder containing check.mjs and check.test.mjs.",
+    "Run the paid and duplicate samples. Have a second reviewer compare the frequency of each order ID.",
+    "Record monthly counts, missing and repeated IDs and exit codes. Run all five automated checks."
+  ],
+  "commands": [
+    "node --version",
+    "node check.mjs paid",
+    "node check.mjs duplicate",
+    "node --test check.test.mjs"
+  ],
+  "access": "read-only",
+  "network": "none",
+  "stopIf": "Stop and explain if files are missing, dependencies or real customer data are needed, or results differ.",
+  "acceptance": [
+    "The paid sample shows 0 orders for February, 37 for March, and exit code 0.",
+    "The duplicate sample has the same totals, misses ID 19, repeats ID 18 and exits with the expected code 1.",
+    "Five automated checks pass. No files have changed."
+  ]
+}

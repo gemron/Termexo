@@ -1,0 +1,292 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nService } from '../core/i18n/i18n.service';
+import { WORK_CENTER_TRANSLATIONS } from '../core/i18n/work-center.i18n';
+import type { WorkItem, WorkOverview } from '../core/models/work-center';
+import { WorkCenterComponent } from './work-center';
+
+const prompt: WorkItem = {
+  key: 'event-a',
+  workspaceId: 'one',
+  workspaceName: 'Project One',
+  agentType: 'codex',
+  title: 'Fix navigation',
+  status: 'WAITING_INPUT',
+  group: 'attention',
+  destination: { kind: 'terminal', id: 'terminal-a' },
+};
+const review: WorkItem = {
+  ...prompt,
+  key: 'event-b',
+  workspaceId: 'two',
+  workspaceName: 'Project Two',
+  agentType: 'claude',
+  title: 'Check preview',
+  status: 'REVIEW',
+  group: 'review',
+  destination: { kind: 'task', id: 'task-b' },
+};
+const active: WorkItem = {
+  ...prompt,
+  key: 'event-c',
+  status: 'RUNNING',
+  title: 'Long job',
+  group: 'running',
+  destination: { kind: 'terminal', id: 'terminal-c' },
+};
+
+function overview(...items: WorkItem[]): WorkOverview {
+  return {
+    items,
+    attention: items.filter((i) => i.group === 'attention').length,
+    review: items.filter((i) => i.group === 'review').length,
+    unavailable: [],
+  };
+}
+
+describe('work center flyout', () => {
+  let fixture: ComponentFixture<WorkCenterComponent>;
+  let anchor: HTMLButtonElement;
+  let root: HTMLElement;
+  let i18n: I18nService;
+
+  function update(name: string, value: unknown): void {
+    fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+  }
+  function select(name: string, value: string): HTMLSelectElement {
+    const filter = root.querySelector<HTMLSelectElement>(
+      '[data-testid="work-filter-' + name + '"]',
+    )!;
+    filter.value = value;
+    filter.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    return filter;
+  }
+  function rows(): HTMLButtonElement[] {
+    return Array.from(root.querySelectorAll<HTMLButtonElement>('.work-item'));
+  }
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({ imports: [WorkCenterComponent] }).compileComponents();
+    i18n = TestBed.inject(I18nService);
+    i18n.setPreference('en');
+    anchor = document.body.appendChild(document.createElement('button'));
+    fixture = TestBed.createComponent(WorkCenterComponent);
+    fixture.componentRef.setInput('anchor', anchor);
+    fixture.componentRef.setInput('viewed', new Set());
+    fixture.componentRef.setInput('overview', overview(prompt, review, active));
+    fixture.detectChanges();
+    root =
+      fixture.nativeElement.querySelector('.work-center') ?? document.querySelector('.work-center');
+  });
+
+  afterEach(() => {
+    anchor.remove();
+    fixture.destroy();
+    localStorage.clear();
+  });
+
+  it('labels the current project independently of terminal filters and keeps a live return target', () => {
+    expect(root.querySelector('[data-testid=project-open]')).toBeNull();
+    update('currentProject', { id: 'one', name: 'Project One' });
+    select('workspace', 'two');
+    const open = root.querySelector<HTMLButtonElement>('[data-testid=project-open]')!;
+    expect(open.textContent).toContain('Project One');
+    expect(open.title).toContain('Project One');
+    const requested = vi.fn();
+    fixture.componentInstance.projectRequested.subscribe(requested);
+    open.click();
+    expect(requested).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(anchor);
+  });
+
+  it('only offers the alternate project when selected, still present and locally available', () => {
+    const requested = vi.fn();
+    fixture.componentInstance.switchRequested.subscribe(requested);
+    select('workspace', 'two');
+    const button = () => root.querySelector<HTMLButtonElement>('[data-testid=project-switch]');
+    expect(button()).toBeNull();
+    update('currentProject', { id: 'one', name: 'Project One' });
+    expect(button()?.textContent).toContain('Project Two');
+    expect(requested).not.toHaveBeenCalled();
+    button()!.click();
+    expect(requested).toHaveBeenCalledWith({ id: 'two', name: 'Project Two' });
+    update('overview', overview(prompt));
+    expect(button()).toBeNull();
+    select('workspace', 'one');
+    expect(button()).toBeNull();
+  });
+
+  it('shows projects, pending work and read state, leaving background activity collapsed', () => {
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0].innerHTML).toContain(prompt.workspaceName);
+    expect(rows()[1].textContent).toContain(review.title);
+    update('viewed', new Set([prompt.key]));
+    expect(rows()[0].classList.contains('viewed')).toBe(true);
+    root.querySelector<HTMLButtonElement>('[data-group="running"] button')!.click();
+    fixture.detectChanges();
+    expect(rows()).toHaveLength(3);
+    expect(rows()[2].textContent).toContain(active.title);
+  });
+
+  it('intersects filters and keeps the selected status visible after the last match goes away', () => {
+    select('workspace', 'one');
+    select('agent', 'codex');
+    const status = select('status', 'WAITING_INPUT');
+    expect(rows()).toHaveLength(1);
+    update('overview', overview(active, review));
+    expect(rows()).toHaveLength(0);
+    expect(status.value).toBe('WAITING_INPUT');
+    expect(root.querySelector('.empty')?.textContent).toContain(i18n.t('workCenter.noResults'));
+    root.querySelector<HTMLButtonElement>('.empty button')!.click();
+    fixture.detectChanges();
+    expect(status.value).toBe('');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain(review.title);
+  });
+
+  it('does not switch projects if a workspace disappears while filtered', () => {
+    const selected = select('workspace', 'two');
+    update('overview', overview(active, prompt));
+    expect(selected.value).toBe('two');
+    expect(rows()).toHaveLength(0);
+    update('overview', overview(review));
+    expect(rows()).toHaveLength(1);
+  });
+
+  it('opens filtered running work and leaves arrow keys inside native selects alone', () => {
+    const status = select('status', 'RUNNING');
+    expect(rows().map((row) => row.dataset['status'])).toEqual(['RUNNING']);
+    const key = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+    status.dispatchEvent(key);
+    expect(key.defaultPrevented).toBe(false);
+  });
+
+  it('reaches a collapsed group by keyboard when no task rows are visible', () => {
+    update(
+      'overview',
+      overview(active, { ...prompt, key: 'idle', group: 'other', status: 'IDLE' }),
+    );
+    const groups = root.querySelectorAll<HTMLButtonElement>('.group-label');
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      );
+    root.querySelector<HTMLButtonElement>('button.close')!.focus();
+    expect(rows()).toHaveLength(0);
+    expect(press('ArrowDown')).toBe(false);
+    expect(document.activeElement).toBe(groups[0]);
+    press('End');
+    expect(document.activeElement).toBe(groups[1]);
+    groups[1].click();
+    fixture.detectChanges();
+    press('ArrowDown');
+    expect(document.activeElement).toBe(rows()[0]);
+    expect(rows()[0].dataset['status']).toBe('IDLE');
+  });
+
+  it('searches only names across folded groups and respects filters, native editing and IME', () => {
+    update('overview', overview(prompt, review, { ...active, terminalName: 'Payments UTC' }));
+    const choose = vi.fn();
+    fixture.componentInstance.selected.subscribe(choose);
+    const press = (target: Element, key: string, isComposing = false) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { key, isComposing, bubbles: true, cancelable: true }),
+      );
+    expect(press(root, '/', true)).toBe(true);
+    expect(press(root, '/')).toBe(false);
+    fixture.detectChanges();
+    const input = root.querySelector<HTMLInputElement>('[data-testid=work-search]')!;
+    const type = (query: string) => {
+      input.value = query;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      fixture.detectChanges();
+    };
+    expect(document.activeElement).toBe(input);
+    type(' pAyments   ONE Codex ');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain('Long job');
+    expect(root.querySelector('.search-field small')?.textContent).toContain('1 / 3');
+    expect(press(input, 'Home')).toBe(true);
+    expect(press(input, 'End')).toBe(true);
+    expect(press(input, 'ArrowDown', true)).toBe(true);
+    expect(press(input, 'ArrowDown')).toBe(false);
+    expect(document.activeElement).toBe(rows()[0]);
+    select('workspace', 'two');
+    expect(rows()).toHaveLength(0);
+    type('preview');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain('Check preview');
+    expect(press(input, 'Escape')).toBe(false);
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid=work-search]')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('[data-testid=work-search-toggle]'));
+    expect(rows()).toHaveLength(1);
+    expect(choose).not.toHaveBeenCalled();
+  });
+
+  it('navigates visible rows, emits only on activation and restores focus on close', () => {
+    const choose = vi.fn();
+    const dismiss = vi.fn();
+    fixture.componentInstance.selected.subscribe(choose);
+    fixture.componentInstance.dismissed.subscribe(dismiss);
+    const press = (target: Element, key: string) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    press(root, 'ArrowDown');
+    expect(document.activeElement).toBe(rows()[0]);
+    press(rows()[0], 'ArrowUp');
+    expect(document.activeElement).toBe(rows()[1]);
+    expect(choose).not.toHaveBeenCalled();
+    rows()[1].click();
+    expect(choose).toHaveBeenCalledExactlyOnceWith(review);
+    root.querySelector<HTMLButtonElement>('button.close')!.click();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(anchor);
+  });
+
+  it('keeps navigation in the dialog without selecting another action if a focused row disappears', () => {
+    const selected = vi.fn();
+    fixture.componentInstance.selected.subscribe(selected);
+    rows()[0].focus();
+    update('overview', overview(review, active));
+    TestBed.tick();
+    expect(document.activeElement).toBe(root);
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(selected).not.toHaveBeenCalled();
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it('distinguishes empty, loading and unavailable while keeping readable projects usable', () => {
+    update('overview', overview());
+    expect(root.querySelector('.empty')?.textContent).toContain(i18n.t('workCenter.empty'));
+    update('loading', true);
+    expect(root.querySelector('[role=status]')?.textContent).toContain(
+      i18n.t('workCenter.loading'),
+    );
+    update('overview', { ...overview(prompt), unavailable: ['Project Two'] });
+    update('loading', false);
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Project Two');
+    expect(rows()).toHaveLength(1);
+    const retry = vi.fn();
+    fixture.componentInstance.retry.subscribe(retry);
+    root.querySelector<HTMLButtonElement>('.problem button')!.click();
+    expect(retry).toHaveBeenCalledOnce();
+    update('overview', overview(prompt));
+    expect(root.querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('supplies every language with matching keys and renders localized durations', () => {
+    const expected = Object.keys(WORK_CENTER_TRANSLATIONS.en!).sort();
+    update('overview', overview({ ...prompt, since: Date.now() - 181000 }));
+    for (const language of i18n.languages) {
+      const strings = WORK_CENTER_TRANSLATIONS[language.code];
+      expect(Object.keys(strings ?? {}).sort()).toEqual(expected);
+      i18n.setPreference(language.code);
+      fixture.detectChanges();
+      expect(root.querySelector('.detail small')?.textContent).toContain('3');
+      expect(root.textContent).not.toContain('workCenter.');
+    }
+  });
+});

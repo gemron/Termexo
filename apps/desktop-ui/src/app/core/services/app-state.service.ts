@@ -109,7 +109,11 @@ export class AppStateService {
    * When each terminal's status last changed, so an event describing an earlier moment cannot
    * overwrite it. Local writes are stamped with the clock, hook events with when they fired.
    */
-  private readonly statusChangedAt = new Map<string, number>();
+  private readonly statusChanges = new Map<string, {
+    at: number;
+    occurrence?: { since: number; sequence: number; timedOut: boolean };
+  }>();
+  private statusSequence = 0;
   /** Grok may deliver the previous turn's ending after the next prompt has already started. */
   private readonly grokPromptIds = new Map<string, string[]>();
   /** The runtime revision each terminal's process exited at; a relaunch moves past it. */
@@ -714,7 +718,7 @@ export class AppStateService {
       (status === 'FAILED' || status === 'COMPLETED')
     )
       return;
-    this.recordStatusChange(terminalId, Date.now());
+    this.recordStatusChange(terminalId, Date.now(), current?.status !== status);
     this.updateTerminal(terminalId, (terminal) => ({ ...terminal, status }));
   }
 
@@ -893,9 +897,14 @@ export class AppStateService {
       this.grokPromptIds.set(event.terminalId, prompts);
     }
 
-    this.recordStatusChange(terminal.id, event.createdAt);
     const nativeSessionId = event.nativeSessionId ?? terminal.nativeSessionId;
-    if (status === terminal.status && nativeSessionId === terminal.nativeSessionId) {
+    // Legacy status consumers treat a provider timeout as a wait. Keep the
+    // explicit reason separate from actual questions for the work center.
+    const timedOut = event.eventType === 'agent.timeout';
+    const changed = status !== terminal.status || nativeSessionId !== terminal.nativeSessionId ||
+      timedOut !== !!this.statusOccurrence(terminal.id)?.timedOut;
+    this.recordStatusChange(terminal.id, event.createdAt, changed, timedOut);
+    if (!changed) {
       return;
     }
     const updatedWorkspace = {
@@ -971,18 +980,26 @@ export class AppStateService {
    */
   private lastStatusChangeAt(terminalId: string): number {
     return (
-      this.statusChangedAt.get(terminalId) ??
+      this.statusChanges.get(terminalId)?.at ??
       (this.isAdoptedTerminal(terminalId)
         ? this.loadedAt - ADOPTED_TERMINAL_EVENT_GRACE_MS
         : this.loadedAt)
     );
   }
 
-  private recordStatusChange(terminalId: string, changedAt: number): void {
-    this.statusChangedAt.set(
-      terminalId,
-      Math.max(changedAt, this.statusChangedAt.get(terminalId) ?? changedAt),
-    );
+  /** Read alongside workspaces(). Repeated hooks advance the stale-event
+   * watermark, but do not restart a wait or make a read prompt new again. */
+  statusOccurrence(terminalId: string) {
+    return this.statusChanges.get(terminalId)?.occurrence;
+  }
+
+  private recordStatusChange(terminalId: string, changedAt: number, changed = true, timedOut = false): void {
+    const previous = this.statusChanges.get(terminalId);
+    const at = Math.max(changedAt, previous?.at ?? changedAt);
+    const occurrence = changed
+      ? { since: changedAt, sequence: ++this.statusSequence, timedOut }
+      : previous?.occurrence;
+    this.statusChanges.set(terminalId, { at, occurrence });
   }
 
   /**
@@ -995,7 +1012,8 @@ export class AppStateService {
     const receivedAt = Date.now();
     for (const terminal of incoming.terminals) {
       const known = current?.terminals.find((item) => item.id === terminal.id);
-      if (known && known.status !== terminal.status) {
+      if (known && (known.status !== terminal.status || known.nativeSessionId !== terminal.nativeSessionId ||
+          (known.runtimeRevision ?? 0) !== (terminal.runtimeRevision ?? 0))) {
         this.recordStatusChange(terminal.id, receivedAt);
       }
     }

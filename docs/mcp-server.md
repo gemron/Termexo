@@ -206,6 +206,20 @@ http_headers = { Authorization = "Bearer <TOKEN>" }
 
 建议先调用 `workspace_list`、`task_list` 和 `settings_get` 获取实际 ID，再创建或执行任务。修改模型及网络配置影响后续启动的终端，已有进程保留启动时的配置。
 
+## 让 Fleet 核对桌面项目
+
+以下工具需要目标主机的**终端权限**。连接方通过已有权限可以执行已保存的操作并读取日志。仅向信任的客户端开放该权限。远程只读网页不能借用这些接口。开启 MCP 不会自动获得项目记忆或交付文稿。
+
+| 工具 | 用途 |
+| --- | --- |
+| `verification_catalog` | 读取指定工作区的已保存操作、系统和版本状态 |
+| `verification_plan` | 核对操作的目录、命令、环境变量名和当前版本，获取本次预览标识 |
+| `verification_start` | 使用操作 ID、预览标识和独立请求 ID 入队，不接收任意命令文本 |
+| `verification_read` | 按工作区和检查 ID 查询进度、退出码与版本。需要时显式请求日志 |
+| `verification_manage` | 取消或标记已处理，不会自动重新提交 |
+
+收到入队回执后应按原 ID 查询，连接中断也应先核实原检查。命令成功后还要检查 Git 是否干净、前后版本和操作配置是否一致，再决定是否验收。详见[多机验证](./roadmap-validation.md#fleet)。
+
 ## 执行语义
 
 `terminal_write` 成功表示输入已经写入 PTY；`task_execute` 成功表示启动流程已建立任务和终端绑定。它们都不代表命令或任务已经完成。调用 `terminal_read` 或 `task_list` 查询后续状态，任务结果包含 `executionState` 和 `promptDeliveryState`。

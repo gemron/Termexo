@@ -116,7 +116,7 @@ mod tests {
             ..Default::default()
         };
         let list = list(&settings);
-        assert_eq!(list["tools"].as_array().unwrap().len(), 15);
+        assert_eq!(list["tools"].as_array().unwrap().len(), 20);
         for tool in list["tools"].as_array().unwrap() {
             assert!(tool.get("group").is_none());
         }
@@ -227,6 +227,52 @@ mod tests {
             &json!({ "workspaceId": "w", "actionId": "act-1", "terminalId": "t1" })
         )
         .is_err());
+    }
+
+    #[test]
+    fn verification_requires_terminal_access_and_only_accepts_a_saved_plan() {
+        let catalog = catalog();
+        let mut settings = McpSettings {
+            terminal_access: false,
+            task_access: true,
+            settings_access: true,
+            ..Default::default()
+        };
+        for name in [
+            "verification_catalog",
+            "verification_plan",
+            "verification_start",
+            "verification_read",
+            "verification_manage",
+        ] {
+            let tool = catalog.iter().find(|tool| tool["name"] == name).unwrap();
+            settings.terminal_access = false;
+            assert!(!allowed(tool, &settings), "{name}");
+            settings.terminal_access = true;
+            assert!(allowed(tool, &settings), "{name}");
+        }
+        let start = catalog
+            .iter()
+            .find(|tool| tool["name"] == "verification_start")
+            .unwrap();
+        let schema = &start["inputSchema"];
+        let request = json!({
+            "workspaceId":"w", "actionId":"saved", "stamp":"a".repeat(64),
+            "id":"request-01", "timeoutSeconds":60
+        });
+        assert!(validate_arguments(schema, &request).is_ok());
+        for (field, value) in [
+            ("command", json!("echo other")),
+            ("environment", json!({})),
+            ("workingDirectory", json!(".")),
+            ("timeoutSeconds", json!(0)),
+            ("timeoutSeconds", json!(7201)),
+            ("stamp", json!("short")),
+        ] {
+            let mut invalid = request.clone();
+            invalid[field] = value;
+            assert!(validate_arguments(schema, &invalid).is_err(), "{field}");
+        }
     }
 
     #[test]

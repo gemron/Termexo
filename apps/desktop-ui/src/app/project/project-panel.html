@@ -1,0 +1,557 @@
+<div class="backdrop modal modal-open" (mousedown)="close()">
+  <section
+    class="project-panel modal-box"
+    role="dialog"
+    aria-modal="true"
+    appModal
+    (dismissModal)="close()"
+    (mousedown)="$event.stopPropagation()"
+    aria-labelledby="project-heading"
+  >
+    <header>
+      <span class="mark"><app-icon name="bookmark" [size]="18" /></span>
+      <h2 id="project-heading">{{ 'project.title' | t }}</h2>
+      <span class="project-name" [title]="workspace().name">{{ workspace().name }}</span>
+      <small class="local"><app-icon name="laptop" [size]="13" />{{ 'project.local' | t }}</small>
+      <button
+        class="icon"
+        [attr.aria-label]="'common.close' | t"
+        [disabled]="busy()"
+        (click)="close()"
+      >
+        <app-icon name="x" [size]="16" />
+      </button>
+    </header>
+    @if (!form() && !preview() && !sceneForm()) {
+      <nav>
+        @for (id of pages; track id) {
+          <button
+            [attr.aria-pressed]="page() === id"
+            [disabled]="busy()"
+            [attr.data-testid]="'project-' + id"
+            (click)="switchTo(id)"
+          >
+            {{ 'project.' + id | t }}
+            @if (id === 'notes' && notes().length) {
+              <b>{{ notes().length }}</b>
+            }
+          </button>
+        }
+      </nav>
+    }
+    @if (issue()) {
+      <div class="warning" role="alert">
+        {{ issue() | t }}
+        <button data-testid="project-reload" (click)="reload()" [disabled]="busy()">
+          {{ 'project.reload' | t }}
+        </button>
+      </div>
+    }
+    @if (message()) {
+      <div class="info" role="status">{{ message() | t }}</div>
+    }
+    @if (busy()) {
+      <div class="info" role="status">{{ 'project.working' | t }}</div>
+    }
+    @if (discarding()) {
+      <div class="warning discard" role="alert">
+        <span>{{ 'project.discardAsk' | t }}</span>
+        <button data-testid="project-keep" (click)="keepDraft()">{{ 'project.keep' | t }}</button>
+        <button class="danger" data-testid="project-discard" (click)="cancelEdit(true)">
+          {{ 'project.discard' | t }}
+        </button>
+      </div>
+    }
+    @if (form(); as editing) {
+      <div class="body editor">
+        <h3>{{ (editing.base ? 'project.edit' : 'project.confirm') | t }}</h3>
+        @if (conflict(); as update) {
+          <div class="conflict" tabindex="-1" role="alert" data-testid="project-conflict">
+            @if (update.latest; as latest) {
+              <strong
+                >{{ 'project.latest' | t }} ·
+                {{ latest.updatedAt | date: 'MM-dd HH:mm:ss' }}</strong
+              >
+              <blockquote tabindex="0">{{ latest.text }}</blockquote>
+            } @else {
+              <strong>{{ 'project.deletedElsewhere' | t }}</strong>
+            }
+            <p>{{ 'project.resolveHint' | t }}</p>
+            <div class="actions small">
+              <button
+                data-testid="project-use-latest"
+                (click)="reconcile(false)"
+                [disabled]="busy() || discarding()"
+              >
+                {{ (update.latest ? 'project.useLatest' : 'project.discard') | t }}
+              </button>
+              <button
+                data-testid="project-use-draft"
+                (click)="reconcile(true)"
+                [disabled]="busy() || discarding()"
+              >
+                {{ (update.latest ? 'project.useDraft' : 'project.asNew') | t }}
+              </button>
+            </div>
+          </div>
+        }
+        @if (editing.source; as original) {
+          <small>{{ original.title }} · {{ original.at | date: 'yyyy-MM-dd HH:mm' }}</small>
+          <blockquote>{{ original.excerpt }}</blockquote>
+        }
+        <label
+          >{{ 'project.decision' | t }}
+          <textarea
+            data-testid="decision-text"
+            maxlength="1200"
+            rows="5"
+            [placeholder]="'project.example' | t"
+            [ngModel]="text()"
+            (ngModelChange)="text.set($event); discarding.set(false)"
+            [disabled]="busy()"
+          ></textarea>
+        </label>
+        <small>{{ 'project.privacy' | t }} · {{ text().length }} / 1200</small>
+        @if (changed()) {
+          <p class="warn">{{ 'project.redacted' | t }}</p>
+          <pre>{{ clean() }}</pre>
+        }
+        @if (duplicate()) {
+          <p role="alert">{{ 'project.duplicate' | t }}</p>
+        }
+      </div>
+      <footer>
+        <button [disabled]="busy()" (click)="cancelEdit()">{{ 'common.cancel' | t }}</button>
+        <button
+          class="primary"
+          data-testid="decision-save"
+          [disabled]="
+            !clean() || busy() || duplicate() || !decisions() || !!conflict() || discarding()
+          "
+          (click)="saveDecision()"
+        >
+          {{ 'project.save' | t }}
+        </button>
+      </footer>
+    } @else if (preview(); as transfer) {
+      <div
+        class="body editor memory-preview"
+        data-testid="memory-preview"
+        role="region"
+        tabindex="0"
+        aria-labelledby="memory-preview-heading"
+      >
+        <h3 id="memory-preview-heading">
+          {{ 'project.preview' | t }} ·
+          {{ 'project.previewCount' | t: { count: transfer.ids.length } }}
+        </h3>
+        <small>{{ 'project.onlySelected' | t }}</small>
+        <pre data-testid="memory-prompt">{{ transfer.prompt }}</pre>
+        <label
+          >{{ 'project.target' | t }}
+          <select
+            data-testid="memory-target"
+            [ngModel]="target()"
+            (ngModelChange)="target.set($event)"
+            [disabled]="busy()"
+          >
+            <option value="">{{ 'project.choose' | t }}</option>
+            @for (term of recipients(); track identity(term)) {
+              <option [value]="identity(term)">
+                {{ caption(term) }} · {{ term.id.slice(-6) }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (!recipients().length) {
+          <p>{{ 'project.noTarget' | t }}</p>
+        }
+        @if (target() && !targetInfo()) {
+          <p role="alert">{{ 'project.targetChanged' | t }}</p>
+        }
+        @if (targetInfo(); as term) {
+          <small>{{ term.workingDirectory }} · {{ term.model }}</small>
+        }
+        <p class="warn">{{ 'project.sendHint' | t }}</p>
+      </div>
+      <footer>
+        <button [disabled]="busy()" (click)="close()">{{ 'common.cancel' | t }}</button>
+        <button
+          class="primary"
+          data-testid="memory-send"
+          [disabled]="busy() || !targetInfo()"
+          (click)="confirm()"
+        >
+          {{ 'project.send' | t }}
+        </button>
+      </footer>
+    } @else if (sceneForm()) {
+      <div class="body editor">
+        <h3>{{ 'project.snapshot' | t }}</h3>
+        <p>{{ 'project.sceneHint' | t }}</p>
+        <label
+          >{{ 'project.sceneName' | t
+          }}<input
+            data-testid="scene-title"
+            [ngModel]="name()"
+            (ngModelChange)="name.set($event); discarding.set(false)"
+            [disabled]="busy()"
+            maxlength="90"
+        /></label>
+        <label
+          >{{ 'project.next' | t
+          }}<textarea
+            rows="4"
+            [ngModel]="note()"
+            (ngModelChange)="note.set($event); discarding.set(false)"
+            [disabled]="busy()"
+            maxlength="500"
+          ></textarea>
+        </label>
+      </div>
+      <footer>
+        <button [disabled]="busy()" (click)="cancelEdit()">{{ 'common.cancel' | t }}</button>
+        <button
+          class="primary"
+          data-testid="scene-save"
+          [disabled]="busy() || !name().trim() || !scenes() || discarding()"
+          (click)="saveScene()"
+        >
+          {{ 'project.save' | t }}
+        </button>
+      </footer>
+    } @else if (page() === 'notes') {
+      <div class="actions">
+        <input
+          type="search"
+          data-testid="memory-filter"
+          [placeholder]="(selectedOnly() ? 'project.searchAll' : 'project.filter') | t"
+          [attr.aria-label]="(selectedOnly() ? 'project.searchAll' : 'project.filter') | t"
+          [ngModel]="selectedOnly() ? '' : filter()"
+          (ngModelChange)="filterNotes($event)"
+        />
+        <button data-testid="memory-new" [disabled]="busy() || !decisions()" (click)="edit()">
+          <app-icon name="plus" [size]="14" />{{ 'project.add' | t }}
+        </button>
+      </div>
+      @if (visible().length) {
+        <div class="split">
+          <div class="list">
+            @for (n of visible(); track n.id) {
+              <div class="note" [class.current]="n.id === current()?.id">
+                <input
+                  type="checkbox"
+                  [attr.data-testid]="'memory-choice-' + $index"
+                  [attr.aria-label]="n.text"
+                  [checked]="selected().includes(n.id)"
+                  (change)="toggle(n.id)"
+                  [disabled]="busy()"
+                />
+                <button class="pick" (click)="active.set(n.id); removal.set('')">
+                  <strong>{{ n.text }}</strong>
+                  <small
+                    >{{ (n.source ? 'project.' + n.source.kind : 'project.manual') | t }} ·
+                    {{ n.updatedAt | date: 'MM-dd HH:mm' }}</small
+                  >
+                </button>
+              </div>
+            }
+          </div>
+          <!-- Starting another decision must not inherit the previous reader's scroll position. -->
+          @for (n of [current()]; track n.id) {
+            <article class="detail" tabindex="0" [attr.aria-label]="'project.confirmed' | t">
+              <small
+                >{{ 'project.confirmed' | t }} · {{ n.updatedAt | date: 'yyyy-MM-dd HH:mm' }}</small
+              >
+              <p class="decision">{{ n.text }}</p>
+              @if (n.source; as e) {
+                <small
+                  >{{ 'project.original' | t }} · {{ e.title }} ·
+                  {{ e.at | date: 'yyyy-MM-dd' }}</small
+                >
+                <blockquote>{{ e.excerpt }}</blockquote>
+                <button class="link" (click)="locate(e)">
+                  <app-icon name="locate" [size]="13" />{{ 'project.locate' | t }}
+                </button>
+              }
+              <div class="actions small">
+                @if (removal() === n.id) {
+                  <span id="project-remove-prompt">{{ 'project.remove' | t }}</span>
+                  <button
+                    data-testid="project-delete-cancel"
+                    aria-describedby="project-remove-prompt"
+                    [disabled]="busy()"
+                    (click)="cancelRemoval()"
+                  >
+                    {{ 'common.cancel' | t }}
+                  </button>
+                  <button
+                    class="danger"
+                    data-testid="project-delete-confirm"
+                    [disabled]="busy()"
+                    (click)="remove(n.id)"
+                  >
+                    {{ 'common.delete' | t }}
+                  </button>
+                } @else {
+                  <button data-testid="decision-edit" (click)="edit(undefined, n)">
+                    <app-icon name="edit" [size]="13" />{{ 'project.edit' | t }}
+                  </button>
+                  <button
+                    data-testid="decision-delete"
+                    (click)="requestRemoval(n.id)"
+                    [disabled]="busy()"
+                  >
+                    <app-icon name="trash" [size]="13" />{{ 'common.delete' | t }}
+                  </button>
+                }
+              </div>
+            </article>
+          }
+        </div>
+      } @else if (!busy() && decisions()) {
+        <div class="body empty">
+          <span class="hero"><app-icon name="bookmark" [size]="23" /></span>
+          <h3>{{ (notes().length ? 'project.noResults' : 'project.start') | t }}</h3>
+          @if (notes().length) {
+            <button
+              class="link"
+              data-testid="memory-reset-filter"
+              (click)="filterNotes(''); focusNext('memory-filter')"
+            >
+              {{ 'project.resetFilter' | t }}
+            </button>
+          } @else {
+            <p>{{ 'project.example' | t }}</p>
+            <button class="link" (click)="switchTo('sources')">
+              {{ 'project.sources' | t }} <app-icon name="arrow-right" [size]="14" />
+            </button>
+          }
+        </div>
+      }
+      <footer class="memory-actions">
+        @if (selected().length) {
+          <div class="selection-summary" role="status">
+            <button
+              class="selection-toggle"
+              data-testid="memory-selected"
+              [attr.aria-pressed]="selectedOnly()"
+              (click)="toggleSelectedView()"
+            >
+              {{
+                (selectedOnly() ? 'project.returnList' : 'project.showSelected')
+                  | t: { count: selected().length }
+              }}
+            </button>
+            @if (hiddenCount()) {
+              <small class="warn" data-testid="memory-hidden">{{
+                'project.hidden' | t: { count: hiddenCount() }
+              }}</small>
+            }
+            @if (!canPreview()) {
+              <small class="warn" data-testid="memory-limit">
+                {{
+                  (selectionPrompt() ? 'project.overLimit' : 'project.length')
+                    | t: { count: selectionPrompt().length, limit: promptLimit }
+                }}
+              </small>
+            }
+          </div>
+          <button data-testid="memory-clear" (click)="clearSelection(true)">
+            {{ 'project.clear' | t }}
+          </button>
+        } @else {
+          <small>{{ 'project.pick' | t: { count: 0 } }}</small>
+        }
+        <button
+          class="primary"
+          data-testid="memory-review"
+          (click)="review()"
+          [disabled]="busy() || !canPreview()"
+        >
+          {{ 'project.preview' | t }}<app-icon name="arrow-right" [size]="14" />
+        </button>
+      </footer>
+    } @else if (page() === 'sources') {
+      <div class="actions">
+        <input
+          type="search"
+          data-testid="source-query"
+          maxlength="200"
+          [attr.aria-label]="'project.search' | t"
+          [placeholder]="'project.search' | t"
+          [ngModel]="query()"
+          (ngModelChange)="query.set($event); invalidate()"
+          (keydown)="$event.key === 'Enter' && !$event.isComposing && search()"
+        />
+        @if (!handoffId()) {
+          <button
+            class="primary"
+            data-testid="search-body"
+            [disabled]="!canSearchMessages()"
+            (click)="search()"
+          >
+            <app-icon name="search" [size]="13" />{{ 'project.full' | t }}
+          </button>
+        }
+        <button
+          class="icon"
+          [title]="'project.refresh' | t"
+          [attr.aria-label]="'project.refresh' | t"
+          [disabled]="scanBusy() || searching()"
+          (click)="invalidate(); rescan.emit()"
+        >
+          <app-icon name="refresh" [size]="14" />
+        </button>
+      </div>
+      <div class="meta">
+        @if (handoffId() || sessionId()) {
+          <button class="link" (click)="clearScope()">
+            {{ 'project.all' | t }} <app-icon name="x" [size]="12" />
+          </button>
+        }
+        @if (handoffId()) {
+          <span>{{ 'project.handoffOnly' | t }}</span>
+        } @else if (!candidates().length) {
+          <span role="status" data-testid="source-no-sessions">{{ 'project.noSessions' | t }}</span>
+        } @else if (lastQuery() !== null) {
+          <span role="status">{{
+            'project.scanned' | t: { count: progress(), total: candidates().length }
+          }}</span>
+        } @else {
+          <span>{{ 'project.catalog' | t: { count: candidates().length } }}</span>
+        }
+        @if (searching()) {
+          <button class="link" (click)="invalidate()">{{ 'common.cancel' | t }}</button>
+        }
+        @if (scanBusy()) {
+          <span>{{ 'project.working' | t }}</span>
+        }
+        @if (scanError() || limited() || missing() || packages().unavailable) {
+          <span class="warn">{{ 'project.partial' | t }}</span>
+        }
+      </div>
+      <div class="body sources">
+        @if (checkedSource(); as e) {
+          <small>{{ 'project.original' | t }} · {{ e.title }}</small>
+          <blockquote>{{ e.excerpt }}</blockquote>
+          @if (!searching() && !originalPresent()) {
+            <p class="warn">{{ 'project.gone' | t }}</p>
+          }
+        }
+        @for (e of sources().slice(0, showCount()); track key(e)) {
+          <article class="evidence">
+            <div>
+              <small
+                >{{ e.agent ? labels[e.agent] : ('project.handoff' | t) }} ·
+                {{ 'project.' + (e.role ?? 'candidate') | t }} ·
+                {{ e.at | date: 'yyyy-MM-dd HH:mm' }}</small
+              >
+              <strong>{{ e.title }}</strong>
+              @if (e.excerpt !== e.title) {
+                <p>{{ e.excerpt }}</p>
+              }
+            </div>
+            <button
+              data-testid="evidence-add"
+              [disabled]="busy() || !decisions()"
+              (click)="edit(e)"
+            >
+              <app-icon name="bookmark" [size]="13" />{{ 'project.remember' | t }}
+            </button>
+          </article>
+        } @empty {
+          @if (!searching() && !scanBusy()) {
+            <div class="empty">
+              <h3>{{ 'project.noResults' | t }}</h3>
+              <p>{{ 'project.sourceHint' | t }}</p>
+            </div>
+          }
+        }
+        @if (showCount() < sources().length) {
+          <button (click)="showCount.update(more)">{{ 'project.more' | t }}</button>
+        }
+      </div>
+    } @else if (page() === 'workflows') {
+      <app-project-workflow
+        [workspace]="workspace()"
+        (taskRequested)="taskRequested.emit($event)"
+      />
+    } @else if (page() === 'delivery') {
+      <app-project-delivery [workspace]="workspace()" />
+    } @else if (page() === 'scenes') {
+      <div class="actions">
+        <small>{{ 'project.sceneHint' | t }}</small>
+        <button
+          data-testid="scene-new"
+          [disabled]="busy() || !scenes()"
+          class="primary"
+          (click)="editScene()"
+        >
+          <app-icon name="plus" [size]="14" />{{ 'project.snapshot' | t }}
+        </button>
+      </div>
+      <div class="body sources">
+        @for (s of scenes()?.items; track s.id) {
+          <article class="evidence">
+            <div>
+              <small
+                >{{ s.at | date: 'yyyy-MM-dd HH:mm' }} · {{ s.branch }} ·
+                {{ 'project.tabs' | t: { count: s.tabs.length } }}</small
+              >
+              <strong>{{ s.name }}</strong>
+              <p>{{ s.note }}</p>
+              <small>
+                @for (tab of s.tabs; track tab.key; let last = $last) {
+                  {{
+                    tab.kind === 'file'
+                      ? tab.path + ':' + tab.line
+                      : tab.kind === 'terminal'
+                        ? tab.name
+                        : (toolTabs[tab.tool].label | t)
+                  }}{{ last ? '' : ' · ' }}
+                }
+              </small>
+            </div>
+            <div class="actions small">
+              @if (removal() === s.id) {
+                <span id="project-remove-prompt">{{ 'project.remove' | t }}</span>
+                <button
+                  data-testid="project-delete-cancel"
+                  aria-describedby="project-remove-prompt"
+                  [disabled]="busy()"
+                  (click)="cancelRemoval()"
+                >
+                  {{ 'common.cancel' | t }}
+                </button>
+                <button class="danger" [disabled]="busy()" (click)="remove(s.id)">
+                  {{ 'common.delete' | t }}
+                </button>
+              } @else {
+                <button data-testid="scene-restore" [disabled]="busy()" (click)="openScene(s)">
+                  <app-icon name="rollback" [size]="13" />{{ 'project.restore' | t }}
+                </button>
+                <button
+                  class="icon"
+                  [attr.data-testid]="'scene-delete-' + $index"
+                  [attr.aria-label]="('common.delete' | t) + ' · ' + s.name"
+                  [disabled]="busy()"
+                  (click)="requestRemoval(s.id)"
+                >
+                  <app-icon name="trash" [size]="13" />
+                </button>
+              }
+            </div>
+          </article>
+        } @empty {
+          @if (!busy() && scenes()) {
+            <div class="empty">
+              <app-icon name="layout" [size]="23" />
+              <h3>{{ 'project.noScenes' | t }}</h3>
+            </div>
+          }
+        }
+      </div>
+    }
+  </section>
+</div>

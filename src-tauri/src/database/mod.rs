@@ -10,6 +10,9 @@ use crate::agent::AgentSession;
 use crate::config::{AccountProfile, McpProfile, ModelProfile, NetworkProfile};
 use crate::hooks::AgentEvent;
 
+#[cfg(feature = "desktop")]
+pub mod project_documents;
+
 const INITIAL_MIGRATION: &str = include_str!("../../migrations/0001_initial.sql");
 const AGENT_MIGRATION: &str = include_str!("../../migrations/0002_agent_sessions.sql");
 const NETWORK_MIGRATION: &str = include_str!("../../migrations/0003_network_profiles.sql");
@@ -258,6 +261,7 @@ impl WorkspaceDatabase {
         ensure_default_profile(&connection)?;
         connection.execute_batch(AGENT_EVENT_INDEX_MIGRATION)?;
         connection.execute_batch(TODO_SNAPSHOTS_MIGRATION)?;
+        connection.execute_batch(include_str!("../../migrations/0014_project_documents.sql"))?;
         prune_stale_agent_events(&connection)?;
         // Pruning frees rows but leaves the pages behind, and compacting rewrites the ones that
         // stayed. Reclaiming the file is worth its one-off cost only when either found something,
@@ -322,15 +326,34 @@ impl WorkspaceDatabase {
     }
 
     pub fn list_todo_snapshots(&self) -> Result<Vec<Value>, DatabaseError> {
+        self.read_todo_snapshots(false)
+    }
+
+    /// Clients that understand unavailable boards can still display the other
+    /// workspaces. Never pass a broken document off as an empty editable board.
+    /// Legacy clients and the email worker retain all-or-error reads.
+    pub fn read_todo_snapshots(&self, allow_partial: bool) -> Result<Vec<Value>, DatabaseError> {
         let connection = lock_recovering_database(&self.connection);
-        let mut statement =
-            connection.prepare("SELECT snapshot_json FROM todo_snapshots ORDER BY workspace_id")?;
+        let mut statement = connection.prepare(
+            "SELECT workspace_id, snapshot_json FROM todo_snapshots ORDER BY workspace_id",
+        )?;
         let documents = statement
-            .query_map([], |row| row.get::<_, String>(0))?
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
             .collect::<Result<Vec<_>, _>>()?;
         documents
             .into_iter()
-            .map(|document| serde_json::from_str(&document).map_err(DatabaseError::from))
+            .map(|(id, document)| {
+                let parsed = serde_json::from_str::<Value>(&document);
+                if !allow_partial {
+                    return parsed.map_err(DatabaseError::from);
+                }
+                match parsed {
+                    Ok(board) if board["workspaceId"].as_str() == Some(id.as_str()) => Ok(board),
+                    _ => Ok(serde_json::json!({ "workspaceId": id, "unavailable": true })),
+                }
+            })
             .collect()
     }
 
@@ -434,6 +457,10 @@ impl WorkspaceDatabase {
             [workspace_id],
         )?;
         transaction.execute("DELETE FROM workspaces WHERE id = ?1", [workspace_id])?;
+        transaction.execute(
+            "DELETE FROM project_documents WHERE workspace_id = ?1",
+            [workspace_id],
+        )?;
         transaction.execute(
             "DELETE FROM todo_snapshots WHERE workspace_id = ?1",
             [workspace_id],
@@ -1866,18 +1893,39 @@ mod tests {
     }
 
     #[test]
-    fn saves_and_lists_workspace_snapshots() {
-        let database = WorkspaceDatabase {
-            connection: Mutex::new(Connection::open_in_memory().unwrap()),
-        };
-        database
-            .connection
-            .lock()
-            .unwrap()
-            .execute_batch(&format!(
-                "{INITIAL_MIGRATION}\n{AGENT_MIGRATION}\n{NETWORK_MIGRATION}\n{ACCOUNT_MIGRATION}\n{V05_ASSETS_MIGRATION}\n{TODO_SNAPSHOTS_MIGRATION}"
-            ))
+    fn partial_todo_reads_isolate_invalid_documents_without_repairing_or_exposing_them() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(TODO_SNAPSHOTS_MIGRATION).unwrap();
+        connection
+            .execute(
+                "INSERT INTO todo_snapshots VALUES ('broken', 'private invalid json', 0)",
+                [],
+            )
             .unwrap();
+        let database = WorkspaceDatabase {
+            connection: Mutex::new(connection),
+        };
+        let board = serde_json::json!({
+            "workspaceId": "good", "version": 1, "projects": [], "tasks": []
+        });
+        database.save_todo_snapshot("good", &board).unwrap();
+        database.save_todo_snapshot("mismatch", &board).unwrap();
+        assert!(database.list_todo_snapshots().is_err());
+        assert_eq!(
+            database.read_todo_snapshots(true).unwrap(),
+            vec![
+                serde_json::json!({"workspaceId": "broken", "unavailable": true}),
+                board,
+                serde_json::json!({"workspaceId": "mismatch", "unavailable": true}),
+            ]
+        );
+        assert!(database.list_todo_snapshots().is_err());
+    }
+
+    #[test]
+    fn saves_and_lists_workspace_snapshots() {
+        // Exercise the same schema as the application, including workspace deletion.
+        let database = WorkspaceDatabase::open(PathBuf::from(":memory:")).unwrap();
 
         let workspace = Workspace {
             id: "workspace-1".into(),

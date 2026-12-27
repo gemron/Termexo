@@ -47,6 +47,15 @@ cargo zigbuild --manifest-path src-tauri/Cargo.toml --locked --release \
 cp src-tauri/target/aarch64-unknown-linux-musl/release/termexo ./termexo-server
 ```
 
+<a id="queue"></a>
+## 关闭浏览器后继续检查
+
+在独立 Server 上打开项目，先保存一个无需输入的「常用操作」。控制端点「主机队列 → 新建检查」，选择操作并查看实际目录、命令和超时限制。确认后由服务进程依次执行。只读端只显示状态，不能读取日志或变更队列。
+
+服务重启时，排队和执行中的检查会显示中断及最后检查点。请先核对实际进程、文件与已经完成的步骤，再决定是否重新提交。任务使用主机服务账号运行。请勿将不可信操作、常驻服务或发布命令作为后台检查。日志仅保留末尾，注意保护服务数据目录。
+
+[检查点、日志和恢复示例](./roadmap-validation.md#server) · [工作中心](./work-center.md)
+
 ## 直接运行
 
 以下命令假设程序已放入 `PATH`。也可以使用绝对路径或 `./termexo-server`，PowerShell 下使用 `.\termexo-server.exe`。

@@ -1,7 +1,7 @@
 # Privacy and network connections
 
 This describes Termexo's desktop application and the project's website as of
-23 November 2026. Third-party agents and services have their own data practices.
+27 December 2026. Third-party agents and services have their own data practices.
 
 ## Local application data
 
@@ -10,7 +10,28 @@ application records locally. Installed agent CLIs also maintain their own
 configuration, authentication, session, and log files. Exporting or sharing these
 records can disclose project or account information; review the chosen files first.
 
+## Project memory, checks and drafts
+
+Project decisions, source excerpts, saved layouts and delivery drafts stay in
+the desktop database for the selected workspace. Searching messages reads local
+session data on demand. The search does not export Amp conversations. Sharing
+decisions with an agent requires a selection, preview and confirmation each time.
+Once sent, those lines enter that agent's context. Removing a local record cannot
+recall content already sent or copied elsewhere.
+
+Checks run under the host account. The queue retains identifiers, status,
+revision information and a bounded tail of output. Authorized MCP clients with
+terminal access can request verification logs. Read-only Server clients cannot.
+Review output for sensitive information. Workflow JSON and Markdown exports
+are local files. Review every field before sharing a file or running a referenced
+project script.
+
 ## Network connections
+
+- **Issue drafts** use an unauthenticated read of the GitHub public API when
+  you explicitly import or refresh an issue. This discloses the issue address
+  to GitHub. Pasting a local snapshot does not contact GitHub. Saving a draft
+  does not publish a release or submit a comment.
 
 - **Updates:** automatic update checks are enabled by default and contact GitHub Releases
   or npm. Automatic and Mainland China acceleration first use the npm registry configured

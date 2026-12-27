@@ -543,6 +543,19 @@
                   <strong>{{ 'terminal.sessionCenter' | t }}</strong>
                   <span class="workspace-tool-switch" aria-hidden="true"></span>
                 </button>
+                @if (!remoteMode && workCenterEnabled && workspacesLoaded()) {
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="workspace-project-open"
+                    [disabled]="!state.activeWorkspace()"
+                    [title]="state.activeWorkspace() ? ('workCenter.projectHint' | t: { name: state.activeWorkspace()!.name }) : ('project.title' | t)"
+                    (click)="agentMenuOpen.set(false); openProjectPanel()"
+                  >
+                    <app-icon name="bookmark" [size]="14" />
+                    <strong>{{ 'project.title' | t }}</strong>
+                  </button>
+                }
               </div>
               @if (phoneLayout()) {
                 <ng-container *ngTemplateOutlet="launchOptions" />
@@ -590,29 +603,61 @@
         </button>
       }
       }
-    @if ((!terminalFocusMode() && globalTerminalNotices().length) || remoteMode || (windowControls.available && !windowControlsInInspector)) {
+    @let showNoticeButton = !terminalFocusMode() && (workCenterEnabled || globalTerminalNotices().length > 0);
+    @if (showNoticeButton || remoteMode || (windowControls.available && !windowControlsInInspector)) {
     <div class="window-tools">
-      @if (!terminalFocusMode() && globalTerminalNotices().length > 0) {
+      @if (showNoticeButton) {
+        @let count = workCenterEnabled ? workCenter.count() : globalTerminalNotices().length;
+        @let triggerName = (workCenterEnabled ? 'workCenter.title' : 'notice.global') | t;
         <div class="global-notice-anchor">
           <button
             #noticeTrigger
             type="button"
             class="tool-button global-notice-trigger btn btn-ghost btn-sm"
             [class.active]="globalNoticeOpen()"
-            [class.has-waiting]="hasAttentionNotices()"
+            [class.work-center-trigger]="workCenterEnabled"
+            [class.has-waiting]="workCenterEnabled ? !!workCenter.overview().attention || !!workProblem() : hasAttentionNotices()"
             [attr.aria-expanded]="globalNoticeOpen()"
             [attr.aria-controls]="globalNoticeOpen() ? 'global-notice-panel' : null"
             aria-haspopup="dialog"
-            [attr.aria-label]="('notice.global' | t) + ' (' + globalTerminalNotices().length + ')'"
-            [title]="'notice.globalDescription' | t"
+            [attr.aria-keyshortcuts]="workCenterEnabled ? 'Control+Shift+K' : null"
+            [attr.aria-label]="triggerName + ' (' + count + ')'"
+            [title]="workCenterEnabled ? triggerName + ' · ' + ('workCenter.pending' | t: { count }) + ' · Ctrl+Shift+K' : ('notice.globalDescription' | t)"
             (click)="globalNoticeOpen.set(!globalNoticeOpen())"
           >
-            <app-icon name="bell" [size]="14" />
-            <span>{{ globalNoticeSummary() }}</span>
-            <b>{{ globalTerminalNotices().length }}</b>
+            <app-icon [name]="workCenterEnabled ? 'activity' : 'bell'" [size]="15" />
+            <span>{{ workCenterEnabled ? triggerName : globalNoticeSummary() }}</span>
+            @if (count) {
+              <b>{{ count > 99 ? '99+' : count }}</b>
+            } @else if (workCenterEnabled && workProblem()) {
+              <b>!</b>
+            } @else if (workCenterEnabled && globalTerminalNotices().length) {
+              <i class="completion-dot" aria-hidden="true"></i>
+            }
           </button>
 
-          @if (globalNoticeOpen()) {
+          @if (globalNoticeOpen() && workCenterEnabled && !showNoticeList()) {
+            @defer (on immediate) {
+              <app-work-center
+                [anchor]="noticeTrigger"
+                [server]="standaloneServer"
+                [currentProject]="!remoteMode && workspacesLoaded() ? state.activeWorkspace() ?? null : null"
+                (projectRequested)="openProjectPanel()"
+                (switchRequested)="switchWorkProject($event)"
+                [overview]="workCenter.overview()"
+                [viewed]="workCenter.viewed()"
+                [noticeCount]="globalTerminalNotices().length"
+                [returnName]="workOrigin()?.name ?? ''"
+                [loading]="(!workspacesLoaded() && !workProblem()) || workRetrying()"
+                [problem]="workProblem()"
+                (dismissed)="globalNoticeOpen.set(false)"
+                (selected)="openWorkItem($event)"
+                (returned)="returnFromWorkCenter()"
+                (noticesRequested)="showNoticeList.set(true)"
+                (retry)="retryWorkCenter()"
+              />
+            }
+          } @else if (globalNoticeOpen()) {
             <section
               id="global-notice-panel"
               class="global-notice-panel"
@@ -629,6 +674,13 @@
                   <small>{{ 'notice.allWorkspaces' | t }}</small>
                 </div>
                 <div class="global-notice-actions">
+                  @if (workCenterEnabled) {
+                    <button type="button" class="btn btn-square btn-ghost btn-xs"
+                      [title]="'workCenter.title' | t" [attr.aria-label]="'workCenter.title' | t"
+                      (click)="showNoticeList.set(false)">
+                      <app-icon name="arrow-left" [size]="13" />
+                    </button>
+                  }
                   <button
                     type="button"
                     class="btn btn-ghost btn-xs"
@@ -652,7 +704,7 @@
               <div class="global-notice-list">
                 @for (
                   notice of globalTerminalNotices();
-                  track notice.terminalId + ':' + notice.status
+                  track noticeKey(notice)
                 ) {
                   <div class="global-notice-row">
                     <button
@@ -683,6 +735,9 @@
             </section>
           }
         </div>
+      }
+      @defer (when standaloneServer && workspacesLoaded()) {
+        <app-server-queue (manageActionsRequested)="openQueueCommonActions($event)" />
       }
       <!-- Remote mode only: the page is identical to the desktop one, so the link state needs saying. -->
       @defer (when remoteMode) {
@@ -854,7 +909,7 @@
           [attr.aria-label]="
             'notice.openTarget' | t: { title: banner.title, detail: banner.detail }
           "
-          (click)="openAttentionBanner()"
+          (click)="openAttentionBanner(banner.target)"
         >
           <span class="attention-banner-icon" aria-hidden="true">
             <app-icon name="bell" [size]="17" />
@@ -930,10 +985,23 @@
           >
             @switch (tab.tool) {
               @case ('tasks') {
-                @if (state.activeWorkspace(); as activeWorkspace) {
+                @if (sourceError() || todos.unavailableBoards().has(state.activeWorkspace()?.id ?? '')) {
+                  <div class="task-load-error" role="alert">
+                    {{ 'workCenter.unavailable' | t }}
+                    @if (workCenterEnabled) {
+                      <button type="button" class="btn btn-sm" [disabled]="workRetrying()" (click)="retryWorkCenter()">
+                        {{ 'common.retry' | t }}
+                      </button>
+                    }
+                  </div>
+                } @else if (workCenterEnabled && !workspacesLoaded()) {
+                  <span role="status">{{ 'common.loading' | t }}</span>
+                } @else if (state.activeWorkspace(); as activeWorkspace) {
                   @defer (on immediate) {
                     <app-todo-board
                       [workspace]="activeWorkspace"
+                      [detailRequest]="workDetailRequest()"
+                      (detailHandled)="workDetailRequest.set(null); $event || workItemChanged()"
                       [terminals]="activeWorkspace.terminals"
                       [modelProfiles]="agents.modelProfiles()"
                       [openCodeAvailable]="agents.openCodeInstallation()?.healthy ?? false"
@@ -990,6 +1058,8 @@
                 @defer (on immediate) {
                   <app-session-center-dialog
                     #sessionCenter
+                    [projectEnabled]="!remoteMode && workCenterEnabled && !!state.activeWorkspace()"
+                    (projectRequested)="openProjectPanel($event)"
                     (promptLibraryRequested)="openPromptLibrary()"
                     [installation]="agents.installation()"
                     [codexInstallation]="agents.codexInstallation()"
@@ -1658,6 +1728,8 @@
 @defer (when handoffOpen()) {
   @if (handoffOpen()) {
     <app-handoff-dialog
+      [projectEnabled]="!remoteMode && workCenterEnabled"
+      (projectRequested)="handoffOpen.set(false); openProjectPanel({ page: 'sources', handoffId: $event })"
       [records]="activeHandoffRecords()"
       [preview]="handoffPreview()"
       [terminals]="activeAgentTerminals()"
@@ -1844,4 +1916,27 @@
 <!-- Covers everything until the remote socket is authenticated; renders nothing on the desktop. -->
 @defer (when remoteMode) {
   <app-remote-access-gate />
+}
+
+@defer (when projectPanel()) {
+  @if (projectPanel(); as request) {
+    @if (state.activeWorkspace(); as workspace) {
+      <app-project-panel
+        [workspace]="workspace"
+        [request]="request"
+        [sessions]="agents.sessions()"
+        [handoffs]="activeHandoffRecords()"
+        [layout]="dock.layout()"
+        [zoom]="dock.zoom()"
+        [previews]="preview.workspaceTabs()"
+        [send]="sendDecisions"
+        [restore]="restoreScene"
+        [scanBusy]="agents.busy()"
+        [scanError]="agents.error()"
+        (rescan)="refreshSessions(workspace.projectPath)"
+        (taskRequested)="openProjectTask($event)"
+        (dismissed)="projectPanel.set(null)"
+      />
+    }
+  }
 }

@@ -1,0 +1,353 @@
+@let pending = groups().attention.length;
+@let active = groups().active.length;
+<button
+  type="button"
+  data-testid="server-queue-open"
+  class="trigger"
+  [class.attention]="pending || loadFailed()"
+  [title]="'queue.title' | t"
+  [attr.aria-label]="('queue.title' | t) + ' · ' + pending + ' / ' + active"
+  aria-haspopup="dialog"
+  (click)="open()"
+>
+  <app-icon name="server" [size]="15" /><span>{{ 'queue.title' | t }}</span>
+  @if (pending || active || loadFailed()) {
+    <b>{{ loadFailed() ? '!' : pending || active }}</b>
+  }
+</button>
+<dialog
+  #dialog
+  aria-labelledby="queue-title"
+  (cancel)="$event.preventDefault(); escape()"
+  data-tauri-drag-region="false"
+  (keydown)="$event.stopPropagation()"
+>
+  @if (show()) {
+    <header>
+      <span class="mark"><app-icon name="server" [size]="18" /></span>
+      <div>
+        <h2 id="queue-title">{{ 'queue.title' | t }}</h2>
+        <small>{{ origin }}</small>
+      </div>
+      <button
+        autofocus
+        [title]="'queue.refresh' | t"
+        [attr.aria-label]="'queue.refresh' | t"
+        [disabled]="!ready() || loading()"
+        (click)="refresh()"
+      >
+        <app-icon name="refresh" [size]="14" />
+      </button>
+      <button
+        [title]="'common.close' | t"
+        [attr.aria-label]="'common.close' | t"
+        (click)="close()"
+        [disabled]="busy()"
+      >
+        <app-icon name="x" [size]="16" />
+      </button>
+    </header>
+    <main tabindex="-1">
+      @if (!ready()) {
+        <p role="alert">{{ 'queue.offline' | t }}</p>
+      } @else if (loadFailed()) {
+        <p role="alert">{{ 'queue.error' | t }}</p>
+      } @else if (!snapshot()) {
+        <p role="status">{{ 'queue.loading' | t }}</p>
+      }
+      @if (snapshot()?.paused) {
+        <p role="alert">{{ 'queue.paused' | t }}</p>
+      }
+      @if (submitted(); as job) {
+        <p
+          data-testid="queue-result"
+          [attr.role]="job.finishedAt !== null && job.status !== 'passed' ? 'alert' : 'status'"
+        >
+          {{ job.workspaceName }} · {{ job.actionName }} · {{ 'queue.' + job.status | t }}
+          @if (job.exitCode !== null) {
+            · {{ 'queue.exit' | t }} {{ job.exitCode }}
+          }
+        </p>
+      } @else if (message()) {
+        <p role="status">{{ message() }}</p>
+      }
+      @if (error()) {
+        <p role="alert">{{ error() }}</p>
+      }
+      @if (page() === 'list') {
+        <div class="split">
+          <small>{{ (connection.readOnly() ? 'queue.read' : 'queue.limit') | t }}</small>
+          @if (!connection.readOnly()) {
+            <button
+              class="primary"
+              data-testid="queue-create"
+              [disabled]="
+                busy() ||
+                !ready() ||
+                !snapshot() ||
+                loadFailed() ||
+                snapshot()?.paused ||
+                !state.workspaces().length
+              "
+              (click)="create()"
+            >
+              <app-icon name="plus" [size]="14" />{{ 'queue.start' | t }}
+            </button>
+          }
+        </div>
+        @if (snapshot() && canControl() && !state.workspaces().length) {
+          <p data-testid="queue-setup" role="status">{{ 'queue.noWorkspace' | t }}</p>
+        } @else if (snapshot() && !snapshot()?.jobs?.length) {
+          <div class="empty">
+            <app-icon name="rows" [size]="24" />
+            <h3>{{ 'queue.empty' | t }}</h3>
+            @if (!connection.readOnly()) {
+              <small>{{ 'queue.saved' | t }}</small>
+            }
+          </div>
+        }
+        @for (group of sections; track group) {
+          @if (groups()[group].length) {
+            <h3>
+              {{ 'queue.' + group | t }} <small>{{ groups()[group].length }}</small>
+            </h3>
+            @for (job of groups()[group]; track job.id) {
+              <article
+                [attr.data-job]="job.id"
+                [class.review]="group === 'attention'"
+                [attr.data-status]="job.status"
+              >
+                <div class="split">
+                  <strong>{{ job.actionName }}</strong>
+                  <span class="tag" [class.success]="job.status === 'passed'">{{
+                    'queue.' + job.status | t
+                  }}</span>
+                </div>
+                <small
+                  >{{ job.workspaceName }} · {{ job.submittedAt | date: 'MM-dd HH:mm:ss' }} ·
+                  {{ 'queue.' + job.checkpoint | t }} ·
+                  <span class="unit">{{ job.timeoutSeconds }}s</span>
+                  @if (job.processId && job.status === 'interrupted' && !connection.readOnly()) {
+                    <span class="unit"> · PID {{ job.processId }}</span>
+                  }
+                  @if (job.exitCode !== null) {
+                    <span class="unit">· {{ 'queue.exit' | t }} {{ job.exitCode }}</span>
+                  }
+                </small>
+                <div class="revision">
+                  <app-icon name="git-branch" [size]="13" />
+                  <code [title]="job.before.head ?? ''">{{
+                    describe(job.before) || ('queue.unknown' | t)
+                  }}</code>
+                  @if (job.before.dirty !== false && job.before.head) {
+                    <small>{{ 'queue.' + (job.before.dirty ? 'dirty' : 'unknown') | t }}</small>
+                  }
+                  @if (
+                    job.after &&
+                    (job.after.head !== job.before.head || job.after.dirty !== job.before.dirty)
+                  ) {
+                    →
+                    <code [title]="job.after.head ?? ''">{{
+                      describe(job.after) || ('queue.unknown' | t)
+                    }}</code>
+                    <small>{{
+                      'queue.' +
+                        (job.after.dirty === null ? 'unknown' : job.after.dirty ? 'dirty' : 'clean')
+                        | t
+                    }}</small>
+                  }
+                </div>
+                @if (job.reason) {
+                  <p>
+                    {{ 'queue.' + (job.status === 'interrupted' ? 'uncertain' : job.reason) | t }}
+                  </p>
+                }
+                @if (!connection.readOnly()) {
+                  <div class="actions">
+                    @if (job.finishedAt !== null && job.startedAt !== null) {
+                      <button
+                        [disabled]="!canControl() || busy()"
+                        data-op="log"
+                        (click)="output(job)"
+                      >
+                        {{ 'queue.log' | t }}
+                      </button>
+                    }
+                    @if (group === 'attention') {
+                      <button
+                        [disabled]="!canControl() || busy() || snapshot()?.paused"
+                        data-op="action"
+                        (click)="create(job)"
+                      >
+                        {{ 'queue.retry' | t }}
+                      </button>
+                      <button
+                        class="ack"
+                        [disabled]="!canControl() || busy()"
+                        (click)="review(job)"
+                      >
+                        {{ 'queue.ack' | t }}
+                      </button>
+                    } @else if (group === 'active' && job.status !== 'stopping') {
+                      <button
+                        [disabled]="!canControl() || busy()"
+                        data-op="cancel"
+                        (click)="confirmCancel(job)"
+                      >
+                        {{ 'queue.cancel' | t }}
+                      </button>
+                    }
+                  </div>
+                }
+              </article>
+            }
+          }
+        }
+      } @else if (!connection.readOnly()) {
+        @if (page() === 'action') {
+          <h3 class="action-title">{{ 'queue.start' | t }}</h3>
+          @if (state.workspaces().length) {
+            <small>{{ 'queue.saved' | t }}</small>
+            <div class="action-fields">
+              <label>
+                {{ 'queue.workspace' | t }}
+                <select
+                  data-testid="queue-workspace"
+                  [ngModel]="workspace()?.id ?? ''"
+                  (ngModelChange)="workspaceId.set($event); actionId.set(''); error.set('')"
+                  [disabled]="busy()"
+                >
+                  @if (!workspace()) {
+                    <option value="" disabled>{{ 'queue.chooseWorkspace' | t }}</option>
+                  }
+                  @for (ws of state.workspaces(); track ws.id) {
+                    <option [value]="ws.id">{{ ws.name }}</option>
+                  }
+                </select>
+              </label>
+              <label>
+                {{ 'queue.action' | t }}
+                <select
+                  data-testid="queue-action"
+                  [ngModel]="selectedAction() ? actionId() : ''"
+                  (ngModelChange)="actionId.set($event); error.set('')"
+                  [disabled]="!actions().length || busy()"
+                >
+                  <option value="">{{ 'queue.choose' | t }}</option>
+                  @for (item of actions(); track item.id) {
+                    <option [value]="item.id">{{ item.name }}</option>
+                  }
+                </select>
+              </label>
+              @if (setupHint() && !error()) {
+                <p class="setup" role="status" data-testid="queue-setup">{{ setupHint() | t }}</p>
+                @if (setupHint() === 'queue.none' && workspace(); as ws) {
+                  <button
+                    type="button"
+                    data-testid="queue-open-actions"
+                    [disabled]="busy()"
+                    (click)="openCommonActions(ws.id)"
+                  >
+                    <app-icon name="command" [size]="13" />{{ 'queue.openActions' | t }}
+                  </button>
+                }
+              }
+              <label class="budget">
+                {{ 'queue.budget' | t }} · 1–120
+                <input
+                  type="number"
+                  data-testid="queue-minutes"
+                  min="1"
+                  max="120"
+                  [attr.aria-invalid]="!valid()"
+                  [attr.aria-describedby]="valid() ? null : 'queue-invalid-time'"
+                  [ngModel]="minutes()"
+                  (ngModelChange)="minutes.set($event)"
+                  [disabled]="busy()"
+                />
+                @if (!valid()) {
+                  <span id="queue-invalid-time" role="alert">{{ 'queue.invalidTime' | t }}</span>
+                }
+              </label>
+            </div>
+          } @else if (!error()) {
+            <p role="status" data-testid="queue-setup">{{ 'queue.noWorkspace' | t }}</p>
+          }
+        } @else if (page() === 'plan') {
+          @if (plan(); as p) {
+            <div class="split">
+              <h3>{{ p.workspaceName }} · {{ p.actionName }}</h3>
+              @if (!attempted()) {
+                <button
+                  data-testid="queue-edit"
+                  [disabled]="busy() || !canControl()"
+                  (click)="editPlan()"
+                >
+                  {{ 'queue.edit' | t }}
+                </button>
+              }
+            </div>
+            <small>{{ p.shell }} · {{ minutes() }} {{ 'queue.minutes' | t }}</small>
+            <pre>{{ p.command }}</pre>
+            <p>{{ readablePath(p.directory) }}</p>
+            <p>
+              {{ 'queue.head' | t }} · {{ p.version.head || ('queue.unknown' | t) }}
+              @if (p.version.head) {
+                ·
+                {{
+                  'queue.' +
+                    (p.version.dirty === null ? 'unknown' : p.version.dirty ? 'dirty' : 'clean') | t
+                }}
+              }
+            </p>
+            @if (p.environmentNames.length) {
+              <p>{{ 'queue.env' | t }} · {{ p.environmentNames.join(', ') }}</p>
+            }
+            <p class="warn">{{ 'queue.hint' | t }}</p>
+          }
+        } @else if (selected(); as job) {
+          <h3>{{ job.workspaceName }} · {{ job.actionName }}</h3>
+          <small>{{ job.submittedAt | date: 'yyyy-MM-dd HH:mm:ss' }} · {{ job.id }}</small>
+          @if (page() === 'log') {
+            <p>{{ 'queue.logHint' | t }}</p>
+            <pre>{{ log() || ('queue.noLog' | t) }}</pre>
+          } @else {
+            <p class="warn">{{ 'queue.cancelAsk' | t }}</p>
+          }
+        }
+      }
+    </main>
+    @if (page() !== 'list' && !connection.readOnly()) {
+      <footer>
+        <button data-testid="queue-back" [disabled]="busy()" (click)="back()">
+          {{ 'queue.backList' | t }}
+        </button>
+        @if (page() === 'action') {
+          <button
+            class="primary"
+            data-testid="queue-preview"
+            [disabled]="
+              busy() || !canControl() || !valid() || !selectedAction() || !actions().length
+            "
+            (click)="preview()"
+          >
+            {{ 'queue.preview' | t }}
+          </button>
+        } @else if (page() === 'plan') {
+          <button
+            class="primary"
+            data-testid="queue-submit"
+            [disabled]="busy() || !canControl() || snapshot()?.paused"
+            (click)="submit()"
+          >
+            {{ 'queue.submit' | t }}
+          </button>
+        } @else if (page() === 'cancel') {
+          <button class="danger" [disabled]="busy() || !canControl()" (click)="cancel()">
+            {{ 'queue.yes' | t }}
+          </button>
+        }
+      </footer>
+    }
+  }
+</dialog>

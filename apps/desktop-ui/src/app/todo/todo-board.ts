@@ -1,5 +1,16 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { FormsModule } from '@angular/forms';
@@ -37,6 +48,7 @@ import {
 } from '../core/models/workspace.models';
 import { DirectoryPickerService } from '../core/services/directory-picker.service';
 import { TodoService } from '../core/services/todo.service';
+import { taskItem, type WorkItem } from '../core/models/work-center';
 import { invoke } from '../core/services/backend-bridge';
 import { isTauriRuntime } from '../core/services/tauri-runtime';
 import { IconComponent } from '../shared/icon/icon';
@@ -132,6 +144,8 @@ export class TodoBoardComponent {
   protected readonly todos = inject(TodoService);
   protected readonly transferBusy = signal(false);
   protected readonly transferMessage = signal('');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   private readonly directoryPicker = inject(DirectoryPickerService);
   private readonly i18n = inject(I18nService);
 
@@ -198,6 +212,8 @@ export class TodoBoardComponent {
   readonly kimiAvailable = input(false);
   readonly ampAvailable = input(false);
   readonly busyTaskId = input<string | null>(null);
+  readonly detailRequest = input<WorkItem | null>(null);
+  readonly detailHandled = output<boolean>();
   /** Terminals whose startup dialogs are still being answered before the prompt is sent. */
   readonly awaitingTerminalIds = input<readonly string[]>([]);
 
@@ -244,7 +260,25 @@ export class TodoBoardComponent {
   }
 
   protected closeTaskDetail(): void {
+    this.restoreTaskFocus(this.detailTaskId());
     this.detailTaskId.set(null);
+  }
+
+  // A detail opened from another view or replaced by an editor can lose its trigger.
+  // Leave focus alone when the original control or another dialog still owns it.
+  private restoreTaskFocus(taskId: string | null): void {
+    if (!taskId) return;
+    afterNextRender(
+      () => {
+        const doc = this.host.ownerDocument;
+        if (doc.activeElement !== doc.body || this.host.querySelector('.board-dialog')) return;
+        const card = [...this.host.querySelectorAll<HTMLElement>('.task-card')].find(
+          (element) => element.dataset['taskId'] === taskId,
+        );
+        card?.querySelector<HTMLButtonElement>('h3 button')?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   protected toggleMoreMenu(taskId: string, anchor: HTMLElement): void {
@@ -586,6 +620,21 @@ export class TodoBoardComponent {
   );
 
   constructor() {
+    // The board loads lazily. Check the run once more after it mounts, and
+    // consume the request so returning to this tab cannot reopen the drawer.
+    effect(() => {
+      const request = this.detailRequest();
+      if (!request) return;
+      const workspace = this.workspace();
+      const task = this.workspaceTasks().find(item => item.id === request.destination.id);
+      if (workspace && task && request.destination.kind === 'task' &&
+          taskItem(workspace, task).key === request.key) {
+        this.openTaskDetail(task);
+        this.detailHandled.emit(true);
+      } else {
+        this.detailHandled.emit(false);
+      }
+    });
     effect(() => {
       const workspace = this.workspace();
       if (!workspace) return;
@@ -751,6 +800,7 @@ export class TodoBoardComponent {
   }
 
   private finishClosingTaskDialog(): void {
+    this.restoreTaskFocus(this.editingTaskId());
     this.taskDialogOpen.set(false);
     this.editingTaskId.set(null);
     this.taskDiscardPending.set(false);
@@ -1280,6 +1330,7 @@ export class TodoBoardComponent {
   }
 
   protected closeValidationFailure(): void {
+    this.restoreTaskFocus(this.validationTaskId());
     this.validationTaskId.set(null);
     this.validationFeedback.set('');
   }
@@ -1322,6 +1373,8 @@ export class TodoBoardComponent {
 
   protected detailStatusLabel = computed(() => {
     const task = this.detailTask();
+    // "Executing" is the board column, including runs that have failed or stopped.
+    if (task?.stage === 'executing') return this.executionLabel(task);
     return task ? this.i18n.t(`taskBoard.card.stage.${task.stage}`) : '';
   });
 

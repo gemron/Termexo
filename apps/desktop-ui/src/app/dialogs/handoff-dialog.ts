@@ -52,6 +52,8 @@ export type HandoffSendRequest =
 export class HandoffDialogComponent {
   protected readonly previewMode = runtimeMode() === 'preview';
   readonly records = input.required<HandoffRecord[]>();
+  readonly projectEnabled = input(false);
+  readonly projectRequested = output<string>();
   readonly preview = input<HandoffPackage | null>(null);
   readonly terminals =
     input.required<(TerminalSession & { agentType: NativeAgentType })[]>();

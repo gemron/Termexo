@@ -1027,7 +1027,10 @@
         <div>
           <h2>{{ task.title }}</h2>
           <p class="task-detail-stage">
-            <span class="state badge" [attr.data-status]="task.stage">
+            <span
+              class="state badge"
+              [attr.data-status]="task.stage === 'executing' ? task.executionState : task.stage"
+            >
               <i></i>{{ detailStatusLabel() }}
             </span>
             <span class="task-detail-meta">
@@ -1050,6 +1053,9 @@
       </header>
 
       <div class="task-detail-body">
+        @if (task.stage === 'executing' && task.lastError) {
+          <p class="task-error">{{ task.lastError | t }}</p>
+        }
         @if (task.description) {
           <section>
             <h3>{{ 'taskBoard.detail.description' | t }}</h3>
@@ -1127,13 +1133,26 @@
           </button>
           <button
             type="button"
-            class="primary btn btn-primary btn-sm"
+            class="btn btn-sm"
+            [class.btn-primary]="task.stage !== 'completed'"
             data-testid="task-detail-edit"
             (click)="closeTaskDetail(); openEditTask(task)"
           >
             <app-icon name="edit" [size]="12" />
             {{ 'taskBoard.detail.edit' | t }}
           </button>
+          @if (task.stage === 'completed') {
+            <button type="button" class="btn btn-sm" data-testid="task-detail-reject"
+              (click)="closeTaskDetail(); openValidationFailure(task)">
+              <app-icon name="rollback" [size]="12" />
+              {{ 'taskBoard.card.reject' | t }}
+            </button>
+            <button type="button" class="primary btn btn-primary btn-sm" data-testid="task-detail-verify"
+              [title]="'taskBoard.card.verifyHint' | t" (click)="verify(task); closeTaskDetail()">
+              <app-icon name="shield" [size]="12" />
+              {{ 'taskBoard.card.verify' | t }}
+            </button>
+          }
         </section>
       </div>
     </aside>

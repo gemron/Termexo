@@ -279,10 +279,19 @@ export function compatibleTodoSessionId(
   );
 }
 
-/**
- * Terminals a task can be bound to at all: the board launches through the Claude and Codex
- * adapters only, so no other agent may reach {@link isReusableTodoTerminal}.
- */
+/** A CLI can report its session ID after startup. A known mismatch means this
+ * terminal has since been reused and must not complete the older task. */
+export function matchesTodoTerminal(task: TodoTask, terminal: TerminalSession): boolean {
+  return (
+    task.terminalId === terminal.id &&
+    task.agentType === terminal.agentType &&
+    (!task.nativeSessionId ||
+      !terminal.nativeSessionId ||
+      task.nativeSessionId === terminal.nativeSessionId)
+  );
+}
+
+/** Task execution requires an Agent terminal. */
 export function isTodoAgentTerminal(
   terminal: TerminalSession,
 ): terminal is TerminalSession & { agentType: TodoTask['agentType'] } {

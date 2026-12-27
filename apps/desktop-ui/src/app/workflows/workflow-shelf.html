@@ -1,0 +1,434 @@
+<div class="toolbar" role="group" [attr.aria-label]="lang('工作流模板', 'Workflow templates')">
+  <button
+    type="button"
+    data-testid="wf-in"
+    [disabled]="busy()"
+    [attr.aria-pressed]="mode() === 'import'"
+    (click)="switchMode('import')"
+  >
+    {{ lang('导入模板', 'Import') }}
+  </button>
+  <button
+    type="button"
+    data-testid="wf-out"
+    [disabled]="busy()"
+    [attr.aria-pressed]="mode() === 'export'"
+    (click)="switchMode('export')"
+  >
+    {{ lang('从已验收任务导出', 'From an approved task') }}
+  </button>
+  <small>JSON · v1</small>
+</div>
+@if (discard()) {
+  <div role="alert">
+    {{ lang('放弃未保存的模板内容？', 'Discard your unsaved template?') }}
+    <button type="button" data-testid="wf-discard" (click)="discardDraft()">
+      {{ lang('放弃修改', 'Discard') }}
+    </button>
+    <button type="button" data-testid="wf-keep" (click)="keepDraft()">
+      {{ lang('继续编辑', 'Keep editing') }}
+    </button>
+  </div>
+}
+@if (warning()) {
+  <div id="workflow-warning" role="alert">
+    <span>{{ warning() }}</span>
+    @if (recoverable()) {
+      <button type="button" data-testid="wf-recover" (click)="recoverDraft()">
+        {{ lang('恢复之前输入的内容', 'Restore previous input') }}
+      </button>
+    }
+  </div>
+}
+@if (notice()) {
+  <div role="status" class="result">
+    <span>{{ notice() }}</span>
+    @if (createdTask(); as id) {
+      <button data-testid="wf-open-task" type="button" (click)="taskRequested.emit(id)">
+        {{ lang('查看待办', 'View task') }}
+      </button>
+    }
+  </div>
+}
+@if (busy()) {
+  <div role="status">{{ lang('正在处理…', 'Working…') }}</div>
+}
+<section tabindex="0">
+  @if (result(); as r) {
+    <h3>{{ r.task.title }}</h3>
+    <p class="advice">
+      {{
+        r.source
+          ? lang(
+              '请逐行核对。任务原文、会话、主机、账号和费用不会自动加入。',
+              'Review each line. Task text, sessions, machines, accounts and costs are excluded by default.'
+            )
+          : lang(
+              '这是外部提供的文字。声明的访问范围只是任务要求，不能代替主机权限。请先核对项目脚本。',
+              'Treat this as untrusted text. Requested access does not enforce or grant permissions. Check the project scripts first.'
+            )
+      }}
+    </p>
+    <pre data-testid="wf-preview">{{ r.task.description }}</pre>
+    <h4>{{ lang('验收标准', 'Acceptance criteria') }}</h4>
+    <pre>{{ r.task.acceptance }}</pre>
+    @if (!r.source) {
+      <div class="pair">
+        <label
+          >{{
+            fleet()
+              ? lang('当前编写目标', 'Current destination')
+              : lang('添加到项目', 'Add to project')
+          }}
+          <select
+            data-testid="wf-target"
+            [disabled]="busy()"
+            [ngModel]="targetId()"
+            (ngModelChange)="targetId.set($event); ack.set('')"
+          >
+            <option value="">{{ lang('选择项目', 'Select project') }}</option>
+            @for (t of targets(); track t.id) {
+              <option [value]="t.id">{{ t.caption ?? t.label }}</option>
+            }
+          </select>
+        </label>
+        @if (agents().length) {
+          <label
+            >Agent
+            <select
+              data-testid="wf-agent"
+              [disabled]="busy()"
+              [ngModel]="agentId()"
+              (ngModelChange)="agentId.set($event); ack.set('')"
+            >
+              <option value="">{{ lang('手动选择', 'Choose an agent') }}</option>
+              @for (a of agents(); track a.id) {
+                <option [value]="a.id">{{ a.label }}</option>
+              }
+            </select>
+          </label>
+        }
+      </div>
+      @if (!targets().length) {
+        <p class="issue">
+          {{
+            fleet()
+              ? lang('请先选择可用的工作区。', 'Select an available workspace first.')
+              : lang('请先在任务看板创建项目。', 'Create a project on the task board first.')
+          }}
+        </p>
+      }
+      @if (target()?.caption) {
+        <p>{{ target()!.label }}</p>
+      }
+      <p>
+        {{
+          fleet()
+            ? lang(
+                '仅填入任务编辑区，替换当前文字并清除旧分工。下发前重新选择机器，核对执行配置。',
+                'Fill the editor and clear prior assignments. Choose machines and review execution settings before dispatch.'
+              )
+            : lang(
+                '只在当前项目创建一条待办，不启动 Agent，不执行命令，不导入权限。',
+                'Creates one pending task. No agent starts, commands run or permissions change.'
+              )
+        }}
+      </p>
+    } @else if (!token() && !busy()) {
+      <p class="issue">
+        {{ lang('验收记录不可用，请重新选择。', 'Approval unavailable. Select another source.') }}
+      </p>
+    }
+    @if (!r.source || !notice()) {
+      <label class="consent">
+        <input
+          type="checkbox"
+          data-testid="wf-ack"
+          [checked]="!!token() && ack() === token()"
+          [disabled]="busy() || !token()"
+          (change)="ack.set(ack() === token() ? '' : token())"
+        />
+        {{
+          r.source
+            ? lang(
+                '我已检查内容，确认不含私人信息。',
+                'I reviewed the content for private information.'
+              )
+            : lang(
+                '我已核对全部步骤、命令、权限、网络和停止条件。',
+                'I reviewed the steps, commands, permissions, network access and stop conditions.'
+              )
+        }}
+      </label>
+    }
+    @if (r.source && notice()) {
+      <textarea
+        data-testid="wf-output"
+        #box
+        rows="8"
+        class="code"
+        aria-label="JSON"
+        readonly
+        spellcheck="false"
+        [value]="r.json"
+      ></textarea>
+      <button type="button" data-testid="wf-copy" (click)="copy(box)">
+        {{ lang('复制 JSON', 'Copy JSON') }}
+      </button>
+    }
+  } @else if (mode() === 'import') {
+    <h3>{{ lang('复用一套验证过的步骤', 'Reuse a reviewed workflow') }}</h3>
+    <p>
+      {{
+        lang(
+          '在 Termexo 和 Fleet 之间传递工作方法。导入前先看完整内容，任务沿用你在本机选择的设置。',
+          'Share a procedure between Termexo and Fleet. Review the whole draft first. Your local execution settings stay under your control.'
+        )
+      }}
+    </p>
+    <div class="actions">
+      <input
+        type="file"
+        #picker
+        hidden
+        data-testid="wf-file"
+        accept=".json,application/json"
+        [disabled]="busy()"
+        (change)="openFile($event)"
+      />
+      <button type="button" (click)="picker.click()" [disabled]="busy()">
+        {{ lang('选择 JSON 文件', 'Choose JSON file') }}
+      </button>
+      <button
+        type="button"
+        data-testid="wf-example"
+        (click)="example()"
+        [disabled]="busy() || !!raw().trim() || !!recoverable()"
+      >
+        {{ lang('试用示例 · QuickMark 修 Bug', 'Try QuickMark bug-fix') }}
+      </button>
+    </div>
+    <label
+      >{{ lang('或粘贴模板', 'Or paste a template') }}
+      <textarea
+        rows="7"
+        class="code"
+        data-testid="wf-json"
+        [attr.aria-invalid]="invalid() === 'json' ? 'true' : null"
+        [attr.aria-describedby]="invalid() === 'json' ? 'workflow-warning' : null"
+        [ngModel]="raw()"
+        (ngModelChange)="update($event)"
+        spellcheck="false"
+        [disabled]="busy() || !!recoverable()"
+        placeholder="JSON · 24 KiB"
+      ></textarea>
+    </label>
+  } @else {
+    @if (loading()) {
+      <p role="status">{{ lang('正在读取验收记录…', 'Loading approvals…') }}</p>
+    } @else if (loadError()) {
+      <p role="alert">{{ loadError() }}</p>
+    } @else if (!sources().length) {
+      <h3>{{ lang('还没有可复用的验收记录', 'No approvals yet') }}</h3>
+      <p>
+        {{
+          fleet()
+            ? lang(
+                '先打开任务的验收单，在各节点跑完检查并确认验收。',
+                'Run checks and approve the mission in its review panel.'
+              )
+            : lang(
+                '先在当前工作区的任务看板里验收一项已完成的任务。',
+                'Verify a completed task on the current workspace’s board.'
+              )
+        }}
+      </p>
+    } @else {
+      <label
+        >{{ lang('已验收的任务 · 标题仅在本机显示', 'Approved task · local title only') }}
+        <select
+          data-testid="wf-source"
+          [ngModel]="source()?.id ?? ''"
+          [disabled]="!!form()"
+          (ngModelChange)="pick($event)"
+        >
+          <option value="">{{ lang('选择一项', 'Select one') }}</option>
+          @for (s of sources(); track s.id) {
+            <option [value]="s.id">{{ s.label }}</option>
+          }
+        </select>
+      </label>
+      @if (form(); as v) {
+        <label
+          >{{ lang('工作流建议', 'Suggested workflow') }}
+          <select
+            data-testid="wf-strategy"
+            [ngModel]="v.workflow"
+            (ngModelChange)="changeStrategy($event)"
+          >
+            @for (item of strategies; track item) {
+              <option [value]="item">{{ label(item, zh()) }}</option>
+            }
+          </select>
+        </label>
+        <p>
+          {{
+            lang(
+              '只沿用流程。请用通用名称改写内容，去掉真实数据、密钥、路径和内部约定。',
+              'Only the workflow structure is reused. Remove private data, keys, paths and internal information.'
+            )
+          }}
+        </p>
+        <label
+          >{{ lang('公开标题', 'Public title')
+          }}<input
+            data-testid="wf-title"
+            [attr.aria-invalid]="invalid() === 'title' ? 'true' : null"
+            [attr.aria-describedby]="invalid() === 'title' ? 'workflow-warning' : null"
+            type="text"
+            maxlength="110"
+            [ngModel]="v.title"
+            (ngModelChange)="change('title', $event)"
+        /></label>
+        <label
+          >{{ lang('目标', 'Goal')
+          }}<input
+            data-testid="wf-goal"
+            [attr.aria-invalid]="invalid() === 'goal' ? 'true' : null"
+            [attr.aria-describedby]="invalid() === 'goal' ? 'workflow-warning' : null"
+            type="text"
+            maxlength="650"
+            [ngModel]="v.goal"
+            (ngModelChange)="change('goal', $event)"
+        /></label>
+        @for (field of fields; track field) {
+          <label>
+            {{
+              field === 'steps'
+                ? lang('步骤 · 每行一项', 'Steps · one per line')
+                : field === 'commands'
+                  ? lang('参考命令 · 可选，每行一条', 'Commands · optional, one per line')
+                  : lang('验收标准 · 每行一项', 'Acceptance criteria · one per line')
+            }}
+            <textarea
+              [attr.data-testid]="'wf-' + field"
+              [attr.aria-invalid]="invalid() === field ? 'true' : null"
+              [attr.aria-describedby]="invalid() === field ? 'workflow-warning' : null"
+              [class.code]="field === 'commands'"
+              rows="3"
+              [ngModel]="v[field].join('\n')"
+              (ngModelChange)="list(field, $event)"
+            ></textarea>
+          </label>
+          @if (field === 'acceptance' && source()!.criteria.length && !v.acceptance.length) {
+            <button type="button" data-testid="wf-extract" (click)="extract()">
+              {{ lang('带入验收标准，逐行脱敏', 'Load criteria for editing') }}
+            </button>
+          }
+        }
+        <div class="pair">
+          <label
+            >{{ lang('申请权限', 'Requested access') }}
+            <select
+              data-testid="wf-access"
+              [ngModel]="v.access"
+              (ngModelChange)="change('access', $event)"
+            >
+              <option value="read-only">{{ lang('只读', 'Read only') }}</option>
+              <option value="project-write">{{ lang('修改当前项目', 'Project writes') }}</option>
+            </select>
+          </label>
+          <label
+            >{{ lang('网络', 'Network') }}
+            <select
+              data-testid="wf-network"
+              [ngModel]="v.network"
+              (ngModelChange)="change('network', $event)"
+            >
+              <option value="none">{{ lang('禁止联网', 'None') }}</option>
+              <option value="ask">{{ lang('每次先询问', 'Ask each time') }}</option>
+            </select>
+          </label>
+        </div>
+        <label
+          >{{ lang('停止条件', 'Stop condition')
+          }}<input
+            type="text"
+            data-testid="wf-stopIf"
+            [attr.aria-invalid]="invalid() === 'stopIf' ? 'true' : null"
+            [attr.aria-describedby]="invalid() === 'stopIf' ? 'workflow-warning' : null"
+            maxlength="500"
+            [ngModel]="v.stopIf"
+            (ngModelChange)="change('stopIf', $event)"
+        /></label>
+      }
+    }
+  }
+</section>
+<footer>
+  @if (result(); as r) {
+    <button type="button" data-testid="wf-back" (click)="returnToEditor()" [disabled]="busy()">
+      {{ lang('返回编辑', 'Back') }}
+    </button>
+    @if (missing(); as key) {
+      <button
+        class="next-field"
+        type="button"
+        data-testid="wf-next-field"
+        (click)="jumpToMissing()"
+      >
+        @switch (key) {
+          @case ('agent') {
+            {{ lang('选择 Agent', 'Choose agent') }}
+          }
+          @case ('target') {
+            {{ lang('选择项目', 'Choose project') }}
+          }
+          @case ('ack') {
+            {{ lang('核对后勾选', 'Review first') }}
+          }
+        }
+      </button>
+    }
+    @if (!r.source || !notice()) {
+      <button
+        class="main"
+        type="button"
+        data-testid="wf-commit"
+        [disabled]="busy() || !token() || ack() !== token()"
+        (click)="confirm()"
+      >
+        {{
+          r.source
+            ? save()
+              ? lang('保存模板', 'Save template')
+              : lang('生成 JSON', 'Create JSON')
+            : fleet()
+              ? lang('填入草稿', 'Fill draft')
+              : lang('创建待办', 'Create task')
+        }}
+      </button>
+    } @else {
+      <button class="main" type="button" (click)="reset()">{{ lang('完成', 'Done') }}</button>
+    }
+  } @else {
+    @if (form() || raw() || recoverable()) {
+      <button type="button" [disabled]="busy()" (click)="allowLeave() && reset()">
+        {{ mode() === 'import' ? lang('清空', 'Clear') : lang('重选任务', 'Change task') }}
+      </button>
+    }
+    <button
+      class="main"
+      type="button"
+      data-testid="wf-preview-action"
+      [disabled]="busy() || (mode() === 'import' ? !raw().trim() : !form() || !!loadError())"
+      (click)="preview()"
+    >
+      {{
+        mode() === 'import'
+          ? lang('检查并预览', 'Check and preview')
+          : lang('预览导出内容', 'Preview export')
+      }}
+    </button>
+  }
+</footer>

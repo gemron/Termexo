@@ -11,9 +11,12 @@ mod email;
 mod floating_widget;
 mod fonts;
 mod git;
+#[cfg(feature = "desktop")]
+mod github_issue;
 #[cfg(not(feature = "desktop"))]
 mod headless;
 mod hooks;
+mod verification;
 #[cfg(feature = "desktop")]
 mod mcp;
 mod network;
@@ -203,6 +206,13 @@ pub fn run() {
             }
 
             let events = initialize_workspace(app.handle(), &app_data_dir, CredentialStore)?;
+            // The desktop can still open its existing workspaces if check storage fails.
+            match verification::ServerJobs::start(&app_data_dir) {
+                Ok(service) => {
+                    app.manage(service);
+                }
+                Err(message) => tracing::warn!("Verification unavailable: {message}"),
+            }
             app.manage(commands::update::UpdateStore::default());
             app.manage(floating_widget::FloatingWidgetState::default());
             #[cfg(desktop)]
@@ -313,6 +323,11 @@ pub fn run() {
             commands::assets::delete_prompt_asset,
             commands::assets::list_handoff_packages,
             commands::assets::save_handoff_package,
+            github_issue::read_public_issue,
+            verification::desktop::project_verification,
+            database::project_documents::read_project_document,
+            database::project_documents::save_project_document,
+            session_context::project_search::search_project_sessions,
             commands::assets::delete_handoff_package,
             commands::assets::collect_git_context,
             commands::assets::write_handoff_document,
@@ -439,7 +454,12 @@ pub fn run() {
         .expect("failed to build Termexo")
         .run(|_app, event| match event {
             #[cfg(any(windows, unix))]
-            tauri::RunEvent::Exit => _app.state::<pty::PtyManager>().stop_process_trees(),
+            tauri::RunEvent::Exit => {
+                if let Some(service) = _app.try_state::<verification::ServerJobs>() {
+                    service.shutdown();
+                }
+                _app.state::<pty::PtyManager>().stop_process_trees();
+            }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => window_tray::reopen_from_dock(_app),
             _ => {}

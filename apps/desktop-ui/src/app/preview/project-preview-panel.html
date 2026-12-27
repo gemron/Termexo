@@ -1,4 +1,4 @@
-<header class="navigation-bar" aria-label="内容预览">
+<header class="navigation-bar" [attr.aria-label]="'preview.nav' | t">
   @if (useProjectTree()) {
     <button
       type="button"
@@ -14,7 +14,7 @@
     <button
       type="button"
       class="browser-toggle"
-      [attr.aria-label]="browserOpen() ? '收起目录' : '浏览目录'"
+      [attr.aria-label]="(browserOpen() ? 'preview.hideDir' : 'preview.browseDir') | t"
       [class.expanded]="browserOpen()"
       [attr.aria-expanded]="browserOpen()"
       [attr.aria-controls]="browserId()"
@@ -23,15 +23,15 @@
       (click)="toggleBrowser()"
     >
       <app-icon name="folder" [size]="15" /><span>{{
-        browserOpen() ? '收起目录' : '浏览目录'
+        (browserOpen() ? 'preview.hideDir' : 'preview.browseDir') | t
       }}</span>
     </button>
   }
   <form class="address" (ngSubmit)="navigate()">
     <input
       class="input input-sm"
-      aria-label="文件路径或网页地址"
-      placeholder="文件路径、path:行号 或 https://…"
+      [attr.aria-label]="'preview.addressLabel' | t"
+      [placeholder]="'preview.addressPlaceholder' | t"
       spellcheck="false"
       [title]="currentAddress()"
       (keydown.escape)="resetAddress($event)"
@@ -43,8 +43,8 @@
       type="submit"
       class="address-submit"
       [disabled]="!address().trim()"
-      title="打开输入的文件或网页"
-      aria-label="打开地址"
+      [title]="'preview.openAddressTitle' | t"
+      [attr.aria-label]="'preview.openAddress' | t"
     >
       <app-icon name="arrow-right" [size]="15" />
     </button>
@@ -64,8 +64,8 @@
     <button
       type="button"
       class="icon-button"
-      [attr.aria-label]="developmentUrl() ? ('devPreview.refresh' | t) : '刷新预览'"
-      [title]="developmentUrl() ? ('devPreview.refresh' | t) : '刷新当前文件或网页'"
+      [attr.aria-label]="(developmentUrl() ? 'devPreview.refresh' : 'preview.refresh') | t"
+      [title]="(developmentUrl() ? 'devPreview.refresh' : 'preview.refreshTitle') | t"
       [disabled]="
         preview.loading() ||
         preview.listing() ||
@@ -79,8 +79,8 @@
     <button
       type="button"
       class="icon-button"
-      aria-label="关闭预览"
-      title="关闭此预览标签"
+      [attr.aria-label]="'preview.close' | t"
+      [title]="'preview.closeTitle' | t"
       (click)="preview.close()"
     >
       <app-icon name="x" [size]="15" />
@@ -91,8 +91,8 @@
   <div class="notice error" role="alert">
     <app-icon name="triangle-alert" [size]="15" /><span>{{ preview.error() }}</span>
     @if (preview.failedPath()) {
-      <button type="button" (click)="refresh()">重试</button
-      ><button type="button" (click)="external()">外部打开</button>
+      <button type="button" (click)="refresh()">{{ 'preview.retry' | t }}</button
+      ><button type="button" (click)="external()">{{ 'preview.openExternal' | t }}</button>
     }
   </div>
 }
@@ -101,23 +101,23 @@
 }
 <div class="preview-layout">
   @if (browserOpen() && !useProjectTree()) {
-    <aside [id]="browserId()" class="file-browser" aria-label="浏览文件">
+    <aside [id]="browserId()" class="file-browser" [attr.aria-label]="'preview.browseFiles' | t">
       <div class="browser-heading">
-        <strong>当前目录</strong>
+        <strong>{{ 'preview.currentDir' | t }}</strong>
         <div class="browser-actions">
           <button
             type="button"
             class="icon-button"
-            aria-label="项目根目录"
-            title="项目根目录"
+            [attr.aria-label]="'preview.projectRoot' | t"
+            [title]="'preview.projectRoot' | t"
             (click)="browse()"
           >
             <app-icon name="folder" [size]="14" /></button
           ><button
             type="button"
             class="icon-button"
-            aria-label="上一级"
-            title="上一级目录"
+            [attr.aria-label]="'preview.parentDir' | t"
+            [title]="'preview.parentDir' | t"
             [disabled]="atRoot()"
             (click)="browse(parent())"
           >
@@ -125,8 +125,8 @@
           ><button
             type="button"
             class="icon-button"
-            aria-label="刷新目录"
-            title="刷新目录"
+            [attr.aria-label]="'preview.refreshDir' | t"
+            [title]="'preview.refreshDir' | t"
             [disabled]="preview.listing()"
             (click)="browse(preview.directory()?.path)"
           >
@@ -134,7 +134,7 @@
           </button>
         </div>
       </div>
-      <nav class="breadcrumbs" aria-label="当前目录">
+      <nav class="breadcrumbs" [attr.aria-label]="'preview.currentDir' | t">
         @for (crumb of breadcrumbs(); track crumb.path; let last = $last) {
           <button
             type="button"
@@ -152,15 +152,15 @@
       <label class="file-filter"
         ><app-icon name="search" [size]="13" /><input
           type="search"
-          aria-label="筛选当前目录文件"
-          placeholder="筛选当前目录…"
+          [attr.aria-label]="'preview.filterFilesLabel' | t"
+          [placeholder]="'preview.filterFilesPlaceholder' | t"
           [ngModel]="fileFilter()"
           (ngModelChange)="fileFilter.set($event)"
       /></label>
       <div class="directory-entries" [attr.aria-busy]="preview.listing()">
         @if (preview.listing()) {
           <p class="browser-notice" role="status">
-            <span class="loading loading-spinner loading-xs"></span>读取目录中…
+            <span class="loading loading-spinner loading-xs"></span>{{ 'preview.loadingDir' | t }}
           </p>
         }
         @for (entry of filteredEntries(); track entry.path) {
@@ -184,8 +184,8 @@
               <button
                 type="button"
                 class="entry-new-tab icon-button"
-                [attr.aria-label]="'新标签页打开 ' + entry.name"
-                title="在新标签页打开"
+                [attr.aria-label]="'preview.openInNewTabPrefix' | t: { name: entry.name }"
+                [title]="'preview.openInNewTab' | t"
                 [disabled]="preview.listing()"
                 (click)="openInNewTab(entry.path)"
               >
@@ -196,30 +196,37 @@
         } @empty {
           @if (!preview.listing()) {
             <div class="browser-empty">
-              <p>{{ fileFilter() ? '没有匹配的文件' : '此目录暂无文件' }}</p>
+              <p>{{ (fileFilter() ? 'preview.noMatchingFiles' : 'preview.emptyDir') | t }}</p>
               @if (fileFilter()) {
-                <button type="button" (click)="fileFilter.set('')">清除筛选</button>
+                <button type="button" (click)="fileFilter.set('')">
+                  {{ 'preview.clearFilter' | t }}
+                </button>
               } @else if (!preview.directory()) {
-                <button type="button" (click)="browse()">读取项目目录</button>
+                <button type="button" (click)="browse()">
+                  {{ 'preview.loadProjectDir' | t }}
+                </button>
               }
             </div>
           }
         }
       </div>
       <div class="directory-summary">
-        <span
-          >{{ filteredEntries().length }} / {{ preview.directory()?.entries?.length ?? 0 }} 项</span
-        ><small>当前目录</small>
+        <span>{{
+          'preview.entryCount'
+            | t: { shown: filteredEntries().length, total: preview.directory()?.entries?.length ?? 0 }
+        }}</span
+        ><small>{{ 'preview.currentDir' | t }}</small>
       </div>
       @if (preview.directory()?.truncated) {
-        <p class="browser-notice">仅展示前 500 项，可在地址栏输入具体路径。</p>
+        <p class="browser-notice">{{ 'preview.dirTruncated' | t }}</p>
       }
     </aside>
   }
   <main class="preview-content" [attr.aria-busy]="preview.loading()">
     @if (preview.loading()) {
       <div class="loading-state" role="status">
-        <span class="loading loading-spinner loading-sm"></span><span>正在读取文件…</span>
+        <span class="loading loading-spinner loading-sm"></span
+        ><span>{{ 'preview.loadingFile' | t }}</span>
       </div>
     }
     @if (preview.file(); as file) {
@@ -268,22 +275,22 @@
             type="button"
             class="text-button copy-file-path"
             (click)="copy('path')"
-            title="复制文件的完整路径"
+            [title]="'preview.copyPathTitle' | t"
           >
-            复制路径</button
+            {{ 'preview.copyPath' | t }}</button
           ><button
             type="button"
             class="icon-button"
-            aria-label="新标签页打开当前文件"
-            title="在新标签页打开"
+            [attr.aria-label]="'preview.openFileInNewTab' | t"
+            [title]="'preview.openInNewTab' | t"
             (click)="openInNewTab()"
           >
             <app-icon name="plus" [size]="14" /></button
           ><button
             type="button"
             class="icon-button"
-            aria-label="外部打开"
-            title="使用外部应用打开"
+            [attr.aria-label]="'preview.openExternal' | t"
+            [title]="'preview.openExternalTitle' | t"
             (click)="external()"
           >
             <app-icon name="external" [size]="14" />
@@ -308,7 +315,7 @@
               [class.active]="!sourceMode()"
               (click)="sourceMode.set(!sourceMode())"
             >
-              {{ sourceMode() ? '阅读文档' : '查看源文' }}
+              {{ (sourceMode() ? 'preview.readDoc' : 'preview.viewSource') | t }}
             </button>
           }
           <div class="copy-tools">
@@ -318,7 +325,9 @@
               (mousedown)="$event.preventDefault()"
               (click)="copy('all')"
             >
-              {{ file.kind === 'markdown' ? '复制全部源文' : '复制全部代码' }}
+              {{
+                (file.kind === 'markdown' ? 'preview.copyAllSource' : 'preview.copyAllCode') | t
+              }}
             </button>
             @if (file.kind !== 'markdown' || sourceMode()) {
               <button
@@ -327,14 +336,14 @@
                 (mousedown)="$event.preventDefault()"
                 (click)="copy('location')"
               >
-                复制位置</button
+                {{ 'preview.copyLocation' | t }}</button
               ><button
                 type="button"
                 class="text-button"
                 (mousedown)="$event.preventDefault()"
                 (click)="copy('quote')"
               >
-                复制代码及位置
+                {{ 'preview.copyQuote' | t }}
               </button>
             }
           </div>
@@ -342,8 +351,8 @@
             <button
               type="button"
               class="icon-button"
-              aria-label="查找内容"
-              title="查找内容（Ctrl+F）"
+              [attr.aria-label]="'preview.findButton' | t"
+              [title]="'preview.findTitle' | t"
               [attr.aria-pressed]="findOpen()"
               (click)="toggleFind()"
             >
@@ -351,28 +360,28 @@
             ><button
               type="button"
               class="text-button"
-              title="跳转到行（Ctrl+G）"
+              [title]="'preview.goToLineTitle' | t"
               [attr.aria-expanded]="lineOpen()"
               (click)="sourceMode.set(true); lineOpen.set(!lineOpen())"
             >
-              跳转行
+              {{ 'preview.goToLine' | t }}
             </button>
           </div>
         </div>
         @if (findOpen()) {
-          <div class="find-bar" role="search" aria-label="在文件中查找">
+          <div class="find-bar" role="search" [attr.aria-label]="'preview.findInFile' | t">
             <input
               #searchInput
               type="search"
-              aria-label="查找文本"
-              placeholder="查找文本…"
+              [attr.aria-label]="'preview.findLabel' | t"
+              [placeholder]="'preview.findPlaceholder' | t"
               [ngModel]="findQuery()"
               (ngModelChange)="findQuery.set($event)"
               (keydown)="handleFindKey($event)"
             /><button
               type="button"
               class="case-button"
-              aria-label="区分大小写"
+              [attr.aria-label]="'preview.matchCase' | t"
               [class.active]="matchCase()"
               [attr.aria-pressed]="matchCase()"
               (click)="matchCase.set(!matchCase())"
@@ -384,7 +393,7 @@
             ><button
               type="button"
               class="icon-button"
-              aria-label="上一个匹配"
+              [attr.aria-label]="'preview.prevMatch' | t"
               [disabled]="!searchResults().matches.length"
               (click)="findNext(-1)"
             >
@@ -392,7 +401,7 @@
             ><button
               type="button"
               class="icon-button"
-              aria-label="下一个匹配"
+              [attr.aria-label]="'preview.nextMatch' | t"
               [disabled]="!searchResults().matches.length"
               (click)="findNext()"
             >
@@ -400,7 +409,7 @@
             ><button
               type="button"
               class="icon-button"
-              aria-label="关闭查找"
+              [attr.aria-label]="'preview.closeFind' | t"
               (click)="findOpen.set(false)"
             >
               <app-icon name="x" [size]="14" />
@@ -410,21 +419,22 @@
         @if (lineOpen()) {
           <form class="line-bar" (ngSubmit)="goToLine()">
             <label
-              >跳转到行<input
+              >{{ 'preview.goToLine' | t
+              }}<input
                 #lineInput
                 type="number"
                 name="line"
-                aria-label="目标行号"
+                [attr.aria-label]="'preview.targetLine' | t"
                 min="1"
                 [max]="lineCount()"
                 [placeholder]="'1–' + lineCount()"
                 [ngModel]="lineValue()"
                 (ngModelChange)="lineValue.set($event)" /></label
-            ><button type="submit" class="text-button">跳转</button
+            ><button type="submit" class="text-button">{{ 'preview.jump' | t }}</button
             ><button
               type="button"
               class="icon-button"
-              aria-label="关闭行号跳转"
+              [attr.aria-label]="'preview.closeLine' | t"
               (click)="lineOpen.set(false)"
             >
               <app-icon name="x" [size]="14" />
@@ -465,7 +475,7 @@
                 readonly
                 wrap="off"
                 spellcheck="false"
-                aria-label="只读代码，可选择复制"
+                [attr.aria-label]="'preview.readOnlyCode' | t"
                 [value]="file.content"
                 (select)="updateSelection(codeText)"
                 (contextmenu)="showActions($event, codeText)"
@@ -477,8 +487,13 @@
           </div>
         }
         <div class="content-status">
-          <span [title]="reference()">行 {{ cursor().line }}，列 {{ cursor().column }}</span
-          ><span>{{ language() || '文本' }} · {{ lineCount() }} 行</span>
+          <span [title]="reference()">{{
+            'preview.cursorPos' | t: { line: cursor().line, column: cursor().column }
+          }}</span
+          ><span
+            >{{ language() || ('preview.plainText' | t) }} ·
+            {{ 'preview.lineCount' | t: { count: lineCount() } }}</span
+          >
         </div>
       } @else if (file.kind === 'image') {
         <div class="media-tools">
@@ -488,40 +503,40 @@
             [class.active]="!imageActualSize()"
             (click)="imageActualSize.set(false)"
           >
-            适应窗口</button
+            {{ 'preview.fitWindow' | t }}</button
           ><button
             type="button"
             class="mode-button"
             [class.active]="imageActualSize()"
             (click)="imageActualSize.set(true)"
           >
-            原始尺寸
+            {{ 'preview.actualSize' | t }}
           </button>
         </div>
         <div class="image-body" [class.actual-size]="imageActualSize()">
           <img
             [src]="media()"
             [alt]="filename()"
-            (error)="message.set('图片无法解码，请使用外部应用打开。')"
+            (error)="setNotice('preview.imageDecodeError')"
           />
         </div>
       } @else if (file.kind === 'pdf') {
-        <p class="notice muted">PDF 使用内置查看器；如显示空白，可使用外部打开。</p>
+        <p class="notice muted">{{ 'preview.pdfNotice' | t }}</p>
         @if (mediaFrame(); as source) {
           <iframe
             class="document"
             [src]="source"
-            title="PDF 只读预览"
-            (error)="message.set('PDF 无法载入，请外部打开。')"
+            [title]="'preview.pdfTitle' | t"
+            (error)="setNotice('preview.pdfError')"
           ></iframe>
         }
       } @else {
         <div class="empty-state">
           <app-icon name="package" [size]="32" />
-          <h3>此格式需要外部应用</h3>
+          <h3>{{ 'preview.externalRequired' | t }}</h3>
           <p>{{ file.message }}</p>
           <button type="button" class="btn btn-outline btn-sm" (click)="external()">
-            外部打开
+            {{ 'preview.openExternal' | t }}
           </button>
         </div>
       }
@@ -541,42 +556,44 @@
         ><button
           type="button"
           class="icon-button"
-          aria-label="新标签页打开网页"
-          title="在新标签页打开"
+          [attr.aria-label]="'preview.openWebInNewTab' | t"
+          [title]="'preview.openInNewTab' | t"
           (click)="openInNewTab()"
         >
           <app-icon name="plus" [size]="14" /></button
-        ><button type="button" class="text-button" (click)="external()">外部打开</button>
+        ><button type="button" class="text-button" (click)="external()">
+          {{ 'preview.openExternal' | t }}
+        </button>
       </div>
       <p class="notice muted" role="status">{{ frameState() }}</p>
       <iframe
         #webFrame
         class="document webpage"
         [src]="source"
-        title="网页预览"
+        [title]="'preview.webTitle' | t"
         sandbox="allow-scripts allow-forms allow-popups"
         referrerpolicy="no-referrer"
-        (load)="frameState.set('若网页空白、拒绝连接或需要登录，请使用外部打开。')"
-        (error)="frameState.set('网页载入失败，请外部打开。')"
+        (load)="frameStateKey.set('webLoaded')"
+        (error)="frameStateKey.set('webError')"
       ></iframe>
     } @else if (!preview.loading()) {
       <div class="empty-state">
         <span class="empty-icon"><app-icon name="layout" [size]="30" /></span>
-        <h3>{{ preview.error() ? '暂时无法预览内容' : '选择文件，开始预览' }}</h3>
+        <h3>{{ (preview.error() ? 'preview.unavailableTitle' : 'preview.emptyTitle') | t }}</h3>
         <p>
           {{
-            preview.directory()?.outsideProject
-              ? ('files.outsideFolder' | t)
-              : '浏览项目文件，或粘贴文件路径、代码位置和网页地址。'
+            (preview.directory()?.outsideProject ? 'files.outsideFolder' : 'preview.emptyHint') | t
           }}
         </p>
         <div class="empty-actions">
           <button type="button" class="btn btn-outline btn-sm" (click)="browse()">
-            浏览项目文件
+            {{ 'preview.browseProjectFiles' | t }}
           </button>
         </div>
         <div class="preview-capabilities">
-          <span>代码与行号引用</span><span>Markdown 文档</span><span>图片 · PDF · 网页</span>
+          <span>{{ 'preview.capCode' | t }}</span
+          ><span>{{ 'preview.capMarkdown' | t }}</span
+          ><span>{{ 'preview.capMedia' | t }}</span>
         </div>
       </div>
     }

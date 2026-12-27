@@ -19,9 +19,12 @@ struct TodoSnapshotChangedEvent {
 }
 
 #[crate::runtime::command(async)]
-pub fn list_todo_snapshots(database: State<'_, WorkspaceDatabase>) -> Result<Vec<Value>, String> {
+pub fn list_todo_snapshots(
+    database: State<'_, WorkspaceDatabase>,
+    allow_partial: Option<bool>,
+) -> Result<Vec<Value>, String> {
     database
-        .list_todo_snapshots()
+        .read_todo_snapshots(allow_partial.unwrap_or(false))
         .map_err(|error| error.to_string())
 }
 

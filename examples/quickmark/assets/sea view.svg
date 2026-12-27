@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="60%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="205" fill="url(#sky)"/>
+  <circle cx="510" cy="105" r="34" fill="#fef08a"/>
+  <rect y="205" width="640" height="115" fill="url(#sea)"/>
+  <path d="M0 205 Q160 190 320 205 T640 205 L640 230 L0 230 Z" fill="#0369a1" opacity="0.7"/>
+  <rect x="132" y="102" width="24" height="103" rx="3" fill="#f8fafc"/>
+  <rect x="132" y="128" width="24" height="18" fill="#ef4444"/>
+  <rect x="132" y="164" width="24" height="18" fill="#ef4444"/>
+  <polygon points="128,102 160,102 144,82" fill="#dc2626"/>
+  <text x="24" y="294" fill="#e2e8f0" font-family="system-ui,sans-serif" font-size="14">assets/sea view.svg · Offline Asset Preserved</text>
+</svg>

@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProjectPreviewPanelComponent } from './project-preview-panel';
+import { I18nService } from '../core/i18n/i18n.service';
 import { remoteBridgeClient } from '../core/services/remote-bridge-client';
 import {
   codePosition,
@@ -590,5 +591,32 @@ describe('read-only project preview and code references', () => {
     (fixture.nativeElement.querySelector('.markdown a') as HTMLAnchorElement).click();
     expect(heading.scrollIntoView).toHaveBeenCalledOnce();
     expect(preview.openFile).not.toHaveBeenCalled();
+  });
+
+  it('renders localized preview controls in English for both text and image files', () => {
+    const i18n = TestBed.inject(I18nService);
+    const previous = i18n.preference();
+    i18n.setPreference('en');
+    try {
+      const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).toContain('Copy path');
+      expect(fixture.nativeElement.textContent).not.toContain('复制路径');
+
+      preview.file.set({
+        path: 'D:/project/photo.png',
+        content: 'iVBORw0KGgo=',
+        kind: 'image',
+        mime: 'image/png',
+      });
+      fixture.detectChanges();
+      const text = fixture.nativeElement.textContent as string;
+      expect(text).toContain('Fit window');
+      expect(text).toContain('Actual size');
+      expect(text).not.toContain('适应窗口');
+      expect(text).not.toContain('原始尺寸');
+    } finally {
+      i18n.setPreference(previous);
+    }
   });
 });

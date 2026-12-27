@@ -303,7 +303,7 @@ fn legacy_workflow_launch(database: &WorkspaceDatabase, terminal_id: &str) -> Re
 const MAX_TERMINAL_ENVIRONMENT_VARIABLES: usize = 100;
 const MAX_TERMINAL_ENVIRONMENT_VALUE_LENGTH: usize = 16_384;
 
-fn validate_terminal_environment(environment: &HashMap<String, String>) -> Result<(), String> {
+pub(crate) fn validate_terminal_environment(environment: &HashMap<String, String>) -> Result<(), String> {
     if environment.len() > MAX_TERMINAL_ENVIRONMENT_VARIABLES {
         return Err(format!(
             "环境变量最多 {MAX_TERMINAL_ENVIRONMENT_VARIABLES} 项。"

@@ -185,6 +185,12 @@
               >
                 {{ 'handoff.saveChanges' | t }}
               </button>
+              @if (projectEnabled()) {
+                <button type="button" data-testid="handoff-project" [title]="'project.title' | t"
+                  [disabled]="busy() || dirty()" (click)="projectRequested.emit(handoff.id)">
+                  <app-icon name="bookmark" [size]="13" /> {{ 'project.title' | t }}
+                </button>
+              }
               <button
                 type="button"
                 [title]="'handoff.exportMarkdown' | t"

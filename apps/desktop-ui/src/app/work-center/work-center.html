@@ -1,0 +1,253 @@
+<section
+  #dialog
+  id="global-notice-panel"
+  class="global-notice-panel work-center"
+  role="dialog"
+  tabindex="-1"
+  data-testid="work-center"
+  data-tauri-drag-region="false"
+  aria-modal="false"
+  [attr.aria-label]="'workCenter.title' | t"
+  [appAnchoredMenu]="anchor()"
+  (dismissed)="dismissed.emit()"
+  (focusin)="lastFocused = $event.target"
+  (keydown)="navigate($event)"
+>
+  <header>
+    <button
+      #searchButton
+      type="button"
+      class="search-toggle"
+      data-testid="work-search-toggle"
+      [attr.aria-expanded]="searching()"
+      [attr.aria-label]="'workCenter.search' | t"
+      [title]="('workCenter.search' | t) + ' (/)'"
+      (click)="toggleSearch()"
+    >
+      <app-icon name="search" [size]="15" />
+    </button>
+    <h2>{{ 'workCenter.title' | t }}</h2>
+    <span class="local">{{ server() ? 'Termexo Server' : ('workCenter.machine' | t) }}</span>
+    @if (currentProject(); as current) {
+      <button
+        type="button"
+        data-testid="project-open"
+        class="project-link"
+        [title]="'workCenter.projectHint' | t: { name: current.name }"
+        [attr.aria-label]="('project.title' | t) + ' · ' + current.name"
+        (click)="openProject()"
+      >
+        <app-icon name="bookmark" [size]="14" />
+        <span>{{ 'project.title' | t }}</span>
+        <strong>{{ current.name }}</strong>
+      </button>
+    }
+    @if (noticeCount()) {
+      <button
+        type="button"
+        class="notices"
+        data-testid="work-center-notices"
+        [attr.aria-label]="('notice.global' | t) + ' (' + noticeCount() + ')'"
+        [title]="'notice.global' | t"
+        (click)="noticesRequested.emit()"
+      >
+        <app-icon name="bell" [size]="14" />
+      </button>
+    }
+    <button
+      type="button"
+      autofocus
+      class="close"
+      [attr.aria-label]="'common.close' | t"
+      [title]="'common.close' | t"
+      (click)="close()"
+    >
+      <app-icon name="x" [size]="15" />
+    </button>
+  </header>
+  @if (returnName()) {
+    <button class="return" type="button" data-testid="work-center-return" (click)="returned.emit()">
+      <app-icon name="arrow-left" [size]="14" />
+      <span>{{ 'workCenter.back' | t: { name: returnName() } }}</span>
+    </button>
+  }
+  @if (searching()) {
+    <label class="search-field">
+      <input
+        #queryInput
+        type="search"
+        data-testid="work-search"
+        maxlength="160"
+        autocomplete="off"
+        spellcheck="false"
+        [attr.aria-label]="'workCenter.search' | t"
+        [placeholder]="'workCenter.search' | t"
+        [value]="query()"
+        (input)="search(queryInput.value)"
+      />
+      <small role="status">{{ count() }} / {{ overview().items.length }}</small>
+    </label>
+  }
+  <div class="filters">
+    <label>
+      <select
+        #space
+        [attr.aria-label]="'notice.allWorkspaces' | t"
+        data-testid="work-filter-workspace"
+        (change)="project.set({ id: space.value, name: space.selectedOptions[0].text })"
+      >
+        <option value="" [selected]="!workspace()">{{ 'notice.allWorkspaces' | t }}</option>
+        @for (entry of workspaceOptions(); track entry[0]) {
+          <option [value]="entry[0]" [selected]="workspace() === entry[0]">{{ entry[1] }}</option>
+        }
+      </select>
+      <app-icon name="chevron-down" [size]="11" />
+    </label>
+    <label>
+      <select
+        #type
+        [attr.aria-label]="'workCenter.agents' | t"
+        data-testid="work-filter-agent"
+        (change)="agent.set(type.value)"
+      >
+        <option value="" [selected]="!agent()">{{ 'workCenter.agents' | t }}</option>
+        @for (id of agentOptions; track id) {
+          <option [value]="id" [selected]="agent() === id">{{ agents[id] }}</option>
+        }
+      </select>
+      <app-icon name="chevron-down" [size]="11" />
+    </label>
+    <label>
+      <select
+        #state
+        [attr.aria-label]="'workCenter.statuses' | t"
+        data-testid="work-filter-status"
+        (change)="status.set(state.value)"
+      >
+        <option value="" [selected]="!status()">{{ 'workCenter.statuses' | t }}</option>
+        @for (value of statusOptions; track value) {
+          <option [value]="value" [selected]="status() === value">{{ label(value) | t }}</option>
+        }
+      </select>
+      <app-icon name="chevron-down" [size]="11" />
+    </label>
+    @if (filtered()) {
+      <button
+        type="button"
+        [attr.aria-label]="'workCenter.clearFilters' | t"
+        [title]="'workCenter.clearFilters' | t"
+        (click)="reset()"
+      >
+        <app-icon name="rollback" [size]="13" />
+      </button>
+    }
+  </div>
+  <div #list class="list">
+    @if (alternate(); as other) {
+      <div class="project-choice">
+        <span [title]="currentProject()?.name ?? ''"
+          >{{ 'workCenter.currentProject' | t }} · {{ currentProject()?.name }}</span
+        >
+        <button
+          type="button"
+          data-testid="project-switch"
+          [title]="'workCenter.switchProject' | t: { name: other.name }"
+          (click)="switchProject()"
+        >
+          <span>{{ 'workCenter.switchProject' | t: { name: other.name } }}</span>
+          <app-icon name="arrow-right" [size]="13" />
+        </button>
+      </div>
+    }
+    @if (loading()) {
+      <div class="message" role="status">
+        <app-icon name="refresh" [size]="15" />{{ 'workCenter.loading' | t }}
+      </div>
+    } @else if (problem() || overview().unavailable.length) {
+      <div class="message problem" role="alert">
+        <app-icon name="triangle-alert" [size]="15" />
+        <span
+          >{{
+            (problem() === 'workspaces'
+              ? 'workCenter.retry'
+              : problem() === 'save'
+                ? 'workCenter.unsaved'
+                : 'workCenter.unavailable'
+            ) | t
+          }}
+          {{ overview().unavailable.join(' · ') }}</span
+        >
+        <button type="button" (click)="retry.emit()">{{ 'common.retry' | t }}</button>
+      </div>
+    } @else if (filtered() && !count()) {
+      <div class="empty" role="status">
+        <app-icon name="search" [size]="21" />
+        <strong>{{ 'workCenter.noResults' | t }}</strong>
+        <button type="button" (click)="reset()">{{ 'workCenter.clearFilters' | t }}</button>
+      </div>
+    } @else if (
+      !filtered() && !overview().attention && !overview().review && !matches().get('done')!.length
+    ) {
+      <div class="empty" role="status">
+        <app-icon name="check" [size]="21" />
+        <strong>{{ 'workCenter.empty' | t }}</strong>
+        <span>{{ 'workCenter.emptyHint' | t }}</span>
+      </div>
+    }
+    @for (group of groups; track group) {
+      @let rows = matches().get(group)!;
+      @if (rows.length) {
+        <div class="group" [attr.data-group]="group">
+          <button
+            type="button"
+            class="group-label"
+            [attr.aria-expanded]="!collapsed().has(group)"
+            (click)="toggle(group)"
+          >
+            <app-icon name="chevron-down" [size]="12" />
+            <span>{{ 'workCenter.' + group | t }}</span>
+            <b>{{ rows.length }}</b>
+          </button>
+          @if (!collapsed().has(group)) {
+            @for (item of rows; track item.key) {
+              @let action =
+                (item.destination.kind === 'task' ? 'workCenter.task' : 'workCenter.terminal') | t;
+              @let name = item.title + ' · ' + item.workspaceName;
+              <button
+                type="button"
+                class="work-item global-notice-item"
+                [attr.data-status]="item.status"
+                [class.viewed]="viewed().has(item.key)"
+                [title]="action + ' · ' + name"
+                (click)="selected.emit(item)"
+              >
+                <span class="agent"><app-icon [name]="icons[item.agentType]" [size]="17" /></span>
+                <span class="identity">
+                  <strong>{{ item.title }}</strong>
+                  <small
+                    >{{ item.workspaceName }} ·
+                    {{ item.terminalName || agents[item.agentType] }}</small
+                  >
+                </span>
+                <span class="detail">
+                  <span class="state">{{ label(item.status) | t }}</span>
+                  @if (item.since) {
+                    <small [title]="'workCenter.elapsed' | t">{{ duration(item.since) }}</small>
+                  }
+                </span>
+                <span class="arrow"><app-icon name="arrow-right" [size]="13" /></span>
+                <span class="sr-only"
+                  >{{ action }} {{ viewed().has(item.key) ? ('workCenter.read' | t) : '' }}</span
+                >
+              </button>
+            }
+          }
+        </div>
+      }
+    }
+  </div>
+  <footer aria-hidden="true">
+    <kbd>↑</kbd><kbd>↓</kbd>{{ 'workCenter.move' | t }} <kbd>↵</kbd>{{ 'workCenter.open' | t }}
+    <kbd>Esc</kbd>{{ 'common.close' | t }}
+  </footer>
+</section>

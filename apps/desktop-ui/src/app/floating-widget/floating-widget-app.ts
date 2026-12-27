@@ -1321,7 +1321,7 @@ export class FloatingWidgetApp {
         workspaceId: notice.workspaceId ?? null,
         terminalId: notice.terminalId ?? null,
         action: notice.action ?? null,
-        noticeId: notice.kind === 'toast' ? notice.id : null,
+        noticeId: notice.kind === 'toast' || notice.kind === 'terminal' ? notice.id : null,
       });
     } catch {
       // Ignore if main window is unavailable.

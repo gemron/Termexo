@@ -1,0 +1,25 @@
+{
+  "format": "termexo.workflow",
+  "version": 1,
+  "title": "QuickMark · Fix GitHub Bug & Prepare Beta Release",
+  "workflow": "multi_node",
+  "goal": "Fix mobile horizontal overflow on long code blocks in exported Markdown HTML, resolve the follow-up comment about spaces and Windows backslashes in image paths, and verify the same clean commit across nodes before preparing a beta draft.",
+  "steps": [
+    "Review the original issue and follow-up comments: keep code blocks scrollable inside mobile viewports and URL-encode image spaces while preserving original filenames.",
+    "Split implementation and review across agents: update CSS/path normalization in one pane and write edge-case tests in another.",
+    "Run automated checks against the same clean Git commit on each node, retry only failing nodes after fixing, and draft the beta release once all exit with code 0."
+  ],
+  "commands": [
+    "node --version",
+    "node export.mjs",
+    "node --test export.test.mjs"
+  ],
+  "access": "project-write",
+  "network": "none",
+  "stopIf": "Stop for human review if the working tree is dirty, network access is requested, or nodes report different Git commit SHAs.",
+  "acceptance": [
+    "At 375px mobile width, long code blocks scroll horizontally inside <pre> without overflowing the page.",
+    "Image paths with spaces or Windows backslashes resolve cleanly in exported HTML while keeping original filenames intact.",
+    "All six automated checks exit with code 0 on every node against the same clean Git commit."
+  ]
+}

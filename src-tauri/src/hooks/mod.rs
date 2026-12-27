@@ -267,6 +267,7 @@ impl HookEventStore {
                 }]
             })
         };
+        #[allow(unused_mut)]
         let mut settings = json!({
             "hooks": {
                 "SessionStart": [hook()],

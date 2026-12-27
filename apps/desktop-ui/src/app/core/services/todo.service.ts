@@ -7,6 +7,7 @@ import { stripTerminalControl } from '../models/terminal-output';
 import {
   canRestartTodoTask,
   defaultTodoProject,
+  matchesTodoTerminal,
   terminalStatusToExecutionState,
   TODO_PROJECT_COLORS,
   TodoContinuationRequest,
@@ -19,9 +20,15 @@ import {
 } from '../models/todo.models';
 import type { TerminalStatus, Workspace } from '../models/workspace.models';
 import { mergeTodoImport, parseTodoImport, serializeTodoExport } from './todo-transfer';
-import { TodoRepository } from './todo.repository';
+import { type StoredTodoBoard, TodoRepository } from './todo.repository';
 
 const STORAGE_KEY = 'termexo.todos.v1';
+/** A damaged board must never be migrated back as an empty, valid board. */
+function readableBoard(snapshot: StoredTodoBoard): snapshot is TodoWorkspaceSnapshot {
+  return !!snapshot && typeof snapshot === 'object' && 'version' in snapshot && snapshot.version === 1 &&
+    Array.isArray(snapshot.projects) && snapshot.projects.every(project => !!project?.id) &&
+    Array.isArray(snapshot.tasks) && snapshot.tasks.every(task => !!task?.id && typeof task.title === 'string');
+}
 const OUTPUT_TAIL_LIMIT = 1_200;
 /*
  * A task's `lastError` holds a key from `core/i18n/todo.i18n.ts` rather than a sentence, so the
@@ -53,6 +60,8 @@ export class TodoService {
 
   private readonly snapshotItems = signal<Record<string, TodoWorkspaceSnapshot>>({});
   private readonly storageErrorState = signal<string | null>(null);
+  private readonly unreadable = signal<ReadonlySet<string>>(new Set());
+  readonly unavailableBoards = this.unreadable.asReadonly();
   private readonly queuedSnapshots = new Map<string, string>();
   private readonly pendingWorkspaceIds = new Map<string, number>();
   private mutationQueue: Promise<void> = Promise.resolve();
@@ -62,24 +71,33 @@ export class TodoService {
 
   async initialize(workspaces: readonly Workspace[], options: { secondary?: boolean } = {}): Promise<void> {
     const backend = this.repository.enabled();
-    const stored: Record<string, TodoWorkspaceSnapshot> =
-      backend && options.secondary ? {} : this.readStoredSnapshots();
+    const stored = backend && options.secondary ? {} : this.readStoredSnapshots();
     const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
     const databaseSnapshots = backend ? await this.repository.list() : [];
     const next: Record<string, TodoWorkspaceSnapshot> = {};
+    const unavailable = new Set<string>();
     for (const snapshot of databaseSnapshots) {
-      if (snapshot?.workspaceId && snapshot.version === 1) {
+      if (!snapshot?.workspaceId) continue;
+      if (!readableBoard(snapshot)) {
+        unavailable.add(snapshot.workspaceId);
+      } else {
         next[snapshot.workspaceId] = snapshot;
         this.queuedSnapshots.set(snapshot.workspaceId, JSON.stringify(snapshot));
       }
     }
     // Import each legacy workspace only when the database does not already own it.
-    for (const [id, snapshot] of Object.entries(stored)) {
-      if (workspaceIds.has(id) && !next[id] && snapshot?.workspaceId === id) next[id] = snapshot;
+    for (const [id, snapshot] of Object.entries(stored ?? {})) {
+      if (workspaceIds.has(id) && !next[id] && !unavailable.has(id)) {
+        if (snapshot?.workspaceId === id && readableBoard(snapshot)) next[id] = snapshot;
+        else unavailable.add(id);
+      }
     }
     for (const workspace of workspaces) {
+      if (stored === null && !next[workspace.id]) unavailable.add(workspace.id);
+      if (unavailable.has(workspace.id)) continue;
       next[workspace.id] = this.normalizeSnapshot(workspace, next[workspace.id]);
     }
+    this.unreadable.set(unavailable);
     this.snapshotItems.set(next);
     if (options.secondary) {
       // A second view must not migrate or rewrite the host's data just by opening.
@@ -92,7 +110,7 @@ export class TodoService {
     }
     if (backend) {
       // The legacy key is removed only after all migrated snapshots reached SQLite.
-      if (!options.secondary && !this.storageErrorState()) {
+      if (stored && !options.secondary && !this.storageErrorState() && !unavailable.size) {
         try {
           window.localStorage.removeItem(STORAGE_KEY);
         } catch {
@@ -101,6 +119,11 @@ export class TodoService {
       }
       await this.repository.watch(({ workspaceId, snapshot }) => {
         if (this.pendingWorkspaceIds.has(workspaceId)) return;
+        if (snapshot && (snapshot.workspaceId !== workspaceId || !readableBoard(snapshot))) {
+          this.unreadable.update(ids => new Set(ids).add(workspaceId));
+          return;
+        }
+        this.markReadable(workspaceId);
         if (snapshot) {
           this.queuedSnapshots.set(workspaceId, JSON.stringify(snapshot));
           this.snapshotItems.update((items) => ({ ...items, [workspaceId]: snapshot }));
@@ -114,6 +137,45 @@ export class TodoService {
         }
       });
     }
+  }
+
+  private markReadable(id: string): void {
+    if (!this.unreadable().has(id)) return;
+    const next = new Set(this.unreadable());
+    next.delete(id);
+    this.unreadable.set(next);
+  }
+
+  /** Never reinitialize all boards or replace a live edit during a retry. */
+  async retryWorkCenterSources(currentWorkspaces: () => readonly Workspace[]): Promise<void> {
+    if (this.storageErrorState()) await this.persist();
+    const missing = this.unreadable();
+    if (!missing.size) return;
+    const backend = this.repository.enabled();
+    const snapshots = backend ? await this.repository.list() : [];
+    const stored = this.readStoredSnapshots();
+    // Read live terminals after the asynchronous load. Some may have finished
+    // or switched sessions while their board was unavailable.
+    const now = Date.now();
+    const ready = { ...this.snapshotItems() };
+    const remaining = new Set(this.unreadable());
+    for (const workspace of currentWorkspaces()) {
+      const id = workspace.id;
+      if (!missing.has(id) || !this.unreadable().has(id) || this.pendingWorkspaceIds.has(id)) continue;
+      const saved = snapshots.find(entry => entry?.workspaceId === id);
+      const snapshot = saved ?? stored?.[id];
+      if (!snapshot || snapshot.workspaceId !== id || !readableBoard(snapshot)) continue;
+      const normalized = this.normalizeSnapshot(workspace, snapshot);
+      if (saved) this.queuedSnapshots.set(id, JSON.stringify(saved));
+      // An unrelated board may still be delivering its prompt. Reconcile only
+      // the boards we just loaded, before making them visible or saving them.
+      ready[id] = this.reconcileBoard(workspace, normalized, now);
+      remaining.delete(id);
+    }
+    if (remaining.size === this.unreadable().size) return;
+    this.snapshotItems.set(ready);
+    this.unreadable.set(remaining);
+    await this.persist();
   }
 
   exportWorkspace(workspaceId: string): string {
@@ -141,41 +203,59 @@ export class TodoService {
     if (error) throw new Error(error);
   }
 
-  /** Reconnects persisted executing tasks to the terminals restored with their workspace. */
+  /** Reconnects persisted executing tasks to the terminals in their own workspace. */
   reconcileTerminals(workspaces: readonly Workspace[]): void {
-    const terminals = new Map(
-      workspaces.flatMap((workspace) =>
-        workspace.terminals.map((terminal) => [terminal.id, terminal]),
-      ),
-    );
+    const snapshots = { ...this.snapshotItems() };
     const now = Date.now();
     let changed = false;
-    const snapshots = Object.fromEntries(
-      Object.entries(this.snapshotItems()).map(([workspaceId, snapshot]) => {
-        const tasks = snapshot.tasks.map((task) => {
-          if (task.stage !== 'executing') return task;
-          const terminal = task.terminalId ? terminals.get(task.terminalId) : undefined;
-          changed = true;
-          const reconciled = this.taskWithTerminalStatus(
-            task,
-            terminal?.status ?? 'DISCONNECTED',
-            now,
-            terminal ? undefined : TERMINAL_MISSING_ERROR,
-          );
-          // A terminal that already failed reports the more specific reason, so it keeps its own.
-          return reconciled.executionState === 'failed'
-            ? reconciled
-            : this.taskWithInterruptedPrompt(reconciled, now);
-        });
-        return [workspaceId, { ...snapshot, tasks }];
-      }),
-    );
+    for (const workspace of workspaces) {
+      const snapshot = snapshots[workspace.id];
+      if (!snapshot || this.unreadable().has(workspace.id)) continue;
+      const current = this.reconcileBoard(workspace, snapshot, now);
+      if (current === snapshot) continue;
+      snapshots[workspace.id] = current;
+      changed = true;
+    }
     if (!changed) return;
     this.snapshotItems.set(snapshots);
     this.persist();
   }
 
+  private reconcileBoard(
+    workspace: Workspace,
+    snapshot: TodoWorkspaceSnapshot,
+    now: number,
+  ): TodoWorkspaceSnapshot {
+    if (!snapshot.tasks.some(task => task.stage === 'executing')) return snapshot;
+    const terminals = new Map(workspace.terminals.map(t => [t.id, t]));
+    const tasks = snapshot.tasks.map((task) => {
+      if (task.stage !== 'executing') return task;
+      const terminal = task.terminalId ? terminals.get(task.terminalId) : undefined;
+      if (!terminal || !matchesTodoTerminal(task, terminal)) {
+        // Detach a reused ID, otherwise later events from the new process
+        // could still mark this run completed. Keep its original session.
+        return this.taskWithTerminalStatus(
+          terminal ? { ...task, terminalId: undefined } : task,
+          'DISCONNECTED',
+          now,
+          TERMINAL_MISSING_ERROR,
+        );
+      }
+      if (!TERMINAL_GONE_STATUSES.includes(terminal.status)) {
+        if (task.executionState === 'stopped' || task.promptDeliveryState === 'failed') return task;
+        // A previously completed turn is not evidence for an undelivered prompt.
+        const interrupted = this.taskWithInterruptedPrompt(task, now);
+        if (interrupted !== task) return { ...interrupted, lastTerminalStatus: terminal.status };
+      }
+      return this.taskWithTerminalStatus(task, terminal.status, now);
+    });
+    return tasks.every((task, index) => task === snapshot.tasks[index])
+      ? snapshot
+      : { ...snapshot, tasks };
+  }
+
   ensureWorkspace(workspace: Workspace): TodoWorkspaceSnapshot {
+    if (this.unreadable().has(workspace.id)) throw new Error('Task board is unavailable');
     const existing = this.snapshotItems()[workspace.id];
     if (existing) {
       return existing;
@@ -658,6 +738,7 @@ export class TodoService {
   }
 
   deleteWorkspace(workspaceId: string): void {
+    this.markReadable(workspaceId);
     if (!this.snapshotItems()[workspaceId]) return;
     this.snapshotItems.update((items) => {
       const next = { ...items };
@@ -850,14 +931,21 @@ export class TodoService {
     };
   }
 
-  private readStoredSnapshots(): Record<string, TodoWorkspaceSnapshot> {
+  /** An unreadable legacy document is not an empty board. Keep the original
+   * bytes available for recovery even if SQLite already has some projects. */
+  private readStoredSnapshots(): Record<string, TodoWorkspaceSnapshot> | null {
+    let value: string | null;
     try {
-      const value = window.localStorage.getItem(STORAGE_KEY);
-      if (!value) return {};
-      const parsed = JSON.parse(value) as Record<string, TodoWorkspaceSnapshot>;
-      return parsed && typeof parsed === 'object' ? parsed : {};
+      value = window.localStorage.getItem(STORAGE_KEY);
     } catch {
-      return {};
+      return {}; // Restricted browser previews may have no storage at all.
+    }
+    if (!value) return {};
+    try {
+      const parsed = JSON.parse(value) as Record<string, TodoWorkspaceSnapshot>;
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
     }
   }
 
@@ -870,6 +958,7 @@ export class TodoService {
         serialized?: string;
       }> = [];
       for (const [id, snapshot] of Object.entries(snapshots)) {
+        if (this.unreadable().has(id)) continue;
         const serialized = JSON.stringify(snapshot);
         if (this.queuedSnapshots.get(id) !== serialized) {
           this.queuedSnapshots.set(id, serialized);
@@ -877,7 +966,7 @@ export class TodoService {
         }
       }
       for (const id of this.queuedSnapshots.keys()) {
-        if (!(id in snapshots)) {
+        if (!(id in snapshots) && !this.unreadable().has(id)) {
           this.queuedSnapshots.delete(id);
           operations.push({ id, snapshot: null });
         }
@@ -915,7 +1004,11 @@ export class TodoService {
       return this.mutationQueue;
     }
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.snapshotItems()));
+      const stored = this.unreadable().size ? this.readStoredSnapshots() : {};
+      if (stored === null) return Promise.resolve();
+      const next = { ...this.snapshotItems() };
+      for (const id of this.unreadable()) if (Object.hasOwn(stored, id)) next[id] = stored[id];
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {
       // The in-memory board remains usable in restricted previews.
     }

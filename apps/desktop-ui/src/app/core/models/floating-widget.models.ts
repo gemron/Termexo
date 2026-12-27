@@ -8,6 +8,7 @@ import type {
 import {
   collectGlobalTerminalNotices,
   globalNoticeKey,
+  type GlobalTerminalNotice,
   type GlobalTerminalNoticeStatus,
 } from './terminal-notifications';
 import { resolveTerminalQuotaIds } from './terminal-quota';
@@ -293,6 +294,7 @@ export function buildFloatingWidgetSnapshot(
   modelProfiles: readonly ModelProfile[] = [],
   accountProfiles: readonly AccountProfile[] = [],
   tokenHistory?: ReadonlyMap<string, readonly number[]>,
+  terminalAlerts: readonly GlobalTerminalNotice[] = collectGlobalTerminalNotices(workspaces),
 ): FloatingWidgetSnapshot {
   const tokenMap = new Map<string, TerminalTokenUsage>();
   if (tokenTelemetry) {
@@ -408,7 +410,7 @@ export function buildFloatingWidgetSnapshot(
           ? 'active'
           : 'idle';
 
-  const terminalNotices: FloatingNoticeItem[] = collectGlobalTerminalNotices(workspaces).map(
+  const terminalNotices: FloatingNoticeItem[] = terminalAlerts.map(
     (notice) => ({
       id: `terminal:${globalNoticeKey(notice)}`,
       kind: 'terminal',

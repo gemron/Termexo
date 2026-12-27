@@ -28,6 +28,10 @@ B 把 19 号订单换成了第二份 18 号。只数行数，两份都对。按�
 
 第四条命令对应官网进阶题。把 18 号换成 19 号，21 号换成 20 号，编号总和还是 703。逐一比较每个编号出现的次数，才能发现这两处变化。下载完整示例后可运行 `node --test check.test.mjs` 检查五种情况。
 
+## 在 Termexo 和 Fleet 中复用
+
+开发版可以导入[中文模板](./workflow.cn.json)或[英文模板](./workflow.en.json)。先核对命令、执行范围、联网要求和停止条件。确认后只生成待办或填写任务草稿，仍需自己指定执行者。多机验收时请准备同一 Git 提交的两份干净副本。用 `node --test check.test.mjs` 做通过检查，`node check.mjs duplicate` 则专门演示失败如何被拦下。[查看完整步骤](../../docs/roadmap-validation.md#templates)。
+
 ## 换成两个编程助手来查
 
 在 [Termexo 桌面端](https://github.com/gemron/Termexo/releases/latest) 打开这个目录，下面两段话可以分别交给 Claude Code 和 Codex。也可以先让一个助手排查，再用[会话交接](https://www.termexo.com/#session-handoff)把上下文交给另一个助手复核。

@@ -1,3 +1,4 @@
+import type { ProjectOpen } from '../project/project-memory';
 import { runtimeMode } from '../core/services/tauri-runtime';
 import { DatePipe } from '@angular/common';
 import {
@@ -128,6 +129,14 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
             </div>
           </div>
           @if (projectPath() && !readOnly()) {
+            @if (projectEnabled()) {
+              <button type="button" data-testid="session-project" class="session-prompts project-button"
+                [attr.aria-label]="'project.title' | t" [title]="'project.title' | t"
+                (click)="projectRequested.emit({ page: search().trim() ? 'sources' : 'notes', query: search().trim() })">
+                <app-icon name="bookmark" [size]="14" />
+                <span>{{ 'project.title' | t }}</span>
+              </button>
+            }
             <button
               type="button"
               class="session-prompts"
@@ -309,6 +318,13 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
                   [attr.datetime]="sessionDateTime(session)"
                   [title]="session.lastUsedAt | date: 'yyyy-MM-dd HH:mm:ss'"
                 >
+                  @if (projectEnabled() && onlyWorkspace() && !readOnly()) {
+                    <button type="button" class="source-search" data-testid="session-source"
+                      [attr.aria-label]="'project.searchSession' | t" [title]="'project.searchSession' | t"
+                      (click)="projectRequested.emit({ page: 'sources', sessionId: session.id })">
+                      <app-icon name="search" [size]="13" />
+                    </button>
+                  }
                   {{ session.lastUsedAt | date: 'MM-dd HH:mm' }}
                 </time>
                 <button
@@ -412,6 +428,20 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
 
     .session-center .dialog-title > div {
       min-width: 0;
+    }
+
+    .session-center > header .project-button { margin-inline-start: auto; }
+    .session-center .session-row .source-search {
+      padding: 3px;
+      border: 0;
+      background: none;
+      color: var(--text-muted);
+      vertical-align: middle;
+      cursor: pointer;
+    }
+    .session-center .session-row .source-search:hover { color: var(--accent); }
+    @container session-panel (max-width: 620px) {
+      .project-button span { display: none; }
     }
 
     .session-center > header .session-prompts {
@@ -731,6 +761,8 @@ export class SessionCenterDialogComponent {
   readonly mcpProfiles = input<McpProfile[]>([]);
   readonly accountProfiles = input<AccountProfile[]>([]);
   readonly projectPath = input('');
+  readonly projectEnabled = input(false);
+  readonly projectRequested = output<ProjectOpen>();
   readonly busy = input(false);
   readonly error = input<string | null>(null);
   /** Resolves the profiles a session last ran with, so resuming keeps them. */
@@ -787,6 +819,7 @@ export class SessionCenterDialogComponent {
     this.sessions().map((session) =>
       [
         session.title,
+        session.summary,
         session.projectPath,
         session.branch,
         session.modelName,

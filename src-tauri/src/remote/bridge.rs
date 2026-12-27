@@ -191,6 +191,12 @@ remote_commands! {
 
 /// Commands a remote client must never reach, with the reason each one is held back.
 pub const REMOTE_DENIED: &[&str] = &[
+    // Local project decisions and on-demand transcript search never cross this bridge.
+    "read_public_issue",
+    "project_verification",
+    "read_project_document",
+    "save_project_document",
+    "search_project_sessions",
     "open_workbench_window",
     "focus_main_workbench",
     // Only the desktop owns the cold-start queue.
@@ -288,11 +294,19 @@ pub fn is_remote_command_allowed(command: &str) -> bool {
     if command.starts_with("plugin:") || REMOTE_DENIED.contains(&command) {
         return false;
     }
+    #[cfg(not(feature = "desktop"))]
+    if crate::verification::is_command(command) {
+        return true;
+    }
     REMOTE_ALLOWED.contains(&command)
 }
 
 /// Explicit allowlist: new commands are denied to viewing credentials until reviewed.
 pub fn is_read_only_command_allowed(command: &str) -> bool {
+    #[cfg(not(feature = "desktop"))]
+    if command == "list_server_jobs" {
+        return true;
+    }
     matches!(
         command,
         "list_workspaces"
@@ -353,6 +367,10 @@ pub async fn dispatch(
     }
     if !is_remote_command_allowed(&command) {
         return Err(Value::String("该命令不支持远程调用。".into()));
+    }
+    #[cfg(not(feature = "desktop"))]
+    if crate::verification::is_command(&command) {
+        return crate::verification::dispatch(app, command, args).await;
     }
     invoke_allowed(app, command, args).await
 }

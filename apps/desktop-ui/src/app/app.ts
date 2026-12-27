@@ -226,8 +226,9 @@ import { AGENT_INTERRUPT_SEQUENCE, AMP_INTERRUPT_SEQUENCE, workbenchShortcut } f
 import { quickKeySequence } from './terminal/terminal-quick-key-sequences';
 import { DockTabsComponent } from './workbench/dock-tabs';
 import { DockSurfaceComponent } from './workbench/dock-surface';
+import { WORKSPACE_TOOL_TABS, type WorkspaceTool } from './workbench/workspace-tools';
 import { WorkbenchDock, workbenchStorageKey, type DockTab, type TabDrop, type TabAction } from './workbench/workbench-dock';
-import { type DockSource, layoutCapacity } from './workbench/dock-layout';
+import { type DockSource, layoutCapacity, reconcile } from './workbench/dock-layout';
 import { TerminalToolbarComponent } from './terminal/terminal-toolbar';
 import { TerminalTabControlsComponent, type TerminalPaneLayoutAction } from './terminal/terminal-tab-controls';
 import { TerminalWorkbenchComponent } from './terminal/terminal-workbench';
@@ -242,13 +243,20 @@ import { createTerminalTheme } from './terminal/terminal-theme';
 import { TerminalCloseConfirmComponent } from './terminal/terminal-close-confirm';
 import type { CloseConfirmAnchor } from './terminal/terminal-close-request';
 import { TodoBoardComponent } from './todo/todo-board';
+import { ProjectPanelComponent } from './project/project-panel';
+import { ProjectRecordsService, projectScope } from './core/services/project-records.service';
+import type { MemoryTransfer, ProjectOpen } from './project/project-memory';
+import type { WorkScene } from './project/work-scene';
+import { ServerQueueComponent } from './remote/server-queue';
+import { WorkCenterComponent } from './work-center/work-center';
+import { WorkCenterState } from './work-center/work-center-state';
+import { taskItem, type WorkItem } from './core/models/work-center';
 import { CLI_NATIVE_PROFILE_ID, explicitCliModel, matchesRunningModel } from './core/models/launch-model-choice';
 import { ProjectFilesComponent } from './workspace/project-files';
 import { WorkspaceSidebarComponent } from './workspace/workspace-sidebar';
 import { GitWorkbenchComponent } from './git/git-workbench';
 
 type SidebarResizeTarget = 'workspace' | 'inspector';
-type WorkspaceTool = 'common-actions' | 'tasks' | 'git' | 'sessions';
 type OpenWorkspaceTool = { workspaceId: string | null; tool: WorkspaceTool };
 type WorkspaceView = 'terminal' | 'preview' | WorkspaceTool;
 type TabScope = 'current' | 'all' | 'attention';
@@ -257,12 +265,6 @@ type WorkbenchTab =
   | { view: 'preview'; id: string; preview: ProjectPreviewSession }
   | { view: WorkspaceTool; id: WorkspaceTool };
 
-const WORKSPACE_TOOL_TABS = {
-  'common-actions': { label: 'commonActions.title', icon: 'command' },
-  tasks: { label: 'workspace.viewTasks', icon: 'layout' },
-  git: { label: 'git.button', icon: 'git-branch' },
-  sessions: { label: 'terminal.sessionCenter', icon: 'history' },
-} satisfies Record<WorkspaceTool, { label: string; icon: string }>;
 const WORKSPACE_TOOL_TABS_STORAGE_KEY = 'termexo.workspaceToolTabs.v1';
 
 /** How a resume should proceed once the CLI's hold on the session has been dealt with. */
@@ -433,6 +435,9 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     TerminalWorkbenchComponent,
     TerminalCloseConfirmComponent,
     TodoBoardComponent,
+    WorkCenterComponent,
+    ServerQueueComponent,
+    ProjectPanelComponent,
     TranslatePipe,
     WebviewUpgradeDialogComponent,
     WindowCloseDialogComponent,
@@ -474,6 +479,7 @@ export class App {
   protected readonly profileDeleting = signal(false);
   /** True only in the browser client served by the desktop app's remote access server. */
   protected readonly remoteMode = this.remoteConnection.mode === 'remote';
+  protected readonly standaloneServer = this.remoteMode && !!remoteRuntimeInfo()?.headless;
   private readonly paneId = workbenchWindowId();
   protected readonly paneWindow = this.paneId ? new PaneWindow(this.paneId) : null;
   protected readonly paneState = signal<'loading' | 'ready' | 'unavailable'>('loading');
@@ -489,13 +495,37 @@ export class App {
   protected readonly handoffs = inject(HandoffService);
   protected readonly git = inject(GitService);
   protected readonly todos = inject(TodoService);
+  private readonly projectRecords = inject(ProjectRecordsService);
+  protected readonly projectPanel = linkedSignal<ProjectOpen | null>(() => {
+    this.projectIdentity();
+    return null;
+  });
+  private readonly projectIdentity = computed(() => {
+    const w = this.state.activeWorkspace();
+    return w && !this.remoteMode && this.workCenterEnabled ? JSON.stringify(projectScope(w)) : '';
+  });
+  protected readonly workCenter = new WorkCenterState(this.state, this.todos);
+  protected get workCenterEnabled(): boolean {
+    return (!this.remoteMode || this.standaloneServer) && !this.paneWindow && !this.remoteConnection.readOnly();
+  }
+  protected readonly sourceError = signal<'workspaces' | 'tasks' | null>(null);
+  protected readonly workProblem = computed(() => {
+    if (this.sourceError()) return this.sourceError();
+    if (this.todos.storageError()) return 'save' as const;
+    return this.workCenter.overview().unavailable.length ? 'tasks' as const : null;
+  });
+  protected readonly workRetrying = signal(false);
+  protected readonly workOrigin = signal<{
+    workspaceId: string; key: string; name: string; zoom: boolean;
+    terminal?: { id: string; revision: number; sessionId?: string };
+  } | null>(null);
   protected readonly agentStartup = inject(AgentStartupService);
   private readonly codexUpdates = inject(CodexUpdateService);
   private readonly handledEventKeys = new Set<string>();
   private readonly handledPlanAlertKeys = new Set<string>();
   private readonly mountedWorkspaceIds = signal<string[]>([]);
   /** Set once the stored workspaces are in place, which is when notices start meaning anything. */
-  private readonly workspacesLoaded = signal(false);
+  protected readonly workspacesLoaded = signal(false);
   /** Null until the notices this client loaded with have been taken as already announced. */
   private previousGlobalNoticeKeys: ReadonlySet<string> | null = null;
   private resizeStartX = 0;
@@ -527,6 +557,12 @@ export class App {
   protected readonly workspaceView = linkedSignal({
     source: this.workspaceTabScope,
     computation: (): WorkspaceView => 'terminal',
+  });
+  // A delayed lazy import must never open an old task when the user returns later.
+  protected readonly workDetailRequest = linkedSignal<WorkItem | null>(() => {
+    this.workspaceTabScope();
+    this.workspaceView();
+    return null;
   });
   private readonly openedWorkspaceTools = signal<OpenWorkspaceTool[]>(this.paneWindow ? [] : readStoredWorkspaceTools());
   protected readonly workspaceTools = computed(() => {
@@ -1187,10 +1223,18 @@ export class App {
     return this.state.workspaces().filter((workspace) => mountedIds.has(workspace.id));
   });
   protected readonly globalTerminalNotices = computed(() =>
-    collectGlobalTerminalNotices(this.state.workspaces()),
+    collectGlobalTerminalNotices(this.state.workspaces()).map(notice => ({
+      ...notice,
+      occurrence: this.state.statusOccurrence(notice.terminalId)?.sequence,
+    })),
   );
+  protected readonly noticeKey = globalNoticeKey;
   protected readonly globalNoticeOpen = linkedSignal({
-    source: computed(() => this.globalTerminalNotices().length > 0 && !this.terminalFocusMode()),
+    source: computed(() => (this.workCenterEnabled || this.globalTerminalNotices().length > 0) && !this.terminalFocusMode()),
+    computation: () => false,
+  });
+  protected readonly showNoticeList = linkedSignal({
+    source: computed(() => this.globalNoticeOpen() && this.globalTerminalNotices().length > 0),
     computation: () => false,
   });
   protected readonly hasAttentionNotices = computed(() =>
@@ -1546,16 +1590,15 @@ export class App {
     void this.loadAppVersion();
     void this.floatingWidget.initialize();
     void this.floatingWidget.onFocusTerminal(({ workspaceId, terminalId, action, noticeId }) => {
-      if (noticeId) {
+      if (noticeId && !noticeId.startsWith('terminal:')) {
         this.floatingToastNotices.update((items) => items.filter((item) => item.id !== noticeId));
+      }
+      if (terminalId) {
+        this.openNotifiedTerminal(terminalId, workspaceId, noticeId);
+        return;
       }
       if (workspaceId && workspaceId !== this.state.activeWorkspace()?.id) {
         this.selectWorkspace(workspaceId);
-      }
-      if (terminalId) {
-        this.workspaceView.set('terminal');
-        window.requestAnimationFrame(() => this.selectTerminal(terminalId));
-        return;
       }
       if (action === 'updates') {
         this.openUpdates();
@@ -1574,7 +1617,7 @@ export class App {
         return;
       }
       if (terminalId) {
-        const notice = this.globalTerminalNotices().find((item) => item.terminalId === terminalId);
+        const notice = this.liveTerminalNotice(terminalId, noticeId);
         if (notice) this.clearTerminalNotice(notice);
       }
       if (noticeId) {
@@ -1617,6 +1660,7 @@ export class App {
         this.agents.modelProfiles(),
         this.agents.accountProfiles(),
         this.floatingWidget.tokenHistory(),
+        this.globalTerminalNotices(),
       );
       untracked(() => void this.floatingWidget.publishSnapshot(snapshot));
     });
@@ -3345,6 +3389,146 @@ export class App {
     }
   }
 
+  protected openProjectPanel(request: ProjectOpen = { page: 'notes' }): void {
+    if (!this.projectIdentity() || !this.workspacesLoaded()) return;
+    this.globalNoticeOpen.set(false);
+    this.projectPanel.set(request);
+  }
+
+  protected openQueueCommonActions(workspaceId: string): void {
+    if (!workspaceId || this.remoteConnection.readOnly()) return;
+    const workspace = this.state.workspaces().find(w => w.id === workspaceId);
+    if (!workspace) return;
+    if (this.state.activeWorkspace()?.id !== workspace.id) {
+      this.selectWorkspace(workspace.id);
+    }
+    this.openWorkspaceTool('common-actions');
+  }
+
+  protected switchWorkProject(target: { id: string; name: string }): void {
+    if (!this.projectIdentity() || !this.workspacesLoaded()) return;
+    const workspace = this.state.workspaces().find(w => w.id === target.id && w.name === target.name);
+    if (!workspace) {
+      this.workItemChanged();
+      return;
+    }
+    if (this.state.activeWorkspace()?.id !== workspace.id) {
+      this.rememberWorkOrigin();
+      this.selectWorkspace(workspace.id);
+    }
+    if (this.state.activeWorkspace()?.id === workspace.id) this.openProjectPanel();
+    else this.workItemChanged();
+  }
+
+  protected openProjectTask(id: string): void {
+    const workspace = this.state.activeWorkspace();
+    if (!workspace || !this.projectIdentity() || !this.projectPanel()) return;
+    const task = this.todos.tasksFor(workspace.id).find(t => t.id === id && t.workspaceId === workspace.id);
+    if (!task || this.todos.unavailableBoards().has(workspace.id)) {
+      this.workItemChanged();
+      return;
+    }
+    this.projectPanel.set(null);
+    this.rememberWorkOrigin();
+    this.openWorkspaceTool('tasks');
+    this.dock.focus(this.workbenchTabId('tasks', 'tasks'));
+    this.workDetailRequest.set(taskItem(workspace, task));
+  }
+
+  protected readonly sendDecisions = async (request: MemoryTransfer): Promise<void> => {
+    const { composeDecisions, isDecision, recipients, terminalIdentity } = await import('./project/project-memory');
+    const panel = this.projectPanel();
+    if (!panel || this.projectIdentity() !== JSON.stringify(request.scope)) throw new Error('project.scopeChanged');
+    const notes = await this.projectRecords.read(request.scope, 'memory', isDecision);
+    const prompt = composeDecisions(notes.items, request.ids, this.i18n.t('project.intro'));
+    if (!prompt || prompt !== request.prompt || notes.revision !== request.revision) {
+      throw new Error('project.documentChanged');
+    }
+    const check = () => {
+      const current = this.state.activeWorkspace();
+      const match = current && recipients(current).find(t => t.id === request.target);
+      if (!current || !match || this.projectPanel() !== panel ||
+          this.projectIdentity() !== JSON.stringify(request.scope) || terminalIdentity(match, this.state.statusOccurrence(match.id)?.sequence) !== request.identity) {
+        throw new Error('project.targetChanged');
+      }
+      this.promptRecipient(match.id, match.runtimeRevision ?? 0, current.id);
+    };
+    check();
+    // Explicit confirmation hands off a single previewed message. Never add it to saved drafts.
+    await this.deliverTerminalPrompt(request.target, prompt, true, check);
+    if (this.projectPanel() === panel && this.projectIdentity() === JSON.stringify(request.scope)) {
+      this.projectPanel.set(null);
+      this.selectSidebarTerminal({ workspaceId: request.scope.workspaceId, terminalId: request.target }, true);
+      this.showToast(this.i18n.t('project.sent'));
+    }
+  };
+
+  protected readonly restoreScene = async (scene: WorkScene): Promise<void> => {
+    const panel = this.projectPanel();
+    const identity = this.projectIdentity();
+    const workspace = this.state.activeWorkspace();
+    if (!panel || !identity || !workspace) throw new Error('project.scopeChanged');
+    const valid = () => this.projectPanel() === panel && this.projectIdentity() === identity;
+    const { isScene, remapScene, sceneTerminal, scenePath } = await import('./project/work-scene');
+    if (!valid() || !isScene(scene)) throw new Error('project.scopeChanged');
+    const keys = new Map<string, string>();
+    const prepared: ProjectPreviewSession[] = [];
+    const moves: (() => void)[] = [];
+    // Only saved in-project files may be reopened. Never reload URLs, start commands or recreate PTYs.
+    try {
+      for (const entry of scene.tabs) {
+        if (!valid()) throw new Error('project.scopeChanged');
+        if (entry.kind !== 'file') continue;
+        const open = this.preview.workspaceTabs().find(p => !p.file()?.outsideProject &&
+          scenePath(p.file()?.path ?? '', workspace.projectPath) === entry.path &&
+          ![...keys.values()].includes(this.workbenchTabId('preview', p.id)));
+        const tab = open ?? this.preview.prepareTab(workspace.id);
+        if (!open) {
+          await tab.openFile(workspace.id, entry.path, workspace.projectPath, entry.line, entry.column);
+          if (!tab.file() || tab.file()?.outsideProject || tab.error()) {
+            tab.dispose();
+            continue;
+          }
+          prepared.push(tab);
+        } else {
+          moves.push(() => tab.location.set({ line: entry.line, column: entry.column }));
+        }
+        keys.set(entry.key, this.workbenchTabId('preview', tab.id));
+      }
+      if (!valid()) throw new Error('project.scopeChanged');
+      const tools = [...this.openedWorkspaceTools()];
+      for (const entry of scene.tabs) {
+        if (entry.kind === 'tool') {
+          if (!tools.some(t => t.workspaceId === workspace.id && t.tool === entry.tool)) {
+            tools.push({ workspaceId: workspace.id, tool: entry.tool });
+          }
+          keys.set(entry.key, this.workbenchTabId(entry.tool, entry.tool));
+        } else if (entry.kind === 'terminal') {
+          const term = sceneTerminal(entry, this.state.activeWorkspace()!.terminals);
+          if (term) keys.set(entry.key, this.workbenchTabId('terminal', term.id));
+        }
+      }
+      if (!keys.size) throw new Error('project.noSurvivors');
+      const layout = remapScene(scene, keys);
+      if (prepared.length) this.preview.tabs.update(tabs => [...tabs, ...prepared]);
+      prepared.length = 0;
+      moves.forEach(move => move());
+      if (tools.length !== this.openedWorkspaceTools().length) this.setOpenWorkspaceTools(tools);
+      const tab = this.tabByKey().get(layout.focus);
+      if (tab) this.activateWorkbenchTab(tab);
+      const source = this.dockSource();
+      this.dock.layout.set(reconcile({ ...source, selected: layout.focus }, layout));
+      this.dock.zoom.set(!!scene.zoom);
+      this.projectPanel.set(null);
+      this.requestTerminalRefit();
+      if (tab?.view === 'terminal') this.focusSelectedTerminal();
+      this.showToast(this.i18n.t('project.restored', { count: keys.size, skipped: scene.tabs.length - keys.size }),
+        keys.size === scene.tabs.length ? 'success' : 'attention');
+    } finally {
+      prepared.forEach(tab => tab.dispose());
+    }
+  };
+
   protected openHandoffCenter(): void {
     const records = this.activeHandoffRecords();
     if (!records.some((record) => record.id === this.handoffPreview()?.id)) {
@@ -4550,6 +4734,16 @@ export class App {
     }
     if (this.tabMenuOpen() && !this.recentsHoverOnly) return;
 
+    if (shortcut.action === 'openWorkCenter') {
+      if (!this.workCenterEnabled || this.terminalFocusMode()) return;
+      event.preventDefault();
+      if (event.repeat) return;
+      this.closeTabRecents(false);
+      this.showNoticeList.set(false);
+      this.globalNoticeOpen.set(!this.globalNoticeOpen());
+      return;
+    }
+
     if (shortcut.action === 'openSessionCenter' || shortcut.action === 'openPromptLibrary') {
       if (this.promptLibraryOpen() || (shortcut.action === 'openPromptLibrary' && !this.state.activeWorkspace())) return;
       event.preventDefault();
@@ -4684,7 +4878,7 @@ export class App {
       this.creatingWorkspace.set(false);
     }
     if (!workspace) return;
-    this.todos.ensureWorkspace(workspace);
+    if (!this.sourceError()) this.todos.ensureWorkspace(workspace);
     this.mountWorkspace(workspace.id);
     this.createWorkspaceOpen.set(false);
     this.showToast(this.i18n.t('workspace.created', { name: workspace.name }));
@@ -4732,6 +4926,7 @@ export class App {
         this.openedWorkspaceTools().filter((tab) => tab.workspaceId !== workspace.id),
       );
       this.todos.deleteWorkspace(workspace.id);
+      this.projectRecords.forgetPreview(workspace);
       this.mountWorkspace(this.state.activeWorkspace()?.id);
       this.dock.forget(workspace.id);
       this.terminalFillsLayout.set(false);
@@ -4774,6 +4969,14 @@ export class App {
       return;
     }
 
+    // The workspace merge removes its source from storage. Check both boards
+    // before that first write, while a failed read is still recoverable.
+    const unavailable = this.todos.unavailableBoards();
+    if (this.sourceError() || !this.workspacesLoaded() ||
+        unavailable.has(sourceWorkspace.id) || unavailable.has(targetWorkspaceId)) {
+      this.showToast(this.i18n.t('workCenter.unavailable'), 'attention');
+      return;
+    }
     this.mergingWorkspace.set(true);
     try {
       const mergedWorkspace = await this.state.mergeWorkspaces(
@@ -4788,6 +4991,7 @@ export class App {
         this.openedWorkspaceTools().filter((tab) => tab.workspaceId !== sourceWorkspace.id),
       );
       this.todos.mergeWorkspaces(sourceWorkspace.id, mergedWorkspace);
+      this.projectRecords.forgetPreview(sourceWorkspace);
 
       this.mountedWorkspaceIds.update((workspaceIds) =>
         workspaceIds.filter((workspaceId) => workspaceId !== sourceWorkspace.id),
@@ -4822,10 +5026,16 @@ export class App {
     this.mountWorkspace(workspaceId);
     this.state.selectWorkspace(workspaceId);
     const workspace = this.state.activeWorkspace();
-    if (workspace) this.todos.ensureWorkspace(workspace);
+    if (workspace && this.workspacesLoaded() && !this.sourceError() && !this.remoteConnection.readOnly() &&
+        !this.todos.unavailableBoards().has(workspace.id)) {
+      this.todos.ensureWorkspace(workspace);
+    }
   }
 
-  protected selectSidebarTerminal(target: { workspaceId: string; terminalId: string }): void {
+  protected selectSidebarTerminal(
+    target: { workspaceId: string; terminalId: string },
+    fromNotice = false,
+  ): void {
     const { workspaceId, terminalId } = target;
     const alreadyActive =
       this.state.activeWorkspace()?.id === workspaceId && this.activeTerminalId() === terminalId;
@@ -4833,32 +5043,112 @@ export class App {
     this.selectTerminal(terminalId);
     if (this.phoneLayout()) this.closeOverlayPanels();
 
-    // A newly active panel focuses itself. A second click on the same panel has no state change.
-    if (alreadyActive) {
-      afterNextRender(
-        () => {
-          if (this.workspaceView() === 'terminal' && this.activeTerminalId() === terminalId) {
-            this.workbenches().find((bench) => bench.workspaceId() === workspaceId)?.focusActiveTerminal();
-          }
-        },
-        { injector: this.injector },
-      );
+    // A disappearing popover otherwise leaves keyboard input on the document
+    // until the panel's next animation frame. Focus after the correct pane renders.
+    if (alreadyActive || (fromNotice && document.hasFocus())) this.focusSelectedTerminal();
+  }
+
+  private rememberWorkOrigin(): void {
+    const source = this.activeWorkbenchTab();
+    const workspace = this.state.activeWorkspace();
+    if (!source || !workspace) return;
+    const key = this.tabKey(source);
+    const label = this.dockTabs().find(tab => tab.key === key)?.label;
+    this.workOrigin.set({
+      workspaceId: workspace.id, key, zoom: this.dock.zoom(),
+      name: label ? workspace.name + ' · ' + label : workspace.name,
+      terminal: source.view === 'terminal' ? {
+        id: source.id, revision: source.terminal.runtimeRevision ?? 0,
+        sessionId: source.terminal.nativeSessionId,
+      } : undefined,
+    });
+  }
+
+  protected returnFromWorkCenter(): void {
+    const source = this.workOrigin();
+    if (!source || !this.workCenterEnabled) return;
+    this.workOrigin.set(null);
+    this.globalNoticeOpen.set(false);
+    const workspace = this.state.workspaces().find(w => w.id === source.workspaceId);
+    const terminal = workspace?.terminals.find(t => t.id === source.terminal?.id);
+    if (!workspace || (source.terminal && (!terminal ||
+        (terminal.runtimeRevision ?? 0) !== source.terminal.revision ||
+        (source.terminal.sessionId && source.terminal.sessionId !== terminal.nativeSessionId)))) {
+      this.workItemChanged();
+      return;
     }
+    if (this.workspaceTabScope() !== workspace.id) this.selectWorkspace(workspace.id);
+    const tab = this.tabByKey().get(source.key);
+    if (!tab) {
+      this.workItemChanged();
+      return;
+    }
+    if (tab.view === 'terminal') this.selectSidebarTerminal({ workspaceId: workspace.id, terminalId: tab.id }, true);
+    else this.activateWorkbenchTab(tab);
+    this.dock.focus(source.key);
+    this.dock.zoom.set(source.zoom);
+  }
+
+  protected openWorkItem(item: WorkItem): void {
+    if (!this.workCenterEnabled) return;
+    const current = this.workCenter.resolve(item);
+    if (!current) {
+      this.workItemChanged();
+      return;
+    }
+    const { workspaceId, destination } = current;
+    const targetKey = destination.kind === 'task'
+      ? this.workbenchTabId('tasks', 'tasks')
+      : this.workbenchTabId('terminal', destination.id);
+    if (workspaceId !== this.workspaceTabScope() || targetKey !== this.dock.layout().focus) {
+      this.rememberWorkOrigin();
+    }
+    this.globalNoticeOpen.set(false);
+    if (destination.kind === 'terminal') {
+      this.selectSidebarTerminal({ workspaceId, terminalId: destination.id }, true);
+    } else {
+      if (workspaceId !== this.workspaceTabScope()) this.selectWorkspace(workspaceId);
+      this.openWorkspaceTool('tasks');
+      this.dock.focus(targetKey);
+      this.workDetailRequest.set(current);
+    }
+  }
+
+  protected workItemChanged(): void {
+    this.showToast(this.i18n.t('workCenter.stale'), 'attention');
+  }
+
+  private liveTerminalNotice(terminalId: string, noticeId?: string | null): GlobalTerminalNotice | undefined {
+    return this.globalTerminalNotices().find(item => item.terminalId === terminalId &&
+      (!noticeId || noticeId === 'terminal:' + globalNoticeKey(item)));
+  }
+
+  private openNotifiedTerminal(terminalId: string, workspaceId?: string | null, noticeId?: string | null): void {
+    const workspace = this.state.workspaces().find(item =>
+      (!workspaceId || workspaceId === item.id) && item.terminals.some(t => t.id === terminalId));
+    if (!workspace || (noticeId?.startsWith('terminal:') && !this.liveTerminalNotice(terminalId, noticeId))) {
+      this.workItemChanged();
+      return;
+    }
+    this.globalNoticeOpen.set(false);
+    if (this.workCenterEnabled) {
+      const item = this.workCenter.overview().items.find(row => row.workspaceId === workspace.id &&
+        row.destination.kind === 'terminal' && row.destination.id === terminalId);
+      if (item) {
+        this.openWorkItem(item);
+        return;
+      }
+    }
+    this.selectSidebarTerminal({ workspaceId: workspace.id, terminalId }, true);
   }
 
   protected openGlobalTerminalNotice(notice: GlobalTerminalNotice): void {
-    this.selectWorkspace(notice.workspaceId);
-    window.requestAnimationFrame(() => this.selectTerminal(notice.terminalId));
+    this.openNotifiedTerminal(notice.terminalId, notice.workspaceId, 'terminal:' + globalNoticeKey(notice));
   }
 
-  protected openAttentionBanner(): void {
-    const banner = this.attentionBanner();
-    if (!banner) {
-      return;
-    }
-
-    this.dismissNoticeKeys([globalNoticeKey(banner.target)]);
-    this.openGlobalTerminalNotice(banner.target);
+  protected openAttentionBanner(target: GlobalTerminalNotice): void {
+    this.dismissNoticeKeys([globalNoticeKey(target)]);
+    this.openGlobalTerminalNotice(target);
   }
 
   /**
@@ -4869,6 +5159,7 @@ export class App {
    * the terminal itself.
    */
   protected clearTerminalNotice(notice: GlobalTerminalNotice): void {
+    if (!this.liveTerminalNotice(notice.terminalId, 'terminal:' + globalNoticeKey(notice))) return;
     // A terminal whose process exited has no prompt to sit at; calling it idle would offer it to
     // the task board as a terminal that can take work.
     this.state.updateTerminalStatus(
@@ -6935,6 +7226,33 @@ export class App {
     this.paneState.set('ready');
   }
 
+  /** A task-store outage must not block PTY restoration. Retrying the board
+   * never launches the terminals or installs the app's listeners again. */
+  private async loadTaskBoards(): Promise<void> {
+    try {
+      await this.todos.initialize(this.state.workspaces());
+      this.todos.reconcileTerminals(this.state.workspaces());
+      this.sourceError.set(null);
+    } catch (error) {
+      if (!this.workCenterEnabled) throw error;
+      this.sourceError.set('tasks');
+    }
+  }
+
+  protected async retryWorkCenter(): Promise<void> {
+    if (!this.workCenterEnabled || this.workRetrying()) return;
+    this.workRetrying.set(true);
+    try {
+      if (this.sourceError() === 'workspaces') await this.startWorkbench();
+      else if (this.sourceError() === 'tasks') await this.loadTaskBoards();
+      else await this.todos.retryWorkCenterSources(this.state.workspaces);
+    } catch {
+      this.showToast(this.i18n.t('workCenter.unavailable'), 'attention');
+    } finally {
+      this.workRetrying.set(false);
+    }
+  }
+
   private async initialize(): Promise<void> {
     // Remote views render the desktop's terminal grid, which their own window may be too narrow
     // for, so styling needs to know which kind of client this is.
@@ -6962,7 +7280,18 @@ export class App {
       return;
     }
     if (hasBackend()) this.modelCatalog.initialize();
-    await this.state.initialize();
+    await this.startWorkbench();
+  }
+
+  private async startWorkbench(): Promise<void> {
+    try {
+      await this.state.initialize();
+    } catch (error) {
+      if (!this.workCenterEnabled) throw error;
+      this.sourceError.set('workspaces');
+      return;
+    }
+    this.sourceError.set(null);
     const restored = this.state.workspaces().flatMap(w => w.terminals).filter(t =>
       t.status === 'STARTING' && !t.commonActionId && !this.state.isAdoptedTerminal(t.id),
     );
@@ -6970,9 +7299,8 @@ export class App {
       this.workspacesLoaded.set(true);
       return;
     }
-    await this.todos.initialize(this.state.workspaces());
+    await this.loadTaskBoards();
     this.workspacesLoaded.set(true);
-    this.todos.reconcileTerminals(this.state.workspaces());
     await Promise.all([
       this.agents.initialize(),
       this.promptAssets.initialize(),

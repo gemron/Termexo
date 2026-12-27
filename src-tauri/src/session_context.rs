@@ -23,6 +23,9 @@ use crate::database::WorkspaceDatabase;
 use crate::pty::PtyManager;
 use crate::storage::DataDirectories;
 
+#[cfg(feature = "desktop")]
+pub mod project_search;
+
 /// Maximum UTF-8 bytes written for the conversation transcript section of a handoff document.
 const MAX_TRANSCRIPT_BYTES: usize = 64 * 1024;
 /// Maximum UTF-8 bytes kept from a single message before trimming its middle.
@@ -759,8 +762,12 @@ fn parse_kimi_turns(path: &Path) -> Vec<ConversationTurn> {
     let Ok(file) = File::open(path) else {
         return Vec::new();
     };
+    read_kimi_turns(BufReader::new(file))
+}
+
+fn read_kimi_turns(reader: impl BufRead) -> Vec<ConversationTurn> {
     let mut turns = Vec::new();
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
+    for line in reader.lines().map_while(Result::ok) {
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -877,10 +884,14 @@ fn parse_claude_turns(path: &Path) -> Vec<ConversationTurn> {
     let Ok(file) = File::open(path) else {
         return Vec::new();
     };
+    read_claude_turns(BufReader::new(file))
+}
+
+fn read_claude_turns(reader: impl BufRead) -> Vec<ConversationTurn> {
     let mut turns: Vec<ConversationTurn> = Vec::new();
     let mut assistant_index_by_id: HashMap<String, usize> = HashMap::new();
 
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
+    for line in reader.lines().map_while(Result::ok) {
         let Ok(value) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
@@ -962,10 +973,14 @@ fn parse_codex_turns(path: &Path) -> Vec<ConversationTurn> {
     let Ok(file) = File::open(path) else {
         return Vec::new();
     };
+    read_codex_turns(BufReader::new(file))
+}
+
+fn read_codex_turns(reader: impl BufRead) -> Vec<ConversationTurn> {
     let mut turns = Vec::new();
     let mut fallback_turns = Vec::new();
 
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
+    for line in reader.lines().map_while(Result::ok) {
         let Ok(value) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
@@ -1089,8 +1104,12 @@ fn parse_antigravity_turns(path: &Path) -> Vec<ConversationTurn> {
     let Ok(file) = File::open(path) else {
         return Vec::new();
     };
+    read_antigravity_turns(BufReader::new(file))
+}
+
+fn read_antigravity_turns(reader: impl BufRead) -> Vec<ConversationTurn> {
     let mut turns = Vec::new();
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
+    for line in reader.lines().map_while(Result::ok) {
         let Ok(value) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
@@ -1250,8 +1269,12 @@ fn parse_pi_turns(path: &Path) -> Vec<ConversationTurn> {
     let Ok(file) = File::open(path) else {
         return Vec::new();
     };
+    read_pi_turns(BufReader::new(file))
+}
+
+fn read_pi_turns(reader: impl BufRead) -> Vec<ConversationTurn> {
     let mut turns = Vec::new();
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
+    for line in reader.lines().map_while(Result::ok) {
         let Ok(value) = serde_json::from_str::<Value>(&line) else {
             continue;
         };
@@ -1272,8 +1295,12 @@ fn parse_grok_turns(path: &Path) -> Vec<ConversationTurn> {
     let Ok(file) = File::open(path) else {
         return Vec::new();
     };
+    read_grok_turns(BufReader::new(file))
+}
+
+fn read_grok_turns(reader: impl BufRead) -> Vec<ConversationTurn> {
     let mut turns: Vec<ConversationTurn> = Vec::new();
-    for line in BufReader::new(file).lines().map_while(Result::ok) {
+    for line in reader.lines().map_while(Result::ok) {
         let Ok(value) = serde_json::from_str::<Value>(&line) else {
             continue;
         };

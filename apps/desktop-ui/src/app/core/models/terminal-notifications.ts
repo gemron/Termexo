@@ -15,6 +15,9 @@ export interface GlobalTerminalNotice {
   terminalId: string;
   terminalName: string;
   status: GlobalTerminalNoticeStatus;
+  /** Optional for older clients and static snapshots. Scoped to this app window. */
+  occurrence?: number;
+  runtimeRevision?: number;
 }
 
 export type DesktopAttentionLevel = 'critical' | 'informational';
@@ -87,7 +90,9 @@ const isGlobalNoticeStatus = (status: TerminalStatus): status is GlobalTerminalN
 
 /** Identifies one notice occurrence; a terminal re-entering the same state produces a new one. */
 export function globalNoticeKey(notice: GlobalTerminalNotice): string {
-  return `${notice.terminalId}:${notice.status}`;
+  const base = `${notice.terminalId}:${notice.status}`;
+  const run = notice.runtimeRevision ? `${base}:r${notice.runtimeRevision}` : base;
+  return notice.occurrence === undefined ? run : `${run}:${notice.occurrence}`;
 }
 
 /**
@@ -136,6 +141,7 @@ export function collectGlobalTerminalNotices(
                 workspaceName: workspace.name,
                 terminalId: terminal.id,
                 terminalName: terminal.name,
+                runtimeRevision: terminal.runtimeRevision,
                 status: terminal.status,
               },
             ]

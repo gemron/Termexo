@@ -1,5 +1,7 @@
 # Termexo 产品功能、软件架构与开发计划
 
+> 近期方向见 [Termexo 产品方向与六个月计划](./docs/product-roadmap.md)，包含桌面端、Server 与 Fleet 的分工，以及全局 AI 工作中心的首月计划和验收清单。[后续阶段验证记录](./docs/roadmap-validation.md)介绍项目记忆、主机队列、多机验收、Issue 交付和模板复用。本文保留早期架构设计与版本规划，已发布功能以[更新记录](./CHANGELOG.cn.md)为准。
+
 ## 一、产品定位
 
 Termexo 是一个面向开发者和企业研发团队的本地优先 AI 开发工作空间与控制平面。

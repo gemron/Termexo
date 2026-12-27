@@ -122,8 +122,12 @@ describe('terminalPasteShortcut', () => {
 });
 
 describe('workbenchShortcut', () => {
-  it('keeps the agent shortcuts Ctrl+P and Ctrl+H separate from the two libraries', () => {
-    for (const [key, action] of [['P', 'openPromptLibrary'], ['h', 'openSessionCenter']]) {
+  it('keeps the agent shortcuts Ctrl+P, Ctrl+H, and Ctrl+K separate from workbench shortcuts', () => {
+    for (const [key, action] of [
+      ['P', 'openPromptLibrary'],
+      ['h', 'openSessionCenter'],
+      ['k', 'openWorkCenter'],
+    ]) {
       expect(workbenchShortcut(keyEvent({ key, ctrlKey: true, shiftKey: true }))).toEqual({ action });
       expect(workbenchShortcut(keyEvent({ key, ctrlKey: true, shiftKey: false }))).toBeNull();
       expect(workbenchShortcut(keyEvent({ key, ctrlKey: true, altKey: true }))).toBeNull();

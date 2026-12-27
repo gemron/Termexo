@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { I18nService } from '../core/i18n/i18n.service';
 import type { TodoTask, TodoTaskDraft } from '../core/models/todo.models';
+import { taskItem } from '../core/models/work-center';
 import type { TerminalSession, Workspace } from '../core/models/workspace.models';
 import { TodoService } from '../core/services/todo.service';
 import { TodoBoardComponent } from './todo-board';
@@ -103,6 +104,104 @@ describe('TodoBoardComponent verification', () => {
     todos = TestBed.inject(TodoService);
     todos.initialize([WORKSPACE]);
     projectId = todos.projectsFor(WORKSPACE.id)[0].id;
+  });
+
+  it('shows the actual execution failure in the drawer without retrying or verifying', async () => {
+    const task = todos.createTask(WORKSPACE.id, draft(projectId, 'Interrupted build'))!;
+    todos.beginExecution(task.id, { terminalId: TERMINAL.id });
+    todos.markPromptDelivered(task.id, TERMINAL.id);
+    todos.reconcileTerminals([WORKSPACE]);
+    await render([]);
+    const executions: string[] = [];
+    fixture.componentInstance.executionRequested.subscribe(id => executions.push(id));
+    fixture.componentRef.setInput('detailRequest', taskItem(WORKSPACE, todos.task(task.id)!));
+    fixture.detectChanges();
+    const i18n = TestBed.inject(I18nService);
+    expect(root.querySelector('.task-detail-stage [data-status="failed"]')?.textContent)
+      .toContain(i18n.t('taskBoard.execution.failed'));
+    expect(root.querySelector('.task-detail .task-error')?.textContent)
+      .toContain(i18n.t('taskFlow.error.terminalMissing'));
+    expect(root.querySelector('[data-testid="task-detail-verify"]')).toBeNull();
+    expect(executions).toEqual([]);
+    expect(todos.task(task.id)?.stage).toBe('executing');
+  });
+
+  it('opens only the requested run for inspection and leaves verification to the user', async () => {
+    completedTask('Different run');
+    const requested = completedTask('Inspect this run', TERMINAL.id);
+    await render([TERMINAL]);
+    const handled: boolean[] = [];
+    fixture.componentInstance.detailHandled.subscribe(value => handled.push(value));
+    fixture.componentRef.setInput('detailRequest', taskItem(WORKSPACE, requested));
+    fixture.detectChanges();
+    fixture.componentRef.setInput('detailRequest', null);
+    fixture.detectChanges();
+    expect(handled).toEqual([true]);
+    expect(root.querySelector('.task-detail h2')?.textContent).toContain(requested.title);
+    expect(todos.task(requested.id)?.stage).toBe('completed');
+    expect(todos.task(requested.id)?.validations).toHaveLength(0);
+
+    click('[data-testid="task-detail-verify"]');
+    expect(todos.task(requested.id)?.stage).toBe('verified');
+    expect(todos.task(requested.id)?.validations).toHaveLength(1);
+    expect(closedTerminalIds).toEqual([]);
+    expect(root.querySelector('.task-detail')).toBeNull();
+  });
+
+  it('returns keyboard focus to the same card when its detail is replaced by another dialog', async () => {
+    completedTask('Another task');
+    const requested = completedTask('Check the keyboard');
+    await render([]);
+    const card = root.querySelector<HTMLButtonElement>(
+      `.task-card[data-task-id="${requested.id}"] h3 button`,
+    )!;
+    for (const [action, dialog] of [
+      ['task-detail-edit', '.task-dialog'],
+      ['task-detail-reject', '.validation-dialog'],
+    ]) {
+      card.focus();
+      card.click();
+      fixture.detectChanges();
+      const selector = `[data-testid="${action}"]`;
+      root.querySelector<HTMLButtonElement>(selector)!.focus();
+      click(selector);
+      await fixture.whenStable();
+      const close = `${dialog} > header button`;
+      root.querySelector<HTMLButtonElement>(close)!.focus();
+      click(close);
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(card);
+    }
+    expect(todos.task(requested.id)?.stage).toBe('completed');
+  });
+
+  it('requires explicit feedback before sending a rejected task back to the agent', async () => {
+    const requested = completedTask('Review again', TERMINAL.id);
+    await render([TERMINAL]);
+    fixture.componentRef.setInput('detailRequest', taskItem(WORKSPACE, requested));
+    fixture.detectChanges();
+    fixture.componentRef.setInput('detailRequest', null);
+    fixture.detectChanges();
+    click('[data-testid="task-detail-reject"]');
+    expect(root.querySelector('.validation-dialog')).toBeTruthy();
+    expect(root.querySelector('.validation-dialog button[disabled]')).toBeTruthy();
+    expect(todos.task(requested.id)?.stage).toBe('completed');
+    expect(todos.task(requested.id)?.validations).toHaveLength(0);
+    expect(closedTerminalIds).toEqual([]);
+  });
+
+  it('declines a stale request if the task changed before the lazy board mounted', async () => {
+    const requested = completedTask('Already handled');
+    const old = taskItem(WORKSPACE, requested);
+    todos.verifyTask(requested.id);
+    await render([]);
+    const handled: boolean[] = [];
+    fixture.componentInstance.detailHandled.subscribe(value => handled.push(value));
+    fixture.componentRef.setInput('detailRequest', old);
+    fixture.detectChanges();
+    expect(handled).toEqual([false]);
+    expect(root.querySelector('.task-detail')).toBeNull();
+    expect(todos.task(requested.id)?.validations).toHaveLength(1);
   });
 
   it('creates a Grok task without a Termexo model profile', async () => {

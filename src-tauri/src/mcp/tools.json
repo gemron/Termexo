@@ -1059,5 +1059,183 @@
       "idempotentHint": true,
       "openWorldHint": true
     }
+  },
+  {
+    "name": "verification_catalog",
+    "group": "terminal",
+    "description": "List saved check IDs, names, workspace path, platform and Git state. Does not run a saved action.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "workspaceId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "verification_plan",
+    "group": "terminal",
+    "description": "Preview a saved, non-interactive action, including shell, command, directory and revision. Environment values are not returned. Review the plan before starting.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "actionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "workspaceId",
+        "actionId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "verification_start",
+    "group": "terminal",
+    "description": "Queue exactly the reviewed plan on this host. Use a new request ID per authorized run. Retry a lost response with identical arguments or use verification_read. Closing the client does not stop the job.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "actionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "stamp": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64
+        },
+        "id": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 96
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7200
+        }
+      },
+      "required": [
+        "workspaceId",
+        "actionId",
+        "stamp",
+        "id",
+        "timeoutSeconds"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "verification_read",
+    "group": "terminal",
+    "description": "Read a check by workspace and request ID. Optionally request the output tail for inspection. Compare the recorded revision with the latest verification_catalog.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "id": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 96
+        },
+        "includeLog": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "verification_manage",
+    "group": "terminal",
+    "description": "Cancel a specific queued or running check or acknowledge a finished problem. Does not replay it.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "id": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 96
+        },
+        "operation": {
+          "type": "string",
+          "enum": [
+            "cancel",
+            "acknowledge"
+          ]
+        }
+      },
+      "required": [
+        "workspaceId",
+        "id",
+        "operation"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
   }
 ]
