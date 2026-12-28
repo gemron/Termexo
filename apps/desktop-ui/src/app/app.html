@@ -1131,7 +1131,7 @@
               "
               [visibleTerminalIds]="workspace.id === activeWorkspace.id ? visibleTerminalIds() : []"
               [paneInsets]="dock.terminalInsets()"
-              [autoFocusEnabled]="workspaceView() === 'terminal' && !renamingTerminalId() && !globalNoticeOpen()"
+              [autoFocusEnabled]="workspaceView() === 'terminal' && !renamingTerminalId() && !globalNoticeOpen() && !projectPanel()"
               [layoutExpanded]="workspace.id === activeWorkspace.id && showOnlyActiveTerminal()"
               [layoutRevision]="layoutRevision()"
               [terminalFontSize]="terminalFontSize()"

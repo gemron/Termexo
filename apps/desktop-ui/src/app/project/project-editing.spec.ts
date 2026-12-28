@@ -82,6 +82,25 @@ async function panel(page: 'notes' | 'scenes' | 'delivery' = 'notes') {
 }
 
 describe('project memory selection and preview', () => {
+  it('lets the browser edit the evidence query and searches only on a non-composing Enter', async () => {
+    const { fixture, tap, el, fill } = await panel();
+    await tap('project-sources');
+    const input = el('source-query');
+    input.focus();
+    const search = vi.spyOn(fixture.componentInstance as unknown as { search(): Promise<void> }, 'search');
+    const press = (key: string, options: KeyboardEventInit = {}) =>
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
+    for (const key of ['a', ' ', 'Backspace', 'ArrowLeft', 'Delete']) expect(press(key), key).toBe(true);
+    expect(press('v', { ctrlKey: true })).toBe(true);
+    expect(press('Enter', { isComposing: true })).toBe(true);
+    expect(search).not.toHaveBeenCalled();
+    await fill('source-query', '会话 abc');
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('会话 abc');
+    press('Enter');
+    expect(search).toHaveBeenCalledOnce();
+  });
+
   async function withNotes(texts: string[]) {
     await TestBed.inject(ProjectRecordsService).save(
       scope,

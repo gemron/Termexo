@@ -258,6 +258,11 @@ describe('GitWorkbenchComponent states', () => {
     await showRepository({ ...OVERVIEW, changes: files, commits });
     root.querySelectorAll<HTMLButtonElement>('.status-filters button')[1].click();
     const filter = root.querySelector<HTMLInputElement>('.file-filter input')!;
+    for (const key of ['p', 'ArrowLeft', 'Backspace', 'Enter']) {
+      expect(filter.dispatchEvent(new KeyboardEvent('keydown', {
+        key, isComposing: key === 'Enter', cancelable: true, bubbles: true,
+      })), key).toBe(true);
+    }
     filter.value = 'previous';
     filter.dispatchEvent(new Event('input'));
     fixture.detectChanges();

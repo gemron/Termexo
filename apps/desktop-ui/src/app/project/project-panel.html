@@ -382,7 +382,7 @@
           [placeholder]="'project.search' | t"
           [ngModel]="query()"
           (ngModelChange)="query.set($event); invalidate()"
-          (keydown)="$event.key === 'Enter' && !$event.isComposing && search()"
+          (keydown)="$event.key === 'Enter' && !$event.isComposing ? search() : null"
         />
         @if (!handoffId()) {
           <button
