@@ -2,6 +2,14 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.0-beta.4
+
+- **Switch approvals from the terminal toolbar.** All eight agents support Full auto, Smart auto and Manual approval. New sessions default to Full auto. Existing sessions retain their choices. Change the default in Settings → Approval policy. Full auto skips tool confirmations and disables the Codex sandbox. Use it only in trusted environments.
+- **Adjusted Claude Code Smart auto for third-party endpoints such as GLM.** It now uses `acceptEdits` for file edits and some file operations. Commands such as SQL queries may still require approval. See [#65](https://github.com/gemron/Termexo/issues/65#issuecomment-8149696744).
+- **Edit local text files in the preview pane.** Save with `Ctrl+S`. Termexo keeps your draft if the file changes on disk and warns before closing unsaved files or quitting.
+- **Improved terminal input, pasted images and handoffs.** Use `Shift+Enter` for a new line in agent terminals. Confirming an IME candidate no longer submits the prompt. Preview grouped images as thumbnails and track the stage and elapsed time during a handoff.
+- **Fixed MCP detection after Grok reformats its settings.** Termexo can reuse its existing proxy configuration. Project links now appear next to the version under Settings → App updates.
+
 ## V0.31.0-beta.3
 
 - **Preview pasted images in the terminal.** Hover over a recognized marker such as `[Image #1]` for a quick look, or click to open the viewer. The image button at the bottom of the terminal also works when an agent shows no marker.
