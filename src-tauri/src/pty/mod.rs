@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 
 use crate::runtime::AppHandle;
+use avt::parser::{EdScope, Function, Parser};
+use avt::terminal::{BufferType, Terminal};
 use portable_pty::{native_pty_system, Child, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -397,7 +399,8 @@ fn line_sequence(line: &avt::Line, cols: u16) -> String {
 /// re-laid out at the new grid the way the terminal in front of the user is, rather than being
 /// thrown away for having been drawn at the old one.
 struct OutputHistory {
-    screen: avt::Vt,
+    parser: Parser,
+    screen: Terminal,
     /// Tracked separately because the screen model does not describe how input is reported.
     modes: InputModes,
     /// Rejoins a character split across two reads, because the screen is fed text, not bytes.
@@ -413,6 +416,7 @@ impl OutputHistory {
     fn new(cols: u16, rows: u16) -> Self {
         let (rows, cols) = (rows.max(1), cols.max(1));
         Self {
+            parser: Parser::new(),
             screen: Self::build_screen(rows, cols),
             modes: InputModes::default(),
             text: Utf8Reassembler::default(),
@@ -423,11 +427,47 @@ impl OutputHistory {
         }
     }
 
-    fn build_screen(rows: u16, cols: u16) -> avt::Vt {
-        avt::Vt::builder()
-            .size(usize::from(cols), usize::from(rows))
-            .scrollback_limit(MAX_SCROLLBACK_ROWS)
-            .build()
+    fn build_screen(rows: u16, cols: u16) -> Terminal {
+        Terminal::new(
+            (usize::from(cols), usize::from(rows)),
+            Some(MAX_SCROLLBACK_ROWS),
+        )
+    }
+
+    fn draw(&mut self, text: &str) {
+        // avt 0.18 parses ED 3 but ignores it in Terminal::execute. Use its streaming
+        // parser so a clear can straddle reads or precede new scrollback in this read.
+        for ch in text.chars() {
+            let Some(op) = self.parser.feed(ch) else {
+                continue;
+            };
+            if matches!(op, Function::Ed(EdScope::SavedLines)) {
+                self.erase_saved_lines();
+            } else {
+                self.screen.execute(op);
+            }
+        }
+        // Mirror Vt::feed_str's scrollback limit. We do not consume the evicted rows.
+        drop(self.screen.gc());
+    }
+
+    fn erase_saved_lines(&mut self) {
+        // The alternate buffer has no scrollback. Its clear must leave the shell intact.
+        if self.screen.active_buffer_type() != BufferType::Primary {
+            return;
+        }
+        // A reconnect must not receive a suffix containing output from before the clear.
+        self.resume = None;
+        if self.screen.lines().nth(usize::from(self.rows)).is_none() {
+            return;
+        }
+        // avt exposes no in-place erase. Its state dump includes the visible grid,
+        // wrap flags, cursor, pen and modes, but deliberately omits scrolled-off rows.
+        let mut fresh = Self::build_screen(self.rows, self.cols);
+        for op in self.screen.dump() {
+            fresh.execute(op);
+        }
+        self.screen = fresh;
     }
 
     /// Runs an operation against the parsed screen, rebuilding the screen if the parser panics.
@@ -441,9 +481,8 @@ impl OutputHistory {
     ///
     /// Discarding one terminal's scrollback is the cheaper failure by a wide margin, so the screen
     /// is started again at the same grid and the terminal carries on.
-    fn guard<T>(&mut self, during: &str, operation: impl FnOnce(&mut avt::Vt) -> T) -> Option<T> {
-        let screen = &mut self.screen;
-        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| operation(screen))) {
+    fn guard<T>(&mut self, during: &str, operation: impl FnOnce(&mut Self) -> T) -> Option<T> {
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| operation(self))) {
             Ok(value) => Some(value),
             Err(_) => {
                 tracing::warn!(
@@ -452,6 +491,7 @@ impl OutputHistory {
                     cols = self.cols,
                     "terminal screen parser panicked; its scrollback was discarded"
                 );
+                self.parser = Parser::new();
                 self.screen = Self::build_screen(self.rows, self.cols);
                 self.resume = None;
                 None
@@ -474,15 +514,13 @@ impl OutputHistory {
         let complete = self.text.accept(chunk);
         let text = String::from_utf8_lossy(&complete).into_owned();
         if self
-            .guard("drawing output", |screen| {
-                screen.feed_str(&text);
-            })
+            .guard("drawing output", |history| history.draw(&text))
             .is_none()
         {
             // The rebuilt screen has never seen this chunk, and it is the newest thing the
             // terminal drew, so it is worth starting the fresh screen from.
-            self.guard("redrawing output after a reset", |screen| {
-                screen.feed_str(&text);
+            self.guard("redrawing output after a reset", |history| {
+                history.draw(&text)
             });
         }
         if alternate != self.modes.alternate_screen {
@@ -502,8 +540,9 @@ impl OutputHistory {
         self.rows = rows.max(1);
         self.cols = cols.max(1);
         let (rows, cols) = (self.rows, self.cols);
-        self.guard("resizing the screen", |screen| {
-            screen.resize(usize::from(cols), usize::from(rows));
+        self.guard("resizing the screen", |history| {
+            history.screen.resize(usize::from(cols), usize::from(rows));
+            drop(history.screen.gc());
         });
     }
 
@@ -533,9 +572,9 @@ impl OutputHistory {
             // Don't expose the primary buffer while a full-screen program owns the terminal.
             if !alternate {
                 result.data = self
-                    .guard("reading terminal history", |screen| {
+                    .guard("reading terminal history", |history| {
                         let mut text = String::new();
-                        for line in screen.lines() {
+                        for line in history.screen.lines() {
                             text.push_str(line.text().trim_end());
                             text.push('\n');
                         }
@@ -574,7 +613,8 @@ impl OutputHistory {
         let modes = self.modes.formatted();
         // Reading the screen walks it the same way drawing does, so it is guarded the same way:
         // a redraw that cannot be produced costs this client its history, not the terminal.
-        if let Some((data, history_rows)) = self.guard("reading the screen", |screen| {
+        if let Some((data, history_rows)) = self.guard("reading the screen", |history| {
+            let screen = &history.screen;
             let history_rows = if alternate {
                 0
             } else {
@@ -604,7 +644,7 @@ impl OutputHistory {
     /// leaves trailing blank rows out, which only reproduces a screen when nothing precedes it —
     /// and replayed history always does.
     fn encode(
-        screen: &avt::Vt,
+        screen: &Terminal,
         modes: &str,
         alternate: bool,
         scrolled_off: usize,
@@ -2173,23 +2213,22 @@ mod tests {
 
     /// Feeds a snapshot to a terminal that has seen nothing, the way a reloading client does.
     fn replay_into(snapshot: &str, cols: u16, rows: u16) -> avt::Vt {
-        let mut client = OutputHistory::build_screen(rows, cols);
+        let mut client = avt::Vt::builder()
+            .size(usize::from(cols), usize::from(rows))
+            .scrollback_limit(MAX_SCROLLBACK_ROWS)
+            .build();
         client.feed_str(snapshot);
         client
     }
 
     /// The grid a terminal is showing right now, which is what a redraw has to reproduce exactly.
-    fn visible_grid(screen: &avt::Vt) -> Vec<String> {
-        screen
-            .view()
-            .map(|line| line.text().trim_end().to_owned())
-            .collect()
+    fn visible_grid<'a>(view: impl Iterator<Item = &'a avt::Line>) -> Vec<String> {
+        view.map(|line| line.text().trim_end().to_owned()).collect()
     }
 
     /// What a terminal is showing, with the trailing blank lines a comparison does not care about.
-    fn shown(screen: &avt::Vt) -> Vec<String> {
-        let mut lines: Vec<String> = screen
-            .text()
+    fn shown(text: Vec<String>) -> Vec<String> {
+        let mut lines: Vec<String> = text
             .into_iter()
             .map(|line| line.trim_end().to_owned())
             .collect();
@@ -2226,7 +2265,10 @@ mod tests {
         );
         assert!(!screen.data.contains("one"));
         let client = replay_into(&screen.data, 20, 3);
-        assert_eq!(visible_grid(&client), visible_grid(&history.screen));
+        assert_eq!(
+            visible_grid(client.view()),
+            visible_grid(history.screen.view())
+        );
         assert_eq!(client.cursor(), history.screen.cursor());
         let text = history.read(3, Some(ScrollbackRequest::History));
         assert!(text.grid.is_none());
@@ -2298,8 +2340,8 @@ mod tests {
         );
         assert_eq!(first.history_rows, Some(600));
         assert_eq!(
-            visible_grid(&replay_into(&first.data, 160, 40)),
-            visible_grid(&history.screen)
+            visible_grid(replay_into(&first.data, 160, 40).view()),
+            visible_grid(history.screen.view())
         );
         let wire_bytes =
             |snapshot: &TerminalScrollback| serde_json::to_vec(snapshot).unwrap().len();
@@ -2341,7 +2383,10 @@ mod tests {
         assert_eq!(delta.sequence, 3);
         assert_eq!(delta.stream, base.stream);
         let client = replay_into(&(base.data.clone() + &delta.data), 20, 3);
-        assert_eq!(visible_grid(&client), visible_grid(&history.screen));
+        assert_eq!(
+            visible_grid(client.view()),
+            visible_grid(history.screen.view())
+        );
         history.resize(32, 4);
         let resized = history.read(1, resume_from(&base));
         assert!(!resized.delta);
@@ -2378,7 +2423,10 @@ mod tests {
         let grid = resumed.grid.unwrap();
         assert_eq!((grid.cols, grid.rows), (120, 24));
         let client = replay_into(&resumed.data, grid.cols, grid.rows);
-        assert_eq!(visible_grid(&client), visible_grid(&history.screen));
+        assert_eq!(
+            visible_grid(client.view()),
+            visible_grid(history.screen.view())
+        );
         assert_eq!(client.cursor(), history.screen.cursor());
 
         // A resize may also be the only change since the viewer went to sleep.
@@ -2463,8 +2511,8 @@ mod tests {
             // does not. Every client wraps it the same way, so what they show still agrees — it is
             // only the backend's own copy that holds the longer line.
             assert_eq!(
-                visible_grid(&client),
-                visible_grid(&history.screen),
+                visible_grid(client.view()),
+                visible_grid(history.screen.view()),
                 "round {round} did not reproduce the screen"
             );
         }
@@ -2565,7 +2613,7 @@ mod tests {
         let snapshot = history.snapshot(1);
 
         let client = replay_into(&snapshot.data, 20, 4);
-        assert_eq!(shown(&client), shown(&history.screen));
+        assert_eq!(shown(client.text()), shown(history.screen.text()));
         assert_eq!(client.cursor(), history.screen.cursor());
     }
 
@@ -2578,8 +2626,10 @@ mod tests {
 
         let client = replay_into(&history.snapshot(1).data, 20, 4);
 
-        assert_eq!(shown(&client), shown(&history.screen));
-        assert!(shown(&client).iter().any(|line| line.contains("second li")));
+        assert_eq!(shown(client.text()), shown(history.screen.text()));
+        assert!(shown(client.text())
+            .iter()
+            .any(|line| line.contains("second li")));
     }
 
     #[test]
@@ -2597,6 +2647,134 @@ mod tests {
             .collect();
         assert_eq!(history_and_screen, ["one", "two", "three", "four", "five"]);
         assert_eq!(client.view().count(), 3);
+    }
+
+    #[test]
+    fn erase_saved_lines_keeps_cleared_output_out_of_split_and_remote_replays() {
+        let mut history = OutputHistory::new(100, 20);
+        history.push(&b"old\r\n".repeat(60));
+        let full = || {
+            Some(ScrollbackRequest::Screen {
+                include_scrollback: true,
+            })
+        };
+        let before = history.read(1, full());
+        assert_eq!(before.history_rows, Some(41));
+
+        // PowerShell clear via ConPTY, split between two PTY reads, then a short resumed prompt.
+        history.push(b"\x1b[1;1H\x1b[H\x1b[2J\x1b[3");
+        history.push(b"Jnew\r\nprompt");
+        assert_eq!(
+            history.read(1, Some(ScrollbackRequest::History)).data,
+            "new\nprompt"
+        );
+        let resumed = history.read(1, resume_from(&before));
+        assert!(!resumed.delta);
+        assert_eq!(resumed.history_rows, Some(0));
+        assert!(!resumed.data.contains("old"));
+
+        for (cols, rows) in [(48, 20), (48, 28), (100, 20)] {
+            history.resize(cols, rows);
+            let client = replay_into(&history.snapshot(1).data, cols, rows);
+            assert_eq!(client.lines().count(), usize::from(rows));
+            assert_eq!(shown(client.text()), ["new", "prompt"]);
+            let remote = history.read(1, full());
+            assert_eq!(remote.history_rows, Some(0));
+            assert!(!remote.data.contains("old"));
+        }
+    }
+
+    #[test]
+    fn erase_saved_lines_preserves_the_view_and_subsequent_scrollback() {
+        let mut history = OutputHistory::new(20, 3);
+        history.push(b"old\r\none\r\ntwo\r\n\x1b[31mthree\x1b[?25l\x1b[?2004h");
+        let cursor = history.screen.cursor();
+        history.push(b"\x1b[3J");
+        assert_eq!(history.screen.cursor(), cursor);
+        assert_eq!(history.screen.lines().count(), 3);
+        assert_eq!(
+            history.read(1, Some(ScrollbackRequest::History)).data,
+            "one\ntwo\nthree"
+        );
+        history.push(b"!\r\nfour");
+        let snapshot = history.snapshot(1);
+        let client = replay_into(&snapshot.data, 20, 3);
+        assert_eq!(shown(client.text()), ["one", "two", "three!", "four"]);
+        assert!(!client.cursor().visible);
+        assert!(snapshot.data.contains("\x1b[?2004h"));
+        assert!(snapshot.data.contains("\x1b[0;31mthree!"));
+    }
+
+    #[test]
+    fn erase_saved_lines_preserves_wide_cells_pending_wrap_and_saved_cursor() {
+        let mut history = OutputHistory::new(8, 3);
+        let mut control = avt::Vt::new(8, 3);
+        let output = "old\r\n12345678中文\x1b[32m\x1b7\r\nabcdefgh";
+        control.feed_str(output);
+        history.push(output.as_bytes());
+        assert!(history.screen.lines().count() > 3);
+        history.push(b"\x1b[3J");
+        assert_eq!(history.screen.lines().count(), 3);
+        // A clear should have no effect on the next printable character or DECRC.
+        for suffix in ["", "续", "\x1b8!"] {
+            control.feed_str(suffix);
+            history.push(suffix.as_bytes());
+            assert_eq!(history.screen.cursor(), control.cursor());
+            assert!(history.screen.view().eq(control.view()));
+        }
+    }
+
+    #[test]
+    fn erase_saved_lines_invalidates_a_resume_even_before_the_first_scroll() {
+        let mut history = OutputHistory::new(20, 3);
+        history.push(b"start");
+        let before = history.read(
+            1,
+            Some(ScrollbackRequest::Screen {
+                include_scrollback: false,
+            }),
+        );
+        history.push(b" more\x1b[H\x1b[2J\x1b[3J");
+        let cleared = history.read(1, resume_from(&before));
+        assert!(!cleared.delta);
+        assert_eq!(cleared.history_rows, Some(0));
+        assert!(cleared.data.is_empty());
+        history.push(b"fresh");
+        let next = history.read(1, resume_from(&cleared));
+        assert!(next.delta);
+        assert_eq!(next.data, "fresh");
+    }
+
+    #[test]
+    fn erase_saved_lines_takes_effect_in_order_within_a_single_read() {
+        let mut history = OutputHistory::new(20, 3);
+        history.push(b"old\r\nold\r\nold\r\nold\x1b[H\x1b[2J\x1b[3Ja\r\nb\r\nc\r\nd\r\ne");
+        let remote = history.read(
+            1,
+            Some(ScrollbackRequest::Screen {
+                include_scrollback: true,
+            }),
+        );
+        assert_eq!(remote.history_rows, Some(2));
+        assert_eq!(
+            shown(replay_into(&remote.data, 20, 3).text()),
+            ["a", "b", "c", "d", "e"]
+        );
+    }
+
+    #[test]
+    fn erase_saved_lines_does_not_confuse_screen_erasure_or_an_alternate_buffer() {
+        let mut history = OutputHistory::new(20, 3);
+        history.push(b"saved\r\na\r\nb\r\nc\x1b[H\x1b[2Jshell");
+        assert_eq!(
+            history.read(1, Some(ScrollbackRequest::History)).data,
+            "saved\nshell"
+        );
+        history.push(b"\x1b[?1049h\x1b[3Jeditor\x1b[?1049l");
+        assert_eq!(
+            history.read(1, Some(ScrollbackRequest::History)).data,
+            "saved\nshell"
+        );
     }
 
     /// Input modes decide how the client's keyboard and mouse report, so a reload has to restore

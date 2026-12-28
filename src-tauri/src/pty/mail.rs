@@ -63,7 +63,8 @@ impl MailTerminal {
             // escape sequences, clickable links, file actions or clipboard requests.
             Some(
                 history
-                    .guard("reading the mail screen", |screen| {
+                    .guard("reading the mail screen", |history| {
+                        let screen = &history.screen;
                         let skip = screen.lines().count().saturating_sub(if alternate {
                             screen.view().count()
                         } else {
@@ -184,6 +185,19 @@ pub(crate) fn fixture() -> (MailTerminal, impl Sized, std::sync::Arc<Mutex<Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn erase_saved_lines_also_clears_the_reply_page_history() {
+        let (target, _owner, _) = fixture();
+        let history = target.history.upgrade().unwrap();
+        lock_recovering(&history).push(&b"old output\r\n".repeat(36));
+        let old = target.screen(None).unwrap();
+        assert!(old.text.unwrap().contains("old output"));
+        lock_recovering(&history).push(b"\x1b[H\x1b[2J\x1b[3Jnew prompt");
+        let new = target.screen(Some(old.sequence)).unwrap();
+        assert_eq!(new.text.as_deref(), Some("new prompt"));
+    }
+
     #[test]
     fn submits_pastes_separately_and_rechecks_the_lease_before_enter() {
         let (target, _owner, input) = fixture();
