@@ -791,6 +791,7 @@ footer {
     }
   }
 
+  .images-toggle,
   .links-toggle,
   .history-toggle,
   .screen-refresh {
@@ -814,6 +815,7 @@ footer {
     }
   }
 
+  .images-toggle ~ button,
   .links-toggle ~ .history-toggle,
   .links-toggle ~ .screen-refresh,
   .history-toggle + .screen-refresh { margin-left: 0; }
@@ -827,8 +829,12 @@ footer {
 // Reserve the same space before the screen arrives so showing History never resizes the PTY.
 footer.touch-remote {
   flex-basis: 34px;
-  .links-toggle, .history-toggle, .screen-refresh { min-height: 33px; }
+  .images-toggle, .links-toggle, .history-toggle, .screen-refresh { min-height: 33px; }
   .screen-refresh { min-width: 36px; }
+}
+
+@container terminal-panel (max-width: 480px) {
+  footer:has(.images-toggle) { gap: 4px; padding-inline: 4px; }
 }
 
 .terminal-links-menu {

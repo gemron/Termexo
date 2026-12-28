@@ -904,20 +904,21 @@ describe('TerminalGatewayService attachment', () => {
   });
 
   it('routes desktop Codex images to the attached PTY without shell quoting', async () => {
-    commandHandler = vi.fn().mockResolvedValue(undefined);
+    commandHandler = vi.fn().mockResolvedValue('image-123.png');
     const session = { ...startableSession(), agentType: 'codex' as const };
-    await service.pasteImage(session, 3, 'iVBORw0KGgo=');
+    await expect(service.pasteImage(session, 3, 'iVBORw0KGgo=')).resolves.toBe('image-123.png');
     expect(commandHandler).toHaveBeenCalledExactlyOnceWith('paste_terminal_image', {
       terminalId: session.id, runtimeRevision: 3, imageBase64: 'iVBORw0KGgo=', shellArgument: false,
     });
   });
 
   it('only requests the host clipboard for a local Codex chat and its attached revision', async () => {
-    commandHandler = vi.fn().mockResolvedValue(true);
+    const receipt = { name: 'image-123.png', png: 'iVBORw0KGgo=' };
+    commandHandler = vi.fn().mockResolvedValue(receipt);
     const session = { ...startableSession(), agentType: 'codex' as const };
     await expect(service.pasteWindowsClipboardImage({ ...session, agentType: 'shell' }, 3)).rejects.toThrow();
     await expect(service.pasteWindowsClipboardImage({ ...session, accountLogin: true }, 3)).rejects.toThrow();
-    await expect(service.pasteWindowsClipboardImage(session, 3)).resolves.toBe(true);
+    await expect(service.pasteWindowsClipboardImage(session, 3)).resolves.toEqual(receipt);
     expect(commandHandler).toHaveBeenCalledExactlyOnceWith('paste_windows_clipboard_image', {
       terminalId: session.id, runtimeRevision: 3,
     });

@@ -1093,11 +1093,11 @@ impl PtyManager {
         runtime_revision: u64,
         encoded: &str,
         shell_argument: bool,
-    ) -> Result<(), PtyError> {
+    ) -> Result<Option<String>, PtyError> {
         self.paste_image_with(terminal_id, runtime_revision, shell_argument, || {
             clipboard_image::decode_image(encoded).map(Some)
         })
-        .map(|_| ())
+        .map(|staged| staged.map(|(name, _)| name))
     }
 
     #[cfg(all(windows, feature = "desktop"))]
@@ -1105,7 +1105,7 @@ impl PtyManager {
         &self,
         terminal_id: &str,
         runtime_revision: u64,
-    ) -> Result<bool, PtyError> {
+    ) -> Result<Option<(String, Vec<u8>)>, PtyError> {
         self.paste_image_with(
             terminal_id,
             runtime_revision,
@@ -1120,7 +1120,7 @@ impl PtyManager {
         runtime_revision: u64,
         shell_argument: bool,
         read: impl FnOnce() -> std::io::Result<Option<Vec<u8>>>,
-    ) -> Result<bool, PtyError> {
+    ) -> Result<Option<(String, Vec<u8>)>, PtyError> {
         let images = lock_recovering(&self.sessions)
             .get(terminal_id)
             .filter(|session| session.runtime_revision == runtime_revision)
@@ -1129,7 +1129,7 @@ impl PtyManager {
 
         // Clipboard contention, bitmap conversion and disk I/O must not block other terminals.
         let Some(bytes) = read()? else {
-            return Ok(false);
+            return Ok(None);
         };
         let staged = {
             let mut directory = lock_recovering(&images);
@@ -1154,6 +1154,9 @@ impl PtyManager {
             .enabled
             .contains(&2004);
         let data = clipboard_image::paste_sequence(&staged, shell_argument, bracketed)?;
+        // Only the generated basename is needed to recognize a CLI echo. Never let
+        // terminal output supply an arbitrary filesystem path for an image preview.
+        let name = staged.file_name().unwrap().to_string_lossy().into_owned();
         staged.keep().map_err(|error| error.error)?;
         #[cfg(windows)]
         if let Some(job) = &mut session.job {
@@ -1165,7 +1168,7 @@ impl PtyManager {
         let mut writer = lock_recovering(&writer);
         writer.write_all(data.as_bytes())?;
         writer.flush()?;
-        Ok(true)
+        Ok(Some((name, bytes)))
     }
 
     /// Sizes a terminal to a viewer's window, when that viewer is the one driving it.
@@ -1854,9 +1857,10 @@ mod tests {
         assert!(manager
             .paste_image_with("paste", 6, false, || panic!("stale clipboard request"))
             .is_err());
-        assert!(!manager
+        assert!(manager
             .paste_image_with("paste", 7, false, || Ok(None))
-            .unwrap());
+            .unwrap()
+            .is_none());
         let images = lock_recovering(&manager.sessions)["paste"]
             .clipboard_images
             .clone();
@@ -1944,8 +1948,9 @@ mod tests {
             .paste_image("clipboard-test", 4, png, false)
             .is_err());
         assert!(lock_recovering(&input.0).is_empty());
-        manager
+        let name = manager
             .paste_image("clipboard-test", 5, png, false)
+            .unwrap()
             .unwrap();
 
         let pasted = String::from_utf8(lock_recovering(&input.0).clone()).unwrap();
@@ -1954,7 +1959,28 @@ mod tests {
             .unwrap()
             .strip_suffix("\x1b[201~")
             .unwrap();
+        assert_eq!(
+            std::path::Path::new(path).file_name().unwrap(),
+            name.as_str()
+        );
         assert_eq!(std::fs::read(path).unwrap(), b"\x89PNG\r\n\x1a\n");
+        let receipt = manager
+            .paste_image_with("clipboard-test", 5, false, || Ok(None))
+            .unwrap();
+        assert!(receipt.is_none());
+        assert_eq!(lock_recovering(&input.0).as_slice(), pasted.as_bytes());
+        let (second, bytes) = manager
+            .paste_image_with("clipboard-test", 5, false, || {
+                Ok(Some(b"\x89PNG\r\n\x1a\nsecond".to_vec()))
+            })
+            .unwrap()
+            .unwrap();
+        assert_ne!(second, name);
+        assert_eq!(bytes, b"\x89PNG\r\n\x1a\nsecond");
+        assert_eq!(
+            bytes,
+            std::fs::read(std::path::Path::new(path).with_file_name(second)).unwrap()
+        );
         manager.close("clipboard-test").unwrap();
         assert!(!std::path::Path::new(path).exists());
     }

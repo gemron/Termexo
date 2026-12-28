@@ -1,0 +1,71 @@
+<dialog
+  #dialog
+  class="image-viewer"
+  [attr.aria-label]="'terminal.pastedImages' | t"
+  (keydown)="key($event)"
+  (cancel)="gallery().dismiss()"
+  (mousedown)="$event.target === dialog ? gallery().dismiss() : null"
+>
+  <header>
+    <app-icon name="file-image" [size]="17" />
+    <strong>{{ 'terminal.pastedImages' | t }}</strong>
+    <span class="dimensions">{{ dimensions() }}</span>
+    @if (gallery().items().length > 1) {
+      <button
+        type="button"
+        [disabled]="index() === 0"
+        (click)="step(-1)"
+        [attr.aria-label]="'terminal.prevImage' | t"
+        [title]="'terminal.prevImage' | t"
+      >
+        <app-icon name="arrow-left" />
+      </button>
+      <span aria-live="polite">{{ index() + 1 }} / {{ gallery().items().length }}</span>
+      <button
+        type="button"
+        [disabled]="index() === gallery().items().length - 1"
+        (click)="step(1)"
+        [attr.aria-label]="'terminal.nextImage' | t"
+        [title]="'terminal.nextImage' | t"
+      >
+        <app-icon name="arrow-right" />
+      </button>
+    }
+    <button
+      type="button"
+      [disabled]="failed()"
+      (click)="actualSize.set(!actualSize())"
+      [attr.aria-label]="(actualSize() ? 'terminal.fitImage' : 'terminal.fullImage') | t"
+      [title]="(actualSize() ? 'terminal.fitImage' : 'terminal.fullImage') | t"
+    >
+      <app-icon [name]="actualSize() ? 'minimize' : 'maximize'" />
+    </button>
+    <button
+      type="button"
+      autofocus
+      (click)="gallery().dismiss()"
+      [attr.aria-label]="'common.close' | t"
+      [title]="'common.close' | t"
+    >
+      <app-icon name="x" [size]="18" />
+    </button>
+  </header>
+  @for (image of [gallery().selected()]; track image) {
+    @if (image) {
+      <div class="image-stage" [class.actual]="actualSize()">
+        @if (failed()) {
+          <p role="alert">{{ 'terminal.imageUnavailable' | t }}</p>
+        } @else {
+          <img
+            #picture
+            [src]="image.src"
+            [alt]="'terminal.pastedImages' | t"
+            (click)="actualSize.set(!actualSize())"
+            (load)="dimensions.set(picture.naturalWidth + ' × ' + picture.naturalHeight)"
+            (error)="failed.set(true)"
+          />
+        }
+      </div>
+    }
+  }
+</dialog>

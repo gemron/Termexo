@@ -80,6 +80,8 @@ import {
   restoredReadingLine,
 } from './terminal-reading-position';
 import { TerminalHistoryComponent } from './terminal-history';
+import { TerminalPastedImages } from './terminal-pasted-images';
+import { TerminalImageHover, TerminalImageViewer } from './terminal-image-viewer';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import './terminal-remote.i18n';
 import {
@@ -209,7 +211,7 @@ const RUNTIME_ISSUE_NOTICE_KEYS: Readonly<
 
 @Component({
   selector: 'app-terminal-panel',
-  imports: [IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent, TerminalCardPreviewComponent, TerminalHistoryComponent, AnchoredMenuDirective],
+  imports: [IconComponent, TerminalQuickKeysComponent, TranslatePipe, AccountLoginCodeComponent, TerminalMobileInputComponent, CommonActionTerminalControlsComponent, TerminalCardPreviewComponent, TerminalHistoryComponent, AnchoredMenuDirective, TerminalImageHover, TerminalImageViewer],
   templateUrl: './terminal-panel.html',
   styleUrl: './terminal-panel.scss',
 })
@@ -240,6 +242,13 @@ export class TerminalPanelComponent implements AfterViewInit {
     linkHandler: {
       allowNonHttpProtocols: true,
       activate: (event: MouseEvent, uri: string) => this.activateOscLink(event, uri),
+      hover: (event, uri) => {
+        if (event.buttons || this.readOnly() || this.terminal.hasSelection()) return;
+        const link = parseTerminalOscLink(uri);
+        const image = link?.kind === 'path' && this.pastedImages.fromPath(link.text);
+        if (image) this.pastedImages.peek(image, event);
+      },
+      leave: () => this.pastedImages.hover.set(null),
     },
   });
   private readonly fitAddon = new FitAddon();
@@ -304,6 +313,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   private pendingHydrateScrollRows = 0;
   private readonly historyButton = viewChild<ElementRef<HTMLButtonElement>>('historyButton');
   protected readonly imageUpload = signal<{ phase: 'reading' | 'sending'; percent: number | null } | null>(null);
+  protected readonly pastedImages = new TerminalPastedImages(this.terminal);
   private agentPastePending = false;
   private retryAfterReconnect = false;
   protected readonly startupVisible = signal(false);
@@ -581,6 +591,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     effect(() => {
       const shouldActivate = this.active() && this.visible();
       if (!shouldActivate || this.historyOpen()) this.screenLinks.set(null);
+      if (!this.visible() || this.historyOpen() || this.readOnly()) this.pastedImages.dismiss();
       if (this.viewReady() && shouldActivate) {
         this.scheduleActivation();
       }
@@ -638,6 +649,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.cancelPendingReplayChunks();
         this.replayPosition = undefined;
         this.resetScrollbackHydration();
+        this.pastedImages.reset();
         this.terminal.reset();
         if (!this.remoteOutput || this.visible()) void this.initializeRuntime();
       }
@@ -649,6 +661,13 @@ export class TerminalPanelComponent implements AfterViewInit {
     // Links are offered whether or not Ctrl is down. xterm keeps the links it was given for a line
     // until the pointer leaves that line, so offering them only with Ctrl held meant pressing Ctrl
     // over a link — the usual order — found none, and clicking it did nothing.
+    this.terminal.registerLinkProvider({
+      provideLinks: (row, callback) => {
+        if (this.readOnly() || !this.pastedImages.items().length) return callback(undefined);
+        const links = this.pastedImages.links(this.terminalLine(row), row);
+        callback(links.length ? links : undefined);
+      },
+    });
     this.terminal.registerLinkProvider({
       provideLinks: (bufferLineNumber, callback) => callback(this.linksOnLine(bufferLineNumber)),
     });
@@ -701,6 +720,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       // workspace can hold many terminals and the browser caps how many contexts exist at once.
       this.webglAddon?.dispose();
       this.webglAddon = undefined;
+      this.pastedImages.reset();
       this.terminal.dispose();
     });
   }
@@ -770,6 +790,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     // after xterm's own render listener, so it wins for both the caret captured at
     // compositionstart and the live cursor the next composition will start from.
     const renderDisposable = this.terminal.onRender(() => {
+      this.pastedImages.bindLabels();
       this.compositionAnchor?.syncAfterRender();
       if (this.remoteOutput) this.alternateScreen.set(this.terminal.buffer.active.type === 'alternate');
     });
@@ -834,6 +855,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     });
     const submitted = isSubmission(data);
     if (submitted) {
+      this.pastedImages.submit();
       this.pendingHydrateScrollRows = 0;
       this.terminal.scrollToBottom();
       this.lastRuntimeIssue = null;
@@ -1925,6 +1947,7 @@ export class TerminalPanelComponent implements AfterViewInit {
 
   /** A window that loses focus never reports the key going up, so the modifier is cleared here. */
   private readonly releaseModifier = (): void => {
+    this.pastedImages.hover.set(null);
     this.copyingWithKeyboard = false;
     this.setCtrlHeld(false);
   };
@@ -2113,6 +2136,8 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (event.button !== 0 || this.terminal.hasSelection()) return;
     const link = parseTerminalOscLink(uri);
     if (!link) return;
+    const image = link.kind === 'path' && this.pastedImages.fromPath(link.text);
+    if (image && !this.readOnly()) return this.pastedImages.open(image);
     void this.openLink(link);
   }
 
@@ -2267,11 +2292,22 @@ export class TerminalPanelComponent implements AfterViewInit {
     try {
       // Only a definite "no image" permits a text paste. Retrying a failed PTY write
       // could insert an image twice or type its accompanying text into the prompt.
-      return await this.gateway.pasteWindowsClipboardImage(session, revision);
+      const before = this.pastedImages.beforePaste();
+      const result = await this.gateway.pasteWindowsClipboardImage(session, revision);
+      if (!result) return false;
+      if (result.png && this.sameImageTarget(session, revision)) {
+        this.pastedImages.remember(result.name, result.png, before);
+      }
+      return true;
     } finally {
       window.clearTimeout(progress);
       this.imageUpload.set(null);
     }
+  }
+
+  private sameImageTarget(session: TerminalSession, revision: number): boolean {
+    return !this.destroyRef.destroyed && !this.readOnly() && this.session().id === session.id &&
+      this.attachedRevision === revision && (this.session().runtimeRevision ?? 0) === revision;
   }
 
   protected readonly pasteTerminalImage = async (image: Blob): Promise<void> => {
@@ -2283,7 +2319,9 @@ export class TerminalPanelComponent implements AfterViewInit {
       );
       // Neither transport reports progress while the host stages and inserts the image.
       this.imageUpload.set({ phase: 'sending', percent: null });
-      await this.gateway.pasteImage(session, revision, encoded);
+      const before = this.pastedImages.beforePaste();
+      const name = await this.gateway.pasteImage(session, revision, encoded);
+      if (this.sameImageTarget(session, revision)) this.pastedImages.remember(name, encoded, before);
     } finally {
       this.imageUpload.set(null);
     }
@@ -2344,7 +2382,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.fitTerminal();
       // Never grab focus (and trigger a viewport claim) when another app or remote viewer is
       // active and this desktop window is in the background.
-      if (document.hasFocus() && this.autoFocusEnabled()) {
+      if (document.hasFocus() && this.autoFocusEnabled() && !this.pastedImages.selected()) {
         this.terminal.focus();
       }
     });

@@ -427,7 +427,7 @@ pub fn paste_terminal_image(
     image_base64: String,
     shell_argument: bool,
     manager: State<'_, PtyManager>,
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     manager
         .paste_image(
             &terminal_id,
@@ -438,17 +438,32 @@ pub fn paste_terminal_image(
         .map_err(|error| error.to_string())
 }
 
-/// Local Ctrl+V only. A remote paste must always supply its own image bytes.
+#[cfg(all(windows, feature = "desktop"))]
+#[derive(serde::Serialize)]
+pub struct ClipboardImagePreview {
+    name: String,
+    png: String,
+}
+
+/// Local Ctrl+V only. Return the exact staged PNG to the originating view.
+/// A remote paste must always supply its own image bytes.
 #[cfg(all(windows, feature = "desktop"))]
 #[crate::runtime::command]
 pub async fn paste_windows_clipboard_image(
     terminal_id: String,
     runtime_revision: u64,
     app: AppHandle,
-) -> Result<bool, String> {
+) -> Result<Option<ClipboardImagePreview>, String> {
     tokio::task::spawn_blocking(move || {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
         app.state::<PtyManager>()
             .paste_windows_clipboard_image(&terminal_id, runtime_revision)
+            .map(|staged| {
+                staged.map(|(name, bytes)| ClipboardImagePreview {
+                    name,
+                    png: STANDARD.encode(bytes),
+                })
+            })
             .map_err(|error| error.to_string())
     })
     .await

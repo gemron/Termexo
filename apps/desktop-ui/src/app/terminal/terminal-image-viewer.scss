@@ -1,0 +1,141 @@
+.image-peek,
+.image-viewer {
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: 0 18px 56px rgb(0 0 0 / 38%);
+}
+
+.image-peek {
+  position: fixed;
+  inset: auto;
+  z-index: var(--z-popover);
+  margin: 0;
+  padding: 5px;
+  pointer-events: none;
+
+  img {
+    display: block;
+    max-width: min(320px, calc(100vw - 32px));
+    max-height: min(216px, calc(50dvh - 24px));
+    object-fit: contain;
+    border-radius: 7px;
+  }
+}
+
+.image-viewer {
+  width: min(1120px, calc(100vw - 32px));
+  height: min(860px, calc(100dvh - 44px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  &::backdrop {
+    background: rgb(4 9 16 / 72%);
+  }
+
+  header {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+    padding: 8px 10px 8px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: var(--ui-text-12);
+    white-space: nowrap;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+
+    > app-icon {
+      color: var(--accent);
+    }
+    strong {
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .dimensions {
+      margin-right: auto;
+    }
+  }
+
+  button {
+    display: grid;
+    place-items: center;
+    flex: 0 0 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+
+    &:enabled:hover {
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--accent);
+    }
+    &:disabled {
+      cursor: default;
+      opacity: 0.35;
+    }
+  }
+
+  .image-stage {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    padding: 12px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--surface-inset);
+
+    img,
+    p {
+      margin: auto;
+      flex: none;
+    }
+    img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      cursor: zoom-in;
+    }
+    &.actual img {
+      max-width: none;
+      max-height: none;
+      cursor: zoom-out;
+    }
+  }
+
+  @media (max-width: 560px) {
+    width: calc(100vw - 12px);
+    height: calc(100dvh - 20px);
+    header {
+      gap: 3px;
+      padding: 6px;
+    }
+    header > app-icon {
+      display: none;
+    }
+    .dimensions {
+      font-size: 0;
+    }
+    button {
+      flex-basis: 36px;
+      height: 40px;
+    }
+    .image-stage {
+      padding: 5px;
+    }
+  }
+}

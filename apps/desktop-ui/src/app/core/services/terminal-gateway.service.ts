@@ -622,7 +622,7 @@ export class TerminalGatewayService {
     this.handleBrowserInput(session, data);
   }
 
-  async pasteImage(session: TerminalSession, runtimeRevision: number, imageBase64: string): Promise<void> {
+  async pasteImage(session: TerminalSession, runtimeRevision: number, imageBase64: string): Promise<string | null> {
     const mode = runtimeMode();
     const supported =
       mode === 'remote' ||
@@ -630,7 +630,7 @@ export class TerminalGatewayService {
     if (!supported || this.remoteConnection.readOnly() || session.accountLogin) {
       throw new Error('Image paste is unavailable in this terminal');
     }
-    await invoke('paste_terminal_image', {
+    return invoke<string | null>('paste_terminal_image', {
       terminalId: session.id,
       runtimeRevision,
       imageBase64,
@@ -639,12 +639,16 @@ export class TerminalGatewayService {
   }
 
   /** A local shortcut can use Windows bitmap formats that WebView2 does not expose. */
-  async pasteWindowsClipboardImage(session: TerminalSession, runtimeRevision: number): Promise<boolean> {
+  async pasteWindowsClipboardImage(
+    session: TerminalSession, runtimeRevision: number,
+  ): Promise<{ name: string; png: string } | null> {
     if (runtimeMode() !== 'desktop' || !supportsDesktopImagePaste(session.agentType) ||
         this.remoteConnection.readOnly() || session.accountLogin || session.commonActionId) {
       throw new Error('Local clipboard image paste is unavailable in this terminal');
     }
-    return invoke<boolean>('paste_windows_clipboard_image', { terminalId: session.id, runtimeRevision });
+    return invoke<{ name: string; png: string } | null>('paste_windows_clipboard_image', {
+      terminalId: session.id, runtimeRevision,
+    });
   }
 
   /**
