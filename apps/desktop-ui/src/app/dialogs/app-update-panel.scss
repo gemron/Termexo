@@ -9,7 +9,6 @@
   font-size: var(--ui-text-13);
 }
 
-.update-heading,
 .release-title,
 .release-actions,
 .update-source,
@@ -20,11 +19,30 @@
   gap: 8px;
 }
 
-.update-heading,
 .update-source,
 .download-state {
   flex-wrap: wrap;
   justify-content: space-between;
+}
+
+.update-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+
+  > button { grid-area: 1 / 2 / 3 / 3; }
+  @media (max-width: 600px) {
+    > button { grid-row: 1; }
+    .version-line { grid-column: 1 / -1; }
+  }
+}
+
+.version-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 16px;
 }
 
 h2 {

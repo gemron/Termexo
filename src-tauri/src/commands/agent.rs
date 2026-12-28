@@ -9,9 +9,10 @@ use crate::account;
 use crate::agent::{
     antigravity_settings, AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession,
     AmpAdapter, AmpLaunchOptions, AntigravityAdapter, AntigravityLaunchOptions, AntigravityModel,
-    ClaudeBackgroundSession, ClaudeCodeAdapter, ClaudeLaunchOptions, ClaudePermissionMode,
-    CodexCliAdapter, CodexLaunchOptions, GrokBuildAdapter, GrokLaunchOptions, KimiAdapter,
-    KimiLaunchOptions, OpenCodeAdapter, OpenCodeLaunchOptions, PiAdapter, PiLaunchOptions,
+    ApprovalLevel, ClaudeBackgroundSession, ClaudeCodeAdapter, ClaudeLaunchOptions,
+    ClaudePermissionMode, CodexCliAdapter, CodexLaunchOptions, GrokBuildAdapter, GrokLaunchOptions,
+    KimiAdapter, KimiLaunchOptions, OpenCodeAdapter, OpenCodeLaunchOptions, PiAdapter,
+    PiLaunchOptions,
 };
 use crate::config::{
     claude_launch_model, normalized_effort, AgentProtocol, CredentialStore, LaunchEnvironmentStore,
@@ -415,6 +416,8 @@ pub struct PrepareClaudeLaunchRequest {
     #[serde(default)]
     pub auto_confirm: bool,
     pub claude_permission_mode: Option<ClaudePermissionMode>,
+    #[serde(default)]
+    pub approval_level: Option<ApprovalLevel>,
     /// Explicitly confirmed for this launch. Never infer this from a saved Auto preference.
     #[serde(default)]
     pub skip_permissions: bool,
@@ -449,6 +452,8 @@ pub struct PrepareCodexLaunchRequest {
     pub mcp_profile_ids: Vec<String>,
     #[serde(default)]
     pub auto_confirm: bool,
+    #[serde(default)]
+    pub approval_level: Option<ApprovalLevel>,
     /// Overrides the profile's reasoning depth for this terminal; absent keeps what it stores.
     #[serde(default)]
     pub reasoning_effort: Option<String>,
@@ -472,6 +477,8 @@ pub struct PrepareOpenCodeLaunchRequest {
     #[serde(default)]
     pub auto_confirm: bool,
     #[serde(default)]
+    pub approval_level: Option<ApprovalLevel>,
+    #[serde(default)]
     pub initial_prompt: Option<String>,
 }
 
@@ -486,6 +493,8 @@ pub struct PreparePiLaunchRequest {
     pub account_profile_id: Option<String>,
     #[serde(default)]
     pub continue_last: bool,
+    #[serde(default)]
+    pub approval_level: Option<ApprovalLevel>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -502,6 +511,8 @@ pub struct PrepareGrokLaunchRequest {
     pub continue_last: bool,
     #[serde(default)]
     pub auto_confirm: bool,
+    #[serde(default)]
+    pub approval_level: Option<ApprovalLevel>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -526,6 +537,8 @@ pub struct PrepareKimiLaunchRequest {
     pub continue_last: bool,
     #[serde(default)]
     pub auto_confirm: bool,
+    #[serde(default)]
+    pub approval_level: Option<ApprovalLevel>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -542,6 +555,8 @@ pub struct PrepareAntigravityLaunchRequest {
     #[serde(default)]
     pub auto_confirm: bool,
     #[serde(default)]
+    pub approval_level: Option<ApprovalLevel>,
+    #[serde(default)]
     pub initial_prompt: Option<String>,
 }
 
@@ -555,9 +570,38 @@ pub struct PrepareAccountLoginRequest {
 
 const CLAUDE_SKIP_PERMISSIONS: &str = "--dangerously-skip-permissions";
 
+fn is_custom_anthropic_endpoint(base_url: Option<&str>) -> bool {
+    let Some(raw) = base_url.map(str::trim).filter(|value| !value.is_empty()) else {
+        return false;
+    };
+    !url::Url::parse(raw)
+        .ok()
+        .and_then(|parsed| parsed.host_str().map(str::to_owned))
+        .is_some_and(|host| host.eq_ignore_ascii_case("api.anthropic.com"))
+}
+
+// Third-party gateways may not serve Claude's Auto classifier. Apply this also to
+// restored legacy Auto requests, but never inject permissions into an attached CLI.
+fn effective_claude_permission(
+    request: &PrepareClaudeLaunchRequest,
+    base_url: Option<&str>,
+) -> Result<Option<ClaudePermissionMode>, String> {
+    match claude_permission(request)? {
+        Some(ClaudePermissionMode::Auto) if is_custom_anthropic_endpoint(base_url) =>
+            Ok(Some(ClaudePermissionMode::AcceptEdits)),
+        mode => Ok(mode),
+    }
+}
+
 fn claude_permission(
     request: &PrepareClaudeLaunchRequest,
 ) -> Result<Option<ClaudePermissionMode>, String> {
+    if let Some(level) = request.approval_level {
+        if request.attach_short_id.is_some() {
+            return Ok(None);
+        }
+        return Ok(Some(ClaudePermissionMode::from_level(level)));
+    }
     validate_claude_permission(
         request.auto_confirm,
         request.claude_permission_mode,
@@ -635,7 +679,6 @@ pub fn prepare_claude_launch(
     credentials: State<'_, CredentialStore>,
     launch_environment: State<'_, LaunchEnvironmentStore>,
 ) -> Result<AgentLaunchSpec, String> {
-    let permission_mode = claude_permission(&request)?;
     let profiles = database
         .list_model_profiles()
         .map_err(|error| error.to_string())?;
@@ -710,33 +753,80 @@ pub fn prepare_claude_launch(
         &credentials,
         request.workspace_id.as_deref(),
     )?);
+    let base_url = environment.get("ANTHROPIC_BASE_URL").cloned()
+        .or_else(|| std::env::var("ANTHROPIC_BASE_URL").ok());
+    let permission_mode = effective_claude_permission(&request, base_url.as_deref())?;
     let claude_config_dir = environment.get("CLAUDE_CONFIG_DIR").map(PathBuf::from);
     log_proxy_environment(&environment);
 
     let adapter = claude_config_dir
         .map(ClaudeCodeAdapter::with_config_dir)
         .unwrap_or_else(ClaudeCodeAdapter::new);
-    let spec = adapter
-        .build_launch_command(&ClaudeLaunchOptions {
-            initial_prompt: request.initial_prompt,
-            session_id: request.session_id,
-            name: request.name,
-            model: (!model.is_empty()).then_some(model),
-            effort: (!effort.is_empty()).then_some(effort),
-            settings_path: Some(runtime.settings_path),
-            mcp_config_path,
-            auto_confirm: false,
-            permission_mode,
-            fork_session: request.fork_session,
-            attach_short_id: request.attach_short_id,
-        })
+    let build_options = |mode: Option<ClaudePermissionMode>| ClaudeLaunchOptions {
+        initial_prompt: request.initial_prompt.clone(),
+        session_id: request.session_id.clone(),
+        name: request.name.clone(),
+        model: (!model.is_empty()).then(|| model.clone()),
+        effort: (!effort.is_empty()).then(|| effort.clone()),
+        settings_path: Some(runtime.settings_path.clone()),
+        mcp_config_path: mcp_config_path.clone(),
+        auto_confirm: false,
+        permission_mode: mode,
+        approval_level: None,
+        fork_session: request.fork_session,
+        attach_short_id: request.attach_short_id.clone(),
+    };
+    let mut spec = adapter
+        .build_launch_command(&build_options(permission_mode))
         .map_err(|error| error.to_string())?;
-    crate::agent::verify_permission(
-        &spec,
-        permission_mode
-            .map(ClaudePermissionMode::argument)
-            .or(request.skip_permissions.then_some(CLAUDE_SKIP_PERMISSIONS)),
-    )?;
+    let mut verified_flag = permission_mode
+        .map(ClaudePermissionMode::argument)
+        .or((request.approval_level.is_none() && request.skip_permissions)
+            .then_some(CLAUDE_SKIP_PERMISSIONS));
+    if let Some(level) = request.approval_level {
+        if request.attach_short_id.is_none() {
+            match level {
+                ApprovalLevel::Manual => {
+                    if !crate::agent::supports_permission(
+                        &spec,
+                        ClaudePermissionMode::Manual.argument(),
+                    ) {
+                        let fallback = if crate::agent::supports_permission(
+                            &spec,
+                            ClaudePermissionMode::Default.argument(),
+                        ) {
+                            Some(ClaudePermissionMode::Default)
+                        } else {
+                            None
+                        };
+                        spec = adapter
+                            .build_launch_command(&build_options(fallback))
+                            .map_err(|error| error.to_string())?;
+                        verified_flag = fallback.map(ClaudePermissionMode::argument);
+                    }
+                }
+                ApprovalLevel::Auto => {
+                    if permission_mode == Some(ClaudePermissionMode::Auto)
+                        && !crate::agent::supports_permission(
+                            &spec,
+                            ClaudePermissionMode::Auto.argument(),
+                        )
+                    {
+                        spec = adapter
+                            .build_launch_command(&build_options(Some(
+                                ClaudePermissionMode::AcceptEdits,
+                            )))
+                            .map_err(|error| error.to_string())?;
+                        verified_flag = Some(ClaudePermissionMode::AcceptEdits.argument());
+                    }
+                }
+                ApprovalLevel::Full => {}
+            }
+        }
+    }
+    crate::agent::verify_permission(&spec, verified_flag)?;
+    let once_skip = (request.approval_level.is_none() && request.skip_permissions)
+        .then_some(CLAUDE_SKIP_PERMISSIONS);
     record_agent_launch(
         &launch_environment,
         request.terminal_id,
@@ -744,7 +834,7 @@ pub fn prepare_claude_launch(
         spec,
         &[],
         "[prompt]",
-        request.skip_permissions.then_some(CLAUDE_SKIP_PERMISSIONS),
+        once_skip,
     )
 }
 
@@ -919,23 +1009,37 @@ pub fn prepare_codex_launch(
     } else {
         &[]
     };
-    let spec = adapter
-        .build_launch_command(&CodexLaunchOptions {
-            initial_prompt: request.initial_prompt,
-            session_id,
-            model: effective_model,
-            notify_config: Some(notify_config),
-            hook_configs,
-            provider_configs,
-            auto_confirm: request.auto_confirm,
-        })
+    let build_codex_options = |approval_level: Option<ApprovalLevel>| CodexLaunchOptions {
+        initial_prompt: request.initial_prompt.clone(),
+        session_id: session_id.clone(),
+        model: effective_model.clone(),
+        notify_config: Some(notify_config.clone()),
+        hook_configs: hook_configs.clone(),
+        provider_configs: provider_configs.clone(),
+        auto_confirm: request.auto_confirm,
+        approval_level,
+    };
+    let mut spec = adapter
+        .build_launch_command(&build_codex_options(request.approval_level))
         .map_err(|error| error.to_string())?;
-    crate::agent::verify_permission(
-        &spec,
-        request
+    let verified_flag = match request.approval_level {
+        Some(ApprovalLevel::Full) => Some(crate::agent::CODEX_FULL_APPROVAL),
+        Some(ApprovalLevel::Auto) => Some(crate::agent::CODEX_AUTO_CONFIRM),
+        Some(ApprovalLevel::Manual) => {
+            if crate::agent::supports_permission(&spec, crate::agent::CODEX_MANUAL_APPROVAL) {
+                Some(crate::agent::CODEX_MANUAL_APPROVAL)
+            } else {
+                spec = adapter
+                    .build_launch_command(&build_codex_options(None))
+                    .map_err(|error| error.to_string())?;
+                None
+            }
+        }
+        None => request
             .auto_confirm
             .then_some(crate::agent::CODEX_AUTO_CONFIRM),
-    )?;
+    };
+    crate::agent::verify_permission(&spec, verified_flag)?;
     record_agent_launch(
         &launch_environment,
         request.terminal_id,
@@ -999,6 +1103,7 @@ pub fn prepare_opencode_launch(
         request.workspace_id.as_deref(),
         request.session_id.as_deref(),
         request.account_profile_id.as_deref(),
+        request.approval_level,
         &OpenCodeAdapter::new(),
     )?;
     if !request.mcp_profile_ids.is_empty() {
@@ -1013,14 +1118,17 @@ pub fn prepare_opencode_launch(
             model: request.model,
             continue_last: request.continue_last,
             auto_confirm: request.auto_confirm,
+            approval_level: request.approval_level,
         })
         .map_err(|error| error.to_string())?;
-    crate::agent::verify_permission(
-        &spec,
-        request
+    let verified_flag = match request.approval_level {
+        Some(ApprovalLevel::Full) => Some(crate::agent::OPENCODE_AUTO_CONFIRM),
+        Some(ApprovalLevel::Auto | ApprovalLevel::Manual) => None,
+        None => request
             .auto_confirm
             .then_some(crate::agent::OPENCODE_AUTO_CONFIRM),
-    )?;
+    };
+    crate::agent::verify_permission(&spec, verified_flag)?;
     record_agent_launch(
         &launch_environment,
         request.terminal_id,
@@ -1196,6 +1304,59 @@ fn merge_opencode_mcp_servers(
     Ok(())
 }
 
+fn merge_opencode_approval_level(
+    environment: &mut HashMap<String, String>,
+    approval_level: Option<ApprovalLevel>,
+) -> Result<(), String> {
+    let Some(level) = approval_level else {
+        return Ok(());
+    };
+    if level == ApprovalLevel::Full {
+        return Ok(());
+    }
+    let mut config: Value = match environment.get("OPENCODE_CONFIG_CONTENT") {
+        Some(value) => serde_json::from_str(value)
+            .map_err(|error| format!("Invalid OpenCode config: {error}"))?,
+        None => json!({}),
+    };
+    let config_obj = config
+        .as_object_mut()
+        .ok_or("OpenCode config must be an object")?;
+    let v2 = config_obj.contains_key("plugins")
+        || config_obj.contains_key("permissions")
+        || config_obj
+            .get("mcp")
+            .and_then(|mcp| mcp.get("servers"))
+            .is_some();
+    let edit_effect = match level {
+        ApprovalLevel::Auto => "allow",
+        ApprovalLevel::Manual => "ask",
+        ApprovalLevel::Full => "allow",
+    };
+    if v2 {
+        let rules = config_obj
+            .entry("permissions")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+            .ok_or("OpenCode permissions must be an array")?;
+        rules.push(json!({ "action": "edit", "resource": "*", "effect": edit_effect }));
+        rules.push(json!({ "action": "shell", "resource": "*", "effect": "ask" }));
+    } else {
+        let perm = config_obj
+            .entry("permission")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or("OpenCode permission must be an object")?;
+        perm.insert("edit".into(), json!(edit_effect));
+        perm.insert("bash".into(), json!("ask"));
+    }
+    environment.insert(
+        "OPENCODE_CONFIG_CONTENT".into(),
+        serde_json::to_string(&config).map_err(|error| error.to_string())?,
+    );
+    Ok(())
+}
+
 #[crate::runtime::command(async)]
 pub fn prepare_pi_launch(
     request: PreparePiLaunchRequest,
@@ -1218,6 +1379,12 @@ pub fn prepare_pi_launch(
         Some(agent_dir) => PiAdapter::with_agent_dir(agent_dir.into()),
         None => PiAdapter::new(),
     };
+    // Pi's --approve flags control project trust. Tool approvals live in our extension.
+    // Older clients may only send the level during preparation. create_terminal
+    // reapplies an explicit level after merging overrides and on direct restores.
+    if let Some(level) = request.approval_level {
+        environment.insert("TERMEXO_PI_APPROVAL".into(), level.as_str().into());
+    }
     let launch = adapter
         .build_launch_command(&PiLaunchOptions {
             session_id: request.session_id,
@@ -1252,21 +1419,36 @@ pub fn prepare_grok_launch(
             .prepare_grok_runtime(&request.terminal_id)
             .map_err(|error| error.to_string())?,
     );
-    let spec = GrokBuildAdapter::new()
-        .build_launch_command(&GrokLaunchOptions {
-            session_id: request.session_id,
-            new_session_id: request.new_session_id,
-            model: request.model,
-            continue_last: request.continue_last,
-            auto_confirm: request.auto_confirm,
-        })
+    let build_grok = |approval_level: Option<ApprovalLevel>| GrokLaunchOptions {
+        session_id: request.session_id.clone(),
+        new_session_id: request.new_session_id.clone(),
+        model: request.model.clone(),
+        continue_last: request.continue_last,
+        auto_confirm: request.auto_confirm,
+        approval_level,
+    };
+    let adapter = GrokBuildAdapter::new();
+    let mut spec = adapter
+        .build_launch_command(&build_grok(request.approval_level))
         .map_err(|error| error.to_string())?;
-    crate::agent::verify_permission(
-        &spec,
-        request
+    let verified_flag = match request.approval_level {
+        Some(ApprovalLevel::Full) => Some(crate::agent::GROK_AUTO_CONFIRM),
+        Some(ApprovalLevel::Auto) => Some(crate::agent::GROK_AUTO_MODE),
+        Some(ApprovalLevel::Manual) => {
+            if crate::agent::supports_permission(&spec, crate::agent::GROK_MANUAL_MODE) {
+                Some(crate::agent::GROK_MANUAL_MODE)
+            } else {
+                spec = adapter
+                    .build_launch_command(&build_grok(None))
+                    .map_err(|error| error.to_string())?;
+                None
+            }
+        }
+        None => request
             .auto_confirm
             .then_some(crate::agent::GROK_AUTO_CONFIRM),
-    )?;
+    };
+    crate::agent::verify_permission(&spec, verified_flag)?;
     launch_environment
         .put(request.terminal_id, environment)
         .map_err(|error| error.to_string())?;
@@ -1290,6 +1472,7 @@ pub fn prepare_amp_launch(
         &hooks,
         &request.terminal_id,
         request.workspace_id.as_deref(),
+        request.options.approval_level,
     )?;
     launch_environment
         .put(request.terminal_id, environment)
@@ -1303,11 +1486,18 @@ fn amp_launch_environment(
     hooks: &HookEventStore,
     terminal_id: &str,
     workspace_id: Option<&str>,
+    approval_level: Option<ApprovalLevel>,
 ) -> Result<HashMap<String, String>, String> {
     let mut environment = network_environment(database, credentials, workspace_id)?;
     match hooks.prepare_amp_runtime(terminal_id) {
         Ok(hook_env) => environment.extend(hook_env),
         Err(error) => tracing::warn!(terminal_id, %error, "Amp status integration unavailable"),
+    }
+    if let Some(path) = hooks
+        .prepare_amp_settings(terminal_id, approval_level)
+        .map_err(|error| format!("无法应用 Amp 审批设置：{error}"))?
+    {
+        environment.insert("AMP_SETTINGS_FILE".into(), path);
     }
     Ok(environment)
 }
@@ -1337,14 +1527,18 @@ pub fn prepare_kimi_launch(
             model: request.model,
             continue_last: request.continue_last,
             auto_confirm: request.auto_confirm,
+            approval_level: request.approval_level,
         })
         .map_err(|error| error.to_string())?;
-    crate::agent::verify_permission(
-        &spec,
-        request
+    let verified_flag = match request.approval_level {
+        Some(ApprovalLevel::Full) => Some(crate::agent::KIMI_AUTO_CONFIRM),
+        Some(ApprovalLevel::Auto) => Some(crate::agent::KIMI_YOLO_MODE),
+        Some(ApprovalLevel::Manual) => None,
+        None => request
             .auto_confirm
             .then_some(crate::agent::KIMI_AUTO_CONFIRM),
-    )?;
+    };
+    crate::agent::verify_permission(&spec, verified_flag)?;
     launch_environment
         .put(request.terminal_id, environment)
         .map_err(|error| error.to_string())?;
@@ -1500,14 +1694,18 @@ pub fn prepare_antigravity_launch(
             settings_path: None,
             continue_last: request.continue_last,
             auto_confirm: request.auto_confirm,
+            approval_level: request.approval_level,
         })
         .map_err(|error| error.to_string())?;
-    crate::agent::verify_permission(
-        &spec,
-        request
+    let verified_flag = match request.approval_level {
+        Some(ApprovalLevel::Full) => Some(crate::agent::ANTIGRAVITY_AUTO_CONFIRM),
+        Some(ApprovalLevel::Auto) => Some(crate::agent::ANTIGRAVITY_AUTO_MODE),
+        Some(ApprovalLevel::Manual) => None,
+        None => request
             .auto_confirm
             .then_some(crate::agent::ANTIGRAVITY_AUTO_CONFIRM),
-    )?;
+    };
+    crate::agent::verify_permission(&spec, verified_flag)?;
     let mut command = Some(
         spec.base_command
             .clone()
@@ -1687,6 +1885,7 @@ pub(crate) fn network_environment(
     network::profile_environment(&profile, password.as_deref())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn opencode_launch_environment(
     database: &WorkspaceDatabase,
     credentials: &CredentialStore,
@@ -1695,6 +1894,7 @@ fn opencode_launch_environment(
     workspace_id: Option<&str>,
     session_id: Option<&str>,
     account_profile_id: Option<&str>,
+    approval_level: Option<ApprovalLevel>,
     adapter: &OpenCodeAdapter,
 ) -> Result<HashMap<String, String>, String> {
     let mut environment = account_profile_environment(database, account_profile_id, "opencode")?;
@@ -1735,6 +1935,7 @@ fn opencode_launch_environment(
         )
         .map_err(|error| error.to_string())?;
     environment.insert("OPENCODE_CONFIG_CONTENT".into(), runtime.config_content);
+    merge_opencode_approval_level(&mut environment, approval_level)?;
     Ok(environment)
 }
 
@@ -1834,6 +2035,7 @@ fn relaunch_environment_with_opencode_adapter(
             request.workspace_id,
             request.native_session_id,
             request.account_profile_id,
+            request.approval_level,
             opencode,
         ),
         "pi" => {
@@ -1870,6 +2072,7 @@ fn relaunch_environment_with_opencode_adapter(
             hooks,
             request.terminal_id,
             request.workspace_id,
+            request.approval_level,
         ),
         "antigravity" => antigravity_launch_environment(
             database,
@@ -1891,6 +2094,7 @@ pub(crate) struct RelaunchRequest<'a> {
     pub account_profile_id: Option<&'a str>,
     pub model_profile_id: Option<&'a str>,
     pub workspace_id: Option<&'a str>,
+    pub approval_level: Option<ApprovalLevel>,
 }
 
 /// Everything agy is told about a terminal, which it can only learn from its environment.
@@ -2143,10 +2347,10 @@ fn anthropic_profile_environment(
 
     environment.insert("ANTHROPIC_BASE_URL".into(), base_url.into());
     environment.insert("API_TIMEOUT_MS".into(), "3000000".into());
-    environment.insert(
-        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC".into(),
-        "1".into(),
-    );
+    // Do NOT force CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 on custom endpoints:
+    // disabling feature-flag fetching forces Claude Code v2.1.282+ into server-side
+    // auto-mode review (which third-party gateways like GLM/DeepSeek/MiniMax cannot serve)
+    // and breaks Remote Control, /restart, and effort shortcuts.
 
     let model = model.trim();
     if !model.is_empty() {
@@ -2212,10 +2416,86 @@ mod tests {
         }
         assert!(resolve(json!({"autoConfirm":true,"claudePermissionMode":"acceptEdits"})).is_err());
         assert!(resolve(json!({"skipPermissions":true,"attachShortId":"abc"})).is_err());
-        assert!(serde_json::from_value::<PrepareClaudeLaunchRequest>(
-            json!({"terminalId":"tab", "claudePermissionMode":"bypassPermissions"})
-        )
-        .is_err());
+        assert_eq!(
+            resolve(json!({"approvalLevel":"full"})).unwrap().unwrap().argument(),
+            "--dangerously-skip-permissions"
+        );
+        assert_eq!(
+            resolve(json!({"approvalLevel":"auto"})).unwrap().unwrap().argument(),
+            "--permission-mode auto"
+        );
+        assert_eq!(
+            resolve(json!({"approvalLevel":"manual"})).unwrap().unwrap().argument(),
+            "--permission-mode manual"
+        );
+        assert_eq!(
+            resolve(json!({"approvalLevel":"full","attachShortId":"abc"})).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn custom_anthropic_endpoint_omits_disable_nonessential_traffic_and_detects_third_party_hosts() {
+        let glm = ModelProfile {
+            claude_model: "glm-5.2".into(),
+            claude_base_url: Some("https://open.bigmodel.cn/api/anthropic".into()),
+            ..profile("glm", "GLM")
+        };
+        let env = claude_profile_environment(Some(&glm), false);
+        assert_eq!(
+            env.get("ANTHROPIC_BASE_URL").map(String::as_str),
+            Some("https://open.bigmodel.cn/api/anthropic")
+        );
+        assert!(
+            !env.contains_key("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"),
+            "forcing CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC triggers server-side auto mode failures on third-party gateways"
+        );
+        for (mut input, expected) in [
+            (json!({"autoConfirm": true}), Some(ClaudePermissionMode::AcceptEdits)),
+            (json!({"approvalLevel": "auto"}), Some(ClaudePermissionMode::AcceptEdits)),
+            (json!({"approvalLevel": "auto", "attachShortId": "abc"}), None),
+            (json!({"approvalLevel": "manual"}), Some(ClaudePermissionMode::Manual)),
+        ] {
+            input["terminalId"] = "test".into();
+            let request = serde_json::from_value(input).unwrap();
+            assert_eq!(effective_claude_permission(&request, glm.claude_base_url.as_deref()).unwrap(), expected);
+        }
+        assert!(is_custom_anthropic_endpoint(glm.claude_base_url.as_deref()));
+        assert!(!is_custom_anthropic_endpoint(Some(
+            "https://api.anthropic.com"
+        )));
+        assert!(!is_custom_anthropic_endpoint(None));
+    }
+
+    #[test]
+    fn opencode_approval_levels_merge_v1_and_v2_permission_rules() {
+        let mut v2 = HashMap::from([(
+            "OPENCODE_CONFIG_CONTENT".into(),
+            r#"{"plugins":["file:///plugin"]}"#.into(),
+        )]);
+        merge_opencode_approval_level(&mut v2, Some(ApprovalLevel::Auto)).unwrap();
+        let parsed_v2: Value = serde_json::from_str(&v2["OPENCODE_CONFIG_CONTENT"]).unwrap();
+        assert_eq!(parsed_v2["permissions"][0]["action"], "edit");
+        assert_eq!(parsed_v2["permissions"][0]["effect"], "allow");
+        assert_eq!(parsed_v2["permissions"][1]["action"], "shell");
+        assert_eq!(parsed_v2["permissions"][1]["effect"], "ask");
+
+        let mut v1 = HashMap::from([(
+            "OPENCODE_CONFIG_CONTENT".into(),
+            r#"{"plugin":["file:///plugin"]}"#.into(),
+        )]);
+        merge_opencode_approval_level(&mut v1, Some(ApprovalLevel::Manual)).unwrap();
+        let parsed_v1: Value = serde_json::from_str(&v1["OPENCODE_CONFIG_CONTENT"]).unwrap();
+        assert_eq!(parsed_v1["permission"]["edit"], "ask");
+        assert_eq!(parsed_v1["permission"]["bash"], "ask");
+
+        let mut full = HashMap::from([(
+            "OPENCODE_CONFIG_CONTENT".into(),
+            r#"{"plugins":["file:///plugin"]}"#.into(),
+        )]);
+        merge_opencode_approval_level(&mut full, Some(ApprovalLevel::Full)).unwrap();
+        let parsed_full: Value = serde_json::from_str(&full["OPENCODE_CONFIG_CONTENT"]).unwrap();
+        assert!(parsed_full.get("permissions").is_none());
     }
 
     #[test]
@@ -2681,6 +2961,7 @@ mod tests {
                 account_profile_id: None,
                 model_profile_id: Some("__termexo_cli_native__"),
                 workspace_id: None,
+                approval_level: None,
             },
         )
         .unwrap();
@@ -2734,6 +3015,7 @@ mod tests {
                 account_profile_id: None,
                 model_profile_id: None,
                 workspace_id: None,
+                approval_level: None,
             },
         )
         .unwrap();
@@ -2832,6 +3114,7 @@ mod tests {
                 account_profile_id: None,
                 model_profile_id: None,
                 workspace_id: Some("workspace-1"),
+                approval_level: None,
             },
             &adapter,
         )

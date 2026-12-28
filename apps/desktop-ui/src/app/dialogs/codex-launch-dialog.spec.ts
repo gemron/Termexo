@@ -151,6 +151,8 @@ describe('CodexLaunchDialogComponent', () => {
         model: 'gpt-5.6-sol',
         profileId: 'openai',
         accountProfileId: 'codex-system',
+        reasoningEffort: undefined,
+        approvalLevel: 'full',
       },
     ]);
   });
@@ -173,10 +175,11 @@ describe('CodexLaunchDialogComponent', () => {
     expect(launches[1]).toEqual(expect.objectContaining({ reasoningEffort: 'xhigh' }));
   });
 
-  it('emits automatic confirmation only after the user enables it', async () => {
-    const autoConfirm = root.querySelector<HTMLInputElement>('.auto-confirm-control input')!;
-    expect(autoConfirm.checked).toBe(false);
-    autoConfirm.click();
+  it('defaults to full auto approval and emits the chosen approval level', async () => {
+    const select = root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
+    expect(select.value).toBe('full');
+    select.value = 'auto';
+    select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -184,6 +187,6 @@ describe('CodexLaunchDialogComponent', () => {
     component.launched.subscribe((value) => launches.push(value));
     root.querySelector<HTMLButtonElement>('footer .primary')!.click();
 
-    expect(launches[0]).toEqual(expect.objectContaining({ autoConfirm: true }));
+    expect(launches[0]).toEqual(expect.objectContaining({ approvalLevel: 'auto' }));
   });
 });

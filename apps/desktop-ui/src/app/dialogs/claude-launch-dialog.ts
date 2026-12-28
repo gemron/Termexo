@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { I18nService } from '../core/i18n/i18n.service';
@@ -14,11 +14,12 @@ import {
   McpProfile,
   ModelProfile,
 } from '../core/models/agent.models';
-import { AGENT_ICONS } from '../core/models/workspace.models';
+import { customAnthropicEndpoint } from '../core/models/approval.models';
+import { AGENT_ICONS, type ApprovalLevel } from '../core/models/workspace.models';
 import { IconComponent } from '../shared/icon/icon';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
-import type { ClaudePermissionMode } from '../core/models/workspace.models';
-import { ClaudePermissionsComponent, type ClaudePermissionChoice, savedClaudeChoice, claudeLaunchPermissions } from './claude-permissions';
+import { ApprovalLevelPickerComponent } from './approval-level-picker';
+import { ApprovalSettingsService } from '../core/services/approval-settings.service';
 import { ModelCatalogService } from '../core/services/model-catalog.service';
 import { launchProfileId, officialModelId, OFFICIAL_MODEL_PREFIX } from '../core/models/launch-model-choice';
 
@@ -28,9 +29,7 @@ export interface ClaudeLaunchDialogValue {
   model?: string;
   mcpProfileId?: string;
   accountProfileId?: string;
-  autoConfirm?: boolean;
-  claudePermissionMode?: ClaudePermissionMode;
-  skipPermissions?: boolean;
+  approvalLevel?: ApprovalLevel;
   /** Overrides the profile's settings for this launch only; omitted keeps what it stores. */
   context1m?: boolean;
   effort?: string;
@@ -45,7 +44,7 @@ const CONTEXT_1M_OFF = 'off';
 
 @Component({
   selector: 'app-claude-launch-dialog',
-  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ClaudePermissionsComponent],
+  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [icon]="agentIcon"
@@ -169,8 +168,13 @@ const CONTEXT_1M_OFF = 'off';
             <option [value]="contextOff">{{ 'launch.context1mOff' | t }}</option>
           </select>
         </label>
-        <app-claude-permissions [choice]="permission()" [customEndpoint]="customClaudeEndpoint()" [busy]="launching()"
-          (changed)="permission.set($event)" />
+        <app-approval-level-picker
+          agent="claude"
+          [level]="approvalLevel()"
+          [customClaudeEndpoint]="customClaudeEndpoint()"
+          [busy]="launching()"
+          (changed)="approvalLevel.set($event)"
+        />
       </div>
     </app-launch-dialog-shell>
   `,
@@ -194,6 +198,7 @@ export class ClaudeLaunchDialogComponent {
   readonly cancelled = output<void>();
 
   private readonly i18n = inject(I18nService);
+  private readonly approvalSettings = inject(ApprovalSettingsService);
   protected readonly catalog = inject(ModelCatalogService);
   protected readonly officialModels = computed(() => this.catalog.choices('Anthropic', 'claude'));
   protected readonly pinnedOfficialModel = computed(() => {
@@ -208,13 +213,9 @@ export class ClaudeLaunchDialogComponent {
   protected readonly mcpProfileId = signal('');
   protected readonly accountProfileId = signal('');
   protected readonly customClaudeEndpoint = computed(() =>
-    !!this.claudeProfiles().find(profile => profile.id === this.resolvedProfileId())?.claudeBaseUrl?.trim(),
+    customAnthropicEndpoint(this.claudeProfiles().find(profile => profile.id === this.resolvedProfileId())?.claudeBaseUrl),
   );
-  protected readonly permission = linkedSignal({
-    source: () => [this.workingDirectory(), this.resolvedAccountProfileId(), this.resolvedProfileId(), this.mcpProfileId()],
-    computation: (_, previous): ClaudePermissionChoice =>
-      savedClaudeChoice(previous?.value),
-  });
+  protected readonly approvalLevel = signal<ApprovalLevel>(this.approvalSettings.defaultLevel());
   protected readonly effort = signal('');
   protected readonly context1m = signal('');
   protected readonly effortLevels = CLAUDE_EFFORT_LEVELS;
@@ -240,11 +241,10 @@ export class ClaudeLaunchDialogComponent {
       OFFICIAL_MODEL_PREFIX,
   );
   protected readonly canLaunch = computed(
-    () => Boolean(this.installation()?.healthy) && Boolean(this.resolvedProfileId()) &&
-      this.permission() !== 'review',
+    () => Boolean(this.installation()?.healthy) && Boolean(this.resolvedProfileId()),
   );
   protected readonly blockedReason = computed(() => {
-    if (this.canLaunch() || this.permission() === 'review') {
+    if (this.canLaunch()) {
       return '';
     }
     const installation = this.installation();
@@ -272,7 +272,7 @@ export class ClaudeLaunchDialogComponent {
       model: officialModelId(this.resolvedProfileId()) || undefined,
       mcpProfileId: this.mcpProfileId() || undefined,
       accountProfileId: this.resolvedAccountProfileId() || undefined,
-      ...claudeLaunchPermissions(this.permission()),
+      approvalLevel: this.approvalLevel(),
       context1m: this.selectedContext1m(),
       effort: this.effort() || undefined,
     });

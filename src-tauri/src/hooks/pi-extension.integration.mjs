@@ -59,6 +59,7 @@ createInterface({ input: process.stdin }).on('line', line => {
 });`,
 );
 
+let writeFixture = false;
 let fail = false;
 let requests = 0;
 const server = createServer(async (request, response) => {
@@ -105,8 +106,10 @@ const server = createServer(async (request, response) => {
           id: "read-fixture",
           type: "function",
           function: {
-            name: "read",
-            arguments: JSON.stringify({ path: fixture }),
+            name: writeFixture ? "write" : "read",
+            arguments: JSON.stringify(writeFixture
+              ? { path: fixture, content: "approved" }
+              : { path: fixture }),
           },
         },
       ],
@@ -122,7 +125,7 @@ const records = () =>
     .split("\n")
     .filter(Boolean)
     .map(JSON.parse);
-async function run(args) {
+async function run(args, level = "full") {
   const child = spawn(
     process.execPath,
     [
@@ -147,6 +150,7 @@ async function run(args) {
         PI_CODING_AGENT_DIR: agent,
         PI_CODING_AGENT_SESSION_DIR: join(agent, "sessions"),
         PI_TELEMETRY: "0",
+        TERMEXO_PI_APPROVAL: level,
         TERMEXO_PI_MCP_CONFIG: JSON.stringify({
           command: process.execPath,
           args: [mcp],
@@ -263,6 +267,13 @@ try {
     resumed.find((record) => record.type === "session").id,
     header.id,
   );
+  // Without an interactive confirmation, manual must block writes. Smart auto permits edits.
+  writeFixture = true;
+  for (const level of ["manual", "auto", "full"]) {
+    writeFileSync(fixture, "original");
+    await run(["Write the fixture."], level);
+    assert.equal(readFileSync(fixture, "utf8"), level === "manual" ? "original" : "approved", level);
+  }
   const beforeFailure = records().length;
   fail = true;
   await run(["A request that must fail."]);
@@ -295,6 +306,7 @@ try {
           "CLI extension load",
           "native session identity",
           "read tool lifecycle",
+          "manual, smart and full tool approvals",
           "single completion",
           "session resume",
           "provider failure",

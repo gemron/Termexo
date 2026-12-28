@@ -1651,8 +1651,9 @@ app-inspector-panel {
   transform-origin: center top;
   transition: transform 220ms ease, opacity 180ms ease;
 
-  // Let the fixed task dialog cover the sticky tabs, including when the board is in a split.
-  &:has(> .workspace-tool-panel:not([hidden]) > app-todo-board > .board-backdrop) {
+  // Fixed dialogs must cover the sticky tabs even when their tool is in a split.
+  &:has(> .workspace-tool-panel:not([hidden]) > app-todo-board > .board-backdrop),
+  &:has(> .workspace-tool-panel:not([hidden]) > app-session-center-dialog app-session-resume-dialog) {
     isolation: auto;
   }
 

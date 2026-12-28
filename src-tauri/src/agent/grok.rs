@@ -13,6 +13,8 @@ use super::{AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession, Grok
 use crate::process::run_with_timeout;
 
 pub(crate) const AUTO_CONFIRM_FLAG: &str = "--always-approve";
+pub(crate) const AUTO_MODE_FLAG: &str = "--permission-mode auto";
+pub(crate) const MANUAL_MODE_FLAG: &str = "--permission-mode default";
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 const GROK_PATH_ENV: &str = "TERMEXO_GROK_PATH";
 
@@ -254,9 +256,24 @@ impl AgentAdapter for GrokBuildAdapter {
             command.push_str(" --model ");
             command.push_str(&shell_quote(model));
         }
-        if options.auto_confirm {
-            command.push(' ');
-            command.push_str(AUTO_CONFIRM_FLAG);
+        match options.approval_level {
+            Some(super::ApprovalLevel::Full) => {
+                command.push(' ');
+                command.push_str(AUTO_CONFIRM_FLAG);
+            }
+            Some(super::ApprovalLevel::Auto) => {
+                command.push(' ');
+                command.push_str(AUTO_MODE_FLAG);
+            }
+            Some(super::ApprovalLevel::Manual) => {
+                command.push(' ');
+                command.push_str(MANUAL_MODE_FLAG);
+            }
+            None if options.auto_confirm => {
+                command.push(' ');
+                command.push_str(AUTO_CONFIRM_FLAG);
+            }
+            None => {}
         }
         Ok(AgentLaunchSpec {
             command,
@@ -293,6 +310,7 @@ mod tests {
                 model: Some("grok-build".into()),
                 continue_last: true,
                 auto_confirm: true,
+                approval_level: None,
             })
             .unwrap();
         assert!(launch.command.contains("--resume 'id''quoted'"));
@@ -307,6 +325,7 @@ mod tests {
                 model: None,
                 continue_last: false,
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
         assert!(fresh

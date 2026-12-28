@@ -24,6 +24,34 @@ try {
   extension({ on: () => {} });
   if (previousConfig === undefined) delete process.env.TERMEXO_PI_MCP_CONFIG;
   else process.env.TERMEXO_PI_MCP_CONFIG = previousConfig;
+  const priorLevel = process.env.TERMEXO_PI_APPROVAL;
+  try {
+    for (const level of ['manual', 'auto', 'full']) {
+      const hooks = new Map();
+      process.env.TERMEXO_PI_APPROVAL = level;
+      extension({ on: (event, handler) => hooks.set(event, handler) });
+      const call = hooks.get('tool_call');
+      if (level === 'full') {
+        assert.equal(call, undefined);
+        continue;
+      }
+      const denied = { hasUI: false };
+      assert.equal(await call({ toolName: 'read' }, denied), undefined);
+      for (const toolName of ['edit', 'write']) {
+        assert.equal((await call({ toolName }, denied))?.block, level === 'manual' ? true : undefined);
+      }
+      for (const toolName of ['bash', 'custom_tool']) {
+        assert.equal((await call({ toolName }, denied)).block, true);
+        const event = { toolName, input: { command: 'echo test' } };
+        const confirm = async (_, detail) => detail === 'echo test';
+        assert.equal(await call(event, { hasUI: true, ui: { confirm } }), undefined);
+        assert.equal((await call(event, { hasUI: true, ui: { confirm: async () => false } })).block, true);
+      }
+    }
+  } finally {
+    if (priorLevel === undefined) delete process.env.TERMEXO_PI_APPROVAL;
+    else process.env.TERMEXO_PI_APPROVAL = priorLevel;
+  }
   let idle = true;
   let sessionId = 'pi-session-1';
   const ctx = { isIdle: () => idle, sessionManager: { getSessionId: () => sessionId } };

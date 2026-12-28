@@ -1,34 +1,53 @@
-<button
-  #filename
-  class="filename"
-  type="button"
-  [title]="path()"
-  aria-haspopup="dialog"
-  [attr.aria-expanded]="picker()?.anchor === filename"
-  (click)="toggle(filename, folders().length)"
-  (keydown.arrowdown)="$event.preventDefault(); toggle(filename, folders().length)"
->
-  <strong>{{ name() }}</strong>
-  <app-icon name="chevron-down" [size]="12" />
-</button>
 <nav class="path-trail" [attr.aria-label]="'files.browsePath' | t">
-  @for (item of folders(); track item.path; let i = $index) {
-    <button
-      #segment
-      type="button"
-      class="path-segment"
-      [title]="item.path"
-      aria-haspopup="dialog"
-      [attr.aria-expanded]="picker()?.anchor === segment"
-      (click)="toggle(segment, i)"
-      (keydown.arrowdown)="$event.preventDefault(); toggle(segment, i)"
-    >
-      @if (i) {
-        <app-icon name="chevron-down" [size]="11" />
+  <div class="folders" [class.deep]="folders().length > 7">
+    @for (item of folders(); track item.path; let i = $index) {
+      @if (i === 1 && folders().length > 2) {
+        <button
+          #more
+          class="more-folders"
+          type="button"
+          [title]="path()"
+          [attr.aria-label]="'files.browsePath' | t"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="picker()?.anchor === more"
+          (click)="toggle(more)"
+          (keydown.arrowdown)="$event.preventDefault(); toggle(more)"
+        >
+          <app-icon name="chevron-down" [size]="11" />…
+        </button>
       }
-      <span>{{ item.name }}</span>
-    </button>
-  }
+      <button
+        #segment
+        type="button"
+        class="path-segment"
+        [title]="item.path"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="picker()?.anchor === segment"
+        (click)="toggle(segment, i)"
+        (keydown.arrowdown)="$event.preventDefault(); toggle(segment, i)"
+      >
+        @if (i) {
+          <app-icon name="chevron-down" [size]="11" />
+        }
+        <span>{{ item.name }}</span>
+      </button>
+    }
+  </div>
+  <app-icon class="separator" name="chevron-down" [size]="11" />
+  <button
+    #filename
+    class="filename"
+    type="button"
+    [title]="path()"
+    aria-current="page"
+    aria-haspopup="dialog"
+    [attr.aria-expanded]="picker()?.anchor === filename"
+    (click)="toggle(filename, folders().length)"
+    (keydown.arrowdown)="$event.preventDefault(); toggle(filename, folders().length)"
+  >
+    <strong>{{ name() }}</strong>
+    <app-icon name="chevron-down" [size]="12" />
+  </button>
 </nav>
 
 @if (picker(); as menu) {
@@ -53,7 +72,9 @@
       >
         <app-icon name="arrow-up" [size]="14" />
       </button>
-      <strong [title]="menu.folder.path">{{ menu.folder.name }}</strong>
+      <strong [title]="menu.ancestors ? path() : menu.folder.path">{{
+        menu.ancestors ? ('files.browsePath' | t) : menu.folder.name
+      }}</strong>
       <button type="button" [attr.aria-label]="'common.close' | t" (click)="close(menu)">
         <app-icon name="x" [size]="14" />
       </button>

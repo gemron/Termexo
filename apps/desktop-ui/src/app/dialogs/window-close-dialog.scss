@@ -135,6 +135,10 @@
   line-height: 1.45;
 }
 
+.choice .draft-warning {
+  color: var(--color-error);
+}
+
 .close-error {
   margin: 12px 0 0;
   color: var(--color-error);

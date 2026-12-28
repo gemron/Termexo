@@ -20,6 +20,17 @@ const event = (mode: string, revision = 4, at = 1): AgentEvent => ({
 });
 
 describe('Agent permission reports', () => {
+  it('accepts the effective GLM permission mode but still reports genuine mode changes', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    const glm = { ...session, autoConfirm: undefined, approvalLevel: 'auto' as const,
+      command: 'claude --permission-mode acceptEdits' };
+    service.observe([event('acceptEdits')]);
+    expect(service.claudeDetails(glm)).toMatchObject({ requested: 'acceptEdits', mode: 'acceptEdits' });
+    expect(service.status(glm)?.title).not.toContain('/permissions');
+    service.observe([event('bypassPermissions', 4, 2)]);
+    expect(service.status(glm)?.title).toContain('/permissions');
+  });
+
   it('keeps a selection distinct from an actual report and ignores delayed events', () => {
     const service = TestBed.inject(AgentPermissionsService);
     expect(service.status(session)?.badge).toBe('AUTO?');

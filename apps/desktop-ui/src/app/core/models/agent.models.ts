@@ -1,4 +1,4 @@
-import { AgentType, type ClaudePermissionMode, TerminalStatus } from './workspace.models';
+import { AgentType, type ApprovalLevel, type ClaudePermissionMode, TerminalStatus } from './workspace.models';
 import type { AccountLoginMethod } from './account-login';
 
 export type NativeAgentType =
@@ -260,6 +260,7 @@ export interface ClaudeLaunchRequest {
   accountProfileId?: string;
   autoConfirm?: boolean;
   claudePermissionMode?: ClaudePermissionMode;
+  approvalLevel?: ApprovalLevel;
   skipPermissions?: boolean;
   /** Branches the resumed conversation instead of reusing an id the CLI still has running. */
   forkSession?: boolean;
@@ -301,6 +302,7 @@ export interface CodexLaunchRequest {
   accountProfileId?: string;
   mcpProfileIds?: string[];
   autoConfirm?: boolean;
+  approvalLevel?: ApprovalLevel;
   /** Overrides the profile's reasoning depth for this terminal only; omitted keeps it. */
   reasoningEffort?: string;
   initialPrompt?: string;
@@ -316,6 +318,7 @@ export interface AntigravityLaunchRequest {
   effort?: string;
   continueLast?: boolean;
   autoConfirm?: boolean;
+  approvalLevel?: ApprovalLevel;
   initialPrompt?: string;
 }
 
@@ -328,6 +331,7 @@ export interface OpenCodeLaunchRequest {
   mcpProfileIds?: string[];
   continueLast?: boolean;
   autoConfirm?: boolean;
+  approvalLevel?: ApprovalLevel;
   initialPrompt?: string;
 }
 
@@ -338,6 +342,7 @@ export interface PiLaunchRequest {
   model?: string;
   accountProfileId?: string;
   continueLast?: boolean;
+  approvalLevel?: ApprovalLevel;
 }
 
 export interface GrokLaunchRequest {
@@ -349,6 +354,7 @@ export interface GrokLaunchRequest {
   accountProfileId?: string;
   continueLast?: boolean;
   autoConfirm?: boolean;
+  approvalLevel?: ApprovalLevel;
 }
 
 export interface AmpLaunchRequest {
@@ -358,6 +364,7 @@ export interface AmpLaunchRequest {
   model?: string;
   continueLast?: boolean;
   pickThread?: boolean;
+  approvalLevel?: ApprovalLevel;
 }
 
 export interface KimiLaunchRequest {
@@ -368,6 +375,7 @@ export interface KimiLaunchRequest {
   accountProfileId?: string;
   continueLast?: boolean;
   autoConfirm?: boolean;
+  approvalLevel?: ApprovalLevel;
 }
 
 export type SessionContextHandoffReason = 'cross_agent' | 'account_switch' | 'model_switch' | 'terminal_handoff';

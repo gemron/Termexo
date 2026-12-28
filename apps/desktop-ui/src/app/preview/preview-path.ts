@@ -36,6 +36,7 @@ interface Picker {
   anchor: HTMLButtonElement;
   trail: Folder[];
   folder: Folder;
+  ancestors?: boolean;
 }
 
 /** Lists siblings without replacing the file, changing its selection or navigating the project tree. */
@@ -71,6 +72,7 @@ export class PreviewPathComponent {
   protected readonly error = signal('');
   protected readonly filter = signal('');
   protected readonly current = computed(() => {
+    if (this.picker()?.ancestors) return '';
     const path = this.picker()?.folder.path;
     return path ? relativeFilePath(this.path(), path).split(/[\\/]/)[0] : '';
   });
@@ -92,9 +94,24 @@ export class PreviewPathComponent {
     });
   }
 
-  protected toggle(anchor: HTMLButtonElement, index: number): void {
+  protected toggle(anchor: HTMLButtonElement, index?: number): void {
     if (this.picker()?.anchor === anchor) {
       this.picker.set(null);
+      return;
+    }
+    if (index === undefined) {
+      // Use the existing keyboard-accessible picker for the compact breadcrumb.
+      // The entire trail is already known, so opening it never needs a disk read.
+      const folders = this.folders();
+      const root = folders[0];
+      this.picker.set({ anchor, trail: [root], folder: root, ancestors: true });
+      this.filter.set('');
+      this.error.set('');
+      this.directory.set({
+        path: root.path,
+        entries: folders.map(folder => ({ ...folder, directory: true })),
+        truncated: false,
+      });
       return;
     }
     // The project (or filesystem) root lists its own children, never its parent.
@@ -120,7 +137,10 @@ export class PreviewPathComponent {
 
   protected select(entry: ProjectEntry, picker: Picker): void {
     if (entry.directory) {
-      void this.load(picker.anchor, [...picker.trail, entry]);
+      const trail = picker.ancestors
+        ? this.folders().slice(0, this.folders().findIndex(folder => folder.path === entry.path) + 1)
+        : [...picker.trail, entry];
+      if (trail.length) void this.load(picker.anchor, trail);
       return;
     }
     this.picker.set(null);

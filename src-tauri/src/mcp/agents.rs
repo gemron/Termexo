@@ -335,6 +335,71 @@ fn merge_antigravity(
     serde_json::to_string_pretty(&config).map_err(|e| e.to_string())
 }
 
+/// Grok can serialize its settings without comments, including our delimiters. Only
+/// recover the exact, standalone proxy table. Never take a neighbouring table with it.
+fn grok_proxy_range(
+    text: &str,
+    entry: &toml::Value,
+    executable: Option<&Path>,
+) -> Result<std::ops::Range<usize>, String> {
+    let mut begin = None;
+    let mut end = None;
+    let mut header = None;
+    let mut offset = 0;
+    let incomplete = "Incomplete managed Grok MCP block; left unchanged";
+    for line in text.split_inclusive('\n') {
+        let start = offset;
+        offset += line.len();
+        let line = line.trim();
+        if line == GROK_BEGIN.trim() {
+            if begin.replace(start).is_some() {
+                return Err(incomplete.into());
+            }
+        } else if line == GROK_END.trim() {
+            if end.replace(offset).is_some() {
+                return Err(incomplete.into());
+            }
+        } else if line == "[mcp_servers.termexo-desktop]" && header.replace(start).is_some() {
+            return Err(incomplete.into());
+        }
+    }
+    match (begin, end) {
+        (Some(start), Some(stop)) if start < stop => return Ok(start..stop),
+        (None, None) => {}
+        _ => return Err(incomplete.into()),
+    }
+    let edited = "Unrecognized Grok MCP entry; left unchanged";
+    let command = Path::new(entry["command"].as_str().ok_or(edited)?);
+    // Proxy arguments already matched this installation's database. Require the
+    // executable too, allowing Termexo itself to have moved since installation.
+    if Some(command) != executable
+        && !command.file_name().is_some_and(|name| {
+            name.eq_ignore_ascii_case("termexo") || name.eq_ignore_ascii_case("termexo.exe")
+        })
+    {
+        return Err(edited.into());
+    }
+    if entry.get("enabled").and_then(toml::Value::as_bool) != Some(true) {
+        return Err(edited.into());
+    }
+    let start = header.ok_or(edited)?;
+    let mut stop = start;
+    for line in text[start..].split_inclusive('\n') {
+        if stop != start && line.trim_start().starts_with(['[', '#']) {
+            break;
+        }
+        stop += line.len();
+    }
+    // Do not consume spaces and blank lines that separate unrelated settings.
+    stop = start + text[start..stop].trim_end().len();
+    if text[stop..].starts_with("\r\n") {
+        stop += 2;
+    } else if text[stop..].starts_with('\n') {
+        stop += 1;
+    }
+    Ok(start..stop)
+}
+
 fn merge_grok(text: &str, database: &Path, executable: Option<&Path>) -> Result<String, String> {
     // Preserve the user's TOML comments and layout exactly outside our marked block.
     let parsed: toml::Value =
@@ -356,38 +421,46 @@ fn merge_grok(text: &str, database: &Path, executable: Option<&Path>) -> Result<
             ))
         };
     }
+    let has_marker = text.lines().any(|line| {
+        let line = line.trim();
+        line == GROK_BEGIN.trim() || line == GROK_END.trim()
+    });
     let mut updated = text.to_owned();
-    if let Some(start) = text.find(GROK_BEGIN) {
-        if !entry_owned {
-            return Err("Managed Grok MCP block was edited; left unchanged".into());
-        }
-        let end = text[start..]
-            .find(GROK_END)
-            .ok_or("Incomplete managed Grok MCP block; left unchanged")?
-            + start
-            + GROK_END.len();
-        let block: toml::Value = toml::from_str(&text[start..end]).map_err(|e| e.to_string())?;
+    if let Some(entry) = entry {
         let expected_keys = ["command", "args", "enabled"];
+        if entry.as_table().is_none_or(|server| {
+            server
+                .keys()
+                .any(|key| !expected_keys.contains(&key.as_str()))
+        }) {
+            return Err("Managed Grok MCP block contains user additions; left unchanged".into());
+        }
+        let matches_installation = executable
+            .is_some_and(|path| path.to_str() == entry["command"].as_str())
+            && entry.get("enabled").and_then(toml::Value::as_bool) == Some(true);
+        // A matching, unmarked entry can be used verbatim even if Grok has quoted
+        // the table name or rearranged its keys. Only edits need its byte range.
+        if matches_installation && !has_marker {
+            return Ok(updated);
+        }
+        let range = grok_proxy_range(text, entry, executable)?;
+        let block: toml::Value = toml::from_str(&text[range.clone()])
+            .map_err(|_| "Incomplete managed Grok MCP block; left unchanged")?;
         if block.as_table().is_none_or(|root| root.len() != 1)
             || block
                 .get("mcp_servers")
                 .and_then(toml::Value::as_table)
                 .is_none_or(|servers| servers.len() != 1)
-            || block
-                .get("mcp_servers")
-                .and_then(|servers| servers.get(SERVER))
-                .and_then(toml::Value::as_table)
-                .is_none_or(|server| {
-                    server
-                        .keys()
-                        .any(|key| !expected_keys.contains(&key.as_str()))
-                })
+            || block["mcp_servers"].get(SERVER) != Some(entry)
         {
             return Err("Managed Grok MCP block contains user additions; left unchanged".into());
         }
-        updated.replace_range(start..end, "");
-    } else if entry_owned {
-        return Err("Managed Grok MCP markers are missing; left unchanged".into());
+        if matches_installation {
+            return Ok(updated);
+        }
+        updated.replace_range(range, "");
+    } else if has_marker {
+        return Err("Managed Grok MCP block was edited; left unchanged".into());
     }
     if let Some(executable) = executable {
         if !updated.is_empty() && !updated.ends_with('\n') {
@@ -473,6 +546,62 @@ mod tests {
             executable().to_str()
         );
         assert!(!installed.contains("Bearer"));
+    }
+
+    #[test]
+    fn grok_can_reuse_update_and_remove_its_reformatted_proxy_without_comments() {
+        let before = "# Keep\n[models]\ndefault = 'grok'\n\n";
+        let after = "\n# My other server\n[mcp_servers.mine]\ncommand = 'other'\n";
+        let proxy = "[mcp_servers.termexo-desktop]\ncommand = \"C:/Termexo's app/termexo.exe\"\nargs = [\n  \"mcp-proxy\",\n  \"--database\",\n  \"C:/Termexo data/agentdock.db\"\n]\nenabled = true\n";
+        let rewritten = format!("{before}{proxy}{after}");
+        assert_eq!(
+            merge_grok(&rewritten, &database(), Some(&executable())).unwrap(),
+            rewritten
+        );
+        let remaining = format!("{before}{after}");
+        assert_eq!(
+            merge_grok(&rewritten, &database(), None).unwrap(),
+            remaining
+        );
+        let moved = Path::new("D:/New/termexo.exe");
+        let updated = merge_grok(&rewritten, &database(), Some(moved)).unwrap();
+        assert!(updated.contains("D:/New/termexo.exe"));
+        assert_eq!(merge_grok(&updated, &database(), None).unwrap(), remaining);
+        for edited in [
+            rewritten.replace("enabled = true", "enabled = false"),
+            rewritten.replace("enabled = true", "enabled = true\ncustom = 1"),
+            rewritten.replace("termexo.exe", "unrelated.exe"),
+        ] {
+            assert!(merge_grok(&edited, &database(), None).is_err());
+            assert!(merge_grok(&edited, &database(), Some(moved)).is_err());
+        }
+    }
+
+    #[test]
+    fn grok_never_needs_to_rewrite_a_matching_proxy_to_start_a_terminal() {
+        let proxy = "[mcp_servers.\"termexo-desktop\"]\r\n# Retain this line\r\ncommand = \"C:/Termexo's app/termexo.exe\"\r\nargs = ['mcp-proxy', '--database', 'C:/Termexo data/agentdock.db']\r\nenabled = true";
+        assert_eq!(
+            merge_grok(proxy, &database(), Some(&executable())).unwrap(),
+            proxy
+        );
+        // The custom spelling cannot be removed safely using our block delimiters.
+        assert!(merge_grok(proxy, &database(), None).is_err());
+        let changed = proxy.replace("agentdock.db", "other.db");
+        assert!(merge_grok(&changed, &database(), Some(&executable())).is_err());
+        assert_eq!(merge_grok(&changed, &database(), None).unwrap(), changed);
+    }
+
+    #[test]
+    fn grok_understands_windows_line_endings_and_leaves_partial_markers_alone() {
+        let original = "# Keep\r\n[models]\r\ndefault = 'grok'\r\n";
+        let installed = merge_grok(original, &database(), Some(&executable())).unwrap();
+        let windows = installed.replace("\r\n", "\n").replace('\n', "\r\n");
+        assert_eq!(merge_grok(&windows, &database(), None).unwrap(), original);
+        for marker in [GROK_BEGIN, GROK_END] {
+            let damaged = installed.replace(marker, "");
+            assert!(merge_grok(&damaged, &database(), None).is_err());
+            assert!(merge_grok(&damaged, &database(), Some(&executable())).is_err());
+        }
     }
 
     #[test]

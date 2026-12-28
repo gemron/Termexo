@@ -1,7 +1,7 @@
 import { DestroyRef, inject, Injectable, NgZone } from '@angular/core';
 
 import { TerminalPromptCapture } from '../models/prompt-assets';
-import { TerminalSession } from '../models/workspace.models';
+import { type ApprovalLevel, TerminalSession } from '../models/workspace.models';
 import { invoke, listen, UnlistenFn } from './backend-bridge';
 import { RemoteConnectionService } from './remote-connection.service';
 import { hasBackend, runtimeClientId, runtimeMode, workbenchWindowId } from './tauri-runtime';
@@ -161,6 +161,7 @@ interface TerminalStartRequest {
   accountProfileId?: string;
   profileId?: string;
   workspaceId?: string;
+  approvalLevel?: ApprovalLevel;
 }
 
 /** One attached terminal view and how far through the output stream it has been fed. */
@@ -551,6 +552,7 @@ export class TerminalGatewayService {
       accountProfileId: session.accountProfileId,
       profileId: session.profileId,
       workspaceId,
+      approvalLevel: session.approvalLevel,
     };
 
     if (hasBackend()) {

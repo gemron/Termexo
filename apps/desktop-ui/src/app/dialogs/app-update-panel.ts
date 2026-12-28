@@ -8,10 +8,11 @@ import {
 } from '../core/services/update.service';
 import { renderMarkdown } from '../preview/markdown-preview';
 import { IconComponent } from '../shared/icon/icon';
+import { ProjectLinksComponent } from './project-links';
 
 @Component({
   selector: 'app-update-panel',
-  imports: [TranslatePipe, IconComponent],
+  imports: [TranslatePipe, IconComponent, ProjectLinksComponent],
   templateUrl: './app-update-panel.html',
   styleUrl: './app-update-panel.scss',
 })

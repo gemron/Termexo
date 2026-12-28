@@ -46,6 +46,38 @@ describe('preview path', () => {
     host = fixture.nativeElement;
   });
 
+  it('places the filename after the directory trail and closes the picker on navigation', () => {
+    const labels = () => [...host.querySelectorAll('.path-trail .path-segment, .path-trail .filename')]
+      .map(el => el.textContent?.trim());
+    expect(labels()).toEqual(['代码', 'work', 'batch', 'test.md']);
+    button('.more-folders').click();
+    fixture.detectChanges();
+    expect(button('.more-folders').getAttribute('aria-expanded')).toBe('true');
+    expect([...host.querySelectorAll('.path-option')].map(el => el.textContent?.trim()))
+      .toEqual(['代码', 'work', 'batch']);
+    expect(read).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('path', 'D:/代码/other/new/test.md');
+    fixture.detectChanges();
+    expect(labels()).toEqual(['代码', 'other', 'new', 'test.md']);
+    expect(button('.more-folders').getAttribute('aria-expanded')).toBe('false');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('opens a compact breadcrumb folder by keyboard and retains its real parent', async () => {
+    read.mockResolvedValueOnce(listing(root + '/work', 'a.md')).mockResolvedValueOnce(listing(root));
+    key(button('.more-folders'), 'ArrowDown');
+    await settle();
+    search().value = 'work';
+    search().dispatchEvent(new Event('input'));
+    await settle();
+    key(search(), 'Enter');
+    await settle();
+    expect(read).toHaveBeenLastCalledWith('w', root + '/work');
+    key(search(), 'Backspace');
+    await settle();
+    expect(read).toHaveBeenLastCalledWith('w', root);
+  });
+
   it('lists peer folders, drills down and filters before opening a new file by keyboard', async () => {
     const selected = vi.fn();
     fixture.componentInstance.openRequested.subscribe(selected);

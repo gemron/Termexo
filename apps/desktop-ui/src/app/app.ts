@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import './core/i18n/approval.i18n';
 import './core/i18n/terminal-switcher.i18n';
 import './core/i18n/session-resume.i18n';
 import './core/i18n/workspace-tools.i18n';
@@ -58,6 +59,7 @@ import {
 } from './core/models/agent.models';
 import {
   AgentType,
+  type ApprovalLevel,
   DEFAULT_TERMINAL_FONT_SIZE,
   LayoutMode,
   MAX_TERMINAL_FONT_SIZE,
@@ -75,6 +77,7 @@ import {
   TERMINAL_STATUS_META,
 } from './core/models/workspace.models';
 import type { HandoffPackage, HandoffRecord } from './core/models/handoff';
+import type { HandoffProgress } from './core/models/handoff-progress';
 import { MAX_PROMPT_BYTES, redactSensitiveContent, type PromptAsset } from './core/models/prompt-assets';
 import type { RepositoryTarget } from './core/models/git.models';
 import { createId } from './core/models/identifiers';
@@ -123,6 +126,8 @@ import { HandoffService } from './core/services/handoff.service';
 import { GitService } from './core/services/git.service';
 import { PromptAssetService } from './core/services/prompt-asset.service';
 import { AgentStartupService } from './core/services/agent-startup.service';
+import { ApprovalSettingsService } from './core/services/approval-settings.service';
+import { launchOverrides, resolveTerminalApprovalLevel, savedTerminalApprovalLevel } from './core/models/approval.models';
 import { CodexUpdateService } from './core/services/codex-update.service';
 import { TerminalRestoreService } from './core/services/terminal-restore.service';
 import { TodoService } from './core/services/todo.service';
@@ -520,6 +525,8 @@ export class App {
     terminal?: { id: string; revision: number; sessionId?: string };
   } | null>(null);
   protected readonly agentStartup = inject(AgentStartupService);
+  protected readonly approvalSettings = inject(ApprovalSettingsService);
+  protected readonly switchingApprovalTerminalId = signal<string | null>(null);
   private readonly codexUpdates = inject(CodexUpdateService);
   private readonly handledEventKeys = new Set<string>();
   private readonly handledPlanAlertKeys = new Set<string>();
@@ -981,7 +988,9 @@ export class App {
   private readonly pendingAccountLogins = new Map<string, string>();
   protected readonly handoffOpen = signal(false);
   protected readonly handoffPreview = signal<HandoffPackage | null>(null);
-  protected readonly handoffSending = signal(false);
+  protected readonly packageProgress = signal<HandoffProgress | null>(null);
+  protected readonly centerHandoffProgress = signal<HandoffProgress | null>(null);
+  protected readonly terminalHandoffProgress = signal<HandoffProgress | null>(null);
   protected readonly terminalHandoff = signal<{
     session: TerminalHandoffSource;
     previousProfiles: SessionLaunchProfiles;
@@ -2150,6 +2159,7 @@ export class App {
     const terminalId = createId();
     this.launchingAntigravity.set(true);
     try {
+      const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const launch = await this.agents.prepareAntigravityLaunch({
         terminalId,
         workspaceId: workspace.id,
@@ -2157,7 +2167,7 @@ export class App {
         model: value.model,
         effort: value.effort,
         continueLast: value.continueLast,
-        autoConfirm: value.autoConfirm,
+        approvalLevel,
       });
       const terminal = this.state.createTerminal({
         id: terminalId,
@@ -2166,7 +2176,8 @@ export class App {
         command: launch.command,
         model: value.model ?? ANTIGRAVITY_DEFAULT_MODEL,
         workingDirectory,
-        autoConfirm: value.autoConfirm,
+        effort: value.effort,
+        approvalLevel,
       });
       this.antigravityLaunchOpen.set(false);
       this.selectedTerminalDirectory.set(null);
@@ -2219,12 +2230,13 @@ export class App {
     const terminalId = createId();
     this.launchingOpenCode.set(true);
     try {
+      const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const launch = await this.agents.prepareOpenCodeLaunch({
         terminalId,
         workspaceId: workspace.id,
         model: value.model,
         accountProfileId: value.accountProfileId,
-        autoConfirm: value.autoConfirm,
+        approvalLevel,
       });
       const terminal = this.state.createTerminal({
         id: terminalId,
@@ -2234,7 +2246,7 @@ export class App {
         model: value.model ?? OPENCODE_DEFAULT_MODEL,
         accountProfileId: value.accountProfileId,
         workingDirectory,
-        autoConfirm: value.autoConfirm,
+        approvalLevel,
       });
       this.openCodeLaunchOpen.set(false);
       this.selectedTerminalDirectory.set(null);
@@ -2281,6 +2293,7 @@ export class App {
     const terminalId = createId();
     this.launchingGrok.set(true);
     try {
+      const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const newSessionId = value.continueLast ? undefined : createId();
       const launch = await this.agents.prepareGrokLaunch({
         terminalId,
@@ -2289,7 +2302,7 @@ export class App {
         accountProfileId: value.accountProfileId,
         newSessionId,
         continueLast: value.continueLast,
-        autoConfirm: value.autoConfirm,
+        approvalLevel,
       });
       const terminal = this.state.createTerminal({
         id: terminalId,
@@ -2300,7 +2313,7 @@ export class App {
         nativeSessionId: newSessionId,
         accountProfileId: value.accountProfileId,
         workingDirectory,
-        autoConfirm: value.autoConfirm,
+        approvalLevel,
       });
       this.grokLaunchOpen.set(false);
       this.selectedTerminalDirectory.set(null);
@@ -2338,9 +2351,11 @@ export class App {
     this.launchingAmp.set(true);
     try {
       await this.assertAgentAvailable('amp');
+      const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const { name, ...options } = value;
       const launch = await this.agents.prepareAmpLaunch({
         ...options,
+        approvalLevel,
         terminalId,
         workspaceId: workspace.id,
       });
@@ -2352,6 +2367,7 @@ export class App {
           command: launch.command,
           model: value.model || AGENT_LABELS.amp,
           workingDirectory,
+          approvalLevel,
         },
         workspace.id,
       );
@@ -2397,13 +2413,14 @@ export class App {
     const terminalId = createId();
     this.launchingKimi.set(true);
     try {
+      const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const launch = await this.agents.prepareKimiLaunch({
         terminalId,
         workspaceId: workspace.id,
         model: value.model,
         accountProfileId: value.accountProfileId,
         continueLast: value.continueLast,
-        autoConfirm: value.autoConfirm,
+        approvalLevel,
       });
       const terminal = this.state.createTerminal({
         id: terminalId,
@@ -2413,7 +2430,7 @@ export class App {
         model: value.model || KIMI_DEFAULT_MODEL,
         accountProfileId: value.accountProfileId,
         workingDirectory,
-        autoConfirm: value.autoConfirm,
+        approvalLevel,
       });
       this.kimiLaunchOpen.set(false);
       this.selectedTerminalDirectory.set(null);
@@ -2456,12 +2473,14 @@ export class App {
     const terminalId = createId();
     this.launchingPi.set(true);
     try {
+      const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const launch = await this.agents.preparePiLaunch({
         terminalId,
         workspaceId: workspace.id,
         model: value.model,
         accountProfileId: value.accountProfileId,
         continueLast: value.continueLast,
+        approvalLevel,
       });
       const terminal = this.state.createTerminal({
         id: terminalId,
@@ -2471,6 +2490,7 @@ export class App {
         model: value.model || 'Pi Agent',
         accountProfileId: value.accountProfileId,
         workingDirectory,
+        approvalLevel,
       });
       this.piLaunchOpen.set(false);
       this.selectedTerminalDirectory.set(null);
@@ -2518,13 +2538,14 @@ export class App {
       const profile = value.profileId
         ? this.agents.modelProfiles().find((item) => item.id === value.profileId)
         : undefined;
+      const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const launch = await this.agents.prepareCodexLaunch({
         terminalId,
         workspaceId: workspace.id,
         model: value.model,
         profileId: value.profileId,
         accountProfileId: value.accountProfileId,
-        autoConfirm: value.autoConfirm,
+        approvalLevel,
         reasoningEffort: value.reasoningEffort,
       });
       if (gitTask) {
@@ -2543,7 +2564,8 @@ export class App {
         workingDirectory,
         profileId: value.profileId,
         accountProfileId: value.accountProfileId,
-        autoConfirm: value.autoConfirm,
+        effort: value.reasoningEffort,
+        approvalLevel,
       });
       this.codexLaunchOpen.set(false);
       this.pendingGitLaunch.set(null);
@@ -2583,6 +2605,7 @@ export class App {
     const terminalId = createId();
     this.launchingClaude.set(true);
     try {
+      const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const launch = await this.agents.prepareLaunch({
         terminalId,
         workspaceId: workspace.id,
@@ -2591,9 +2614,7 @@ export class App {
         profileId: value.profileId,
         mcpProfileId: value.mcpProfileId,
         accountProfileId: value.accountProfileId,
-        autoConfirm: value.autoConfirm,
-        ...(value.claudePermissionMode && { claudePermissionMode: value.claudePermissionMode }),
-        ...(value.skipPermissions && { skipPermissions: true }),
+        approvalLevel,
         context1m: value.context1m,
         effort: value.effort,
       });
@@ -2607,8 +2628,9 @@ export class App {
         profileId: value.profileId,
         mcpProfileId: value.mcpProfileId,
         accountProfileId: value.accountProfileId,
-        autoConfirm: value.autoConfirm,
-        ...(value.claudePermissionMode && { claudePermissionMode: value.claudePermissionMode }),
+        effort: value.effort,
+        context1m: value.context1m,
+        approvalLevel,
       });
       this.claudeLaunchOpen.set(false);
       this.selectedTerminalDirectory.set(null);
@@ -2657,6 +2679,7 @@ export class App {
     this.terminalHandoffError.set(null);
     try {
       if (await this.resumeAgent(value)) this.terminalHandoff.set(null);
+      else this.terminalHandoffError.set('');
     } catch (error) {
       this.terminalHandoffError.set(this.errorMessage(error));
     } finally {
@@ -2727,6 +2750,8 @@ export class App {
       isAccountAgentType(targetAgent) &&
       Boolean(sourceAccountId && targetAccountId && sourceAccountId !== targetAccountId);
     const usesContextHandoff = Boolean(source) || isCrossAgent || isCrossAccount;
+    const progress = source ? this.terminalHandoffProgress : this.centerHandoffProgress;
+    const startedAt = Date.now();
 
     const terminalId = createId();
     const workingDirectory = source?.workingDirectory || session.projectPath || workspace.projectPath;
@@ -2734,6 +2759,7 @@ export class App {
     try {
       let handoff: SessionContextHandoff | null = null;
       if (usesContextHandoff) {
+        progress.set({ stage: 'context', startedAt });
         handoff = await this.agents.prepareSessionContextHandoff({
           sourceAgentType: sourceAgent,
           targetAgentType: targetAgent,
@@ -2753,6 +2779,7 @@ export class App {
         if (history && sourceAgent === 'amp' && !handoff.hasTranscript && !handoff.hasScrollback) {
           throw new Error(this.i18n.t('launch.ampExportFailed'));
         }
+        progress.set({ stage: 'launch', startedAt, target: AGENT_LABELS[targetAgent] });
       }
 
       const nativeResumeSessionId = usesContextHandoff ? undefined : history?.nativeSessionId;
@@ -2765,10 +2792,12 @@ export class App {
       }
 
       // Attaching opens a live process. Only a fresh launch or fork can set permissions.
-      const autoConfirm = reclaim.attachShortId || targetAgent === 'pi' || targetAgent === 'amp'
-        ? undefined : value.autoConfirm;
-      const claudeMode = targetAgent === 'claude' && !reclaim.attachShortId && value.claudePermissionMode
-        ? { claudePermissionMode: value.claudePermissionMode } : {};
+      const approvalLevel = reclaim.attachShortId
+        ? undefined
+        : (value.approvalLevel ??
+          (value.autoConfirm !== undefined || value.claudePermissionMode
+            ? resolveTerminalApprovalLevel({ ...value, agentType: targetAgent })
+            : previous?.approvalLevel ?? this.approvalSettings.defaultLevel()));
       const explicitModel =
         isProfileAgent && value.profileId === CLI_NATIVE_PROFILE_ID
           ? value.model
@@ -2786,9 +2815,7 @@ export class App {
               profileId: value.profileId,
               mcpProfileId: value.mcpProfileId,
               accountProfileId: targetAccountId,
-              autoConfirm,
-              ...claudeMode,
-              ...(!reclaim.attachShortId && value.skipPermissions && { skipPermissions: true }),
+              approvalLevel,
               forkSession: reclaim.forkSession,
               attachShortId: reclaim.attachShortId,
               initialPrompt,
@@ -2801,7 +2828,7 @@ export class App {
                 model: value.model,
                 profileId: value.profileId,
                 accountProfileId: targetAccountId,
-                autoConfirm: value.autoConfirm,
+                approvalLevel,
                 initialPrompt,
               })
             : targetAgent === 'pi'
@@ -2811,6 +2838,7 @@ export class App {
                   sessionId: nativeResumeSessionId,
                   model: value.model,
                   accountProfileId: targetAccountId,
+                  approvalLevel,
                 })
               : targetAgent === 'grok'
                 ? await this.agents.prepareGrokLaunch({
@@ -2819,7 +2847,7 @@ export class App {
                     sessionId: nativeResumeSessionId,
                     model: value.model,
                     accountProfileId: targetAccountId,
-                    autoConfirm: value.autoConfirm,
+                    approvalLevel,
                   })
                 : targetAgent === 'antigravity'
                   ? await this.agents.prepareAntigravityLaunch({
@@ -2828,7 +2856,7 @@ export class App {
                       workingDirectory,
                       sessionId: nativeResumeSessionId,
                       model: value.model,
-                      autoConfirm: value.autoConfirm,
+                      approvalLevel,
                       initialPrompt,
                     })
                   : targetAgent === 'amp'
@@ -2837,6 +2865,7 @@ export class App {
                         workspaceId: workspace.id,
                         sessionId: nativeResumeSessionId,
                         model: value.model,
+                        approvalLevel,
                       })
                     : targetAgent === 'kimi'
                       ? await this.agents.prepareKimiLaunch({
@@ -2845,7 +2874,7 @@ export class App {
                           sessionId: nativeResumeSessionId,
                           model: value.model,
                           accountProfileId: targetAccountId,
-                          autoConfirm: value.autoConfirm,
+                          approvalLevel,
                         })
                       : await this.agents.prepareOpenCodeLaunch({
                           terminalId,
@@ -2853,7 +2882,7 @@ export class App {
                           sessionId: nativeResumeSessionId,
                           model: value.model,
                           accountProfileId: targetAccountId,
-                          autoConfirm: value.autoConfirm,
+                          approvalLevel,
                           initialPrompt,
                         });
 
@@ -2879,8 +2908,7 @@ export class App {
           profileId: isProfileAgent ? value.profileId : undefined,
           mcpProfileId: targetAgent === 'claude' ? value.mcpProfileId : undefined,
           accountProfileId: targetAccountId,
-          autoConfirm,
-          ...claudeMode,
+          approvalLevel,
         },
         workspace.id,
       );
@@ -2889,11 +2917,14 @@ export class App {
           this.wireHandoffAfterLaunch(terminal.id, targetAgent, handoff.prompt, launch, {
             sourceLabel: AGENT_LABELS[sourceAgent] ?? sourceAgent,
             targetLabel: AGENT_LABELS[targetAgent] ?? targetAgent,
+            startedAt,
           });
         } else if (targetAgent !== 'grok' && targetAgent !== 'pi' && targetAgent !== 'amp') {
           this.armStartupDialogs(terminal.id);
         }
         this.revealCreatedTerminal(terminal.id);
+        // The startup toast would cover the receiving terminal's progress on narrow layouts.
+        if (handoff && this.agentStartup.handoffProgress(terminal.id)) return true;
         this.showToast(
           source
             ? this.i18n.t('sessionResume.resumingTerminalHandoff', {
@@ -2917,6 +2948,7 @@ export class App {
       // Both callers keep their dialog open. A global toast would cover retry on small screens.
       throw new Error(redactSensitiveContent(this.errorMessage(error)).content);
     } finally {
+      if (usesContextHandoff) progress.set(null);
       launching.set(false);
     }
   }
@@ -3539,6 +3571,7 @@ export class App {
   }
 
   protected async generateHandoff(request: HandoffGenerateRequest): Promise<void> {
+    if (this.handoffs.busy() || this.packageProgress()) return;
     const workspace = this.state.activeWorkspace();
     const sourceTerminalId = this.handoffSourceTerminalId() ?? undefined;
     if (!workspace || !sourceTerminalId) {
@@ -3546,6 +3579,7 @@ export class App {
       return;
     }
     try {
+      this.packageProgress.set({ stage: 'generate', startedAt: Date.now() });
       const handoff = await this.handoffs.generate(
         workspace,
         request.scope,
@@ -3558,6 +3592,8 @@ export class App {
       this.showToast(this.i18n.t('handoff.generated'));
     } catch (error) {
       this.showToast(this.errorMessage(error), 'attention');
+    } finally {
+      this.packageProgress.set(null);
     }
   }
 
@@ -3612,17 +3648,20 @@ export class App {
   }
 
   protected async saveHandoffChanges(handoff: HandoffPackage): Promise<void> {
-    if (this.handoffs.busy() || this.handoffSending()) return;
+    if (this.handoffs.busy() || this.packageProgress()) return;
     try {
+      this.packageProgress.set({ stage: 'save', startedAt: Date.now() });
       await this.persistHandoff(handoff);
       this.showToast(this.i18n.t('handoff.saved'));
     } catch (error) {
       this.showToast(this.errorMessage(error), 'attention');
+    } finally {
+      this.packageProgress.set(null);
     }
   }
 
   protected async sendHandoff(request: HandoffSendRequest): Promise<void> {
-    if (this.handoffs.busy() || this.handoffSending()) return;
+    if (this.handoffs.busy() || this.packageProgress()) return;
     const workspace = this.state.activeWorkspace();
     if (!workspace) {
       this.showToast(this.i18n.t('handoff.targetMissing'), 'attention');
@@ -3643,12 +3682,14 @@ export class App {
       this.showToast(this.i18n.t('handoff.targetMissing'), 'attention');
       return;
     }
+    const startedAt = Date.now();
     try {
-      this.handoffSending.set(true);
+      this.packageProgress.set({ stage: 'save', startedAt });
       const saved = await this.persistHandoff(request.handoff);
       const { continuationPrompt } = await import('./core/models/handoff');
       const prompt = generatedAgentPrompt(terminal.agentType, continuationPrompt(saved));
       this.rememberPromptDraft(workspace, terminal, prompt);
+      this.packageProgress.set({ stage: 'sending', startedAt });
       await this.deliverTerminalPrompt(terminal.id, prompt, true);
       this.promptAssets.captureInput(workspace, terminal, '\r');
       this.selectTerminal(terminal.id);
@@ -3657,7 +3698,7 @@ export class App {
     } catch (error) {
       this.showToast(this.errorMessage(error), 'attention');
     } finally {
-      this.handoffSending.set(false);
+      this.packageProgress.set(null);
     }
   }
 
@@ -3666,9 +3707,12 @@ export class App {
     agentType: NativeAgentType,
     handoff: HandoffPackage,
   ): Promise<void> {
+    const startedAt = Date.now();
+    const agentLabel = AGENT_LABELS[agentType] ?? agentType;
     try {
-      this.handoffSending.set(true);
+      this.packageProgress.set({ stage: 'save', startedAt });
       const saved = await this.persistHandoff(handoff);
+      this.packageProgress.set({ stage: 'context', startedAt });
       const { handoffToMarkdown } = await import('./core/models/handoff');
       const markdown = handoffToMarkdown(saved, false);
       const doc = await this.agents.prepareManualHandoffDocument({
@@ -3678,6 +3722,7 @@ export class App {
         language: this.i18n.activeLanguage(),
       });
 
+      this.packageProgress.set({ stage: 'launch', startedAt, target: agentLabel });
       const terminalId = createId();
       const source = workspace.terminals.find((terminal) => terminal.id === saved.sourceTerminalId);
       const workingDirectory = source?.workingDirectory || workspace.projectPath;
@@ -3690,6 +3735,7 @@ export class App {
               .modelProfiles()
               .find((p) => (agentType === 'claude' ? p.claudeEnabled : p.codexEnabled) && p.isDefault)
           : undefined;
+      const approvalLevel = this.approvalSettings.defaultLevel();
       const launch =
         agentType === 'claude'
           ? await this.agents.prepareLaunch({
@@ -3697,6 +3743,7 @@ export class App {
               workspaceId: workspace.id,
               profileId: defaultProfile?.id,
               accountProfileId,
+              approvalLevel,
               initialPrompt: doc.prompt,
             })
           : agentType === 'codex'
@@ -3705,6 +3752,7 @@ export class App {
                 workspaceId: workspace.id,
                 profileId: defaultProfile?.id,
                 accountProfileId,
+                approvalLevel,
                 initialPrompt: doc.prompt,
               })
             : agentType === 'opencode'
@@ -3712,6 +3760,7 @@ export class App {
                   terminalId,
                   workspaceId: workspace.id,
                   accountProfileId,
+                  approvalLevel,
                   initialPrompt: doc.prompt,
                 })
               : agentType === 'antigravity'
@@ -3719,6 +3768,7 @@ export class App {
                     terminalId,
                     workspaceId: workspace.id,
                     workingDirectory,
+                    approvalLevel,
                     initialPrompt: doc.prompt,
                   })
                 : agentType === 'pi'
@@ -3726,19 +3776,22 @@ export class App {
                       terminalId,
                       workspaceId: workspace.id,
                       accountProfileId,
+                      approvalLevel,
                     })
                   : agentType === 'amp'
-                    ? await this.agents.prepareAmpLaunch({ terminalId, workspaceId: workspace.id })
+                    ? await this.agents.prepareAmpLaunch({ terminalId, workspaceId: workspace.id, approvalLevel })
                     : agentType === 'kimi'
                       ? await this.agents.prepareKimiLaunch({
                           terminalId,
                           workspaceId: workspace.id,
                           accountProfileId,
+                          approvalLevel,
                         })
                       : await this.agents.prepareGrokLaunch({
                           terminalId,
                           workspaceId: workspace.id,
                           accountProfileId,
+                          approvalLevel,
                         });
 
       const modelLabel =
@@ -3749,7 +3802,6 @@ export class App {
           ? 'Claude Sonnet'
           : defaultModelLabel(agentType, (key) => this.i18n.t(key)));
 
-      const agentLabel = AGENT_LABELS[agentType] ?? agentType;
       const terminal = this.state.createTerminal({
         id: terminalId,
         agentType,
@@ -3759,20 +3811,23 @@ export class App {
         workingDirectory,
         profileId: defaultProfile?.id,
         accountProfileId,
+        approvalLevel,
+      }, workspace.id);
+      if (!terminal) throw new Error(this.i18n.t('handoff.targetMissing'));
+      this.wireHandoffAfterLaunch(terminal.id, agentType, doc.prompt, launch, {
+        sourceLabel: 'Termexo',
+        targetLabel: agentLabel,
+        startedAt,
       });
-      if (terminal) {
-        this.wireHandoffAfterLaunch(terminal.id, agentType, doc.prompt, launch, {
-          sourceLabel: 'Termexo',
-          targetLabel: agentLabel,
-        });
-        this.revealCreatedTerminal(terminal.id);
-      }
+      this.revealCreatedTerminal(terminal.id);
       this.handoffOpen.set(false);
-      this.showToast(this.i18n.t('handoff.launched', { agent: agentLabel }));
+      if (!this.agentStartup.handoffProgress(terminal.id)) {
+        this.showToast(this.i18n.t('handoff.launched', { agent: agentLabel }));
+      }
     } catch (error) {
       this.showToast(this.errorMessage(error), 'attention');
     } finally {
-      this.handoffSending.set(false);
+      this.packageProgress.set(null);
     }
   }
 
@@ -4905,6 +4960,11 @@ export class App {
     if (!workspace || this.deletingWorkspace()) {
       return;
     }
+    if (this.preview.unsaved().some(tab => tab.workspaceId() === workspace.id)) {
+      this.workspacePendingDeletion.set(null);
+      this.showToast(this.i18n.t('preview.unsavedWorkspace'), 'attention');
+      return;
+    }
 
     this.deletingWorkspace.set(true);
     try {
@@ -4958,6 +5018,11 @@ export class App {
   protected async confirmWorkspaceMerge(targetWorkspaceId: string): Promise<void> {
     const sourceWorkspace = this.workspacePendingMerge();
     if (!sourceWorkspace || this.mergingWorkspace()) {
+      return;
+    }
+    if (this.preview.unsaved().some(tab => tab.workspaceId() === sourceWorkspace.id)) {
+      this.workspacePendingMerge.set(null);
+      this.showToast(this.i18n.t('preview.unsavedWorkspace'), 'attention');
       return;
     }
 
@@ -5257,6 +5322,239 @@ export class App {
   }
 
   /**
+   * Switches one terminal's approval level, remembers it on that session, and restarts the
+   * agent CLI in place while resuming its native session when available.
+   */
+  protected async switchTerminalApprovalLevel(request: {
+    terminalId: string;
+    level: ApprovalLevel;
+  }): Promise<void> {
+    if (this.remoteConnection.readOnly() || this.switchingApprovalTerminalId()) {
+      return;
+    }
+    const located = this.findTerminal(request.terminalId);
+    if (!located) return;
+    const { workspace, terminal } = located;
+    if (terminal.agentType === 'shell' || terminal.accountLogin || terminal.commonActionId ||
+        (terminal.agentType === 'claude' && /\sattach\s+/.test(terminal.command ?? ''))) return;
+    if (savedTerminalApprovalLevel(terminal) === request.level && terminal.status !== 'FAILED') return;
+
+    const original = { ...terminal };
+    const agentType = original.agentType;
+    const sourceSessionId = this.latestNativeSessionIdForTerminal(original);
+    const queued = this.restore.inactive(original);
+    const target = { workspaceId: workspace.id, workspaceName: workspace.name, terminal: original };
+    const canRestart = (current: TerminalSession) =>
+      !this.switchingAccount() && !this.batchProgress() &&
+      this.restore.state(current) !== 'preparing' &&
+      !this.agentStartup.awaitingTerminalIds().includes(current.id) &&
+      (queued || !['RUNNING', 'THINKING', 'WAITING_INPUT', 'WAITING_APPROVAL'].includes(current.status));
+    if (!queued && !sourceSessionId) {
+      this.showToast(this.i18n.t('approval.noSession'), 'attention');
+      return;
+    }
+    if (!canRestart(terminal)) {
+      this.showToast(this.i18n.t('approval.busy'), 'attention');
+      return;
+    }
+    const valid = (afterClose = false) => {
+      const live = this.findTerminal(original.id);
+      return live && !this.remoteConnection.readOnly() &&
+        (afterClose || (canRestart(live.terminal) && this.restore.inactive(live.terminal) === queued &&
+          this.latestNativeSessionIdForTerminal(live.terminal) === sourceSessionId)) &&
+        sameBatchTarget(target, {
+          ...target,
+          workspaceId: live.workspace.id,
+          terminal: afterClose ? { ...live.terminal, status: original.status } : live.terminal,
+        });
+    };
+    const overrides = launchOverrides(original);
+    const explicitNonProfileModel = (model: string, placeholder: string): string | undefined =>
+      model && model !== placeholder ? model : undefined;
+
+    this.switchingApprovalTerminalId.set(original.id);
+    try {
+      const prepareLaunch = async (level: ApprovalLevel) => {
+        switch (agentType) {
+          case 'claude': {
+            const profile =
+              original.profileId === CLI_NATIVE_PROFILE_ID
+                ? undefined
+                : this.agents.modelProfiles().find((item) => item.id === original.profileId);
+            if (profile && needsCredential(profile, 'claude')) {
+              this.openModelCredentialSettings(profile.id, profile.name);
+              return null;
+            }
+            return this.agents.prepareLaunch({
+              terminalId: original.id,
+              workspaceId: workspace.id,
+              sessionId: sourceSessionId,
+              ...overrides,
+              model: explicitCliModel(original.model),
+              profileId: original.profileId,
+              mcpProfileId: original.mcpProfileId,
+              accountProfileId: original.accountProfileId,
+              approvalLevel: level,
+            });
+          }
+          case 'codex':
+            return this.agents.prepareCodexLaunch({
+              requireSession: !!sourceSessionId,
+              terminalId: original.id,
+              workspaceId: workspace.id,
+              sessionId: sourceSessionId,
+              ...overrides,
+              model: explicitCliModel(original.model),
+              profileId: original.profileId,
+              accountProfileId: original.accountProfileId,
+              approvalLevel: level,
+            });
+          case 'antigravity':
+            return this.agents.prepareAntigravityLaunch({
+              terminalId: original.id,
+              workspaceId: workspace.id,
+              workingDirectory: original.workingDirectory,
+              ...overrides,
+              sessionId: sourceSessionId,
+              model: explicitNonProfileModel(original.model, ANTIGRAVITY_DEFAULT_MODEL),
+              approvalLevel: level,
+            });
+          case 'opencode':
+            return this.agents.prepareOpenCodeLaunch({
+              ...overrides,
+              terminalId: original.id,
+              workspaceId: workspace.id,
+              sessionId: sourceSessionId,
+              model: explicitNonProfileModel(original.model, OPENCODE_DEFAULT_MODEL),
+              accountProfileId: original.accountProfileId,
+              approvalLevel: level,
+            });
+          case 'grok':
+            return this.agents.prepareGrokLaunch({
+              terminalId: original.id,
+              workspaceId: workspace.id,
+              sessionId: sourceSessionId,
+              model: explicitNonProfileModel(original.model, 'Grok Build'),
+              accountProfileId: original.accountProfileId,
+              approvalLevel: level,
+            });
+          case 'kimi':
+            return this.agents.prepareKimiLaunch({
+              terminalId: original.id,
+              workspaceId: workspace.id,
+              sessionId: sourceSessionId,
+              model: explicitNonProfileModel(original.model, KIMI_DEFAULT_MODEL),
+              accountProfileId: original.accountProfileId,
+              approvalLevel: level,
+            });
+          case 'pi':
+            return this.agents.preparePiLaunch({
+              terminalId: original.id,
+              workspaceId: workspace.id,
+              sessionId: sourceSessionId,
+              model: explicitNonProfileModel(original.model, 'Pi Agent'),
+              accountProfileId: original.accountProfileId,
+              approvalLevel: level,
+            });
+          case 'amp':
+            return this.agents.prepareAmpLaunch({
+              terminalId: original.id,
+              workspaceId: workspace.id,
+              sessionId: sourceSessionId,
+              model: explicitNonProfileModel(original.model, AGENT_LABELS.amp),
+              approvalLevel: level,
+            });
+          default:
+            return null;
+        }
+      };
+
+      const launch = await prepareLaunch(request.level);
+      if (!launch) return;
+      if (!valid()) throw new Error(this.i18n.t('approval.changed'));
+
+      // If this terminal is queued for on-demand restore and has no live process yet, persist
+      // the chosen level and rebuilt command, leaving startup to the restore queue.
+      if (queued) {
+        this.state.updateTerminalApprovalLevel(
+          original.id,
+          request.level,
+          launch.baseCommand ?? launch.command,
+          workspace.id,
+        );
+        this.showToast(
+          this.i18n.t('approval.queued', {
+            name: original.name,
+            level: this.i18n.t(`approval.short.${request.level}`),
+          }),
+          'success',
+        );
+        return;
+      }
+
+      try {
+        await this.terminalGateway.close(original.id, true);
+      } catch (error) {
+        if (this.errorMessage(error) !== `terminal ${original.id} was not found`) {
+          throw error;
+        }
+      }
+
+      if (!valid(true)) throw new Error(this.i18n.t('approval.changed'));
+      this.agentStartup.cancel(original.id);
+      if (
+        !this.state.restartTerminalWithProfile(
+          original.id,
+          launch.baseCommand ?? launch.command,
+          {
+            model: original.model,
+            profileId: original.profileId,
+            mcpProfileId: original.agentType === 'claude' ? original.mcpProfileId : undefined,
+            accountProfileId: original.accountProfileId,
+            approvalLevel: request.level,
+            preserveNativeSessionId: sourceSessionId,
+          },
+          workspace.id,
+        )
+      ) {
+        throw new Error(
+          this.i18n.t('restore.terminalMissing', {
+            agent: AGENT_LABELS[agentType] ?? agentType,
+            name: original.name,
+          }),
+        );
+      }
+      const replacement = this.findTerminal(original.id)!.terminal;
+      try {
+        const started = await this.terminalGateway.start(replacement, 120, 30, workspace.id);
+        if (started.runtimeRevision !== replacement.runtimeRevision ||
+            !this.finishBatchStart(replacement, workspace.id)) {
+          throw new Error(this.i18n.t('approval.changed'));
+        }
+      } catch (error) {
+        if (this.findTerminal(original.id)?.terminal.runtimeRevision === replacement.runtimeRevision) {
+          this.state.markTerminalExited(original.id, 'FAILED');
+        }
+        throw error;
+      }
+      if (agentType !== 'grok' && agentType !== 'pi' && agentType !== 'amp') {
+        this.armStartupDialogs(original.id);
+      }
+      this.showToast(
+        this.i18n.t('approval.switched', {
+          name: original.name,
+          level: this.i18n.t(`approval.short.${request.level}`),
+        }),
+        'success',
+      );
+    } catch (error) {
+      this.showToast(this.errorMessage(error), 'attention');
+    } finally {
+      this.switchingApprovalTerminalId.set(null);
+    }
+  }
+
+  /**
    * Restarts one terminal on a different login account.
    *
    * The account reaches the CLI as an environment variable naming its configuration directory,
@@ -5318,10 +5616,12 @@ export class App {
       const initialPrompt = restoringContext && handoff ? handoff.prompt : undefined;
       const explicitNonProfileModel = (model: string, placeholder: string): string | undefined =>
         model && model !== placeholder ? model : undefined;
+      const approvalLevel = original.approvalLevel;
       const launch =
         agentType === 'claude'
           ? await this.agents.prepareLaunch({
               terminalId: original.id,
+              ...launchOverrides(original),
               workspaceId,
               model:
                 original.profileId === CLI_NATIVE_PROFILE_ID
@@ -5330,13 +5630,18 @@ export class App {
               profileId: original.profileId,
               mcpProfileId: original.mcpProfileId,
               accountProfileId,
-              autoConfirm: original.autoConfirm,
-              ...(original.claudePermissionMode && { claudePermissionMode: original.claudePermissionMode }),
+              ...(approvalLevel
+                ? { approvalLevel }
+                : {
+                    autoConfirm: original.autoConfirm,
+                    ...(original.claudePermissionMode && { claudePermissionMode: original.claudePermissionMode }),
+                  }),
               initialPrompt,
             })
           : agentType === 'codex'
             ? await this.agents.prepareCodexLaunch({
                 terminalId: original.id,
+                ...launchOverrides(original),
                 workspaceId,
                 model:
                   original.profileId === CLI_NATIVE_PROFILE_ID
@@ -5344,39 +5649,44 @@ export class App {
                     : undefined,
                 profileId: original.profileId,
                 accountProfileId,
-                autoConfirm: original.autoConfirm,
+                ...(approvalLevel ? { approvalLevel } : { autoConfirm: original.autoConfirm }),
                 initialPrompt,
               })
             : agentType === 'opencode'
               ? await this.agents.prepareOpenCodeLaunch({
                   terminalId: original.id,
+                  ...launchOverrides(original),
                   workspaceId,
                   model: explicitNonProfileModel(original.model, OPENCODE_DEFAULT_MODEL),
                   accountProfileId,
-                  autoConfirm: original.autoConfirm,
+                  ...(approvalLevel ? { approvalLevel } : { autoConfirm: original.autoConfirm }),
                   initialPrompt,
                 })
               : agentType === 'pi'
                 ? await this.agents.preparePiLaunch({
                     terminalId: original.id,
+                    ...launchOverrides(original),
                     workspaceId,
                     model: explicitNonProfileModel(original.model, 'Pi Agent'),
                     accountProfileId,
+                    approvalLevel,
                   })
                 : agentType === 'kimi'
                   ? await this.agents.prepareKimiLaunch({
                       terminalId: original.id,
+                      ...launchOverrides(original),
                       workspaceId,
                       model: explicitNonProfileModel(original.model, KIMI_DEFAULT_MODEL),
                       accountProfileId,
-                      autoConfirm: original.autoConfirm,
+                      ...(approvalLevel ? { approvalLevel } : { autoConfirm: original.autoConfirm }),
                     })
                   : await this.agents.prepareGrokLaunch({
                     terminalId: original.id,
+                    ...launchOverrides(original),
                     workspaceId,
                     model: explicitNonProfileModel(original.model, 'Grok Build'),
                     accountProfileId,
-                    autoConfirm: original.autoConfirm,
+                    ...(approvalLevel ? { approvalLevel } : { autoConfirm: original.autoConfirm }),
                   });
       try {
         await this.terminalGateway.close(original.id, true);
@@ -6481,6 +6791,9 @@ export class App {
       if (!reclaim.proceed) {
         return;
       }
+      const approvalLevel = reclaim.attachShortId ? undefined :
+        (sessionId && this.state.findSessionLaunchProfiles(sessionId, task.agentType)?.approvalLevel)
+          || this.approvalSettings.defaultLevel();
       const launch = isOpenCode
         ? await this.agents.prepareOpenCodeLaunch({
             terminalId,
@@ -6489,6 +6802,7 @@ export class App {
             model: task.modelName || undefined,
             accountProfileId,
             mcpProfileIds: task.mcpProfileIds,
+            approvalLevel,
           })
         : isPi
           ? await this.agents.preparePiLaunch({
@@ -6497,6 +6811,7 @@ export class App {
               sessionId,
               model: task.modelName || undefined,
               accountProfileId,
+              approvalLevel,
             })
           : isGrok
             ? await this.agents.prepareGrokLaunch({
@@ -6506,6 +6821,7 @@ export class App {
                 newSessionId: sessionId ? undefined : nativeSessionId,
                 model: task.modelName || undefined,
                 accountProfileId,
+                approvalLevel,
               })
             : isAntigravity
               ? await this.agents.prepareAntigravityLaunch({
@@ -6517,6 +6833,7 @@ export class App {
                     task.modelName === ANTIGRAVITY_DEFAULT_MODEL
                       ? undefined
                       : task.modelName || undefined,
+                  approvalLevel,
                 })
               : task.agentType === 'amp'
                 ? await this.agents.prepareAmpLaunch({
@@ -6525,6 +6842,7 @@ export class App {
                     sessionId,
                     model:
                       task.modelName === AGENT_LABELS.amp ? undefined : task.modelName || undefined,
+                    approvalLevel,
                   })
                 : isKimi
                   ? await this.agents.prepareKimiLaunch({
@@ -6533,6 +6851,7 @@ export class App {
                       sessionId,
                       model: task.modelName || undefined,
                       accountProfileId,
+                      approvalLevel,
                     })
                   : task.agentType === 'codex'
                     ? await this.agents.prepareCodexLaunch({
@@ -6543,6 +6862,7 @@ export class App {
                         profileId: profile!.id,
                         accountProfileId,
                         mcpProfileIds: task.mcpProfileIds,
+                        approvalLevel,
                       })
                     : await this.agents.prepareLaunch({
                         terminalId,
@@ -6552,6 +6872,7 @@ export class App {
                         profileId: profile!.id,
                         accountProfileId,
                         mcpProfileIds: task.mcpProfileIds,
+                        approvalLevel,
                         forkSession: reclaim.forkSession,
                         attachShortId: reclaim.attachShortId,
                       });
@@ -6568,6 +6889,8 @@ export class App {
           workingDirectory,
           profileId: profile?.id,
           accountProfileId,
+          mcpProfileIds: task.mcpProfileIds,
+          approvalLevel,
         },
         workspace.id,
       );
@@ -6739,7 +7062,12 @@ export class App {
    * with the account that was picked. Task dispatch has always answered these; a plain launch
    * needs the same, only without a prompt to submit afterwards.
    */
-  private armStartupDialogs(terminalId: string, gitTask: GitTask | null = null, initialPrompt?: string): void {
+  private armStartupDialogs(
+    terminalId: string,
+    gitTask: GitTask | null = null,
+    initialPrompt?: string,
+    handoff?: { startedAt: number; target: string },
+  ): void {
     const located = this.findTerminal(terminalId);
     if (!located) return;
     let revision = located.terminal.runtimeRevision ?? 0;
@@ -6754,6 +7082,7 @@ export class App {
     }
     const isOpenCode = located.terminal.agentType === 'opencode';
     const isCurrent = this.agentStartup.arm(terminalId, {
+      handoff: handoff && { ...handoff, embedded: true },
       initialPrompt,
       afterCodexUpdate: (next, handled) => {
         revision = next;
@@ -6829,7 +7158,7 @@ export class App {
     targetAgent: string,
     prompt: string,
     launch: { initialPromptHandled?: boolean },
-    labels: { sourceLabel: string; targetLabel: string },
+    labels: { sourceLabel: string; targetLabel: string; startedAt?: number },
   ): void {
     if (launch.initialPromptHandled) {
       const located = this.findTerminal(terminalId);
@@ -6837,7 +7166,9 @@ export class App {
         this.rememberPromptDraft(located.workspace, located.terminal, prompt);
       }
       if (targetAgent !== 'grok' && targetAgent !== 'pi' && targetAgent !== 'amp') {
-        this.armStartupDialogs(terminalId, null, targetAgent === 'codex' ? prompt : undefined);
+        this.armStartupDialogs(terminalId, null, targetAgent === 'codex' ? prompt : undefined, {
+          startedAt: labels.startedAt ?? Date.now(), target: labels.targetLabel,
+        });
       }
       return;
     }
@@ -6851,7 +7182,7 @@ export class App {
   private armContextHandoffPrompt(
     terminalId: string,
     prompt: string,
-    labels: { sourceLabel: string; targetLabel: string },
+    labels: { sourceLabel: string; targetLabel: string; startedAt?: number },
   ): void {
     const target = this.findTerminal(terminalId);
     if (!target) return;
@@ -6865,6 +7196,7 @@ export class App {
     };
     const isOpenCode = agent === 'opencode';
     const isCurrent = this.agentStartup.arm(terminalId, {
+      handoff: { startedAt: labels.startedAt ?? Date.now(), target: labels.targetLabel, embedded: false },
       afterCodexUpdate: (next) => { runtimeRevision = next; },
       startupError: agent === 'amp' ? (frame) => this.ampStartupMessage(frame) : undefined,
       confirm: (writes) => this.writeTerminalSequence(terminalId, writes, checkTarget),
@@ -7270,6 +7602,7 @@ export class App {
     // On a fresh browser there is no credential yet. A rejected first call
     // would leave the workspace empty even after the user enters a valid token.
     if (this.remoteMode) await this.remoteConnection.whenReady();
+    await this.approvalSettings.initialSync;
     if (this.paneWindow) {
       const target = await this.paneWindow.target;
       if (!target || this.remoteConnection.readOnly()) {
@@ -7550,13 +7883,19 @@ export class App {
         const launch = await this.agents.prepareLaunch({
           terminalId: terminal.id,
           workspaceId,
+          ...launchOverrides(terminal),
           sessionId,
           profileId: terminal.profileId === CLI_NATIVE_PROFILE_ID ? CLI_NATIVE_PROFILE_ID : profile!.id,
           model: terminal.profileId === CLI_NATIVE_PROFILE_ID ? explicitCliModel(terminal.model) : undefined,
           mcpProfileId: terminal.mcpProfileId,
           accountProfileId: terminal.accountProfileId,
-          autoConfirm: attachShortId ? undefined : terminal.autoConfirm,
-          ...(!attachShortId && terminal.claudePermissionMode && { claudePermissionMode: terminal.claudePermissionMode }),
+          ...(!attachShortId &&
+            (terminal.approvalLevel
+              ? { approvalLevel: terminal.approvalLevel }
+              : {
+                  autoConfirm: terminal.autoConfirm,
+                  ...(terminal.claudePermissionMode && { claudePermissionMode: terminal.claudePermissionMode }),
+                })),
           forkSession: Boolean(blocked) && reclaim.resolution === 'fork',
           attachShortId,
         });
@@ -7691,6 +8030,7 @@ export class App {
         const launch = await this.agents.prepareCodexLaunch({
           terminalId: terminal.id,
           workspaceId,
+          ...launchOverrides(terminal),
           sessionId,
           profileId: terminal.profileId === CLI_NATIVE_PROFILE_ID ? CLI_NATIVE_PROFILE_ID : profile?.id,
           model:
@@ -7700,7 +8040,9 @@ export class App {
               ? terminal.model
               : undefined,
           accountProfileId: terminal.accountProfileId,
-          autoConfirm: terminal.autoConfirm,
+          ...(terminal.approvalLevel
+            ? { approvalLevel: terminal.approvalLevel }
+            : { autoConfirm: terminal.autoConfirm }),
         });
         if (
           !this.state.updateRestoredTerminalLaunch(terminal.id, launch.command, {
@@ -7741,10 +8083,13 @@ export class App {
         const launch = await this.agents.prepareOpenCodeLaunch({
           terminalId: terminal.id,
           workspaceId,
+          ...launchOverrides(terminal),
           sessionId,
           model,
           continueLast: !sessionId,
-          autoConfirm: terminal.autoConfirm,
+          ...(terminal.approvalLevel
+            ? { approvalLevel: terminal.approvalLevel }
+            : { autoConfirm: terminal.autoConfirm }),
         });
         if (
           !this.state.updateRestoredTerminalLaunch(terminal.id, launch.command, {
@@ -7811,26 +8156,37 @@ export class App {
           continueLast: !sessionId,
           model: explicitModel,
         };
+        const approval = terminal.approvalLevel
+          ? { approvalLevel: terminal.approvalLevel }
+          : { autoConfirm: terminal.autoConfirm };
         const launch =
           agentType === 'pi'
-            ? await this.agents.preparePiLaunch(request)
+            ? await this.agents.preparePiLaunch({
+                ...request,
+                ...(terminal.approvalLevel && { approvalLevel: terminal.approvalLevel }),
+              })
             : agentType === 'antigravity'
               ? await this.agents.prepareAntigravityLaunch({
                   ...request,
+                  ...launchOverrides(terminal),
                   workingDirectory: terminal.workingDirectory,
-                  autoConfirm: terminal.autoConfirm,
+                  ...approval,
                 })
               : agentType === 'amp'
-                ? await this.agents.prepareAmpLaunch({ ...request, continueLast: false })
+                ? await this.agents.prepareAmpLaunch({
+                    ...request,
+                    continueLast: false,
+                    ...(terminal.approvalLevel && { approvalLevel: terminal.approvalLevel }),
+                  })
                 : agentType === 'kimi'
                   ? await this.agents.prepareKimiLaunch({
                       ...request,
                       accountProfileId: terminal.accountProfileId,
-                      autoConfirm: terminal.autoConfirm,
+                      ...approval,
                     })
                   : await this.agents.prepareGrokLaunch({
                       ...request,
-                      autoConfirm: terminal.autoConfirm,
+                      ...approval,
                     });
         if (
           !this.state.updateRestoredTerminalLaunch(terminal.id, launch.command, {

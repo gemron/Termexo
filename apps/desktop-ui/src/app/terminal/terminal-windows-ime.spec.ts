@@ -116,6 +116,52 @@ describe('Windows terminal IME', () => {
     );
   }
 
+  function enter(modifiers: KeyboardEventInit) {
+    const key = { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true, ...modifiers };
+    textarea.dispatchEvent(new KeyboardEvent('keydown', key));
+    textarea.dispatchEvent(new KeyboardEvent('keyup', key));
+  }
+
+  it.each([
+    ['claude', '\x1b\r'], ['grok', '\x1b\r'], ['opencode', '\x1b\r'],
+    ['codex', '\n'], ['pi', '\n'], ['amp', '\n'], ['antigravity', '\n'], ['kimi', '\n'],
+  ] as const)('sends one multiline key on Shift+Enter in %s without submitting', (agentType, data) => {
+    openPanel();
+    fixture.componentRef.setInput('session', { ...session, agentType, status: 'WAITING_INPUT' });
+    fixture.detectChanges();
+    const statuses = vi.fn();
+    fixture.componentInstance.statusChanged.subscribe(statuses);
+    const submit = vi.spyOn(fixture.componentInstance['pastedImages'], 'submit');
+    enter({ shiftKey: true });
+    expect(write.mock.calls.map(([, bytes]) => bytes)).toEqual([data]);
+    expect(submit).not.toHaveBeenCalled();
+    expect(statuses).not.toHaveBeenCalled();
+    enter({});
+    expect(write.mock.calls.map(([, bytes]) => bytes)).toEqual([data, '\r']);
+    expect(submit).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Alt+Enter out of submission tracking and leaves composition confirmation to the IME', () => {
+    openPanel();
+    const submit = vi.spyOn(fixture.componentInstance['pastedImages'], 'submit');
+    enter({ altKey: true });
+    enter({ shiftKey: true, isComposing: true });
+    composition('compositionstart');
+    enter({ shiftKey: true });
+    expect(write.mock.calls.map(([, bytes]) => bytes)).toEqual(['\x1b\r']);
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('does not remap shell, login or common action terminals', () => {
+    openPanel();
+    for (const change of [{ agentType: 'shell' }, { accountLogin: true }, { commonActionId: 'run' }]) {
+      fixture.componentRef.setInput('session', { ...session, ...change });
+      fixture.detectChanges();
+      enter({ shiftKey: true });
+    }
+    expect(write.mock.calls.map(([, bytes]) => bytes)).toEqual(['\r', '\r', '\r']);
+  });
+
   it.each([
     ['H', 'Hello World.'],
     ['例如 Hello World。', '例如 Hello World。'],

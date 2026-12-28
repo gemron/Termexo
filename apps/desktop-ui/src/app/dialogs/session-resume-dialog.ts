@@ -14,6 +14,8 @@ import { FormsModule } from '@angular/forms';
 import '../core/i18n/session-resume.i18n';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import type { HandoffProgress } from '../core/models/handoff-progress';
+import { HandoffProgressComponent } from '../shared/handoff-progress';
 import {
   type AccountProfile,
   type AgentInstallation,
@@ -42,8 +44,14 @@ import { ModelCatalogService } from '../core/services/model-catalog.service';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { IconComponent } from '../shared/icon/icon';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
+import {
+  customAnthropicEndpoint,
+  resolveTerminalApprovalLevel,
+  type ApprovalLevel,
+} from '../core/models/approval.models';
 import type { ClaudePermissionMode } from '../core/models/workspace.models';
-import { ClaudePermissionsComponent, type ClaudePermissionChoice, savedClaudeChoice, claudeLaunchPermissions } from './claude-permissions';
+import { ApprovalSettingsService } from '../core/services/approval-settings.service';
+import { ApprovalLevelPickerComponent } from './approval-level-picker';
 
 export type TerminalHandoffSource = Pick<
   AgentSession,
@@ -60,6 +68,7 @@ export interface ResumeSessionValue {
   mcpProfileId?: string;
   accountProfileId?: string;
   model?: string;
+  approvalLevel?: ApprovalLevel;
   autoConfirm?: boolean;
   claudePermissionMode?: ClaudePermissionMode;
   skipPermissions?: boolean;
@@ -71,8 +80,10 @@ export type SessionLaunchProfiles = {
   mcpProfileId?: string;
   accountProfileId?: string;
   model?: string;
+  approvalLevel?: ApprovalLevel;
   autoConfirm?: boolean;
   claudePermissionMode?: ClaudePermissionMode;
+  command?: string;
 } | null;
 
 const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
@@ -88,7 +99,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
 
 @Component({
   selector: 'app-session-resume-dialog',
-  imports: [FormsModule, IconComponent, ModalFocusDirective, TranslatePipe, ClaudePermissionsComponent],
+  imports: [FormsModule, IconComponent, ModalFocusDirective, TranslatePipe, ApprovalLevelPickerComponent, HandoffProgressComponent],
   template: `
     <div class="backdrop modal modal-open" (mousedown)="!busy() && cancelled.emit()">
       <section
@@ -97,7 +108,6 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
         (dismissModal)="!busy() && cancelled.emit()"
         role="dialog"
         aria-modal="true"
-        [attr.aria-busy]="busy()"
         aria-labelledby="session-resume-title"
         (mousedown)="$event.stopPropagation()"
       >
@@ -118,7 +128,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
           </button>
         </header>
 
-        <div class="resume-body">
+        <div class="resume-body" [attr.aria-busy]="busy()">
           <div class="source-card" role="group" [attr.aria-label]="'sessionResume.sourceLabel' | t">
             <span class="source-agent-icon" [attr.data-agent]="session().agentType">
               <app-icon [name]="agentIcon(session().agentType)" [size]="16" />
@@ -296,30 +306,15 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
             </div>
           }
 
-          @if (targetAgent() === 'claude') {
-            <app-claude-permissions [choice]="claudePermission()" [customEndpoint]="customClaudeEndpoint()" [busy]="busy()"
-              (changed)="claudePermission.set($event)" />
-          } @else if (targetAgent() !== 'amp' && targetAgent() !== 'pi') {
-            <div class="auto-confirm-section">
-              <label class="auto-confirm-card" [class.enabled]="autoConfirm()" [class.disabled]="busy()">
-                <span class="auto-confirm-copy">
-                  <strong>{{ (targetAgent() === 'grok' || targetAgent() === 'antigravity' || targetAgent() === 'kimi'
-                    ? 'launch.autoAll' : 'launch.autoConfirm') | t }}</strong>
-                  <small>{{ ('launch.' + targetAgent() + 'AutoConfirmHelp') | t }}</small>
-                </span>
-                <input
-                  type="checkbox"
-                  class="switch-input"
-                  data-testid="resume-auto-confirm"
-                  [disabled]="busy()"
-                  [ngModel]="autoConfirm()"
-                  (ngModelChange)="autoConfirm.set($event)"
-                />
-              </label>
-            </div>
-          } @else {
-            <small>{{ 'launch.nativePermissions' | t }}</small>
-          }
+          <div class="auto-confirm-section">
+            <app-approval-level-picker
+              [agent]="targetAgent()"
+              [level]="approvalLevel()"
+              [customClaudeEndpoint]="customClaudeEndpoint()"
+              [busy]="busy()"
+              (changed)="approvalLevel.set($event)"
+            />
+          </div>
 
           <div class="strategy-banner" [attr.data-mode]="resumeStrategy()">
             <span class="strategy-icon">
@@ -333,7 +328,9 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
         </div>
 
         <footer>
-          @if (retryAvailable()) {
+          @if (progress(); as current) {
+            <app-handoff-progress [progress]="current" />
+          } @else if (retryAvailable()) {
             <div class="resume-retry" id="resume-error" role="alert">
               <app-icon name="triangle-alert" [size]="14" />
               <span [title]="retryMessage()">{{ retryMessage() }}</span>
@@ -357,7 +354,7 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
             (click)="confirm()"
           >
             <app-icon [name]="retryAvailable() ? 'refresh' : 'play'" [size]="12" />
-            {{ busy() ? ('status.starting' | t) : retryAvailable() ? ('common.retry' | t) : confirmLabel() }}
+            {{ busy() && !progress() ? ('status.starting' | t) : retryAvailable() ? ('common.retry' | t) : confirmLabel() }}
           </button>
         </footer>
       </section>
@@ -411,6 +408,11 @@ const TARGET_AGENT_ORDER: readonly NativeAgentType[] = [
       border-top: 1px solid var(--border);
       flex-wrap: wrap;
       gap: 8px;
+    }
+
+    .resume-dialog app-handoff-progress {
+      flex: 1 1 100%;
+      padding-bottom: 4px;
     }
 
     .resume-dialog > footer button {
@@ -969,6 +971,7 @@ export class SessionResumeDialogComponent {
   readonly previousProfiles = input<SessionLaunchProfiles>(null);
   readonly projectPath = input('');
   readonly busy = input(false);
+  readonly progress = input<HandoffProgress | null>(null);
   readonly retryAvailable = input(false);
   readonly resumeError = input<string | null>(null);
   protected readonly retryMessage = computed(() => {
@@ -1017,28 +1020,22 @@ export class SessionResumeDialogComponent {
   protected readonly freeformModel = signal<string>('');
   protected readonly selectedAccountProfileId = signal<string>('');
   protected readonly selectedMcpProfileId = signal<string>('');
-  // Permission flags have different meanings across CLIs. Never carry an Auto
-  // preference across an agent change (it could become a full bypass).
-  protected readonly autoConfirm = linkedSignal({
-    source: () => ({ session: this.session(), target: this.targetAgent() }),
-    computation: ({ session, target }) =>
-      target === session.agentType && untracked(() => Boolean(this.previousProfiles()?.autoConfirm)),
-  });
+  private readonly approvalSettings = inject(ApprovalSettingsService);
   protected readonly customClaudeEndpoint = computed(() =>
-    !!this.agentModelProfiles().find(profile => profile.id === this.profileChoice())?.claudeBaseUrl?.trim(),
+    this.targetAgent() === 'claude' &&
+    customAnthropicEndpoint(this.agentModelProfiles().find(profile => profile.id === this.profileChoice())?.claudeBaseUrl),
   );
-  protected readonly claudePermission = linkedSignal({
-    source: () => ({
-      session: this.session(), target: this.targetAgent(), profile: this.profileChoice(),
-      account: this.resolvedAccountProfileId(), mcp: this.selectedMcpProfileId(),
-    }),
-    computation: (source, previous): ClaudePermissionChoice => {
-      if (previous?.source.session === source.session && previous.source.target === source.target) {
-        return savedClaudeChoice(previous.value);
-      }
-      if (source.target !== 'claude' || source.session.agentType !== 'claude') return 'default';
+  protected readonly approvalLevel = linkedSignal({
+    source: () => ({ session: this.session(), target: this.targetAgent() }),
+    computation: ({ session, target }): ApprovalLevel => {
       const saved = untracked(() => this.previousProfiles());
-      return saved?.autoConfirm ? 'auto' : savedClaudeChoice(saved?.claudePermissionMode);
+      const fallback = untracked(() => this.approvalSettings.defaultLevel());
+      if (!saved) return fallback;
+      if (saved.approvalLevel) return saved.approvalLevel;
+      if (target === session.agentType) {
+        return resolveTerminalApprovalLevel({ ...saved, agentType: target });
+      }
+      return fallback;
     },
   });
 
@@ -1181,8 +1178,7 @@ export class SessionResumeDialogComponent {
   });
 
   protected readonly canConfirm = computed(
-    () => !this.readOnly() && this.isAgentHealthy(this.targetAgent()) &&
-      (this.targetAgent() !== 'claude' || this.claudePermission() !== 'review'),
+    () => !this.readOnly() && this.isAgentHealthy(this.targetAgent()),
   );
 
   constructor() {
@@ -1331,7 +1327,7 @@ export class SessionResumeDialogComponent {
     const sess = this.session();
     const target = this.targetAgent();
     const accountId = this.supportsAccounts() ? this.resolvedAccountProfileId() || undefined : undefined;
-    const autoConfirm = target === 'amp' || target === 'pi' ? undefined : this.autoConfirm() || undefined;
+    const approvalLevel = this.approvalLevel();
 
     if (target === 'claude' || target === 'codex') {
       const choice = this.profileChoice();
@@ -1345,7 +1341,7 @@ export class SessionResumeDialogComponent {
         mcpProfileId: target === 'claude' ? this.selectedMcpProfileId() || undefined : undefined,
         accountProfileId: accountId,
         model,
-        ...(target === 'claude' ? claudeLaunchPermissions(this.claudePermission()) : { autoConfirm }),
+        approvalLevel,
       });
       return;
     }
@@ -1355,7 +1351,7 @@ export class SessionResumeDialogComponent {
       targetAgentType: target,
       accountProfileId: accountId,
       model: this.resumeAmpThread() ? undefined : this.freeformModel().trim() || undefined,
-      autoConfirm,
+      approvalLevel,
     });
   }
 }

@@ -106,6 +106,8 @@ pub struct Workspace {
     pub terminals: Vec<TerminalSession>,
     #[serde(default)]
     pub common_actions: Vec<CommonAction>,
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub session_approvals: std::collections::HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -132,6 +134,18 @@ pub struct TerminalSession {
     pub profile_id: Option<String>,
     pub mcp_profile_id: Option<String>,
     pub account_profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval_level: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_confirm: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claude_permission_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context1m: Option<bool>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mcp_profile_ids: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1940,6 +1954,7 @@ mod tests {
             layout: "columns".into(),
             grid_columns: 2,
             grid_rows: 2,
+            session_approvals: Default::default(),
             common_actions: vec![CommonAction {
                 pinned: true,
                 environment: std::collections::HashMap::from([("NODE_ENV".into(), "development".into())]),
@@ -2026,6 +2041,7 @@ mod tests {
             layout: "single".into(),
             grid_columns: 2,
             grid_rows: 2,
+            session_approvals: [("claude:history".into(), "manual".into())].into(),
             common_actions: vec![],
             terminals: vec![TerminalSession {
                 environment: std::collections::HashMap::from([("CUSTOM_VALUE".into(), "literal value = '$HOME'".into())]),
@@ -2045,14 +2061,25 @@ mod tests {
                 profile_id: Some("glm-4-6".into()),
                 mcp_profile_id: Some("mcp-1".into()),
                 account_profile_id: Some("account-1".into()),
+                approval_level: Some("full".into()),
+                auto_confirm: false,
+                claude_permission_mode: None,
+                effort: Some("high".into()),
+                context1m: Some(false),
+                mcp_profile_ids: vec!["mcp-tasks".into()],
             }],
         };
 
         database.save(&workspace).unwrap();
         let stored = database.list().unwrap();
 
+        assert_eq!(stored[0].session_approvals["claude:history"], "manual");
+        assert_eq!(stored[0].terminals[0].effort.as_deref(), Some("high"));
+        assert_eq!(stored[0].terminals[0].context1m, Some(false));
+        assert_eq!(stored[0].terminals[0].mcp_profile_ids, ["mcp-tasks"]);
         assert!(stored[0].terminals[0].account_login);
         assert!(stored[0].terminals[0].tab_pinned);
+        assert_eq!(stored[0].terminals[0].approval_level.as_deref(), Some("full"));
         assert_eq!(stored[0].terminals[0].environment.get("CUSTOM_VALUE").map(String::as_str), Some("literal value = '$HOME'"));
         assert_eq!(
             stored[0].terminals[0].profile_id.as_deref(),

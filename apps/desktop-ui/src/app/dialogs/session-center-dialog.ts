@@ -25,6 +25,7 @@ import {
   type NativeAgentType,
 } from '../core/models/agent.models';
 import { AGENT_ICONS } from '../core/models/workspace.models';
+import type { HandoffProgress } from '../core/models/handoff-progress';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
@@ -411,6 +412,7 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
             [previousProfiles]="sessionLaunchProfiles()(selectedSession.nativeSessionId, selectedSession.agentType)"
             [projectPath]="projectPath()"
             [busy]="busy() || resuming()"
+            [progress]="resuming() ? handoffProgress() : null"
             [retryAvailable]="resumeError() !== null"
             [resumeError]="resumeError()"
             (confirmed)="confirmResume($event)"
@@ -770,6 +772,7 @@ export class SessionCenterDialogComponent {
     () => null,
   );
   readonly resumeHandler = input<(value: ResumeSessionValue) => Promise<boolean>>();
+  readonly handoffProgress = input<HandoffProgress | null>(null);
   readonly refreshed = output<string | undefined>();
   readonly promptLibraryRequested = output<void>();
   readonly resumed = output<ResumeSessionValue>();

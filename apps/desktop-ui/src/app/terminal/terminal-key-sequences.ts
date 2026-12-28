@@ -1,4 +1,13 @@
-/** Keyboard events xterm does not translate into terminal input on its own. */
+import type { AgentType } from '../core/models/workspace.models';
+
+/** xterm encodes Shift+Enter as a plain CR. Use the CLI's existing multiline binding. */
+export const ALT_ENTER = '\x1b\r';
+
+export function agentNewline(agent: AgentType): string {
+  // Grok uses Ctrl+J to scroll. Claude and OpenCode also accept Alt+Enter.
+  // The remaining agents use Ctrl+J, just like their touch shortcut.
+  return agent === 'claude' || agent === 'grok' || agent === 'opencode' ? ALT_ENTER : '\n';
+}
 
 /** Reverse tab (CSI Z), what a terminal sends for Shift+Tab. */
 export const REVERSE_TAB_SEQUENCE = '\x1b[Z';

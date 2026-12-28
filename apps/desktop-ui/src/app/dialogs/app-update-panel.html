@@ -2,11 +2,12 @@
   @let result = updates.result();
   @let currentVersion = result?.currentVersion || installedVersion();
   <header class="update-heading">
-    <div>
-      <h2 id="update-heading">{{ 'update.section' | t }}</h2>
+    <h2 id="update-heading">{{ 'update.section' | t }}</h2>
+    <div class="version-line">
       @if (currentVersion) {
         <p>{{ 'update.currentVersion' | t: { version: currentVersion } }}</p>
       }
+      <app-project-links />
     </div>
     <button
       type="button"

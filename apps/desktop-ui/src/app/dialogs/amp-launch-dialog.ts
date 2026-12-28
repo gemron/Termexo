@@ -5,19 +5,21 @@ import '../core/i18n/amp.i18n';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import type { AgentInstallation, AmpLaunchRequest } from '../core/models/agent.models';
-import { AGENT_ICONS } from '../core/models/workspace.models';
+import { AGENT_ICONS, type ApprovalLevel } from '../core/models/workspace.models';
+import { ApprovalSettingsService } from '../core/services/approval-settings.service';
+import { ApprovalLevelPickerComponent } from './approval-level-picker';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
 
 export interface AmpLaunchDialogValue extends Pick<
   AmpLaunchRequest,
-  'model' | 'continueLast' | 'pickThread'
+  'model' | 'continueLast' | 'pickThread' | 'approvalLevel'
 > {
   name: string;
 }
 
 @Component({
   selector: 'app-amp-launch-dialog',
-  imports: [FormsModule, LaunchDialogShellComponent, TranslatePipe],
+  imports: [FormsModule, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [icon]="agentIcon"
@@ -80,6 +82,12 @@ export interface AmpLaunchDialogValue extends Pick<
             <small>{{ 'launch.ampModelHelp' | t }}</small>
           </label>
         }
+        <app-approval-level-picker
+          agent="amp"
+          [level]="approvalLevel()"
+          [busy]="launching()"
+          (changed)="approvalLevel.set($event)"
+        />
         <small class="wide">{{ 'launch.ampHelp' | t }}</small>
       </div>
     </app-launch-dialog-shell>
@@ -97,11 +105,13 @@ export class AmpLaunchDialogComponent {
   readonly directoryEdited = output<string>();
 
   private readonly i18n = inject(I18nService);
+  private readonly approvalSettings = inject(ApprovalSettingsService);
   protected readonly agentIcon = AGENT_ICONS.amp;
   protected readonly modes = ['low', 'medium', 'high', 'ultra', 'claude-code'];
   protected readonly name = signal('');
   protected readonly model = signal('');
   protected readonly thread = signal<'new' | 'last' | 'pick'>('new');
+  protected readonly approvalLevel = signal<ApprovalLevel>(this.approvalSettings.defaultLevel());
   protected readonly canLaunch = computed(() => Boolean(this.installation()?.healthy));
   protected readonly blockedReason = computed(() =>
     this.canLaunch() ? '' : (this.installation()?.diagnostic ?? this.i18n.t('launch.detectingAmp')),
@@ -114,6 +124,7 @@ export class AmpLaunchDialogComponent {
       model: this.thread() === 'new' ? this.model().trim() || undefined : undefined,
       continueLast: this.thread() === 'last',
       pickThread: this.thread() === 'pick',
+      approvalLevel: this.approvalLevel(),
     });
   }
 }

@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal, type WritableSignal } from '@angular/core';
 
 import {
   AGENT_STARTUP_MAX_CONFIRMATIONS,
@@ -12,8 +12,11 @@ import {
   startupConfirmationWrites,
 } from '../models/agent-startup';
 import { isCodexUpdatePicker } from '../models/codex-update';
+import type { HandoffProgress } from '../models/handoff-progress';
 
 export interface AgentStartupRequest {
+  /** Present only for an actual transfer, never for ordinary launches or task prompts. */
+  handoff?: { startedAt: number; target: string; embedded: boolean };
   /** Rebind a queued prompt to a verified replacement for this same Codex launch. */
   afterCodexUpdate?: (revision: number, initialPromptHandled: boolean) => void;
   /** A launch argument skipped when the updater ran before the CLI opened. */
@@ -36,6 +39,7 @@ export interface AgentStartupRequest {
 }
 
 interface PendingStartup extends AgentStartupRequest {
+  handoffStage?: WritableSignal<HandoffProgress['stage'] | null>;
   codexUpdate?: 'choosing' | 'installing';
   requireReadyMessage?: string;
   frame: string;
@@ -66,15 +70,27 @@ interface PendingStartup extends AgentStartupRequest {
 export class AgentStartupService {
   private readonly pending = new Map<string, PendingStartup>();
   private readonly pendingIds = signal<readonly string[]>([]);
+  private readonly pendingSet = computed(() => new Set(this.pendingIds()));
 
   /** Terminals still waiting for their prompt, so callers can explain the delay. */
   readonly awaitingTerminalIds = this.pendingIds.asReadonly();
+
+  /** The pending entry owns progress, so closing or rearming a tab also retires its indicator. */
+  handoffProgress(terminalId: string): HandoffProgress | null {
+    if (!this.pendingSet().has(terminalId)) return null;
+    const entry = this.pending.get(terminalId);
+    const stage = entry?.handoffStage?.();
+    if (!entry?.handoff || !stage) return null;
+    const { startedAt, target } = entry.handoff;
+    return { stage, startedAt, target };
+  }
 
   /** The returned check also detects cancellation and rearming during an async write. */
   arm(terminalId: string, request: AgentStartupRequest): () => boolean {
     this.cancel(terminalId);
     const entry: PendingStartup = {
       ...request,
+      handoffStage: request.handoff ? signal<HandoffProgress['stage'] | null>('waiting') : undefined,
       frame: '',
       postSubmitFrame: '',
       confirmations: 0,
@@ -126,6 +142,7 @@ export class AgentStartupService {
       this.clearTimers(entry);
       entry.codexUpdate = 'choosing';
       entry.frame = '';
+      entry.handoffStage?.set('confirm');
       return;
     }
     if (entry.codexUpdate === 'choosing') {
@@ -134,6 +151,7 @@ export class AgentStartupService {
       if (!isAgentReadyForPrompt(entry.frame) && !isStartupConfirmation(entry.frame)) return;
       entry.codexUpdate = undefined;
       entry.startedAt = undefined;
+      entry.handoffStage?.set('waiting');
       this.markRuntimeStarted(terminalId);
     }
     const error = entry.startupError?.(entry.frame);
@@ -155,6 +173,7 @@ export class AgentStartupService {
     this.clearTimers(entry);
     entry.codexUpdate = 'installing';
     entry.frame = '';
+    entry.handoffStage?.set(null);
     // A close, permission change or manual relaunch can supersede an in-flight update.
     return () => {
       if (entry.codexUpdate === 'installing' && this.pending.get(terminalId) === entry) this.cancel(terminalId);
@@ -174,6 +193,10 @@ export class AgentStartupService {
     entry.startedAt = undefined;
     entry.confirmations = 0;
     entry.requireReadyMessage = timeoutMessage;
+    if (entry.handoff) {
+      entry.handoff = { ...entry.handoff, embedded: initialPromptHandled };
+      entry.handoffStage?.set('waiting');
+    }
     return true;
   }
 
@@ -238,6 +261,7 @@ export class AgentStartupService {
     const entry = this.pending.get(terminalId);
     if (!entry || entry.codexUpdate || entry.submitting) return;
     entry.submitting = true;
+    if (!entry.handoff?.embedded) entry.handoffStage?.set('sending');
     entry.postSubmitFrame = '';
     this.clearTimers(entry);
     void this.run(terminalId, entry, entry.submit).then((succeeded) => {

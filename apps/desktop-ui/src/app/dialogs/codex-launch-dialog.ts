@@ -13,8 +13,10 @@ import {
   resolveAccountProfileId,
   ModelProfile,
 } from '../core/models/agent.models';
-import { AGENT_ICONS } from '../core/models/workspace.models';
+import { AGENT_ICONS, type ApprovalLevel } from '../core/models/workspace.models';
+import { ApprovalSettingsService } from '../core/services/approval-settings.service';
 import { IconComponent } from '../shared/icon/icon';
+import { ApprovalLevelPickerComponent } from './approval-level-picker';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
 import { CodexModelCatalogService } from '../core/services/codex-model-catalog.service';
 import { launchProfileId, officialModelId, OFFICIAL_MODEL_PREFIX } from '../core/models/launch-model-choice';
@@ -24,14 +26,14 @@ export interface CodexLaunchDialogValue {
   model?: string;
   profileId?: string;
   accountProfileId?: string;
-  autoConfirm?: boolean;
+  approvalLevel?: ApprovalLevel;
   /** Overrides the profile's reasoning depth for this launch only; omitted keeps what it stores. */
   reasoningEffort?: string;
 }
 
 @Component({
   selector: 'app-codex-launch-dialog',
-  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe],
+  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [icon]="agentIcon"
@@ -150,17 +152,12 @@ export interface CodexLaunchDialogValue {
             }
           </select>
         </label>
-        <label class="wide checkbox-control auto-confirm-control">
-          <input
-            type="checkbox"
-            [ngModel]="autoConfirm()"
-            (ngModelChange)="autoConfirm.set($event)"
-          />
-          <span>
-            <strong>{{ 'launch.autoConfirm' | t }}</strong>
-            <small>{{ 'launch.codexAutoConfirmHelp' | t }}</small>
-          </span>
-        </label>
+        <app-approval-level-picker
+          agent="codex"
+          [level]="approvalLevel()"
+          [busy]="launching()"
+          (changed)="approvalLevel.set($event)"
+        />
       </div>
     </app-launch-dialog-shell>
   `,
@@ -189,12 +186,13 @@ export class CodexLaunchDialogComponent {
   readonly cancelled = output<void>();
 
   private readonly i18n = inject(I18nService);
+  private readonly approvalSettings = inject(ApprovalSettingsService);
 
   protected readonly name = signal('');
   protected readonly model = signal('');
   protected readonly profileId = signal('');
   protected readonly accountProfileId = signal('');
-  protected readonly autoConfirm = signal(false);
+  protected readonly approvalLevel = signal<ApprovalLevel>(this.approvalSettings.defaultLevel());
   private readonly catalogs = inject(CodexModelCatalogService);
   protected readonly modelSuggestions = signal<string[]>([]);
   protected readonly modelsLoading = signal(false);
@@ -304,7 +302,7 @@ export class CodexLaunchDialogComponent {
       model: this.resolvedModel() || undefined,
       profileId: launchProfileId(this.resolvedProfileId()),
       accountProfileId: this.resolvedAccountProfileId() || undefined,
-      autoConfirm: this.autoConfirm() || undefined,
+      approvalLevel: this.approvalLevel(),
       reasoningEffort: this.effort() || undefined,
     });
   }

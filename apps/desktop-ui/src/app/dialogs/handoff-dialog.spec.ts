@@ -71,6 +71,31 @@ describe('handoff editing', () => {
     fixture.detectChanges();
   }
 
+  it('shows elapsed time outside the live label while a handoff package is being prepared', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    try {
+      const startedAt = Date.now() - 59_000;
+      fixture.componentRef.setInput('busy', true);
+      fixture.componentRef.setInput('progress', { stage: 'generate', startedAt });
+      fixture.detectChanges();
+      const progress = root.querySelector('app-handoff-progress')!;
+      expect(progress.querySelector('[role=status]')?.textContent).toBe('Building handoff package');
+      expect(progress.querySelector('.elapsed')?.textContent).toBe('0:59');
+      fixture.componentRef.setInput('progress', { stage: 'launch', target: 'Antigravity', startedAt });
+      vi.advanceTimersByTime(6_000);
+      fixture.detectChanges();
+      expect(progress.querySelector('[role=status]')?.textContent).toBe('Starting Antigravity');
+      expect(progress.querySelector('.elapsed')?.textContent).toBe('1:05');
+      fixture.componentRef.setInput('progress', null);
+      fixture.componentRef.setInput('busy', false);
+      fixture.detectChanges();
+      expect(root.querySelector('app-handoff-progress')).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps an over-budget draft editable without exporting or sending the old preview', async () => {
     const original = {
       ...PACKAGE,
@@ -189,6 +214,7 @@ describe('handoff editing', () => {
       el.getAttribute('label'),
     );
     expect(groups).toEqual(['New CLI session', 'Existing terminal']);
+    expect(root.querySelector('.send-bar option')?.textContent?.trim()).toBe('New Codex CLI session');
 
     const sent: HandoffSendRequest[] = [];
     fixture.componentInstance.sent.subscribe((event) => sent.push(event));

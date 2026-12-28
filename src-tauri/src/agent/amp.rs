@@ -24,6 +24,8 @@ pub struct AmpLaunchOptions {
     pub continue_last: bool,
     #[serde(default)]
     pub pick_thread: bool,
+    #[serde(default)]
+    pub approval_level: Option<super::ApprovalLevel>,
 }
 
 #[derive(Debug, Error)]

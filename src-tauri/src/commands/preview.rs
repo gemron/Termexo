@@ -7,6 +7,9 @@ use serde::Serialize;
 
 use crate::database::WorkspaceDatabase;
 
+#[cfg(feature = "desktop")]
+mod editor;
+
 const MAX_DIRECTORY_ENTRIES: usize = 500;
 const MAX_SEARCH_ENTRIES: usize = 25_000;
 const MAX_SEARCH_RESULTS: usize = 100;
@@ -37,6 +40,8 @@ pub struct ProjectPreview {
     kind: &'static str,
     mime: &'static str,
     content: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    revision: Option<String>,
     message: Option<String>,
     used_continuation: bool,
 }
@@ -107,38 +112,40 @@ fn expand_local_home(path: &str) -> Result<String, String> {
 /// Only explicit, absolute local paths from desktop previews may cross the project boundary.
 /// Reject network and device namespaces before attempting to resolve them.
 #[cfg(feature = "desktop")]
+fn validate_local_path(path: &str) -> Result<(), String> {
+    let local = Path::new(path).is_absolute() && !path.starts_with("//");
+    #[cfg(windows)]
+    let local = local
+        && matches!(Path::new(path).components().next(),
+            Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
+        && !path[2..].contains(':');
+    #[cfg(unix)]
+    let local = local
+        && !["/dev", "/proc", "/sys"]
+            .iter()
+            .any(|base| Path::new(path).starts_with(base));
+    if local {
+        Ok(())
+    } else {
+        Err("请选择本机文件或目录的完整路径。".into())
+    }
+}
+
+#[cfg(feature = "desktop")]
 fn local_path(
     root: &Path,
     path: &str,
     continued_path: Option<&str>,
 ) -> Result<(PathBuf, bool), String> {
-    fn validate(path: &str) -> Result<(), String> {
-        let local = Path::new(path).is_absolute() && !path.starts_with("//");
-        #[cfg(windows)]
-        let local = local
-            && matches!(Path::new(path).components().next(),
-                Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
-            && !path[2..].contains(':');
-        #[cfg(unix)]
-        let local = local
-            && !["/dev", "/proc", "/sys"]
-                .iter()
-                .any(|base| Path::new(path).starts_with(base));
-        if local {
-            Ok(())
-        } else {
-            Err("请选择本机文件或目录的完整路径。".into())
-        }
-    }
     let path = expand_local_home(path)?;
     let continued_path = continued_path.map(expand_local_home).transpose()?;
-    validate(&path)?;
+    validate_local_path(&path)?;
     if let Some(continued) = &continued_path {
-        validate(continued)?;
+        validate_local_path(continued)?;
     }
     let (resolved, used_continuation) =
         resolve_preview_path(root, &path, continued_path.as_deref())?;
-    validate(&display_path(&resolved))?;
+    validate_local_path(&display_path(&resolved))?;
     Ok((resolved, used_continuation))
 }
 
@@ -153,6 +160,23 @@ pub fn read_local_preview(
     let root = project_root(&database, &workspace_id)?;
     let (resolved, continued) = local_path(&root, &path, continued_path.as_deref())?;
     read_resolved(&root, &resolved, continued)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command(async)]
+pub fn save_local_preview(
+    window: tauri::Window,
+    workspace_id: String,
+    path: String,
+    expected_revision: String,
+    content: String,
+    database: State<'_, WorkspaceDatabase>,
+) -> Result<editor::SaveOutcome, String> {
+    if window.label() != "main" {
+        return Err("只能在本机桌面主窗口保存文件。".into());
+    }
+    let root = project_root(&database, &workspace_id)?;
+    editor::save(&root, &path, &expected_revision, &content)
 }
 
 #[cfg(feature = "desktop")]
@@ -364,6 +388,7 @@ fn read_resolved(
             kind: "directory",
             mime: "",
             content: String::new(),
+            revision: None,
             message: None,
             used_continuation,
         });
@@ -371,34 +396,14 @@ fn read_resolved(
     if !resolved.is_file() {
         return Err("请选择一个文件。".into());
     }
-    let extension = resolved
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let (kind, mime) = match extension.as_str() {
-        "png" => ("image", "image/png"),
-        "jpg" | "jpeg" => ("image", "image/jpeg"),
-        "gif" => ("image", "image/gif"),
-        "webp" => ("image", "image/webp"),
-        "svg" => ("image", "image/svg+xml"),
-        "bmp" => ("image", "image/bmp"),
-        "ico" => ("image", "image/x-icon"),
-        "avif" => ("image", "image/avif"),
-        "pdf" => ("pdf", "application/pdf"),
-        "md" | "markdown" | "mdx" => ("markdown", "text/markdown"),
-        "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "rtf"
-        | "exe" | "msi" | "dll" | "zip" | "gz" | "7z" | "mp4" | "mp3" | "woff" | "ttf" => {
-            ("unsupported", "application/octet-stream")
-        }
-        _ => ("text", "text/plain"),
-    };
+    let (kind, mime) = preview_format(resolved);
     let mut preview = ProjectPreview {
         path: display_path(resolved),
         outside_project,
         kind,
         mime,
         content: String::new(),
+        revision: None,
         message: None,
         used_continuation,
     };
@@ -418,6 +423,12 @@ fn read_resolved(
         if text.contains('\0') {
             return Err("此文件包含二进制内容，请使用外部应用打开。".into());
         }
+        #[cfg(feature = "desktop")]
+        if validate_local_path(&preview.path).is_ok()
+            && file.metadata().is_ok_and(|m| !m.permissions().readonly())
+        {
+            preview.revision = Some(editor::revision(text.as_bytes()));
+        }
         preview.content = text
             .strip_prefix('\u{feff}')
             .unwrap_or(&text)
@@ -425,6 +436,31 @@ fn read_resolved(
             .replace('\r', "\n");
     }
     Ok(preview)
+}
+
+fn preview_format(resolved: &Path) -> (&'static str, &'static str) {
+    let extension = resolved
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => ("image", "image/png"),
+        "jpg" | "jpeg" => ("image", "image/jpeg"),
+        "gif" => ("image", "image/gif"),
+        "webp" => ("image", "image/webp"),
+        "svg" => ("image", "image/svg+xml"),
+        "bmp" => ("image", "image/bmp"),
+        "ico" => ("image", "image/x-icon"),
+        "avif" => ("image", "image/avif"),
+        "pdf" => ("pdf", "application/pdf"),
+        "md" | "markdown" | "mdx" => ("markdown", "text/markdown"),
+        "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "rtf"
+        | "exe" | "msi" | "dll" | "zip" | "gz" | "7z" | "mp4" | "mp3" | "woff" | "ttf" => {
+            ("unsupported", "application/octet-stream")
+        }
+        _ => ("text", "text/plain"),
+    }
 }
 
 #[cfg(test)]

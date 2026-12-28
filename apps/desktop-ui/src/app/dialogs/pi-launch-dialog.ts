@@ -6,10 +6,12 @@ import {
   type AgentInstallation,
   resolveAccountProfileId,
 } from '../core/models/agent.models';
-import { AGENT_ICONS } from '../core/models/workspace.models';
+import { AGENT_ICONS, type ApprovalLevel } from '../core/models/workspace.models';
+import { ApprovalSettingsService } from '../core/services/approval-settings.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { IconComponent } from '../shared/icon/icon';
+import { ApprovalLevelPickerComponent } from './approval-level-picker';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
 
 export interface PiLaunchDialogValue {
@@ -17,11 +19,12 @@ export interface PiLaunchDialogValue {
   model?: string;
   accountProfileId?: string;
   continueLast?: boolean;
+  approvalLevel?: ApprovalLevel;
 }
 
 @Component({
   selector: 'app-pi-launch-dialog',
-  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe],
+  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [icon]="agentIcon"
@@ -97,6 +100,12 @@ export interface PiLaunchDialogValue {
             ><strong>{{ 'launch.piContinue' | t }}</strong></span
           >
         </label>
+        <app-approval-level-picker
+          agent="pi"
+          [level]="approvalLevel()"
+          [busy]="launching()"
+          (changed)="approvalLevel.set($event)"
+        />
       </div>
     </app-launch-dialog-shell>
   `,
@@ -112,11 +121,13 @@ export class PiLaunchDialogComponent {
   readonly launched = output<PiLaunchDialogValue>();
   readonly cancelled = output<void>();
 
+  private readonly approvalSettings = inject(ApprovalSettingsService);
   protected readonly agentIcon = AGENT_ICONS.pi;
   protected readonly name = signal('');
   protected readonly model = signal('');
   protected readonly accountProfileId = signal('');
   protected readonly continueLast = signal(false);
+  protected readonly approvalLevel = signal<ApprovalLevel>(this.approvalSettings.defaultLevel());
   protected readonly piAccounts = computed(() =>
     this.accountProfiles().filter((profile) => profile.agentType === 'pi'),
   );
@@ -144,6 +155,7 @@ export class PiLaunchDialogComponent {
       model: this.model().trim() || undefined,
       accountProfileId: this.resolvedAccountProfileId() || undefined,
       continueLast: this.continueLast(),
+      approvalLevel: this.approvalLevel(),
     });
   }
 }

@@ -1,3 +1,4 @@
+import { customAnthropicEndpoint } from '../models/approval.models';
 import { computed, effect, inject, Injectable, signal, untracked, type WritableSignal } from '@angular/core';
 import { open as openDialog, save } from '@tauri-apps/plugin-dialog';
 
@@ -368,9 +369,27 @@ export class AgentService {
   }
 
   async prepareLaunch(request: ClaudeLaunchRequest): Promise<AgentLaunchSpec> {
+    const profiles = this.modelProfiles();
+    const profile = request.profileId
+      ? profiles.find(item => item.id === request.profileId)
+      : profiles.find(item => item.isDefault && item.claudeEnabled) ?? profiles.find(item => item.claudeEnabled);
+    const customEndpoint = customAnthropicEndpoint(profile?.claudeBaseUrl);
     if (!hasBackend()) {
-      const mode = request.autoConfirm ? 'auto' : request.claudePermissionMode;
-      const baseCommand = `claude${mode ? ' --permission-mode ' + mode : ''}${
+      const autoFlag = customEndpoint
+        ? ' --permission-mode acceptEdits' : ' --permission-mode auto';
+      const flag =
+        request.approvalLevel === 'full' || request.skipPermissions
+          ? ' --dangerously-skip-permissions'
+          : request.approvalLevel === 'auto'
+            ? autoFlag
+            : request.approvalLevel === 'manual'
+              ? ' --permission-mode manual'
+              : request.autoConfirm
+                ? autoFlag
+                : request.claudePermissionMode
+                  ? ' --permission-mode ' + request.claudePermissionMode
+                  : '';
+      const baseCommand = `claude${flag}${
         request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : ''
       }`;
       const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
@@ -382,9 +401,21 @@ export class AgentService {
     }
     const launch = await invoke<AgentLaunchSpec>('prepare_claude_launch', { request });
     // Hosts predating the additional modes can ignore an unfamiliar JSON field.
-    const choice = request.autoConfirm ? 'auto' : request.claudePermissionMode;
-    if (choice && !((launch.baseCommand ?? launch.command) + ' ').includes(' --permission-mode ' + choice + ' ')) {
-      throw new Error(this.i18n.t('launch.permissionUnsupported', { choice }));
+    const command = (launch.baseCommand ?? launch.command) + ' ';
+    if (!request.attachShortId && request.approvalLevel === 'full') {
+      if (!command.includes(' --dangerously-skip-permissions ')) {
+        throw new Error(this.i18n.t('launch.permissionUnsupported', { choice: 'full' }));
+      }
+    } else if (!request.attachShortId && (request.approvalLevel === 'auto' ||
+      (!request.approvalLevel && request.autoConfirm && customEndpoint))) {
+      if (!command.includes(' --permission-mode auto ') && !command.includes(' --permission-mode acceptEdits ')) {
+        throw new Error(this.i18n.t('launch.permissionUnsupported', { choice: 'auto' }));
+      }
+    } else if (!request.approvalLevel) {
+      const choice = request.autoConfirm ? 'auto' : request.claudePermissionMode;
+      if (choice && !command.includes(' --permission-mode ' + choice + ' ')) {
+        throw new Error(this.i18n.t('launch.permissionUnsupported', { choice }));
+      }
     }
     return launch;
   }
@@ -419,7 +450,17 @@ export class AgentService {
 
   async prepareCodexLaunch(request: CodexLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
-      const baseCommand = `codex${request.autoConfirm ? ' --approve-for-me' : ''}${
+      const approvalFlag =
+        request.approvalLevel === 'full'
+          ? ' --dangerously-bypass-approvals-and-sandbox'
+          : request.approvalLevel === 'auto'
+            ? ' --approve-for-me'
+            : request.approvalLevel === 'manual'
+              ? ' --ask-for-approval on-request'
+              : request.autoConfirm
+                ? ' --approve-for-me'
+                : '';
+      const baseCommand = `codex${approvalFlag}${
         request.sessionId ? ` resume ${shellQuote(request.sessionId)}` : ''
       }${request.model ? ` --model ${shellQuote(request.model)}` : ''}`;
       const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
@@ -434,11 +475,21 @@ export class AgentService {
 
   async prepareAntigravityLaunch(request: AntigravityLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
+      const approvalFlag =
+        request.approvalLevel === 'full'
+          ? ' --dangerously-skip-permissions'
+          : request.approvalLevel === 'auto'
+            ? ' --mode accept-edits'
+            : request.approvalLevel === 'manual'
+              ? ''
+              : request.autoConfirm
+                ? ' --dangerously-skip-permissions'
+                : '';
       const baseCommand = `agy${request.sessionId ? ` --conversation ${shellQuote(request.sessionId)}` : ''}${
         request.continueLast && !request.sessionId ? ' --continue' : ''
       }${request.model ? ` --model ${shellQuote(request.model)}` : ''}${
         request.effort ? ` --effort ${shellQuote(request.effort)}` : ''
-      }${request.autoConfirm ? ' --dangerously-skip-permissions' : ''}`;
+      }${approvalFlag}`;
       const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
       return {
         command: prompt ? `${baseCommand} -i ${shellQuote(prompt)}` : baseCommand,
@@ -451,10 +502,12 @@ export class AgentService {
 
   async prepareOpenCodeLaunch(request: OpenCodeLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
+      const passAuto =
+        request.approvalLevel === 'full' || (!request.approvalLevel && request.autoConfirm);
       const baseCommand = `opencode${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : ''}${
         request.continueLast && !request.sessionId ? ' --continue' : ''
       }${request.model ? ` --model ${shellQuote(request.model)}` : ''}${
-        request.autoConfirm ? ' --auto' : ''
+        passAuto ? ' --auto' : ''
       }`;
       const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
       return {
@@ -478,8 +531,18 @@ export class AgentService {
 
   async prepareGrokLaunch(request: GrokLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
+      const approvalFlag =
+        request.approvalLevel === 'full'
+          ? ' --always-approve'
+          : request.approvalLevel === 'auto'
+            ? ' --permission-mode auto'
+            : request.approvalLevel === 'manual'
+              ? ' --permission-mode default'
+              : request.autoConfirm
+                ? ' --always-approve'
+                : '';
       return {
-        command: `grok${request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : request.newSessionId ? ` --session-id ${shellQuote(request.newSessionId)}` : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${request.autoConfirm ? ' --always-approve' : ''}`,
+        command: `grok${request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : request.newSessionId ? ` --session-id ${shellQuote(request.newSessionId)}` : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${approvalFlag}`,
         executablePath: 'grok',
       };
     }
@@ -488,8 +551,18 @@ export class AgentService {
 
   async prepareKimiLaunch(request: KimiLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
+      const approvalFlag =
+        request.approvalLevel === 'full'
+          ? ' --auto'
+          : request.approvalLevel === 'auto'
+            ? ' --yolo'
+            : request.approvalLevel === 'manual'
+              ? ''
+              : request.autoConfirm
+                ? ' --auto'
+                : '';
       return {
-        command: `kimi${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${request.autoConfirm ? ' --auto' : ''}`,
+        command: `kimi${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${approvalFlag}`,
         executablePath: 'kimi',
       };
     }

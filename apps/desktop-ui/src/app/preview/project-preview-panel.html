@@ -1,3 +1,4 @@
+@let edit = editor();
 <header class="navigation-bar" [attr.aria-label]="'preview.nav' | t">
   @if (useProjectTree()) {
     <button
@@ -52,22 +53,41 @@
   @if (outsideProject()) {
     <span
       class="readonly-badge outside"
-      [title]="'files.outsideHint' | t"
+      [title]="(edit?.available() ? 'files.outside' : 'files.outsideHint') | t"
       data-testid="preview-outside"
     >
-      {{ 'files.outside' | t }}<span> · {{ 'files.readOnly' | t }}</span>
+      {{ 'files.outside' | t }}
+      @if (!edit?.available()) { <span> · {{ 'files.readOnly' | t }}</span> }
     </span>
-  } @else {
+  } @else if (!edit?.available()) {
     <span class="readonly-badge">{{ 'files.readOnly' | t }}</span>
   }
   <div class="header-actions">
+    @if (edit && edit.available()) {
+      @if (edit.editing()) {
+        <button type="button" class="mode-button editor-save" [disabled]="!edit.dirty() || edit.saving()"
+          data-testid="preview-save" aria-keyshortcuts="Control+S Meta+S"
+          [title]="('preview.save' | t) + ' · Ctrl+S'" (click)="edit.save()">
+          @if (edit.dirty()) { <i aria-hidden="true"></i> }
+          {{ (edit.saving() ? 'preview.saving' : 'preview.save') | t }}
+        </button>
+        <button type="button" class="icon-button editor-finish" [disabled]="edit.saving()"
+          [attr.aria-label]="'preview.finishEdit' | t" [title]="'preview.finishEdit' | t"
+          (click)="finishEdit()"><app-icon name="check" [size]="15" /></button>
+      } @else {
+        <button type="button" class="mode-button editor-begin" data-testid="preview-edit"
+          (click)="beginEdit()" [attr.aria-label]="'preview.edit' | t" [title]="'preview.edit' | t">
+          <app-icon name="edit" [size]="14" /><span>{{ 'preview.edit' | t }}</span>
+        </button>
+      }
+    }
     <button
       type="button"
       class="icon-button"
       [attr.aria-label]="(developmentUrl() ? 'devPreview.refresh' : 'preview.refresh') | t"
       [title]="(developmentUrl() ? 'devPreview.refresh' : 'preview.refreshTitle') | t"
       [disabled]="
-        preview.loading() ||
+        edit?.saving() || preview.loading() ||
         preview.listing() ||
         development()?.loading() ||
         (browserDemo && !!developmentUrl())
@@ -81,12 +101,44 @@
       class="icon-button"
       [attr.aria-label]="'preview.close' | t"
       [title]="'preview.closeTitle' | t"
+      [disabled]="edit?.saving()"
       (click)="preview.close()"
     >
       <app-icon name="x" [size]="15" />
     </button>
   </div>
 </header>
+@if (edit && (edit.conflict() || edit.error())) {
+  <div class="notice error editor-error" role="alert">
+    <app-icon name="triangle-alert" [size]="15" />
+    <span>{{ edit.error() || ('preview.conflict' | t) }}</span>
+    <div>
+      @if (edit.conflict()) {
+        <button type="button" (click)="openInNewTab()">{{ 'preview.diskVersion' | t }}</button>
+        <button type="button" (click)="refresh()">{{ 'preview.reloadDisk' | t }}</button>
+      } @else {
+        <button type="button" (click)="edit.save()" [disabled]="edit.saving()">{{ 'common.retry' | t }}</button>
+      }
+    </div>
+  </div>
+}
+@if (edit && edit.pending()) {
+  <dialog #confirmation class="editor-confirm" [attr.aria-label]="'preview.unsaved' | t"
+    (cancel)="$event.preventDefault(); edit.resolve('cancel')" (keydown.escape)="$event.stopPropagation()">
+    <h3>{{ 'preview.unsaved' | t }}</h3>
+    <p>{{ currentAddress() }}</p>
+    <div>
+      <button autofocus type="button" class="mode-button" [disabled]="edit.saving()"
+        (click)="edit.resolve('cancel')">{{ 'common.cancel' | t }}</button>
+      <button type="button" class="text-button discard" [disabled]="edit.saving()"
+        (click)="edit.resolve('discard')">{{ 'preview.discard' | t }}</button>
+      @if (!edit.conflict()) {
+        <button type="button" class="mode-button editor-save" [disabled]="edit.saving()"
+          (click)="edit.resolve('save')">{{ (edit.saving() ? 'preview.saving' : 'preview.save') | t }}</button>
+      }
+    </div>
+  </dialog>
+}
 @if (preview.error()) {
   <div class="notice error" role="alert">
     <app-icon name="triangle-alert" [size]="15" /><span>{{ preview.error() }}</span>
@@ -243,6 +295,7 @@
             type="button"
             class="text-button reference-action"
             data-testid="preview-insert-reference"
+            [attr.aria-label]="'files.reference' | t"
             [disabled]="!target() || !mention()"
             [title]="
               target()
@@ -275,9 +328,11 @@
             type="button"
             class="text-button copy-file-path"
             (click)="copy('path')"
+            [attr.aria-label]="'preview.copyPath' | t"
             [title]="'preview.copyPathTitle' | t"
           >
-            {{ 'preview.copyPath' | t }}</button
+            <app-icon name="copy" [size]="14" />
+            <span>{{ 'preview.copyPath' | t }}</span></button
           ><button
             type="button"
             class="icon-button"
@@ -472,13 +527,14 @@
               <textarea
                 #codeText
                 class="code"
-                readonly
+                [readOnly]="!edit?.editing()"
                 wrap="off"
                 spellcheck="false"
-                [attr.aria-label]="'preview.readOnlyCode' | t"
-                [value]="file.content"
+                [attr.aria-label]="(edit?.editing() ? 'preview.editText' : 'preview.readOnlyCode') | t"
+                [value]="source()"
+                (input)="editText(codeText)"
                 (select)="updateSelection(codeText)"
-                (contextmenu)="showActions($event, codeText)"
+                (contextmenu)="edit?.editing() ? true : showActions($event, codeText)"
                 (click)="updateSelection(codeText)"
                 (keyup)="updateSelection(codeText)"
                 (scroll)="scrollCode(codeText)"
@@ -489,8 +545,14 @@
         <div class="content-status">
           <span [title]="reference()">{{
             'preview.cursorPos' | t: { line: cursor().line, column: cursor().column }
-          }}</span
-          ><span
+          }}</span>
+          @if (edit && edit.editing()) {
+            <span class="edit-status" [class.dirty]="edit.dirty()" role="status">{{
+              (edit.saving() ? 'preview.saving' : edit.dirty() ? 'preview.unsaved'
+                : edit.saved() ? 'preview.saved' : 'preview.editText') | t
+            }}</span>
+          }
+          <span
             >{{ language() || ('preview.plainText' | t) }} ·
             {{ 'preview.lineCount' | t: { count: lineCount() } }}</span
           >

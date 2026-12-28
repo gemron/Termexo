@@ -273,6 +273,8 @@ pub fn run() {
             #[cfg(desktop)]
             window_tray::init_window_close_prompt,
             #[cfg(desktop)]
+            window_tray::set_preview_dirty,
+            #[cfg(desktop)]
             window_tray::set_window_close_behavior,
             #[cfg(desktop)]
             window_tray::resolve_window_close_prompt,
@@ -338,6 +340,8 @@ pub fn run() {
             commands::config::list_model_profiles,
             commands::config::save_model_profile,
             commands::config::delete_model_profile,
+            commands::config::get_default_approval_level,
+            commands::config::set_default_approval_level,
             commands::config::list_mcp_profiles,
             commands::config::save_mcp_profile,
             commands::config::delete_mcp_profile,
@@ -407,6 +411,7 @@ pub fn run() {
             commands::preview::search_project_files,
             commands::preview::read_project_preview,
             commands::preview::read_local_preview,
+            commands::preview::save_local_preview,
             commands::preview::list_local_preview_directory,
             commands::remote::read_development_preview,
             commands::storage::read_storage_overview,

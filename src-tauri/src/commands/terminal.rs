@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 #[cfg(feature = "desktop")]
 use tauri::Manager;
 
-use crate::agent::OpenCodeAdapter;
+use crate::agent::{ApprovalLevel, OpenCodeAdapter};
 use crate::commands::agent::{
     account_login_relaunch_environment, ensure_antigravity_status_feed, network_environment,
     relaunch_environment, RelaunchRequest,
@@ -52,6 +52,8 @@ pub struct TerminalStartRequest {
     pub profile_id: Option<String>,
     #[serde(default)]
     pub workspace_id: Option<String>,
+    #[serde(default)]
+    pub approval_level: Option<ApprovalLevel>,
 }
 
 /// What the caller needs to render a terminal it has just started or joined.
@@ -111,6 +113,7 @@ pub fn create_terminal(
                     mcp_profile_ids: Vec::new(),
                     model: None,
                     auto_confirm: false,
+                    approval_level: request.approval_level,
                     reasoning_effort: None,
                     initial_prompt: None,
                 },
@@ -128,6 +131,7 @@ pub fn create_terminal(
                     account_profile_id: request.account_profile_id.clone(),
                     mcp_profile_ids: Vec::new(),
                     auto_confirm: false,
+                    approval_level: request.approval_level,
                     continue_last: false,
                     initial_prompt: None,
                 },
@@ -185,6 +189,7 @@ pub fn create_terminal(
                             account_profile_id: request.account_profile_id.as_deref(),
                             model_profile_id: request.profile_id.as_deref(),
                             workspace_id: request.workspace_id.as_deref(),
+                            approval_level: request.approval_level,
                         },
                     )?
                 }
@@ -243,6 +248,12 @@ pub fn create_terminal(
         command.push_str(&arguments);
     }
     apply_terminal_environment(&mut environment, &request.environment);
+    if request.agent_type.as_deref() == Some("pi") && !request.account_login {
+        if let Some(level) = request.approval_level {
+            environment.retain(|key, _| !key.eq_ignore_ascii_case("TERMEXO_PI_APPROVAL"));
+            environment.insert("TERMEXO_PI_APPROVAL".into(), level.as_str().into());
+        }
+    }
     if !request.account_login {
         let revision_key = match request.agent_type.as_deref() {
             Some("claude") => Some("TERMEXO_CLAUDE_RUNTIME_REVISION"),

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { AGENT_STARTUP_QUIET_MS } from './core/models/agent-startup';
 import type { AgentEvent, AgentSession, AntigravityLaunchRequest } from './core/models/agent.models';
+import type { HandoffProgress } from './core/models/handoff-progress';
 import { TERMINAL_INPUT_SETTLE_MS, TERMINAL_PASTE_SETTLE_MS, terminalPromptWrites } from './core/models/terminal-input';
 import { ANTIGRAVITY_DEFAULT_MODEL } from './core/models/workspace.models';
 import { AgentStartupService } from './core/services/agent-startup.service';
@@ -19,10 +20,13 @@ describe('Antigravity session restore and resume', () => {
   let app: {
     refreshRestoredNativeModelLaunches(agentType: 'grok' | 'pi' | 'antigravity'): Promise<void>;
     resumeAgent(value: ResumeSessionValue): Promise<boolean>;
+    switchTerminalApprovalLevel(request: { terminalId: string; level: 'manual' | 'auto' | 'full' }): Promise<void>;
     openTerminalHandoff(terminalId: string): void;
     confirmTerminalHandoff(value: ResumeSessionValue): Promise<void>;
     handleTerminalOutput(event: { terminalId: string; data: string }): void;
     terminalHandoffError(): string | null;
+    terminalHandoffProgress(): HandoffProgress | null;
+    centerHandoffProgress(): HandoffProgress | null;
     terminalHandoff(): { session: ResumeSessionValue['session'] } | null;
   };
   let state: AppStateService;
@@ -69,6 +73,9 @@ describe('Antigravity session restore and resume', () => {
             modelProfiles: signal([]).asReadonly(),
             accountProfiles: signal([]).asReadonly(),
             prepareAntigravityLaunch,
+            prepareLaunch: vi.fn().mockResolvedValue({
+              command: 'claude --permission-mode acceptEdits --resume saved', executablePath: 'claude',
+            }),
             prepareCodexLaunch,
             detectCodex: vi.fn().mockResolvedValue(undefined),
             prepareSessionContextHandoff,
@@ -209,7 +216,7 @@ describe('Antigravity session restore and resume', () => {
       expect.objectContaining({
         workingDirectory: 'D:\\devlop\\Termexo',
         sessionId: 'conv-history',
-        autoConfirm: true,
+        approvalLevel: 'full',
       }),
     );
     const created = state.activeWorkspace()!.terminals.at(-1)!;
@@ -284,7 +291,10 @@ describe('Antigravity session restore and resume', () => {
     }
 
     it.each(['terminal', 'history'] as const)('submits a delayed Codex paste only to the new terminal via %s', async (route) => {
-      const { terminalId, output, write, writes } = await handoff(route);
+      const { terminalId, output, write, writes, startup } = await handoff(route);
+      expect(startup.handoffProgress(terminalId)?.stage).toBe('sending');
+      expect(app.centerHandoffProgress()).toBeNull();
+      expect(app.terminalHandoffProgress()).toBeNull();
       const message = prompt.replace(/\r?\n/g, ' ');
       await vi.advanceTimersByTimeAsync(1_600);
       expect(writes()).toEqual(terminalPromptWrites(message, false));
@@ -293,6 +303,7 @@ describe('Antigravity session restore and resume', () => {
       expect(writes()).toEqual(terminalPromptWrites(message, true));
       expect(write.mock.calls.every(([target]) => target.id === terminalId)).toBe(true);
       expect(state.activeWorkspace()!.terminals.at(-1)!.status).toBe('THINKING');
+      expect(startup.handoffProgress(terminalId)).toBeNull();
       await vi.advanceTimersByTimeAsync(40_000);
       expect(write).toHaveBeenCalledTimes(3);
     });
@@ -351,6 +362,45 @@ describe('Antigravity session restore and resume', () => {
     });
   });
 
+  it('keeps one clock through slow preparation, launch and terminal startup', async () => {
+    const source = state.createTerminal({ agentType: 'antigravity', name: 'Source' })!;
+    app.openTerminalHandoff(source.id);
+    const value: ResumeSessionValue = { session: app.terminalHandoff()!.session, targetAgentType: 'codex' };
+    let finishRead!: () => void;
+    let finishLaunch!: () => void;
+    const read = new Promise<void>((resolve) => (finishRead = resolve));
+    const launch = new Promise<void>((resolve) => (finishLaunch = resolve));
+    prepareSessionContextHandoff.mockImplementationOnce(async () => {
+      await read;
+      return { prompt: 'Handoff', hasTranscript: true };
+    });
+    prepareCodexLaunch.mockImplementationOnce(async () => {
+      await launch;
+      return { command: 'codex once', baseCommand: 'codex', initialPromptHandled: true };
+    });
+
+    const pending = app.confirmTerminalHandoff(value);
+    const startedAt = app.terminalHandoffProgress()!.startedAt;
+    expect(app.terminalHandoffProgress()).toEqual({ stage: 'context', startedAt });
+    expect(app.centerHandoffProgress()).toBeNull();
+    await app.confirmTerminalHandoff(value);
+    expect(prepareSessionContextHandoff).toHaveBeenCalledOnce();
+    finishRead();
+    await vi.waitFor(() => expect(app.terminalHandoffProgress()).toEqual({
+      stage: 'launch', target: 'Codex CLI', startedAt,
+    }));
+    finishLaunch();
+    await pending;
+
+    const startup = TestBed.inject(AgentStartupService);
+    const target = state.activeWorkspace()!.terminals.at(-1)!;
+    expect(app.terminalHandoffProgress()).toBeNull();
+    expect(startup.handoffProgress(source.id)).toBeNull();
+    expect(startup.handoffProgress(target.id)).toEqual({ stage: 'waiting', target: 'Codex CLI', startedAt });
+    startup.cancel(target.id);
+    expect(startup.handoffProgress(target.id)).toBeNull();
+  });
+
   it('keeps a failed handoff open, redacts credentials and creates just one terminal on retry', async () => {
     const source = state.createTerminal({ agentType: 'antigravity', name: 'AGY Live' })!;
     app.openTerminalHandoff(source.id);
@@ -359,6 +409,7 @@ describe('Antigravity session restore and resume', () => {
     prepareCodexLaunch.mockRejectedValueOnce(new Error('Offline, api_key=example_secret'));
     await app.confirmTerminalHandoff(value);
     expect(app.terminalHandoffError()).toBe('Offline, api_key=[REDACTED]');
+    expect(app.terminalHandoffProgress()).toBeNull();
     expect(app.terminalHandoff()?.session).toBe(session);
     expect(state.activeWorkspace()!.terminals.map(t => t.id)).toEqual([source.id]);
 
@@ -405,4 +456,132 @@ describe('Antigravity session restore and resume', () => {
       }));
     },
   );
+
+  it('applies full to an unconfigured old session and preserves its original effort', async () => {
+    vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'antigravity', command: "agy --effort 'high'", nativeSessionId: 'saved', autoConfirm: false,
+    })!;
+    await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'full' });
+    expect(prepareAntigravityLaunch).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'saved', approvalLevel: 'full', effort: 'high',
+    }));
+    expect(state.activeTerminal()?.approvalLevel).toBe('full');
+  });
+
+  it('keeps an unidentified or busy conversation open', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    for (const nativeSessionId of [undefined, 'busy']) {
+      const terminal = state.createTerminal({
+        agentType: 'antigravity', command: 'agy --continue', nativeSessionId, approvalLevel: 'auto',
+      })!;
+      state.updateTerminalStatus(terminal.id, nativeSessionId ? 'RUNNING' : 'IDLE');
+      await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'manual' });
+    }
+    expect(close).not.toHaveBeenCalled();
+    expect(prepareAntigravityLaunch).not.toHaveBeenCalled();
+  });
+
+  it('rechecks for new work before closing the original process', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'antigravity', nativeSessionId: 'live', approvalLevel: 'manual',
+    })!;
+    prepareAntigravityLaunch.mockImplementationOnce(async () => {
+      state.updateTerminalStatus(terminal.id, 'THINKING');
+      return { command: 'agy', executablePath: 'agy' };
+    });
+    await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'auto' });
+    expect(close).not.toHaveBeenCalled();
+    expect(state.activeTerminal()?.approvalLevel).toBe('manual');
+  });
+
+  it('retains an explicit Claude context and effort override when switching', async () => {
+    vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'claude', model: 'glm-5.2', nativeSessionId: 'saved', profileId: 'glm',
+      effort: 'high', context1m: false, mcpProfileId: 'active', approvalLevel: 'manual',
+    })!;
+    await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'auto' });
+    expect(TestBed.inject(AgentService).prepareLaunch).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'saved', effort: 'high', context1m: false, approvalLevel: 'auto',
+      mcpProfileId: 'active', model: 'glm-5.2',
+    }));
+  });
+
+  it('requires the original Codex transcript and preserves launch settings', async () => {
+    vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'codex', model: 'custom-model', nativeSessionId: 'saved',
+      effort: 'xhigh', mcpProfileIds: ['mcp-task'], approvalLevel: 'manual',
+    })!;
+    await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'auto' });
+    expect(prepareCodexLaunch).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'saved', requireSession: true, reasoningEffort: 'xhigh',
+      mcpProfileIds: ['mcp-task'], model: 'custom-model',
+    }));
+  });
+
+  it('switches a live terminal approval level in place while preserving its native session', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    prepareAntigravityLaunch.mockResolvedValueOnce({
+      command: "agy --conversation 'conv-live' --mode accept-edits",
+      executablePath: 'agy',
+    });
+    const terminal = state.createTerminal({
+      agentType: 'antigravity',
+      name: 'AGY Live',
+      command: "agy --conversation 'conv-live' --dangerously-skip-permissions",
+      model: ANTIGRAVITY_DEFAULT_MODEL,
+      nativeSessionId: 'conv-live',
+      approvalLevel: 'full',
+    })!;
+
+    await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'auto' });
+
+    expect(prepareAntigravityLaunch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        terminalId: terminal.id,
+        sessionId: 'conv-live',
+        approvalLevel: 'auto',
+      }),
+    );
+    expect(close).toHaveBeenCalledWith(terminal.id, true);
+    const updated = state.activeWorkspace()!.terminals.find((item) => item.id === terminal.id)!;
+    expect(updated.approvalLevel).toBe('auto');
+    expect(updated.nativeSessionId).toBe('conv-live');
+    expect(updated.command).toBe("agy --conversation 'conv-live' --mode accept-edits");
+  });
+
+  it('updates an inactive queued terminal approval level and command without closing a PTY', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    prepareAntigravityLaunch.mockResolvedValueOnce({
+      command: "agy --conversation 'conv-queued'",
+      executablePath: 'agy',
+    });
+    const terminal = state.createTerminal({
+      agentType: 'antigravity',
+      name: 'AGY Queued',
+      command: "agy --conversation 'conv-queued' --dangerously-skip-permissions",
+      model: ANTIGRAVITY_DEFAULT_MODEL,
+      nativeSessionId: 'conv-queued',
+      approvalLevel: 'full',
+    })!;
+    const restore = (app as unknown as { restore: { inactive(session: unknown): boolean } }).restore;
+    vi.spyOn(restore, 'inactive').mockReturnValue(true);
+
+    await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'manual' });
+
+    expect(prepareAntigravityLaunch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        terminalId: terminal.id,
+        sessionId: 'conv-queued',
+        approvalLevel: 'manual',
+      }),
+    );
+    expect(close).not.toHaveBeenCalled();
+    const updated = state.activeWorkspace()!.terminals.find((item) => item.id === terminal.id)!;
+    expect(updated.approvalLevel).toBe('manual');
+    expect(updated.command).toBe("agy --conversation 'conv-queued'");
+  });
 });

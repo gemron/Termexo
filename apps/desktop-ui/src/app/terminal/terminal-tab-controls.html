@@ -13,7 +13,9 @@
     </button>
   }
   <div class="status-slot">
-    @if (canConfirm()) {
+    @if (handoffProgress(); as progress) {
+      <app-handoff-progress class="compact" [progress]="progress" />
+    } @else if (canConfirm()) {
       <button
         type="button"
         class="terminal-status confirm-completion"
@@ -32,7 +34,91 @@
       </span>
     }
   </div>
-  @if (permission(); as permissionInfo) {
+  @if (canSwitchApproval()) {
+    @let activeOption = currentApprovalOption();
+    <div class="approval-slot">
+      <button
+        #approvalTrigger
+        type="button"
+        class="approval-switch"
+        data-testid="terminal-approval-switch"
+        aria-haspopup="menu"
+        [disabled]="approvalDisabled()"
+        [attr.data-level]="currentApprovalLevel()"
+        [attr.data-attention]="claudeAutoUnavailable() ? 'true' : null"
+        [attr.aria-expanded]="approvalMenuOpen()"
+        [attr.aria-controls]="approvalMenuOpen() ? approvalMenuId() : null"
+        [title]="(activeOption.labelKey | t) + ' · ' + (activeOption.detailKey | t)"
+        [attr.aria-label]="('approval.toolbarAction' | t) + ' · ' + (activeOption.labelKey | t)"
+        (click)="toggleApprovalMenu()"
+        (keydown.arrowdown)="$event.preventDefault(); !approvalDisabled() && approvalMenuOpen.set(true)"
+      >
+        <app-icon name="shield" [size]="12" />
+        <span>{{ activeOption.shortLabelKey | t }}</span>
+        <app-icon class="approval-chevron" name="chevron-down" [size]="10" />
+      </button>
+    </div>
+    @if (approvalMenuOpen()) {
+      <div
+        [id]="approvalMenuId()"
+        class="terminal-approval-menu"
+        data-testid="terminal-approval-menu"
+        role="menu"
+        data-tauri-drag-region="false"
+        [attr.aria-label]="'approval.toolbarAction' | t"
+        [appAnchoredMenu]="approvalTrigger"
+        (dismissed)="approvalMenuOpen.set(false)"
+      >
+        <div class="approval-menu-header" role="presentation">
+          <strong>{{ 'approval.levelLabel' | t }}</strong>
+          <span class="approval-agent-chip">{{ agentLabel() }}</span>
+        </div>
+        @if (claudeAutoUnavailable()) {
+          <p class="approval-warning" role="status">{{ 'approval.autoFallbackHint' | t }}</p>
+        }
+        @for (option of approvalOptions(); track option.level) {
+          <button
+            type="button"
+            role="menuitemradio"
+            class="approval-option"
+            [attr.data-testid]="'approval-option-' + option.level"
+            [attr.data-level]="option.level"
+            [attr.aria-checked]="option.level === currentApprovalLevel()"
+            [class.active]="option.level === currentApprovalLevel()"
+            (click)="selectApprovalLevel(approvalTrigger, option.level)"
+          >
+            <span class="approval-option-check" aria-hidden="true">
+              @if (option.level === currentApprovalLevel()) {
+                <app-icon name="check" [size]="13" />
+              }
+            </span>
+            <span class="approval-option-copy">
+              <span class="approval-option-top">
+                <strong>{{ option.labelKey | t }}</strong>
+                @if (option.flagHint) {
+                  <code>{{ option.flagHint }}</code>
+                }
+              </span>
+              <small>{{ option.detailKey | t }}</small>
+            </span>
+          </button>
+        }
+        <div class="approval-menu-footer" role="presentation">
+          <small>{{ 'approval.toolbarHint' | t }}</small>
+          <button
+            type="button"
+            role="menuitem"
+            class="approval-global-link"
+            data-testid="approval-open-global"
+            (click)="openApprovalSettings(approvalTrigger)"
+          >
+            <app-icon name="settings" [size]="12" />
+            <span>{{ 'approval.openGlobal' | t }}</span>
+          </button>
+        </div>
+      </div>
+    }
+  } @else if (permission(); as permissionInfo) {
     <span class="auto-confirm" [title]="permissionInfo.title"
       role="img" [attr.aria-label]="permissionInfo.title">{{ permissionInfo.badge }}</span>
   }
@@ -150,6 +236,29 @@
       </div>
     } @else if (permission(); as permissionInfo) {
       <p class="menu-auto">{{ permissionInfo.title }}</p>
+    }
+    @if (canSwitchApproval()) {
+      <div class="compact-approval" role="group" [attr.aria-label]="'approval.levelLabel' | t">
+        <div class="compact-approval-head">
+          <app-icon name="shield" [size]="13" />
+          <span>{{ 'approval.levelLabel' | t }}</span>
+        </div>
+        <div class="compact-approval-pills">
+          @for (option of approvalOptions(); track option.level) {
+            <button
+              type="button"
+              role="menuitemradio"
+              [disabled]="approvalDisabled()"
+              [class.active]="option.level === currentApprovalLevel()"
+              [attr.aria-checked]="option.level === currentApprovalLevel()"
+              [attr.data-level]="option.level"
+              (click)="selectApprovalLevel(menuTrigger, option.level)"
+            >
+              {{ option.shortLabelKey | t }}
+            </button>
+          }
+        </div>
+      </div>
     }
     @if (accountName(); as account) {
       <button

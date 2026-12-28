@@ -3,9 +3,23 @@ import type { Terminal } from '@xterm/xterm';
 import { vi } from 'vitest';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TerminalPastedImages } from './terminal-pasted-images';
-import { TerminalImageViewer } from './terminal-image-viewer';
+import { TerminalImageHover, TerminalImageViewer } from './terminal-image-viewer';
 
 describe('terminal image viewer', () => {
+  it('previews four thumbnails and counts the rest of a grouped message', () => {
+    const group = Array.from({ length: 5 }, (_, i) => ({ name: i + '.png', src: 'data:image/png;base64,' + btoa(String(i)) }));
+    const fixture = TestBed.createComponent(TerminalImageHover);
+    fixture.componentRef.setInput('preview', { image: group[0], group, x: 20, y: 20 });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(Array.from(root.querySelectorAll('img'), (el) => el.src)).toEqual(group.slice(0, 4).map((i) => i.src));
+    expect(root.querySelector('.image-group span')?.textContent).toBe('+1');
+    fixture.componentRef.setInput('preview', { image: group[4], x: 20, y: 20 });
+    fixture.detectChanges();
+    expect(root.querySelector('.image-group')).toBeNull();
+    expect(root.querySelector('img')?.src).toBe(group[4].src);
+  });
+
   it('navigates, handles an undecodable image, restores fit and closes without sending keys', () => {
     const gallery = new TerminalPastedImages({
       buffer: { active: { baseY: 0, length: 0 } },
@@ -42,6 +56,18 @@ describe('terminal image viewer', () => {
     expect(root.querySelector('img')?.src).toBe(gallery.items()[1].src);
     key('Escape');
     expect(gallery.selected()).toBeNull();
+    gallery.remember('three.png', btoa('three'), new Map());
+    gallery.remember('four.png', btoa('four'), new Map());
+    gallery.open(gallery.items()[1], gallery.items().slice(1, 3));
+    fixture.detectChanges();
+    key('ArrowLeft');
+    expect(gallery.selected()).toBe(gallery.items()[1]);
+    key('ArrowRight');
+    key('ArrowRight');
+    expect(gallery.selected()).toBe(gallery.items()[2]);
+    expect(root.querySelector('[aria-live]')?.textContent).toContain('2 / 2');
+    key('Escape');
+    expect(gallery.viewerItems()).toHaveLength(4);
     fixture.destroy();
     expect(dialog.close).toHaveBeenCalledOnce();
   });

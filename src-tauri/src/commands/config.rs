@@ -1,8 +1,12 @@
+use std::sync::Arc;
+use crate::remote::{broadcast_event, RemoteEventHub, EVENT_APPROVAL_CHANGED};
 use crate::runtime::{AppHandle, State};
 use serde::Deserialize;
 
 use crate::account;
-use crate::agent::{AgentAdapter, AgentLaunchSpec, ClaudeCodeAdapter, ClaudeLaunchOptions};
+use crate::agent::{
+    AgentAdapter, AgentLaunchSpec, ApprovalLevel, ClaudeCodeAdapter, ClaudeLaunchOptions,
+};
 use crate::config::{
     normalized_effort, AccountProfile, AccountProfileInput, CredentialStore, McpProfile,
     McpProfileInput, ModelProfile, ModelProfileInput, NetworkProfile, NetworkProfileInput,
@@ -468,6 +472,47 @@ pub struct ValidateClaudeProfileRequest {
     pub profile_id: String,
 }
 
+const DEFAULT_APPROVAL_LEVEL_KEY: &str = "default_approval_level";
+
+fn load_default_approval_level(database: &WorkspaceDatabase) -> Result<ApprovalLevel, String> {
+    let stored = database
+        .read_app_setting(DEFAULT_APPROVAL_LEVEL_KEY)
+        .map_err(|error| error.to_string())?;
+    Ok(stored
+        .as_deref()
+        .and_then(ApprovalLevel::parse)
+        .unwrap_or_default())
+}
+
+fn save_default_approval_level(
+    database: &WorkspaceDatabase,
+    level: ApprovalLevel,
+) -> Result<ApprovalLevel, String> {
+    database
+        .write_app_setting(DEFAULT_APPROVAL_LEVEL_KEY, level.as_str())
+        .map_err(|error| error.to_string())?;
+    Ok(level)
+}
+
+#[crate::runtime::command(async)]
+pub fn get_default_approval_level(
+    database: State<'_, WorkspaceDatabase>,
+) -> Result<ApprovalLevel, String> {
+    load_default_approval_level(&database)
+}
+
+#[crate::runtime::command(async)]
+pub fn set_default_approval_level(
+    level: ApprovalLevel,
+    app: AppHandle,
+    database: State<'_, WorkspaceDatabase>,
+    events: State<'_, Arc<RemoteEventHub>>,
+) -> Result<ApprovalLevel, String> {
+    let saved = save_default_approval_level(&database, level)?;
+    broadcast_event(&app, &events, EVENT_APPROVAL_CHANGED, &saved);
+    Ok(saved)
+}
+
 #[crate::runtime::command(async)]
 pub fn validate_claude_profile(
     request: ValidateClaudeProfileRequest,
@@ -501,9 +546,46 @@ pub fn validate_claude_profile(
             mcp_config_path: None,
             auto_confirm: false,
             permission_mode: None,
+            approval_level: None,
             fork_session: false,
             attach_short_id: None,
         })
         .map(|_: AgentLaunchSpec| ())
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn default_approval_level_defaults_to_full_and_round_trips() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "termexo-approval-setting-{}-{unique}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let database = WorkspaceDatabase::open(root.join("termexo.db")).unwrap();
+
+        assert_eq!(
+            load_default_approval_level(&database).unwrap(),
+            ApprovalLevel::Full
+        );
+        for level in [
+            ApprovalLevel::Auto,
+            ApprovalLevel::Manual,
+            ApprovalLevel::Full,
+        ] {
+            assert_eq!(save_default_approval_level(&database, level).unwrap(), level);
+            assert_eq!(load_default_approval_level(&database).unwrap(), level);
+        }
+
+        drop(database);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

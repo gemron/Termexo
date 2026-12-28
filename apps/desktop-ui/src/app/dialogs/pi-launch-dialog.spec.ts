@@ -61,7 +61,13 @@ describe('PiLaunchDialogComponent', () => {
     continueLast.checked = true;
     continueLast.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(launchValue()).toEqual({ name: '', model: 'anthropic/sonnet', continueLast: true });
+    expect(launchValue()).toEqual({
+      name: '',
+      model: 'anthropic/sonnet',
+      continueLast: true,
+      accountProfileId: undefined,
+      approvalLevel: 'full',
+    });
   });
 
   it('trims a padded session name rather than passing the spaces through', () => {

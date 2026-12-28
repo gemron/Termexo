@@ -28,6 +28,10 @@
       </button>
     </header>
 
+    @if (progress(); as current) {
+      <app-handoff-progress [progress]="current" />
+    }
+
     @if (confirmDiscard()) {
       <div class="handoff-unsaved" role="alert">
         <span>{{ 'handoff.unsavedPrompt' | t }}</span>
@@ -91,7 +95,7 @@
             (click)="generate()"
           >
             <app-icon name="sparkles" [size]="13" />
-            {{ busy() ? ('common.loading' | t) : ('handoff.generateAction' | t) }}
+            {{ busy() && !progress() ? ('common.loading' | t) : ('handoff.generateAction' | t) }}
           </button>
         </section>
 

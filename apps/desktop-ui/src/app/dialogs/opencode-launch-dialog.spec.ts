@@ -50,25 +50,25 @@ describe('OpenCodeLaunchDialogComponent', () => {
     expect(launchValue()).toBeUndefined();
   });
 
-  it('leaves the model unset so OpenCode falls back to its own configuration', () => {
+  it('leaves the model unset and defaults to full auto approval', () => {
     const value = launchValue();
 
     expect(value?.model).toBeUndefined();
-    expect(value?.autoConfirm).toBe(false);
+    expect(value?.approvalLevel).toBe('full');
   });
 
-  it('carries the chosen model and automatic confirmation to the caller', () => {
+  it('carries the chosen model and approval level to the caller', () => {
     const inputs = root.querySelectorAll<HTMLInputElement>('.form-grid input[type="text"]');
     setText(inputs[1], 'anthropic/claude-sonnet-4-5');
-    const autoConfirm = root.querySelector<HTMLInputElement>('.auto-confirm-control input')!;
-    autoConfirm.checked = true;
-    autoConfirm.dispatchEvent(new Event('change'));
+    const select = root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
+    select.value = 'auto';
+    select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
 
     const value = launchValue();
 
     expect(value?.model).toBe('anthropic/claude-sonnet-4-5');
-    expect(value?.autoConfirm).toBe(true);
+    expect(value?.approvalLevel).toBe('auto');
   });
 
   it('trims a padded session name rather than passing the spaces through', () => {

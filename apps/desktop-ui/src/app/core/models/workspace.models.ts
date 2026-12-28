@@ -110,7 +110,11 @@ export interface CommonAction {
   terminalId?: string;
 }
 
-/** Legacy Auto stays in autoConfirm. A one-shot bypass is never a saved mode. */
+import type { ApprovalLevel } from './approval.models';
+
+export type { ApprovalLevel } from './approval.models';
+
+/** Legacy Auto stays in autoConfirm. Modern 3-level approval lives in approvalLevel. */
 export type ClaudePermissionMode = 'acceptEdits' | 'dontAsk';
 
 export interface TerminalSession {
@@ -132,6 +136,10 @@ export interface TerminalSession {
   profileId?: string;
   mcpProfileId?: string;
   accountProfileId?: string;
+  effort?: string;
+  context1m?: boolean;
+  mcpProfileIds?: string[];
+  approvalLevel?: ApprovalLevel;
   autoConfirm?: boolean;
   claudePermissionMode?: ClaudePermissionMode;
   runtimeRevision?: number;
@@ -151,6 +159,8 @@ export interface Workspace {
   gridColumns?: number;
   gridRows?: number;
   terminals: TerminalSession[];
+  /** Most recent choice for a native session after its tab closed. */
+  sessionApprovals?: Record<string, ApprovalLevel>;
   commonActions?: CommonAction[];
 }
 
@@ -168,6 +178,10 @@ export interface CreateTerminalInput {
   profileId?: string;
   mcpProfileId?: string;
   accountProfileId?: string;
+  effort?: string;
+  context1m?: boolean;
+  mcpProfileIds?: string[];
+  approvalLevel?: ApprovalLevel;
   autoConfirm?: boolean;
   claudePermissionMode?: ClaudePermissionMode;
 }

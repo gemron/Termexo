@@ -9,6 +9,7 @@ import {
 } from '../core/models/agent.models';
 import { CLI_NATIVE_PROFILE_ID } from '../core/models/launch-model-choice';
 import { I18nService } from '../core/i18n/i18n.service';
+import { AppStateService } from '../core/services/app-state.service';
 import { AgentService } from '../core/services/agent.service';
 import { CodexModelCatalogService } from '../core/services/codex-model-catalog.service';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
@@ -241,7 +242,7 @@ describe('SessionCenterDialogComponent', () => {
     profile.value = THIRD_PARTY_PROFILE.id;
     profile.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    const mode = root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
+    const mode = root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
     mode.value = 'auto';
     mode.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -264,7 +265,7 @@ describe('SessionCenterDialogComponent', () => {
     expect(handler).toHaveBeenLastCalledWith(expect.objectContaining({
       accountProfileId: 'claude-default-acct',
       profileId: THIRD_PARTY_PROFILE.id,
-      autoConfirm: true,
+      approvalLevel: 'auto',
     }));
     expect(legacy).not.toHaveBeenCalled();
     expect(root.querySelector('app-session-resume-dialog')).toBeNull();
@@ -274,7 +275,9 @@ describe('SessionCenterDialogComponent', () => {
     let reject!: (error: Error) => void;
     const handler = vi.fn(() => new Promise<boolean>((_, fail) => (reject = fail)));
     fixture.componentRef.setInput('resumeHandler', handler);
+    fixture.componentRef.setInput('handoffProgress', { stage: 'context', startedAt: Date.now() });
     await openResumeModalFor(SESSIONS[0].title);
+    expect(root.querySelector('app-handoff-progress')).toBeNull();
     const submit = root.querySelector<HTMLButtonElement>('[data-testid="resume-confirm-button"]')!;
     const cancel = root.querySelector<HTMLButtonElement>('.resume-dialog footer .secondary')!;
     submit.click();
@@ -283,11 +286,14 @@ describe('SessionCenterDialogComponent', () => {
     expect(handler).toHaveBeenCalledOnce();
     expect(submit.disabled).toBe(true);
     expect(cancel.disabled).toBe(true);
+    expect(root.querySelector('app-handoff-progress [role=status]')?.textContent)
+      .toBe(TestBed.inject(I18nService).t('handoffProgress.context'));
     reject(new Error('Model <offline>\n   Try again.'));
     await fixture.whenStable();
     fixture.detectChanges();
     expect(submit.disabled).toBe(false);
     expect(cancel.disabled).toBe(false);
+    expect(root.querySelector('app-handoff-progress')).toBeNull();
     expect(root.querySelector('.resume-retry')?.textContent).toContain('Model <offline> Try again.');
     expect(root.querySelector('.resume-retry offline')).toBeNull();
     expect(submit.getAttribute('aria-describedby')).toBe('resume-error');
@@ -415,7 +421,7 @@ describe('SessionCenterDialogComponent', () => {
     await fixture.whenStable();
     expect(root.querySelector('app-session-resume-dialog')).toBeTruthy();
     expect(root.querySelector('[data-testid="resume-model-input"]')).toBeNull();
-    expect(root.querySelector('[data-testid="resume-auto-confirm"]')).toBeNull();
+    expect(root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')?.value).toBe('full');
   });
 
   it('resumes the main Codex session from a nested subagent row', async () => {
@@ -455,7 +461,7 @@ describe('SessionCenterDialogComponent', () => {
     expect(root.querySelector('app-session-resume-dialog')).toBeNull();
   });
 
-  it('prompts with previous agent, model profile, and account preselected by default', async () => {
+  it('keeps the previous profile and account without upgrading a legacy session to full', async () => {
     fixture.componentRef.setInput('sessionLaunchProfiles', (nativeSessionId: string) =>
       nativeSessionId === 'claude-native-session'
         ? { profileId: 'glm-4-6', accountProfileId: 'claude-work' }
@@ -485,7 +491,7 @@ describe('SessionCenterDialogComponent', () => {
         mcpProfileId: undefined,
         accountProfileId: 'claude-work',
         model: undefined,
-        autoConfirm: undefined,
+        approvalLevel: 'manual',
       },
     ]);
   });
@@ -516,48 +522,49 @@ describe('SessionCenterDialogComponent', () => {
     );
   });
 
-  it.each(['acceptEdits', 'dontAsk'] as const)('restores Claude %s independently of other agents', async choice => {
-    fixture.componentRef.setInput('sessionLaunchProfiles', () => ({ claudePermissionMode: choice }));
+  it('restores the approval level even after closing the last matching tab', async () => {
+    const state = TestBed.inject(AppStateService);
+    await state.createWorkspace('Fixture', SESSIONS[0].projectPath!);
+    const nativeSessionId = SESSIONS[0].nativeSessionId;
+    const terminal = state.createTerminal({
+      agentType: 'claude', nativeSessionId, approvalLevel: 'manual',
+    })!;
+    fixture.componentRef.setInput('sessionLaunchProfiles', (id: string) => state.findSessionLaunchProfiles(id, 'claude'));
+    state.removeTerminal(terminal.id);
+    expect(state.findSessionLaunchProfiles(nativeSessionId, 'codex')).toBeNull();
+    await openResumeModalFor(SESSIONS[0].title);
+    expect(root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!.value).toBe('manual');
+  });
+
+  it.each(['manual', 'auto', 'full'] as const)('restores saved approval level %s and adapts descriptions across agents', async level => {
+    fixture.componentRef.setInput('sessionLaunchProfiles', () => ({ approvalLevel: level }));
     const resumed: ResumeSessionValue[] = [];
     component.resumed.subscribe(value => resumed.push(value));
     await openResumeModalFor('完善会话中心');
-    const mode = () => root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
-    expect(mode().value).toBe(choice);
+    const select = () => root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
+    expect(select().value).toBe(level);
     root.querySelector<HTMLButtonElement>('.agent-chip[data-agent="grok"]')!.click();
     fixture.detectChanges();
-    expect(root.querySelector<HTMLInputElement>('[data-testid="resume-auto-confirm"]')!.checked).toBe(false);
+    expect(select().value).toBe(level);
     root.querySelector<HTMLButtonElement>('.agent-chip[data-agent="claude"]')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(mode().value).toBe(choice);
+    expect(select().value).toBe(level);
     root.querySelector<HTMLButtonElement>('[data-testid="resume-confirm-button"]')!.click();
     await fixture.whenStable();
-    expect(resumed[0]?.claudePermissionMode).toBe(choice);
-    expect(resumed[0]?.autoConfirm).toBeUndefined();
-    expect(resumed[0]?.skipPermissions).toBeUndefined();
+    expect(resumed[0]?.approvalLevel).toBe(level);
   });
 
-  it('discards confirmed Claude bypass on agent changes and offers no fake Pi permission switch', async () => {
+  it('offers the 3-level approval picker across all agents including Pi and Antigravity', async () => {
     await openResumeModalFor('完善会话中心');
-    const mode = () => root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
-    mode().value = 'review';
-    mode().dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    const submit = root.querySelector<HTMLButtonElement>('[data-testid="resume-confirm-button"]')!;
-    expect(submit.disabled).toBe(true);
-    root.querySelector<HTMLInputElement>('[data-testid="claude-skip-ack"]')!.click();
-    fixture.detectChanges();
-    expect(submit.disabled).toBe(false);
+    const select = () => root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
+    expect(select().value).toBe('full');
     for (const agent of ['pi', 'antigravity', 'claude']) {
       root.querySelector<HTMLButtonElement>(`.agent-chip[data-agent="${agent}"]`)!.click();
       fixture.detectChanges();
       await fixture.whenStable();
-      expect(root.querySelector('[data-testid="claude-skip-ack"]')).toBeNull();
-      const toggle = root.querySelector<HTMLInputElement>('[data-testid="resume-auto-confirm"]');
-      if (agent === 'antigravity') expect(toggle?.checked).toBe(false);
-      else expect(toggle).toBeNull();
+      expect(select().value).toBe('full');
     }
-    expect(mode().value).toBe('default');
   });
 
   it('supports cross-agent resume and resets model/account to the target agent defaults', async () => {
@@ -636,12 +643,14 @@ describe('SessionCenterDialogComponent', () => {
     ]);
   });
 
-  it('carries Codex model and automatic confirmation from the prompt dialog', async () => {
+  it('carries Codex model and approval level from the prompt dialog', async () => {
     const resumed: ResumeSessionValue[] = [];
     component.resumed.subscribe((value) => resumed.push(value));
 
     await openResumeModalFor('Codex adapter');
-    root.querySelector<HTMLInputElement>('[data-testid="resume-auto-confirm"]')!.click();
+    const select = root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
+    select.value = 'auto';
+    select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -654,7 +663,7 @@ describe('SessionCenterDialogComponent', () => {
       mcpProfileId: undefined,
       accountProfileId: 'codex-default-acct',
       model: 'gpt-5.6-codex',
-      autoConfirm: true,
+      approvalLevel: 'auto',
     });
   });
 
@@ -676,7 +685,7 @@ describe('SessionCenterDialogComponent', () => {
       targetAgentType: 'opencode',
       accountProfileId: undefined,
       model: 'anthropic/claude-sonnet-4-5',
-      autoConfirm: undefined,
+      approvalLevel: 'full',
     });
   });
 

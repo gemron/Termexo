@@ -6,10 +6,12 @@ import {
   type AgentInstallation,
   resolveAccountProfileId,
 } from '../core/models/agent.models';
-import { AGENT_ICONS } from '../core/models/workspace.models';
+import { AGENT_ICONS, type ApprovalLevel } from '../core/models/workspace.models';
+import { ApprovalSettingsService } from '../core/services/approval-settings.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { IconComponent } from '../shared/icon/icon';
+import { ApprovalLevelPickerComponent } from './approval-level-picker';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
 
 export interface KimiLaunchDialogValue {
@@ -17,12 +19,12 @@ export interface KimiLaunchDialogValue {
   model?: string;
   accountProfileId?: string;
   continueLast?: boolean;
-  autoConfirm?: boolean;
+  approvalLevel?: ApprovalLevel;
 }
 
 @Component({
   selector: 'app-kimi-launch-dialog',
-  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe],
+  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [icon]="agentIcon"
@@ -96,17 +98,12 @@ export interface KimiLaunchDialogValue {
           />
           <span><strong>{{ 'launch.kimiContinue' | t }}</strong></span>
         </label>
-        <label class="wide checkbox-control auto-confirm-control">
-          <input
-            type="checkbox"
-            [ngModel]="autoConfirm()"
-            (ngModelChange)="autoConfirm.set($event)"
-          />
-          <span>
-            <strong>{{ 'launch.autoAll' | t }}</strong>
-            <small>{{ 'launch.kimiAutoConfirmHelp' | t }}</small>
-          </span>
-        </label>
+        <app-approval-level-picker
+          agent="kimi"
+          [level]="approvalLevel()"
+          [busy]="launching()"
+          (changed)="approvalLevel.set($event)"
+        />
       </div>
     </app-launch-dialog-shell>
   `,
@@ -122,12 +119,13 @@ export class KimiLaunchDialogComponent {
   readonly launched = output<KimiLaunchDialogValue>();
   readonly cancelled = output<void>();
 
+  private readonly approvalSettings = inject(ApprovalSettingsService);
   protected readonly agentIcon = AGENT_ICONS.kimi;
   protected readonly name = signal('');
   protected readonly model = signal('');
   protected readonly accountProfileId = signal('');
   protected readonly continueLast = signal(false);
-  protected readonly autoConfirm = signal(false);
+  protected readonly approvalLevel = signal<ApprovalLevel>(this.approvalSettings.defaultLevel());
   protected readonly kimiAccounts = computed(() =>
     this.accountProfiles().filter((profile) => profile.agentType === 'kimi'),
   );
@@ -157,7 +155,7 @@ export class KimiLaunchDialogComponent {
       model: this.model().trim() || undefined,
       accountProfileId: this.resolvedAccountProfileId() || undefined,
       continueLast: this.continueLast(),
-      autoConfirm: this.autoConfirm(),
+      approvalLevel: this.approvalLevel(),
     });
   }
 }

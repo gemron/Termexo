@@ -1,6 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { I18nService } from '../i18n/i18n.service';
 import type { AgentEvent } from '../models/agent.models';
+import { agentApprovalOption } from '../models/approval.models';
 import type { TerminalSession } from '../models/workspace.models';
 import { stripTerminalControl } from '../models/terminal-output';
 
@@ -41,6 +42,10 @@ for (const message of messages) {
   }
 }
 const prefixText = [...prefixes.keys()];
+
+function usesAcceptEdits(session: TerminalSession): boolean {
+  return /(?:^|\s)--permission-mode acceptEdits(?:\s|$)/.test(session.command ?? '');
+}
 
 function attached(session: TerminalSession): boolean {
   return /\sattach\s+['"]?[\w-]+['"]?$/.test(session.command ?? '');
@@ -89,7 +94,11 @@ export class AgentPermissionsService {
     const complete = partial ? raw.slice(0, -partial.length) : raw;
     const text = stripTerminalControl(complete).toLowerCase().replace(/[^a-z:]/g, '');
     // Claude can enter Auto through permissions.defaultMode even without a launch flag.
-    const canUseAuto = current?.mode ? current.mode === 'auto' : !session.claudePermissionMode;
+    const canUseAuto = current?.mode
+      ? current.mode === 'auto'
+      : !usesAcceptEdits(session) && (session.approvalLevel
+        ? session.approvalLevel === 'auto'
+        : !session.claudePermissionMode);
     const warning = canUseAuto && text.includes(unavailableText);
     let server: ClaudeReport['server'];
     let latest = -1;
@@ -119,8 +128,18 @@ export class AgentPermissionsService {
     if (session.agentType !== 'claude' || session.accountLogin || attached(session)) return null;
     const last = this.reports().get(session.id);
     const report = last?.revision === (session.runtimeRevision ?? 0) ? last : undefined;
+    const autoMode = usesAcceptEdits(session) ? 'acceptEdits' as const : 'auto' as const;
+    const requested = session.approvalLevel
+      ? session.approvalLevel === 'full'
+        ? ('bypassPermissions' as const)
+        : session.approvalLevel === 'manual'
+          ? ('default' as const)
+          : autoMode
+      : session.autoConfirm
+        ? autoMode
+        : session.claudePermissionMode;
     return {
-      requested: session.autoConfirm ? 'auto' as const : session.claudePermissionMode,
+      requested,
       mode: report?.mode,
       server: report?.server,
       unavailable: report?.unavailable,
@@ -149,6 +168,19 @@ export class AgentPermissionsService {
   status(session: TerminalSession): { badge: string; title: string } | null {
     if (session.accountLogin) return null;
     if (session.agentType !== 'claude') {
+      if (session.approvalLevel && session.agentType !== 'shell') {
+        const option = agentApprovalOption(session.agentType, session.approvalLevel);
+        const badge =
+          session.approvalLevel === 'full'
+            ? 'ALL'
+            : session.approvalLevel === 'auto'
+              ? 'AUTO'
+              : 'MANUAL';
+        return {
+          badge,
+          title: this.i18n.t(option.detailKey),
+        };
+      }
       if (!session.autoConfirm) return null;
       const agent = session.agentType;
       if (agent === 'pi' || agent === 'amp' || agent === 'shell') return null;

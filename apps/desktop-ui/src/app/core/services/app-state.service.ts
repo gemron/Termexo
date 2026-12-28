@@ -7,10 +7,13 @@ import {
   matchesAgentRuntime,
   TOOL_STARTED_EVENT_TYPE,
 } from '../models/agent.models';
+import { isApprovalLevel, resolveTerminalApprovalLevel } from '../models/approval.models';
 import { createId } from '../models/identifiers';
 import {
   AGENT_LABELS,
   ANTIGRAVITY_DEFAULT_MODEL,
+  type ApprovalLevel,
+  type ClaudePermissionMode,
   CommonAction,
   AgentType,
   CreateTerminalInput,
@@ -36,6 +39,19 @@ import { WorkspaceOrganizationService } from './workspace-organization.service';
 // The host resolves its own default, including when this page is a remote browser.
 const DEFAULT_SHELL = '';
 const SELECTED_TERMINALS_STORAGE_KEY = 'termexo.selectedTerminals.v1';
+
+function rememberApproval(workspace: Workspace, terminal: TerminalSession): Workspace {
+  const session = terminal.nativeSessionId?.trim();
+  if (!session || terminal.agentType === 'shell' || terminal.accountLogin || terminal.commonActionId ||
+      (terminal.agentType === 'claude' && /\sattach\s+/.test(terminal.command ?? ''))) return workspace;
+  return {
+    ...workspace,
+    sessionApprovals: {
+      ...workspace.sessionApprovals,
+      [terminal.agentType + ':' + session]: resolveTerminalApprovalLevel(terminal),
+    },
+  };
+}
 
 function withUniqueActions(workspace: Workspace): Workspace {
   if (!workspace.commonActions?.length) return workspace;
@@ -63,6 +79,9 @@ export interface TerminalRestartChanges {
   profileId?: string;
   mcpProfileId?: string;
   accountProfileId?: string;
+  approvalLevel?: ApprovalLevel;
+  autoConfirm?: boolean;
+  claudePermissionMode?: ClaudePermissionMode;
   /** When set, keeps the native session ID across a same-account model switch. */
   preserveNativeSessionId?: string;
 }
@@ -444,6 +463,7 @@ export class AppStateService {
     const mergedWorkspace: Workspace = {
       ...targetWorkspace,
       lastOpenedAt: Date.now(),
+      sessionApprovals: { ...sourceWorkspace.sessionApprovals, ...targetWorkspace.sessionApprovals },
       terminals: [...targetWorkspace.terminals, ...movedTerminals],
     };
     const mergedWorkspaces = this.normalizeWorkspaceOrder(
@@ -634,7 +654,10 @@ export class AppStateService {
 
     const closedIndex = workspace.terminals.findIndex((terminal) => terminal.id === terminalId);
     const updatedTerminals = workspace.terminals.filter((terminal) => terminal.id !== terminalId);
-    const updatedWorkspace = { ...workspace, terminals: updatedTerminals };
+    const updatedWorkspace = {
+      ...rememberApproval(workspace, workspace.terminals[closedIndex]),
+      terminals: updatedTerminals,
+    };
     this.replaceWorkspace(updatedWorkspace);
 
     if (this.activeWorkspaceId() === workspace.id && this.activeTerminalId() === terminalId) {
@@ -807,25 +830,34 @@ export class AppStateService {
   findSessionLaunchProfiles(
     nativeSessionId: string,
     agentType?: AgentType,
-  ): Pick<
+  ): Partial<Pick<
     TerminalSession,
-    'profileId' | 'mcpProfileId' | 'accountProfileId' | 'model' | 'autoConfirm' | 'claudePermissionMode'
-  > | null {
-    const matches = this.workspaceItems()
-      .slice()
-      .sort((left, right) => right.lastOpenedAt - left.lastOpenedAt)
-      .flatMap((workspace) => workspace.terminals)
+    | 'profileId'
+    | 'mcpProfileId'
+    | 'accountProfileId'
+    | 'model'
+    | 'approvalLevel'
+    | 'autoConfirm'
+    | 'claudePermissionMode'
+  >> | null {
+    const workspaces = this.workspaceItems().slice()
+      .sort((left, right) => right.lastOpenedAt - left.lastOpenedAt);
+    const matches = workspaces.flatMap((workspace) => workspace.terminals)
       .filter((item) => item.nativeSessionId === nativeSessionId && (!agentType || item.agentType === agentType));
     const terminal =
       matches.find((item) => item.profileId || item.accountProfileId || item.model) ?? matches[0];
     if (!terminal) {
-      return null;
+      if (!agentType) return null;
+      const key = agentType + ':' + nativeSessionId.trim();
+      const approvalLevel = workspaces.map(item => item.sessionApprovals?.[key]).find(isApprovalLevel);
+      return approvalLevel ? { approvalLevel } : null;
     }
     return {
       profileId: terminal.profileId,
       mcpProfileId: terminal.mcpProfileId,
       accountProfileId: terminal.accountProfileId,
       model: terminal.model,
+      approvalLevel: resolveTerminalApprovalLevel(terminal),
       autoConfirm: terminal.autoConfirm,
       ...(terminal.claudePermissionMode && { claudePermissionMode: terminal.claudePermissionMode }),
     };
@@ -908,7 +940,7 @@ export class AppStateService {
       return;
     }
     const updatedWorkspace = {
-      ...workspace,
+      ...(nativeSessionId !== terminal.nativeSessionId ? rememberApproval(workspace, terminal) : workspace),
       terminals: workspace.terminals.map((item) =>
         item.id === event.terminalId ? { ...item, status, nativeSessionId } : item,
       ),
@@ -952,12 +984,55 @@ export class AppStateService {
                 ? (changes.mcpProfileId ?? terminal.mcpProfileId)
                 : undefined,
             accountProfileId: changes.accountProfileId ?? terminal.accountProfileId,
+            approvalLevel: changes.approvalLevel ?? terminal.approvalLevel,
+            autoConfirm:
+              changes.approvalLevel !== undefined ? undefined : (changes.autoConfirm ?? terminal.autoConfirm),
+            claudePermissionMode:
+              changes.approvalLevel !== undefined
+                ? undefined
+                : (changes.claudePermissionMode ?? terminal.claudePermissionMode),
             nativeSessionId: changes.preserveNativeSessionId,
             status: 'STARTING' as const,
             runtimeRevision: (terminal.runtimeRevision ?? 0) + 1,
           },
     );
     this.recordStatusChange(terminalId, Date.now());
+    const updated = {
+      ...(changes.preserveNativeSessionId !== terminal.nativeSessionId
+        ? rememberApproval(workspace, terminal) : workspace),
+      terminals,
+    };
+    this.replaceWorkspace(updated);
+    void this.repository.save(updated);
+    return true;
+  }
+
+  /** Saves an updated approval level on an inactive/queued terminal without starting its PTY. */
+  updateTerminalApprovalLevel(
+    terminalId: string,
+    approvalLevel: ApprovalLevel,
+    command?: string,
+    workspaceId?: string,
+  ): boolean {
+    const workspace =
+      workspaceId === undefined
+        ? this.activeWorkspace()
+        : this.workspaceItems().find((item) => item.id === workspaceId);
+    const terminal = workspace?.terminals.find((item) => item.id === terminalId);
+    if (!workspace || !terminal || terminal.agentType === 'shell') {
+      return false;
+    }
+    const terminals = workspace.terminals.map((item) =>
+      item.id !== terminalId
+        ? item
+        : {
+            ...item,
+            approvalLevel,
+            autoConfirm: undefined,
+            claudePermissionMode: undefined,
+            ...(command !== undefined && { command }),
+          },
+    );
     this.replaceWorkspace({ ...workspace, terminals });
     void this.repository.save({ ...workspace, terminals });
     return true;
@@ -1160,8 +1235,12 @@ export class AppStateService {
       profileId: input.profileId,
       mcpProfileId: input.mcpProfileId,
       accountProfileId: input.accountProfileId,
-      autoConfirm: input.autoConfirm,
-      ...(agentType === 'claude' && input.claudePermissionMode && { claudePermissionMode: input.claudePermissionMode }),
+      ...(input.effort !== undefined && { effort: input.effort }),
+      ...(input.context1m !== undefined && { context1m: input.context1m }),
+      ...(input.mcpProfileIds?.length && { mcpProfileIds: [...input.mcpProfileIds] }),
+      ...(agentType !== 'shell' && input.approvalLevel && { approvalLevel: input.approvalLevel }),
+      autoConfirm: input.approvalLevel ? undefined : input.autoConfirm,
+      ...(agentType === 'claude' && !input.approvalLevel && input.claudePermissionMode && { claudePermissionMode: input.claudePermissionMode }),
       runtimeRevision: 0,
     };
   }

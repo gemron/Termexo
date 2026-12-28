@@ -11,7 +11,7 @@ import {
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { IconComponent } from '../shared/icon/icon';
 import './terminal-remote.i18n';
-import type { PastedImage, TerminalPastedImages } from './terminal-pasted-images';
+import type { ImagePreview, TerminalPastedImages } from './terminal-pasted-images';
 
 @Component({
   selector: 'app-terminal-image-hover',
@@ -25,13 +25,24 @@ import type { PastedImage, TerminalPastedImages } from './terminal-pasted-images
       [style.left.px]="left()"
       [style.top.px]="top()"
     >
-      <img [src]="preview().image.src" [alt]="'terminal.pastedImages' | t" />
+      @if (preview().group; as images) {
+        <div class="image-group" [class.pair]="images.length === 2">
+          @for (image of images.slice(0, 4); track image) {
+            <img [src]="image.src" alt="" />
+          }
+          @if (images.length > 4) {
+            <span>+{{ images.length - 4 }}</span>
+          }
+        </div>
+      } @else {
+        <img [src]="preview().image.src" [alt]="'terminal.pastedImages' | t" />
+      }
     </div>
   `,
   styleUrl: './terminal-image-viewer.scss',
 })
 export class TerminalImageHover implements AfterViewInit {
-  readonly preview = input.required<{ image: PastedImage; x: number; y: number }>();
+  readonly preview = input.required<ImagePreview>();
   private readonly peek = viewChild.required<ElementRef<HTMLElement>>('peek');
   protected readonly left = computed(() =>
     Math.max(8, Math.min(this.preview().x + 14, window.innerWidth - 340)),
@@ -58,7 +69,7 @@ export class TerminalImageViewer implements AfterViewInit, OnDestroy {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly previousFocus = document.activeElement;
   protected readonly index = computed(() =>
-    this.gallery().items().indexOf(this.gallery().selected()!),
+    this.gallery().viewerItems().indexOf(this.gallery().selected()!),
   );
   protected readonly actualSize = signal(false);
   protected readonly failed = signal(false);
@@ -84,12 +95,12 @@ export class TerminalImageViewer implements AfterViewInit, OnDestroy {
   }
 
   protected step(offset: number): void {
-    const image = this.gallery().items()[this.index() + offset];
+    const image = this.gallery().viewerItems()[this.index() + offset];
     if (!image) return;
     this.actualSize.set(false);
     this.failed.set(false);
     this.dimensions.set('');
-    this.gallery().open(image);
+    this.gallery().selected.set(image);
   }
 
   protected key(event: KeyboardEvent): void {

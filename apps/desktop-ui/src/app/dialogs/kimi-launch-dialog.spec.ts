@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { KimiLaunchDialogComponent, type KimiLaunchDialogValue } from './kimi-launch-dialog';
 
 describe('KimiLaunchDialogComponent', () => {
-  it('emits optional model, account, continueLast, and autoConfirm when healthy', async () => {
+  it('emits optional model, account, continueLast, and approvalLevel when healthy', async () => {
     await TestBed.configureTestingModule({
       imports: [KimiLaunchDialogComponent],
     }).compileComponents();
@@ -38,13 +38,13 @@ describe('KimiLaunchDialogComponent', () => {
       name: { set(v: string): void };
       model: { set(v: string): void };
       continueLast: { set(v: boolean): void };
-      autoConfirm: { set(v: boolean): void };
+      approvalLevel: { set(v: 'full' | 'auto' | 'manual'): void };
       submit(): void;
     };
     component.name.set('  Kimi review  ');
     component.model.set('  kimi-k3-pro  ');
     component.continueLast.set(true);
-    component.autoConfirm.set(true);
+    component.approvalLevel.set('auto');
     component.submit();
 
     expect(emitted).toEqual([
@@ -53,7 +53,7 @@ describe('KimiLaunchDialogComponent', () => {
         model: 'kimi-k3-pro',
         accountProfileId: 'kimi-system',
         continueLast: true,
-        autoConfirm: true,
+        approvalLevel: 'auto',
       },
     ]);
   });

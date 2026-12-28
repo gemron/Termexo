@@ -1,3 +1,5 @@
+import { TestBed } from '@angular/core/testing';
+import { ApprovalSettingsService } from './approval-settings.service';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RemoteConnectionState } from '../models/remote-access.models';
 import { getRemoteClient } from './backend-bridge';
@@ -9,6 +11,38 @@ describe('RemoteConnectionService.whenReady', () => {
     document.querySelector('meta[name="termexo-remote"]')?.remove();
     clearRemoteToken();
     vi.restoreAllMocks();
+  });
+
+  it('loads the host approval policy after authentication and refreshes it on reconnect', async () => {
+    const marker = document.createElement('meta');
+    marker.name = 'termexo-remote';
+    marker.content = '{"version":"1","secure":true,"headless":true}';
+    document.head.append(marker);
+    localStorage.setItem('termexo.defaultApprovalLevel', 'full');
+    const client = await getRemoteClient();
+    const invoke = vi.spyOn(client, 'invoke').mockResolvedValueOnce('manual').mockResolvedValueOnce('auto');
+    const listen = vi.spyOn(client, 'listen');
+    let connected!: () => void;
+    let reconnect!: () => void;
+    const ready = new Promise<void>(resolve => { connected = resolve; });
+    TestBed.configureTestingModule({ providers: [{ provide: RemoteConnectionService, useValue: {
+      mode: 'remote', whenReady: () => ready,
+      onReconnected: (cb: () => void) => { reconnect = cb; return () => {}; },
+    } }] });
+    const settings = TestBed.inject(ApprovalSettingsService);
+    expect(settings.defaultLevel()).toBe('manual');
+    expect(invoke).not.toHaveBeenCalled();
+    connected();
+    await settings.initialSync;
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(settings.defaultLevel()).toBe('manual');
+    reconnect();
+    await vi.waitFor(() => expect(settings.defaultLevel()).toBe('auto'));
+    const broadcast = listen.mock.calls.find(([event]) => event === 'default-approval-changed')?.[1];
+    expect(broadcast).toBeDefined();
+    broadcast!({ event: 'default-approval-changed', payload: 'manual' });
+    expect(settings.defaultLevel()).toBe('manual');
+    localStorage.removeItem('termexo.defaultApprovalLevel');
   });
 
   it('initializes previews without contacting a server', async () => {

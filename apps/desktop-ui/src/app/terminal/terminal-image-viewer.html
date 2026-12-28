@@ -10,7 +10,7 @@
     <app-icon name="file-image" [size]="17" />
     <strong>{{ 'terminal.pastedImages' | t }}</strong>
     <span class="dimensions">{{ dimensions() }}</span>
-    @if (gallery().items().length > 1) {
+    @if (gallery().viewerItems().length > 1) {
       <button
         type="button"
         [disabled]="index() === 0"
@@ -20,10 +20,10 @@
       >
         <app-icon name="arrow-left" />
       </button>
-      <span aria-live="polite">{{ index() + 1 }} / {{ gallery().items().length }}</span>
+      <span aria-live="polite">{{ index() + 1 }} / {{ gallery().viewerItems().length }}</span>
       <button
         type="button"
-        [disabled]="index() === gallery().items().length - 1"
+        [disabled]="index() === gallery().viewerItems().length - 1"
         (click)="step(1)"
         [attr.aria-label]="'terminal.nextImage' | t"
         [title]="'terminal.nextImage' | t"

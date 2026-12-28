@@ -56,6 +56,25 @@ describe('AgentSettingsDialogComponent', () => {
     root = fixture.nativeElement as HTMLElement;
   });
 
+  it('keeps project URLs with the version and leaves other settings free of a persistent footer', async () => {
+    fixture.componentRef.setInput('initialTab', 'updates');
+    fixture.componentRef.setInput('installedVersion', '1.2.3');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector('.settings-dialog > app-project-links')).toBeNull();
+    const line = root.querySelector('.update-heading .version-line')!;
+    expect(line.textContent).toContain('1.2.3');
+    const links = Array.from(line.querySelectorAll<HTMLAnchorElement>('a'));
+    expect(links.map((a) => a.textContent?.trim())).toEqual(['www.termexo.com', 'github.com/gemron/Termexo']);
+    for (const link of links) {
+      expect(link.getAttribute('href')).toBe('https://' + link.textContent?.trim());
+      expect(link.relList.contains('noopener')).toBe(true);
+    }
+    component['selectTab']('window');
+    fixture.detectChanges();
+    expect(root.querySelector('app-project-links')).toBeNull();
+  });
+
   it('finds categories by familiar terms and keeps every category in the narrow-screen picker', async () => {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -72,8 +91,11 @@ describe('AgentSettingsDialogComponent', () => {
     setQuery('xyzxyzxyz');
     expect(root.querySelector('.settings-navigation [role="status"]')).toBeTruthy();
     const options = Array.from(root.querySelectorAll<HTMLOptionElement>('.settings-category-select option'));
-    expect(options).toHaveLength(13);
+    expect(options).toHaveLength(14);
+    expect(options.map((option) => option.value)).toContain('approval');
     expect(options.map((option) => option.value)).toContain('email');
+    setQuery('审批');
+    expect(root.querySelector('.settings-navigation button')?.textContent?.trim()).toBe('审批级别');
     setQuery('SMTP');
     expect(root.querySelector('.settings-navigation button')?.textContent?.trim()).toBe('邮箱通知');
     expect(options.map((option) => option.value)).toContain('updates');

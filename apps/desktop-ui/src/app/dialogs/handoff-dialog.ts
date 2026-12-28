@@ -10,10 +10,12 @@ import {
 } from '../core/models/handoff';
 import type { NativeAgentType } from '../core/models/agent.models';
 import type { HandoffPackage, HandoffRecord } from '../core/models/handoff';
+import type { HandoffProgress } from '../core/models/handoff-progress';
 import type { TerminalSession } from '../core/models/workspace.models';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 import { IconComponent } from '../shared/icon/icon';
+import { HandoffProgressComponent } from '../shared/handoff-progress';
 
 const AGENT_DISPLAY_NAMES: Record<NativeAgentType, string> = {
   claude: 'Claude Code',
@@ -45,7 +47,7 @@ export type HandoffSendRequest =
 
 @Component({
   selector: 'app-handoff-dialog',
-  imports: [ModalFocusDirective, DatePipe, FormsModule, IconComponent, TranslatePipe],
+  imports: [ModalFocusDirective, DatePipe, FormsModule, IconComponent, TranslatePipe, HandoffProgressComponent],
   templateUrl: './handoff-dialog.html',
   styleUrls: ['./dialog.scss', './handoff-dialog.scss'],
 })
@@ -60,6 +62,7 @@ export class HandoffDialogComponent {
   readonly availableAgents = input<readonly NativeAgentType[]>([]);
   readonly activeTerminalId = input<string | null>(null);
   readonly busy = input(false);
+  readonly progress = input<HandoffProgress | null>(null);
   readonly error = input<string | null>(null);
 
   readonly generated = output<HandoffGenerateRequest>();

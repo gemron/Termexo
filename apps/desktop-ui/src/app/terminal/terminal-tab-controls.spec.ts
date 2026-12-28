@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { TerminalSession } from '../core/models/workspace.models';
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
+import { AgentStartupService } from '../core/services/agent-startup.service';
 import { TerminalTabControlsComponent } from './terminal-tab-controls';
 
 function mount(overrides: Partial<TerminalSession> = {}) {
@@ -20,6 +21,34 @@ function mount(overrides: Partial<TerminalSession> = {}) {
 }
 
 describe('Terminal session toolbar', () => {
+  it('replaces the idle status only on the receiving tab and restores it when delivery ends', () => {
+    const { fixture, root, update } = mount();
+    const startup = TestBed.inject(AgentStartupService);
+    const status = () => root.querySelector('.status-slot .terminal-status');
+    const progress = () => root.querySelector('.status-slot app-handoff-progress');
+    startup.arm('b', {
+      handoff: { target: 'Codex CLI', startedAt: Date.now(), embedded: false },
+      submit: vi.fn(), confirm: vi.fn(), onFailed: vi.fn(),
+    });
+    fixture.detectChanges();
+    expect(progress()).toBeNull();
+    expect(status()).not.toBeNull();
+    update({ id: 'b' });
+    expect(progress()?.textContent).toContain('Codex CLI');
+    expect(status()).toBeNull();
+    update({ id: 'b', status: 'WAITING_APPROVAL' });
+    expect(progress()).toBeNull();
+    expect(status()?.getAttribute('data-tone')).toBe('attention');
+    update({ id: 'a' });
+    expect(progress()).toBeNull();
+    update({ id: 'b' });
+    expect(progress()).not.toBeNull();
+    startup.cancel('b');
+    fixture.detectChanges();
+    expect(progress()).toBeNull();
+    expect(status()).not.toBeNull();
+  });
+
   it('routes shortcuts to the displayed terminal after a tab change', () => {
     const { controls, root, update } = mount();
     const select = vi.fn(), model = vi.fn(), focus = vi.fn(), handoff = vi.fn();
@@ -31,7 +60,7 @@ describe('Terminal session toolbar', () => {
     expect(root.querySelector('.session-name')?.textContent).toContain('Fix');
     expect(root.querySelector('.terminal-model')?.textContent).toContain('Model B');
     expect(root.querySelector('[role=status]')?.getAttribute('data-tone')).toBe('attention');
-    expect(root.querySelector('.auto-confirm')).toBeTruthy();
+    expect(root.querySelector('[data-testid="terminal-approval-switch"]')?.getAttribute('data-level')).toBe('auto');
     for (const button of ['session-name', 'terminal-model', 'quick-focus-btn', 'handoff-action']) {
       root.querySelector<HTMLButtonElement>('.' + button)!.click();
     }
@@ -84,8 +113,67 @@ describe('Terminal session toolbar', () => {
     expect(root.querySelector('.model-readout')?.textContent).toContain('Model A');
     expect(root.querySelector('button.terminal-model')).toBeNull();
     update({ agentType: 'shell', model: '' });
-    expect(root.querySelector('.model-slot, .handoff-action, .account-action')).toBeNull();
+    expect(root.querySelector('.model-slot, .approval-slot, .handoff-action, .account-action')).toBeNull();
     expect(root.querySelector('.more-actions')).toBeTruthy();
+  });
+
+  it('does not report the global full default for a legacy CLI', () => {
+    const { fixture, root, controls } = mount({ agentType: 'antigravity', command: 'agy' });
+    const changed = vi.fn();
+    controls.approvalChanged.subscribe(changed);
+    const trigger = root.querySelector<HTMLButtonElement>('[data-testid="terminal-approval-switch"]')!;
+    expect(trigger.getAttribute('data-level')).toBeNull();
+    trigger.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="approval-option-full"]')!.click();
+    expect(changed).toHaveBeenCalledWith({ terminalId: 'a', level: 'full' });
+  });
+
+  it('lets the user switch 3-level approval from the terminal toolbar and open global settings', () => {
+    const { fixture, root, controls, update } = mount({
+      id: 'c1',
+      agentType: 'claude',
+      profileId: 'glm',
+      approvalLevel: 'auto',
+    });
+    fixture.componentRef.setInput('modelProfiles', [
+      { id: 'glm', claudeBaseUrl: 'https://open.bigmodel.cn/api/anthropic' },
+    ]);
+    fixture.detectChanges();
+    const changed = vi.fn();
+    const openGlobal = vi.fn();
+    controls.approvalChanged.subscribe(changed);
+    controls.approvalSettingsRequested.subscribe(openGlobal);
+
+    const trigger = root.querySelector<HTMLButtonElement>('[data-testid="terminal-approval-switch"]')!;
+    expect(trigger.getAttribute('data-level')).toBe('auto');
+    trigger.click();
+    fixture.detectChanges();
+
+    const menu = root.querySelector('[data-testid="terminal-approval-menu"]')!;
+    expect(menu.textContent).toContain('--dangerously-skip-permissions');
+    expect(menu.textContent).toContain('--permission-mode acceptEdits');
+    expect(menu.textContent).toContain('--permission-mode manual');
+
+    menu.querySelector<HTMLButtonElement>('[data-testid="approval-option-full"]')!.click();
+    fixture.detectChanges();
+    expect(changed).toHaveBeenCalledWith({ terminalId: 'c1', level: 'full' });
+    expect(root.querySelector('[data-testid="terminal-approval-menu"]')).toBeNull();
+
+    trigger.click();
+    fixture.detectChanges();
+    root.querySelector<HTMLButtonElement>('[data-testid="approval-open-global"]')!.click();
+    fixture.detectChanges();
+    expect(openGlobal).toHaveBeenCalledTimes(1);
+
+    update({ id: 'c2', agentType: 'codex', approvalLevel: 'full' });
+    const codexTrigger = root.querySelector<HTMLButtonElement>('[data-testid="terminal-approval-switch"]')!;
+    expect(codexTrigger.getAttribute('data-level')).toBe('full');
+    codexTrigger.click();
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="terminal-approval-menu"]')?.textContent).toContain(
+      '--dangerously-bypass-approvals-and-sandbox',
+    );
   });
 
   it('keeps completion separate from explicit remote termination', () => {

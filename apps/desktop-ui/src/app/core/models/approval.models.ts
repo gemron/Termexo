@@ -1,0 +1,380 @@
+import type { AgentType, TerminalSession } from './workspace.models';
+
+/**
+ * Three-tier approval level shared across all agents.
+ *
+ * Level 3 (`full`) is the default so agents auto-accept operations without
+ * blocking on approval prompts; each agent maps the three levels to its own CLI
+ * flags or per-session settings.
+ */
+export type ApprovalLevel = 'manual' | 'auto' | 'full';
+
+export const DEFAULT_APPROVAL_LEVEL: ApprovalLevel = 'full';
+
+export const APPROVAL_LEVELS: readonly ApprovalLevel[] = ['full', 'auto', 'manual'];
+
+export const APPROVAL_AGENT_ORDER: readonly Exclude<AgentType, 'shell'>[] = [
+  'claude',
+  'codex',
+  'antigravity',
+  'grok',
+  'kimi',
+  'opencode',
+  'amp',
+  'pi',
+];
+
+export function isApprovalLevel(value: unknown): value is ApprovalLevel {
+  return value === 'manual' || value === 'auto' || value === 'full';
+}
+
+export function parseApprovalLevel(value: unknown): ApprovalLevel | undefined {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim().toLowerCase();
+  return isApprovalLevel(normalized) ? normalized : undefined;
+}
+
+export interface AgentApprovalOption {
+  readonly level: ApprovalLevel;
+  readonly labelKey: string;
+  readonly shortLabelKey: string;
+  readonly detailKey: string;
+  readonly flagHint: string;
+}
+
+export function agentApprovalOptions(
+  agent: AgentType,
+  customClaudeEndpoint = false,
+): readonly AgentApprovalOption[] {
+  return APPROVAL_LEVELS.map((level) => agentApprovalOption(agent, level, customClaudeEndpoint));
+}
+
+export function agentApprovalOption(
+  agent: AgentType,
+  level: ApprovalLevel,
+  customClaudeEndpoint = false,
+): AgentApprovalOption {
+  const labelKey = `approval.level.${level}`;
+  const shortLabelKey = `approval.short.${level}`;
+  switch (agent) {
+    case 'claude':
+      if (level === 'full') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.claude.full',
+          flagHint: '--dangerously-skip-permissions',
+        };
+      }
+      if (level === 'auto') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: customClaudeEndpoint
+            ? 'approval.agent.claude.autoCustom'
+            : 'approval.agent.claude.auto',
+          flagHint: customClaudeEndpoint ? '--permission-mode acceptEdits' : '--permission-mode auto',
+        };
+      }
+      return {
+        level,
+        labelKey,
+        shortLabelKey,
+        detailKey: 'approval.agent.claude.manual',
+        flagHint: '--permission-mode manual',
+      };
+    case 'codex':
+      if (level === 'full') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.codex.full',
+          flagHint: '--dangerously-bypass-approvals-and-sandbox',
+        };
+      }
+      if (level === 'auto') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.codex.auto',
+          flagHint: '--approve-for-me',
+        };
+      }
+      return {
+        level,
+        labelKey,
+        shortLabelKey,
+        detailKey: 'approval.agent.codex.manual',
+        flagHint: '--ask-for-approval on-request',
+      };
+    case 'antigravity':
+      if (level === 'full') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.antigravity.full',
+          flagHint: '--dangerously-skip-permissions',
+        };
+      }
+      if (level === 'auto') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.antigravity.auto',
+          flagHint: '--mode accept-edits',
+        };
+      }
+      return {
+        level,
+        labelKey,
+        shortLabelKey,
+        detailKey: 'approval.agent.antigravity.manual',
+        flagHint: 'CLI default',
+      };
+    case 'grok':
+      if (level === 'full') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.grok.full',
+          flagHint: '--always-approve',
+        };
+      }
+      if (level === 'auto') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.grok.auto',
+          flagHint: '--permission-mode auto',
+        };
+      }
+      return {
+        level,
+        labelKey,
+        shortLabelKey,
+        detailKey: 'approval.agent.grok.manual',
+        flagHint: '--permission-mode default',
+      };
+    case 'kimi':
+      if (level === 'full') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.kimi.full',
+          flagHint: '--auto',
+        };
+      }
+      if (level === 'auto') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.kimi.auto',
+          flagHint: '--yolo',
+        };
+      }
+      return {
+        level,
+        labelKey,
+        shortLabelKey,
+        detailKey: 'approval.agent.kimi.manual',
+        flagHint: 'CLI default',
+      };
+    case 'opencode':
+      if (level === 'full') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.opencode.full',
+          flagHint: '--auto',
+        };
+      }
+      if (level === 'auto') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.opencode.auto',
+          flagHint: 'edit: allow · shell: ask',
+        };
+      }
+      return {
+        level,
+        labelKey,
+        shortLabelKey,
+        detailKey: 'approval.agent.opencode.manual',
+        flagHint: 'edit: ask · shell: ask',
+      };
+    case 'amp':
+      if (level === 'full') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.amp.full',
+          flagHint: 'amp.dangerouslyAllowAll: true',
+        };
+      }
+      if (level === 'auto') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.amp.auto',
+          flagHint: 'amp.dangerouslyAllowAll: false',
+        };
+      }
+      return {
+        level,
+        labelKey,
+        shortLabelKey,
+        detailKey: 'approval.agent.amp.manual',
+        flagHint: 'Bash: ask',
+      };
+    case 'pi':
+      if (level === 'full') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.pi.full',
+          flagHint: 'Termexo · Pi extension',
+        };
+      }
+      if (level === 'auto') {
+        return {
+          level,
+          labelKey,
+          shortLabelKey,
+          detailKey: 'approval.agent.pi.auto',
+          flagHint: 'edit/write: allow · bash: ask',
+        };
+      }
+      return {
+        level,
+        labelKey,
+        shortLabelKey,
+        detailKey: 'approval.agent.pi.manual',
+        flagHint: 'edit/write/bash: ask',
+      };
+    default:
+      return {
+        level,
+        labelKey,
+        shortLabelKey,
+        detailKey: `approval.summary.${level}`,
+        flagHint: '',
+      };
+  }
+}
+
+export function customAnthropicEndpoint(url?: string | null): boolean {
+  if (!url?.trim()) return false;
+  try {
+    return new URL(url).hostname !== 'api.anthropic.com';
+  } catch {
+    return true;
+  }
+}
+
+/** Old workspace snapshots only stored per-launch overrides in the generated command. */
+export function launchOverrides(terminal: TerminalSession) {
+  const command = terminal.command ?? '';
+  const effort = terminal.effort ?? (terminal.agentType === 'codex'
+    ? /\bmodel_reasoning_effort=['"]*([a-z]+)\b/i.exec(command)?.[1]
+    : /(?:^|\s)--effort\s+['"]?([a-z]+)\b/i.exec(command)?.[1]);
+  const context1m = terminal.context1m ??
+    (terminal.agentType === 'claude' && /--model\s+['"]?[\w.:/-]+\[1m\]/i.test(command) ? true : undefined);
+  return {
+    ...(effort !== undefined && (terminal.agentType === 'codex' ? { reasoningEffort: effort } : { effort })),
+    ...(context1m !== undefined && { context1m }),
+    ...(terminal.mcpProfileIds?.length && { mcpProfileIds: terminal.mcpProfileIds }),
+  };
+}
+
+type ApprovalSource = Pick<TerminalSession,
+  'agentType' | 'approvalLevel' | 'autoConfirm' | 'claudePermissionMode' | 'command'>;
+
+/** An old CLI with no explicit choice has its own defaults, independent of new sessions. */
+export function resolveTerminalApprovalLevel(terminal: ApprovalSource): ApprovalLevel {
+  return savedTerminalApprovalLevel(terminal) ?? 'manual';
+}
+
+export function savedTerminalApprovalLevel(terminal: ApprovalSource): ApprovalLevel | undefined {
+  if (isApprovalLevel(terminal.approvalLevel)) {
+    return terminal.approvalLevel;
+  }
+  // Only match whole options from the generated command. Quoted values and text
+  // following the end-of-options marker may contain examples of permission flags.
+  const options = (terminal.command ?? '')
+    .replace(/'(?:''|[^'])*'|"(?:\\.|[^"\\])*"/g, '<value>')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(/(?:^| )--(?: |$)/, 1)[0];
+  const hasFlag = (flag: string) => (' ' + options + ' ').includes(' ' + flag + ' ');
+  switch (terminal.agentType) {
+    case 'claude':
+      if (
+        hasFlag('--dangerously-skip-permissions') ||
+        hasFlag('--permission-mode bypassPermissions')
+      ) {
+        return 'full';
+      }
+      if (
+        terminal.autoConfirm ||
+        terminal.claudePermissionMode === 'acceptEdits' ||
+        hasFlag('--permission-mode auto') ||
+        hasFlag('--permission-mode acceptEdits')
+      ) {
+        return 'auto';
+      }
+      if (
+        hasFlag('--permission-mode manual') ||
+        hasFlag('--permission-mode default')
+      ) {
+        return 'manual';
+      }
+      return undefined;
+    case 'codex':
+      if (hasFlag('--dangerously-bypass-approvals-and-sandbox')) return 'full';
+      if (terminal.autoConfirm || hasFlag('--approve-for-me')) return 'auto';
+      if (hasFlag('--ask-for-approval on-request')) return 'manual';
+      return undefined;
+    case 'antigravity':
+      if (terminal.autoConfirm || hasFlag('--dangerously-skip-permissions')) return 'full';
+      if (hasFlag('--mode accept-edits') || hasFlag('--mode auto')) return 'auto';
+      return undefined;
+    case 'grok':
+      if (terminal.autoConfirm || hasFlag('--always-approve')) return 'full';
+      if (
+        hasFlag('--permission-mode auto') ||
+        hasFlag('--permission-mode acceptEdits')
+      ) {
+        return 'auto';
+      }
+      if (hasFlag('--permission-mode default')) return 'manual';
+      return undefined;
+    case 'kimi':
+      if (terminal.autoConfirm || hasFlag('--auto')) return 'full';
+      if (hasFlag('--yolo')) return 'auto';
+      return undefined;
+    case 'opencode':
+      if (terminal.autoConfirm || hasFlag('--auto')) return 'full';
+      return undefined;
+    case 'pi':
+    case 'amp':
+      return undefined;
+    default:
+      return undefined;
+  }
+}

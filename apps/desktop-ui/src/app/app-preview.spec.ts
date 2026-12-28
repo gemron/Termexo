@@ -15,6 +15,10 @@ interface PreviewFlow {
   handleDockAction(event: TabAction): void;
   moveDockTab(event: TabDrop): void;
   requestCloseView(id: string): void;
+  openWorkspaceDelete(id: string): void;
+  confirmWorkspaceDelete(): Promise<void>;
+  openWorkspaceMerge(id: string): void;
+  confirmWorkspaceMerge(target: string): Promise<void>;
   pendingTerminalClose(): string | null;
   cancelCloseTerminal(): void;
   reopenTerminals(): void;
@@ -78,6 +82,32 @@ describe('content preview tab', () => {
     localStorage.removeItem('termexo.projectFilesPinned');
     localStorage.removeItem(workspaceToolsStorageKey);
     vi.restoreAllMocks();
+  });
+
+  it('keeps a dirty preview intact when closing its dock tab or removing its workspace', async () => {
+    const workspace = state.activeWorkspace()!;
+    const tab = preview.createTab(workspace.id);
+    tab.file.set({ path: 'D:/project/file.md', content: 'original', kind: 'markdown', mime: 'text/markdown' });
+    tab.editor.draft.set('draft');
+    TestBed.tick();
+    const key = flow.dockTabs().find(item => item.kind === 'preview')!.key;
+    flow.handleDockAction({ key, action: 'close' });
+    expect(tab.editor.pending()).toBeTruthy();
+    await tab.editor.resolve('cancel');
+    expect(preview.activeTab()).toBe(tab);
+
+    const remove = vi.spyOn(state, 'deleteWorkspace');
+    flow.openWorkspaceDelete(workspace.id);
+    await flow.confirmWorkspaceDelete();
+    expect(remove).not.toHaveBeenCalled();
+    await state.createWorkspace('Other', 'D:/other');
+    TestBed.tick();
+    const merge = vi.spyOn(state, 'mergeWorkspaces');
+    flow.openWorkspaceMerge(workspace.id);
+    await flow.confirmWorkspaceMerge(state.activeWorkspace()!.id);
+    expect(merge).not.toHaveBeenCalled();
+    expect(preview.unsaved()).toEqual([tab]);
+    expect(tab.editor.draft()).toBe('draft');
   });
 
   it('floats by default, remembers docking, and only docks when the workbench has room', () => {

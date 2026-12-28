@@ -136,6 +136,7 @@ export function sameBatchTarget(previous: BatchTarget, current: BatchTarget): bo
     a.branch === b.branch &&
     a.shell === b.shell &&
     a.command === b.command &&
+    a.approvalLevel === b.approvalLevel &&
     (a.autoConfirm ?? false) === (b.autoConfirm ?? false) &&
     a.claudePermissionMode === b.claudePermissionMode &&
     sameEnvironment(a.environment, b.environment) &&

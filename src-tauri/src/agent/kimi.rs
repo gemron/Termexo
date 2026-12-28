@@ -17,6 +17,7 @@ use crate::process::run_with_timeout;
 
 const AGENT_TYPE: &str = "kimi";
 pub(crate) const AUTO_CONFIRM_FLAG: &str = "--auto";
+pub(crate) const YOLO_MODE_FLAG: &str = "--yolo";
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 const KIMI_PATH_ENV: &str = "TERMEXO_KIMI_PATH";
 const KIMI_HOME_ENV: &str = "KIMI_CODE_HOME";
@@ -266,9 +267,21 @@ impl AgentAdapter for KimiAdapter {
             command.push_str(" --model ");
             command.push_str(&shell_quote(model));
         }
-        if options.auto_confirm {
-            command.push(' ');
-            command.push_str(AUTO_CONFIRM_FLAG);
+        match options.approval_level {
+            Some(super::ApprovalLevel::Full) => {
+                command.push(' ');
+                command.push_str(AUTO_CONFIRM_FLAG);
+            }
+            Some(super::ApprovalLevel::Auto) => {
+                command.push(' ');
+                command.push_str(YOLO_MODE_FLAG);
+            }
+            Some(super::ApprovalLevel::Manual) => {}
+            None if options.auto_confirm => {
+                command.push(' ');
+                command.push_str(AUTO_CONFIRM_FLAG);
+            }
+            None => {}
         }
         Ok(AgentLaunchSpec {
             command,
@@ -479,6 +492,7 @@ mod tests {
                     model: None,
                     continue_last,
                     auto_confirm: true,
+                    approval_level: None,
                 })
                 .unwrap();
             assert!(launch.command.ends_with(" --auto"));
@@ -491,6 +505,7 @@ mod tests {
                 model: Some("kimi-k3-pro".into()),
                 continue_last: true,
                 auto_confirm: true,
+                approval_level: None,
             })
             .unwrap();
         assert!(resumed.command.contains("--session 'sess''quoted'"));
@@ -503,6 +518,7 @@ mod tests {
                 model: None,
                 continue_last: true,
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
         assert!(continued.command.contains("--continue"));

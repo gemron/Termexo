@@ -5,7 +5,8 @@ import { isDevelopmentAddress, previewWebAddress } from '../models/preview-addre
 import { relativeFilePath } from '../../preview/preview-navigation';
 import { AppStateService } from './app-state.service';
 import { invoke } from './backend-bridge';
-import { hasBackend, runtimeMode } from './tauri-runtime';
+import { hasBackend, isTauriRuntime, runtimeMode, workbenchWindowId } from './tauri-runtime';
+import { PreviewEditor } from './preview-editor';
 
 export interface ProjectEntry {
   name: string;
@@ -24,6 +25,7 @@ export interface ProjectPreview {
   kind: 'text' | 'markdown' | 'image' | 'pdf' | 'unsupported';
   mime: string;
   content: string;
+  revision?: string;
   message?: string;
 }
 export interface PreviewLocation {
@@ -95,6 +97,7 @@ export class ProjectPreviewSession {
   readonly workspaceId = signal('');
   readonly directory = signal<ProjectDirectory | null>(null);
   readonly file = signal<ProjectPreview | null>(null);
+  readonly editor = new PreviewEditor(this.file, this.workspaceId);
   readonly url = signal('');
   readonly error = signal('');
   readonly failedPath = signal('');
@@ -108,7 +111,10 @@ export class ProjectPreviewSession {
     const path =
       this.file()?.path ||
       (this.directory()?.outsideProject && !this.url() ? this.directory()?.path : '');
-    if (path) return path.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) || this.label;
+    if (path) {
+      const name = path.replaceAll('\\', '/').split('/').filter(Boolean).at(-1) || this.label;
+      return this.editor.dirty() ? '● ' + name : name;
+    }
     if (this.url()) return new URL(this.url()).host;
     return this.label;
   });
@@ -147,6 +153,7 @@ export class ProjectPreviewSession {
     access: PreviewAccess = 'project',
   ): Promise<void> {
     const root = this.root(workspaceId);
+    if (workspaceId !== this.workspaceId()) this.editor.reset();
     ++this.generation;
     this.loading.set(false);
     this.failedPath.set('');
@@ -181,6 +188,7 @@ export class ProjectPreviewSession {
     access: PreviewAccess = 'project',
   ): Promise<void> {
     const root = this.root(workspaceId);
+    this.editor.reset();
     const generation = ++this.generation;
     // A delayed listing must not repopulate the sidebar after switching to another file.
     ++this.directoryGeneration;
@@ -232,6 +240,7 @@ export class ProjectPreviewSession {
   openUrl(value: string, workspaceId = this.state.activeWorkspace()?.id ?? ''): void {
     const url = previewUrl(value);
     this.root(workspaceId);
+    this.editor.reset();
     ++this.generation;
     ++this.directoryGeneration;
     this.listing.set(false);
@@ -289,6 +298,10 @@ export class ProjectPreviewService {
       null,
   );
   readonly open = computed(() => this.workspaceTabs().length > 0);
+  readonly unsaved = computed(() =>
+    this.liveTabs().filter(tab => tab.editor.dirty() || tab.editor.saving()),
+  );
+  readonly saving = computed(() => this.unsaved().some(tab => tab.editor.saving()));
   readonly workspaceId = computed(() => this.activeTab()?.workspaceId() ?? '');
   readonly file = computed(() => this.activeTab()?.file() ?? null);
   readonly directory = computed(() => this.activeTab()?.directory() ?? null);
@@ -300,10 +313,21 @@ export class ProjectPreviewService {
   readonly location = computed(() => this.activeTab()?.location() ?? { line: 1, column: 1 });
 
   constructor() {
+    if (isTauriRuntime() && !workbenchWindowId()) {
+      // The native close button and tray can bypass the frontend entirely. Share
+      // only transitions in the aggregate flag, never file names or draft text.
+      let dirty = false;
+      effect(() => {
+        const next = this.unsaved().length > 0;
+        if (next === dirty) return;
+        dirty = next;
+        void invoke('set_preview_dirty', { dirty }).catch(() => undefined);
+      });
+    }
     effect(() => {
       const workspaceIds = new Set(this.state.workspaces().map((workspace) => workspace.id));
       const removed = this.tabs().filter((tab) => !workspaceIds.has(tab.workspaceId()));
-      untracked(() => removed.forEach((tab) => this.close(tab.id)));
+      untracked(() => removed.forEach((tab) => this.remove(tab)));
     });
   }
 
@@ -340,9 +364,14 @@ export class ProjectPreviewService {
   }
 
   close(tabId = this.activeTab()?.id): void {
-    const tabs = this.tabs();
-    const tab = tabs.find((item) => item.id === tabId);
+    const tab = this.tabs().find((item) => item.id === tabId);
     if (!tab) return;
+    if (tab.editor.dirty()) this.activate(tab.id);
+    tab.editor.leave(() => this.remove(tab));
+  }
+
+  private remove(tab: ProjectPreviewSession): void {
+    const tabs = this.tabs();
     tab.dispose();
     const remaining = tabs.filter((item) => item.id !== tab.id);
     this.tabs.set(remaining);
@@ -415,7 +444,7 @@ export class ProjectPreviewService {
     }
     const reusable = !newTab && tabs.find(tab => {
       const previous = this.treePaths.get(tab);
-      return previous && !tab.url() && !tab.directory() &&
+      return previous && !tab.editor.editing() && !tab.url() && !tab.directory() &&
         (tab.file()?.path === previous || tab.failedPath() === previous);
     });
     const tab = reusable || this.createTab(workspaceId);

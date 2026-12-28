@@ -50,6 +50,8 @@ import {
 import { createId } from '../core/models/identifiers';
 import { AppUpdatePanelComponent } from './app-update-panel';
 import { AppearancePanelComponent } from './appearance-panel';
+import { ApprovalSettingsPanelComponent } from './approval-settings-panel';
+import '../core/i18n/approval.i18n';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 import { IconComponent } from '../shared/icon/icon';
 import { RemoteAccessPanelComponent } from './remote-access-panel';
@@ -57,7 +59,6 @@ import { StoragePanelComponent } from './storage-panel';
 import { McpServerPanelComponent } from './mcp-server-panel';
 import { registerMcpServerTranslations } from '../core/i18n/mcp-server.i18n';
 import { AGENT_ICONS } from '../core/models/workspace.models';
-import { ProjectLinksComponent } from './project-links';
 import { AgentInstallPanelComponent } from './agent-install-panel';
 import { isTauriRuntime } from '../core/services/tauri-runtime';
 import { WindowControlsService, type WindowCloseBehavior } from '../core/services/window-controls.service';
@@ -66,6 +67,7 @@ import { TerminalRestoreService } from '../core/services/terminal-restore.servic
 export type SettingsTab =
   | 'diagnostics'
   | 'appearance'
+  | 'approval'
   | 'window'
   | 'updates'
   | 'cli'
@@ -125,10 +127,10 @@ const DEFAULT_ALERT_THRESHOLD = 80;
     RemoteAccessPanelComponent,
     StoragePanelComponent,
     McpServerPanelComponent,
-    ProjectLinksComponent,
     AgentInstallPanelComponent,
     AppUpdatePanelComponent,
     AppearancePanelComponent,
+    ApprovalSettingsPanelComponent,
     TranslatePipe,
   ],
   template: `
@@ -211,6 +213,9 @@ const DEFAULT_ALERT_THRESHOLD = 80;
           @switch (tab()) {
             @case ('appearance') {
               <app-appearance-panel />
+            }
+            @case ('approval') {
+              <app-approval-settings-panel />
             }
             @case ('window') {
               <section class="profile-editor window-close-settings" aria-labelledby="window-settings-title">
@@ -1410,7 +1415,6 @@ const DEFAULT_ALERT_THRESHOLD = 80;
             }
           }
         </div>
-        <app-project-links />
       </section>
     </div>
   `,
@@ -1498,6 +1502,7 @@ export class AgentSettingsDialogComponent {
       tabs: [
         { id: 'models', label: 'settings.tabModels', icon: 'sliders', keywords: 'settings.modelSearchTerms' },
         { id: 'accounts', label: 'settings.tabAccounts', icon: 'users', keywords: 'settings.accountSearchTerms' },
+        { id: 'approval', label: 'approval.tab', icon: 'shield', keywords: 'approval.search' },
         { id: 'cli', label: 'settings.tabCli', icon: 'download', keywords: 'settings.installSearchTerms' },
         { id: 'appearance', label: 'appearance.title', icon: 'palette', keywords: 'appearance.search' },
         ...(this.windowControls.canSetCloseBehavior

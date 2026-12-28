@@ -13,6 +13,7 @@ use super::{AgentAdapter, AgentInstallation, AgentLaunchSpec, AgentSession};
 use crate::process::{hidden_command, run_with_timeout};
 
 pub(crate) const AUTO_CONFIRM_FLAG: &str = "--dangerously-skip-permissions";
+pub(crate) const AUTO_MODE_FLAG: &str = "--mode accept-edits";
 const AGENT_TYPE: &str = "antigravity";
 const SESSION_STATUS: &str = "HISTORICAL";
 const ANTIGRAVITY_PATH_ENV: &str = "TERMEXO_ANTIGRAVITY_PATH";
@@ -303,10 +304,22 @@ impl AgentAdapter for AntigravityAdapter {
         append_option(&mut command, "--model", options.model.as_deref());
         append_option(&mut command, "--effort", options.effort.as_deref());
         append_option(&mut command, SETTINGS_FLAG, options.settings_path.as_deref());
-        if options.auto_confirm {
-            // The CLI's own wording for it: every tool runs without asking.
-            command.push(' ');
-            command.push_str(AUTO_CONFIRM_FLAG);
+        match options.approval_level {
+            Some(super::ApprovalLevel::Full) => {
+                command.push(' ');
+                command.push_str(AUTO_CONFIRM_FLAG);
+            }
+            Some(super::ApprovalLevel::Auto) => {
+                command.push(' ');
+                command.push_str(AUTO_MODE_FLAG);
+            }
+            Some(super::ApprovalLevel::Manual) => {}
+            None if options.auto_confirm => {
+                // Legacy auto_confirm mapped to full bypass on Antigravity.
+                command.push(' ');
+                command.push_str(AUTO_CONFIRM_FLAG);
+            }
+            None => {}
         }
         let normalized_prompt = options
             .initial_prompt
@@ -749,6 +762,7 @@ mod tests {
                 settings_path: None,
                 continue_last: false,
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
 
@@ -781,6 +795,7 @@ mod tests {
                 settings_path: None,
                 continue_last: true,
                 auto_confirm: true,
+                approval_level: None,
             })
             .unwrap();
 
@@ -811,6 +826,7 @@ mod tests {
                 settings_path: Some("/tmp/antigravity-term-1.settings.json".into()),
                 continue_last: false,
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
 

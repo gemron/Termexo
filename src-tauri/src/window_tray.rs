@@ -20,6 +20,7 @@ const CLOSE_EVENT: &str = "termexo:window-close-requested";
 pub(crate) struct CloseState {
     prompt_open: AtomicBool,
     frontend_ready: AtomicBool,
+    preview_dirty: AtomicBool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -32,6 +33,13 @@ pub(crate) enum CloseBehavior {
 }
 
 impl CloseBehavior {
+    fn with_unsaved_edits(self, dirty: bool) -> Self {
+        match self {
+            Self::Exit if dirty => Self::Ask,
+            other => other,
+        }
+    }
+
     fn load(database: &WorkspaceDatabase) -> Result<Self, String> {
         let value = database
             .read_app_setting(BEHAVIOR_KEY)
@@ -136,16 +144,20 @@ pub(crate) fn relaunch_supported() -> bool {
 
 pub(crate) fn request_close(window: &Window) {
     let app = window.app_handle();
-    let state = app.state::<CloseState>();
-    if state.prompt_open.load(Ordering::Acquire) {
-        return;
-    }
-
     let behavior = CloseBehavior::load(&app.state::<WorkspaceDatabase>()).unwrap_or_else(|error| {
         tracing::warn!(%error, "could not load the Termexo close behavior");
         CloseBehavior::Ask
     });
-    match behavior {
+    apply_close_behavior(window, behavior);
+}
+
+fn apply_close_behavior(window: &Window, behavior: CloseBehavior) {
+    let app = window.app_handle();
+    let state = app.state::<CloseState>();
+    if state.prompt_open.load(Ordering::Acquire) {
+        return;
+    }
+    match behavior.with_unsaved_edits(state.preview_dirty.load(Ordering::Acquire)) {
         CloseBehavior::Background => {
             if let Err(error) = hide_to_background(window) {
                 report_background_error(window, &error);
@@ -170,6 +182,7 @@ pub(crate) fn request_close(window: &Window) {
 pub(crate) fn reset_frontend_prompt(webview: &Webview) {
     if webview.label() == "main" {
         if let Some(state) = webview.try_state::<CloseState>() {
+            state.preview_dirty.store(false, Ordering::Release);
             if state.frontend_ready.swap(false, Ordering::AcqRel) {
                 state.prompt_open.store(false, Ordering::Release);
             }
@@ -191,6 +204,15 @@ pub(crate) fn init_window_close_prompt(window: Window) -> Result<CloseBehavior, 
         .frontend_ready
         .store(true, Ordering::Release);
     CloseBehavior::load(&app.state::<WorkspaceDatabase>())
+}
+
+#[tauri::command]
+pub(crate) fn set_preview_dirty(window: Window, dirty: bool) -> Result<(), String> {
+    main_app(&window)?
+        .state::<CloseState>()
+        .preview_dirty
+        .store(dirty, Ordering::Release);
+    Ok(())
 }
 
 #[tauri::command]
@@ -241,8 +263,20 @@ fn show_native_prompt(window: &Window) {
     let app = window.app_handle();
     let labels = labels();
     let owner = window.clone();
+    let mut explanation = labels.explanation.to_owned();
+    if app
+        .state::<CloseState>()
+        .preview_dirty
+        .load(Ordering::Acquire)
+    {
+        explanation.push_str(if prefers_chinese() {
+            "\n\n退出将丢失尚未保存的文件修改。"
+        } else {
+            "\n\nExiting will discard unsaved file edits."
+        });
+    }
     app.dialog()
-        .message(labels.explanation)
+        .message(explanation)
         .title(labels.title)
         .parent(window)
         .buttons(MessageDialogButtons::YesNoCancelCustom(
@@ -354,6 +388,17 @@ fn hide_to_background(window: &Window) -> Result<(), String> {
 pub(crate) fn handle_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id().as_ref() {
         SHOW_ID => restore_window(app),
+        EXIT_ID
+            if app
+                .state::<CloseState>()
+                .preview_dirty
+                .load(Ordering::Acquire) =>
+        {
+            restore_window(app);
+            if let Some(main) = app.get_webview_window("main") {
+                apply_close_behavior(&main.as_ref().window(), CloseBehavior::Ask);
+            }
+        }
         EXIT_ID => app.exit(0),
         _ => {}
     }
@@ -439,6 +484,15 @@ pub(crate) fn reopen_from_dock(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsaved_files_override_automatic_exit_but_keep_background_behavior() {
+        use CloseBehavior::*;
+        assert_eq!(Exit.with_unsaved_edits(true), Ask);
+        assert_eq!(Ask.with_unsaved_edits(true), Ask);
+        assert_eq!(Background.with_unsaved_edits(true), Background);
+        assert_eq!(Exit.with_unsaved_edits(false), Exit);
+    }
 
     #[test]
     fn close_behavior_defaults_to_asking_and_survives_reopening_the_database() {

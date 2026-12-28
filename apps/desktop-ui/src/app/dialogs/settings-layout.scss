@@ -4,7 +4,7 @@
   grid-template: 'header header' 64px 'nav warning' auto 'nav body' minmax(
       0,
       1fr
-    ) 'footer footer' auto / 178px minmax(0, 1fr);
+    ) / 178px minmax(0, 1fr);
   width: min(1040px, 100%);
   max-width: 100%;
   height: min(760px, calc(100dvh - 36px));
@@ -19,9 +19,6 @@
   }
   .settings-body {
     grid-area: body;
-  }
-  app-project-links {
-    grid-area: footer;
   }
 }
 .settings-navigation {
@@ -279,7 +276,7 @@
     grid-template: 'header' 60px 'picker' auto 'warning' auto 'body' minmax(
         0,
         1fr
-      ) 'footer' auto / minmax(0, 1fr);
+      ) / minmax(0, 1fr);
     > header {
       padding: 0 12px;
     }

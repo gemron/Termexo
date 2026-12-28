@@ -11,6 +11,22 @@ export default function termexo(pi) {
   if (mcpConfig && typeof pi.registerMcpServer === 'function') {
     pi.registerMcpServer('termexo-desktop', JSON.parse(mcpConfig));
   }
+  // Project trust and tool approval are independent.
+  const level = process.env.TERMEXO_PI_APPROVAL;
+  if (level === 'manual' || level === 'auto') {
+    const allowed = new Set(['read', 'ls', 'grep', 'find']);
+    if (level === 'auto') {
+      allowed.add('edit');
+      allowed.add('write');
+    }
+    pi.on('tool_call', async (event, ctx) => {
+      if (allowed.has(event.toolName)) return;
+      const target = event.input?.command ?? event.input?.path ?? '';
+      const detail = String(target).replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
+      if (ctx.hasUI && await ctx.ui.confirm('Termexo · ' + event.toolName, detail || 'Allow tool call?')) return;
+      return { block: true, reason: 'Termexo: tool call was not approved' };
+    });
+  }
   let outcome = 'task.completed';
   let completionTimer;
   const clearCompletion = () => {

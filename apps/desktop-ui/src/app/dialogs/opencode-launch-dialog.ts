@@ -6,22 +6,24 @@ import {
   type AgentInstallation,
   resolveAccountProfileId,
 } from '../core/models/agent.models';
-import { AGENT_ICONS } from '../core/models/workspace.models';
+import { AGENT_ICONS, type ApprovalLevel } from '../core/models/workspace.models';
+import { ApprovalSettingsService } from '../core/services/approval-settings.service';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { IconComponent } from '../shared/icon/icon';
+import { ApprovalLevelPickerComponent } from './approval-level-picker';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
 
 export interface OpenCodeLaunchDialogValue {
   name: string;
   model?: string;
   accountProfileId?: string;
-  autoConfirm?: boolean;
+  approvalLevel?: ApprovalLevel;
 }
 
 @Component({
   selector: 'app-opencode-launch-dialog',
-  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe],
+  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [icon]="agentIcon"
@@ -87,17 +89,12 @@ export interface OpenCodeLaunchDialogValue {
             }
           </label>
         }
-        <label class="wide checkbox-control auto-confirm-control">
-          <input
-            type="checkbox"
-            [ngModel]="autoConfirm()"
-            (ngModelChange)="autoConfirm.set($event)"
-          />
-          <span>
-            <strong>{{ 'launch.autoConfirm' | t }}</strong>
-            <small>{{ 'launch.opencodeAutoConfirmHelp' | t }}</small>
-          </span>
-        </label>
+        <app-approval-level-picker
+          agent="opencode"
+          [level]="approvalLevel()"
+          [busy]="launching()"
+          (changed)="approvalLevel.set($event)"
+        />
       </div>
     </app-launch-dialog-shell>
   `,
@@ -119,11 +116,12 @@ export class OpenCodeLaunchDialogComponent {
   readonly cancelled = output<void>();
 
   private readonly i18n = inject(I18nService);
+  private readonly approvalSettings = inject(ApprovalSettingsService);
 
   protected readonly name = signal('');
   protected readonly model = signal('');
   protected readonly accountProfileId = signal('');
-  protected readonly autoConfirm = signal(false);
+  protected readonly approvalLevel = signal<ApprovalLevel>(this.approvalSettings.defaultLevel());
   protected readonly openCodeAccounts = computed(() =>
     this.accountProfiles().filter((profile) => profile.agentType === 'opencode'),
   );
@@ -154,7 +152,7 @@ export class OpenCodeLaunchDialogComponent {
       name: this.name().trim(),
       model: this.model().trim() || undefined,
       accountProfileId: this.resolvedAccountProfileId() || undefined,
-      autoConfirm: this.autoConfirm(),
+      approvalLevel: this.approvalLevel(),
     });
   }
 }

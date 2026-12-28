@@ -38,58 +38,37 @@ describe('Claude launch model selection', () => {
     choose('custom'); root.querySelector<HTMLButtonElement>('footer .primary')!.click();
     expect(launches[1].profileId).toBe('custom'); expect(launches[1].model).toBeUndefined();
   });
-  it.each(['auto', 'acceptEdits', 'dontAsk'] as const)('launches with only the selected %s mode', choice => {
+  it.each(['full', 'auto', 'manual'] as const)('launches with the selected %s approval level', level => {
     const launches: ClaudeLaunchDialogValue[] = [];
     fixture.componentInstance.launched.subscribe(value => launches.push(value));
-    const mode = root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
-    mode.value = choice;
-    mode.dispatchEvent(new Event('change'));
+    const select = root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
+    expect(select.value).toBe('full');
+    select.value = level;
+    select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     choose('official:claude-current');
-    expect(mode.value).toBe(choice);
+    expect(select.value).toBe(level);
     root.querySelector<HTMLButtonElement>('footer .primary')!.click();
-    expect(launches[0].autoConfirm).toBe(choice === 'auto' || undefined);
-    expect(launches[0].claudePermissionMode).toBe(choice === 'auto' ? undefined : choice);
-    expect(launches[0].skipPermissions).toBeUndefined();
+    expect(launches[0].approvalLevel).toBe(level);
   });
 
-  it('requires a separate confirmation and clears it after a model change', () => {
-    const launches: ClaudeLaunchDialogValue[] = [];
-    fixture.componentInstance.launched.subscribe(value => launches.push(value));
-    const mode = root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
-    const launch = root.querySelector<HTMLButtonElement>('footer .primary')!;
-    mode.value = 'review';
-    mode.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    expect(launch.disabled).toBe(true);
-    root.querySelector<HTMLInputElement>('[data-testid="claude-skip-ack"]')!.click();
-    fixture.detectChanges();
-    launch.click();
-    expect(launches[0].skipPermissions).toBe(true);
-    expect(launches[0].autoConfirm).toBeUndefined();
-    choose('official:claude-current');
-    launch.click();
-    expect(launches[1].skipPermissions).toBeUndefined();
-  });
-  it('explains Auto at custom endpoints without changing the selected profile or mode', async () => {
-    fixture.componentRef.setInput('profiles', [{ ...custom, claudeBaseUrl: 'https://example.test' }]);
+  it('adapts Auto guidance at custom endpoints to acceptEdits without changing the selected profile', async () => {
+    fixture.componentRef.setInput('profiles', [{ ...custom, claudeBaseUrl: 'https://open.bigmodel.cn/api/anthropic' }]);
     fixture.detectChanges();
     await fixture.whenStable();
-    const mode = root.querySelector<HTMLSelectElement>('[data-testid="claude-permission-mode"]')!;
-    const note = () => root.querySelector('app-claude-permissions small')?.textContent;
-    expect(note()).toContain('permissions.defaultMode');
-    expect(note()).toContain('Auto mode server');
-    expect(mode.value).toBe('default');
+    const select = root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
+    const note = () => root.querySelector('app-approval-level-picker small')?.textContent;
+    expect(select.value).toBe('full');
+    select.value = 'auto';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(note()).toContain('acceptEdits');
     const launches: ClaudeLaunchDialogValue[] = [];
     fixture.componentInstance.launched.subscribe(value => launches.push(value));
     root.querySelector<HTMLButtonElement>('footer .primary')!.click();
-    expect(launches[0]).toMatchObject({ profileId: 'custom', accountProfileId: 'claude-system' });
-    expect(launches[0].autoConfirm).toBeUndefined();
-    expect(launches[0].claudePermissionMode).toBeUndefined();
-    expect(launches[0].skipPermissions).toBeUndefined();
+    expect(launches[0]).toMatchObject({ profileId: 'custom', accountProfileId: 'claude-system', approvalLevel: 'auto' });
     choose('official:');
-    expect(note()).not.toContain('Auto mode server');
-    expect(mode.value).toBe('default');
+    expect(note()).toContain('--permission-mode auto');
   });
 
   it('starts through the CLI default with no saved profile', async () => {

@@ -188,6 +188,106 @@ describe('terminal clipboard interactions', () => {
     return handlers.pastedImages.links(handlers.terminalLine(row), row);
   }
 
+  it('follows agy from a media chip to a combined image row, without linking earlier messages', async () => {
+    openPanel({ ...session, agentType: 'antigravity', runtimeRevision: 7 });
+    const images = handlers.pastedImages;
+    const sent = ' ▸ 📎 2 image(s) (50 KB)  (ctrl+o to expand)';
+    await drawOutput(sent + '\r\n');
+    await handlers.pasteTerminalImage(new Blob(['one']));
+    await drawOutput(' ▸ 📎 1 Media(s) attached');
+    const first = imageLinks(2)[0];
+    expect(first?.text).toBe('📎 1 Media(s) attached');
+    await handlers.pasteTerminalImage(new Blob(['two']));
+    await drawOutput('\r\x1b[2K ▸ 📎 2 Media(s) attached');
+    expect(imageLinks(2)).toHaveLength(1);
+    first.activate(new MouseEvent('mouseup'), first.text);
+    expect(images.selected()).toBeNull();
+
+    images.submit();
+    await drawOutput('\r\x1b[2K\r\n' + sent);
+    expect(imageLinks(1)).toEqual([]);
+    const [link] = imageLinks(3);
+    expect(link.text).toBe('📎 2 image(s) (50 KB)');
+    link.hover!(new MouseEvent('mousemove'), link.text);
+    expect(images.hover()?.image).toBe(images.items()[0]);
+    expect(images.hover()?.group).toEqual(images.items());
+    link.activate(new MouseEvent('mouseup'), link.text);
+    expect(images.selected()).toBe(images.items()[0]);
+    images.dismiss();
+    await handlers.pasteTerminalImage(new Blob(['three']));
+    await drawOutput('\r\n ▸ 📎 1 image(s) (45 KB)  (ctrl+o to expand)');
+    const [next] = imageLinks(4);
+    next.activate(new MouseEvent('mouseup'), next.text);
+    expect(images.selected()).toBe(images.items()[2]);
+    expect(images.viewerItems()).toEqual([images.items()[2]]);
+    images.dismiss();
+    link.activate(new MouseEvent('mouseup'), link.text);
+    expect(images.selected()).toBe(images.items()[0]);
+    expect(images.viewerItems()).toEqual(images.items().slice(0, 2));
+    images.dismiss();
+    expect(images.viewerItems()).toHaveLength(3);
+    expect(write).not.toHaveBeenCalled();
+    expect(previewOpenUserPath).not.toHaveBeenCalled();
+  });
+
+  it('links an agy attachment split over wide characters and wrapped terminal rows', async () => {
+    openPanel({ ...session, agentType: 'antigravity', runtimeRevision: 7 });
+    handlers.terminal.resize(19, 8);
+    const images = handlers.pastedImages;
+    await handlers.pasteTerminalImage(new Blob(['one']));
+    await drawOutput('图片 ▸ 📎 1 media attached (image/png, 56 KB, 800x600)  (ctrl+o to expand)');
+    const [link] = imageLinks(2);
+    expect(link.text).toBe('📎 1 media attached (image/png, 56 KB, 800x600)');
+    expect(link.range.start).toEqual({ x: 8, y: 1 });
+    expect(imageLinks(3)).toHaveLength(1);
+    link.activate(new MouseEvent('mouseup'), link.text);
+    expect(images.selected()).toBe(images.items()[0]);
+    images.dismiss();
+    await drawOutput('\r\nplain 1 image(s) (56 KB)\r\n📎 3 media attached');
+    expect(imageLinks(5)).toEqual([]);
+    expect(imageLinks(7)).toEqual([]);
+  });
+
+  it('ignores a quoted attachment count when an agent has individual image labels', async () => {
+    openWindowsCodex();
+    await handlers.pasteTerminalImage(new Blob(['one']));
+    await drawOutput('> [Image #1]');
+    handlers.pastedImages.submit();
+    await drawOutput('\r\nExample: 📎 1 image(s) (45 KB)');
+    expect(imageLinks(1).map((link) => link.text)).toEqual(['[Image #1]']);
+    expect(imageLinks(2)).toEqual([]);
+  });
+
+  it('prefers the posted agy row over a leftover draft and ignores quoted repeats', async () => {
+    openPanel({ ...session, agentType: 'antigravity', runtimeRevision: 7 });
+    await handlers.pasteTerminalImage(new Blob(['one']));
+    await drawOutput('📎 1 imagery\r\n📎 1 media attached');
+    expect(imageLinks(1)).toEqual([]);
+    expect(imageLinks(2)).toHaveLength(1);
+    handlers.pastedImages.submit();
+    await drawOutput('\r\n▸ 📎 1 image(s) (45 KB)\r\nExample: 📎 1 image(s) (45 KB)');
+    expect(imageLinks(2)).toEqual([]);
+    expect(imageLinks(3)).toHaveLength(1);
+    expect(imageLinks(4)).toEqual([]);
+  });
+
+  it('retires an incomplete group after eviction without losing the remaining image in the gallery', async () => {
+    openPanel({ ...session, agentType: 'antigravity', runtimeRevision: 7 });
+    const images = handlers.pastedImages;
+    for (const name of ['first', 'second']) images.remember(name + '.png', btoa(name), new Map());
+    await drawOutput('▸ 📎 2 image(s) (50 KB)');
+    images.submit();
+    const [link] = imageLinks(1);
+    link.activate(new MouseEvent('mouseup'), link.text);
+    expect(images.viewerItems()).toHaveLength(2);
+    for (let i = 0; i < 15; ++i) images.remember('image-' + i + '.png', btoa(String(i)), images.beforePaste());
+    expect(images.selected()).toBeNull();
+    expect(imageLinks(1)).toEqual([]);
+    expect(images.viewerItems()[0].name).toBe('second.png');
+    link.activate(new MouseEvent('mouseup'), link.text);
+    expect(images.selected()).toBeNull();
+  });
+
   it('links each repeated number to its own paste and leaves earlier history alone', async () => {
     openWindowsCodex();
     const images = handlers.pastedImages;
@@ -210,6 +310,30 @@ describe('terminal clipboard interactions', () => {
       images.dismiss();
     });
     expect(write).not.toHaveBeenCalled();
+    expect(previewOpenUserPath).not.toHaveBeenCalled();
+  });
+
+  it('previews the full staged path across wraps and keeps the active hover on a repaint', async () => {
+    openPanel({ ...session, agentType: 'pi', runtimeRevision: 3 });
+    handlers.terminal.resize(22, 8);
+    const images = handlers.pastedImages;
+    await handlers.pasteTerminalImage(new Blob(['test']));
+    const staged = 'C:\\Users\\Test User\\AppData\\Local\\Temp\\termexo-clipboard-abc\\image-web.png';
+    await drawOutput('> "' + staged + '"');
+    const [link] = imageLinks(1);
+    expect(link.text).toBe(staged);
+    expect(link.range.start).toEqual({ x: 3, y: 1 });
+    const [fresh] = imageLinks(4);
+    expect(fresh.range).toEqual(link.range);
+    const mouse = new MouseEvent('mousemove');
+    link.hover!(mouse, link.text);
+    fresh.hover!(mouse, fresh.text);
+    link.dispose!();
+    expect(images.hover()?.image).toBe(images.items()[0]);
+    fresh.leave!(mouse, fresh.text);
+    expect(images.hover()).toBeNull();
+    fresh.activate(new MouseEvent('mouseup'), fresh.text);
+    expect(images.selected()).toBe(images.items()[0]);
     expect(previewOpenUserPath).not.toHaveBeenCalled();
   });
 
@@ -722,8 +846,17 @@ describe('terminal clipboard interactions', () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith('program text');
   });
 
-  it.each(['codex', 'claude', 'antigravity', 'opencode', 'grok', 'pi', 'amp', 'kimi'] as const)(
-    'supports desktop Ctrl+V image paste in %s on Windows and non-Windows desktop', async (agentType) => {
+  it.each([
+    ['codex', '[Image #1]'],
+    ['claude', '[Image #1]'],
+    ['antigravity', '📎 1 media attached'],
+    ['opencode', '[Image 1]'],
+    ['grok', '[Image #1: 12 KB]'],
+    ['pi', '/tmp/termexo-clipboard-abc/image-native.png'],
+    ['amp', 'image-native.png'],
+    ['kimi', '[image:K4mCVab12xYZ.png,1200x800]'],
+  ] as const)(
+    'supports desktop Ctrl+V image paste in %s on Windows and non-Windows desktop', async (agentType, marker) => {
       expect(supportsDesktopImagePaste(agentType)).toBe(true);
       expect(supportsDesktopImagePaste('shell')).toBe(false);
 
@@ -734,8 +867,9 @@ describe('terminal clipboard interactions', () => {
       await vi.waitFor(() => expect(pasteWindowsClipboardImage).toHaveBeenCalledExactlyOnceWith(agent, 7));
       const images = handlers.pastedImages;
       expect(images.items()[0].src).toBe('data:image/png;base64,' + btoa('native'));
-      await drawOutput('> [Image #1]');
+      await drawOutput('> ' + marker);
       const link = imageLinks(1)[0];
+      expect(link.text).toBe(marker);
       const mouse = new MouseEvent('mousemove', { clientX: 120, clientY: 80 });
       link.hover!(mouse, link.text);
       expect(images.hover()).toEqual({ image: images.items()[0], x: 120, y: 80 });
@@ -762,7 +896,7 @@ describe('terminal clipboard interactions', () => {
       await vi.waitFor(() => expect(pasteImage).toHaveBeenCalledExactlyOnceWith(agent, 7, btoa('agent-img')));
       expect(handlers.pastedImages.items()[0].src).toBe('data:image/png;base64,' + btoa('agent-img'));
       await drawOutput('/tmp/termexo-clipboard-123/image-web.png');
-      expect(imageLinks(1).map((link) => link.text)).toEqual(['image-web.png']);
+      expect(imageLinks(1).map((link) => link.text)).toEqual(['/tmp/termexo-clipboard-123/image-web.png']);
     },
   );
 

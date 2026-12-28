@@ -28,6 +28,8 @@ const LEGACY_CODEX_PATH_ENV: &str = "AGENTDOCK_CODEX_PATH";
 const HOOKS_ENABLED_CONFIG: &str = "features.hooks=true";
 const BYPASS_HOOK_TRUST_FLAG: &str = "--dangerously-bypass-hook-trust";
 pub(crate) const AUTO_CONFIRM_FLAG: &str = "--approve-for-me";
+pub(crate) const FULL_APPROVAL_FLAG: &str = "--dangerously-bypass-approvals-and-sandbox";
+pub(crate) const MANUAL_APPROVAL_FLAG: &str = "--ask-for-approval on-request";
 
 #[derive(Debug, Error)]
 pub enum CodexError {
@@ -302,9 +304,24 @@ impl AgentAdapter for CodexCliAdapter {
         append_option(&mut command, "-c", Some(HOOKS_ENABLED_CONFIG));
         command.push(' ');
         command.push_str(BYPASS_HOOK_TRUST_FLAG);
-        if options.auto_confirm {
-            command.push(' ');
-            command.push_str(AUTO_CONFIRM_FLAG);
+        match options.approval_level {
+            Some(super::ApprovalLevel::Full) => {
+                command.push(' ');
+                command.push_str(FULL_APPROVAL_FLAG);
+            }
+            Some(super::ApprovalLevel::Auto) => {
+                command.push(' ');
+                command.push_str(AUTO_CONFIRM_FLAG);
+            }
+            Some(super::ApprovalLevel::Manual) => {
+                command.push(' ');
+                command.push_str(MANUAL_APPROVAL_FLAG);
+            }
+            None if options.auto_confirm => {
+                command.push(' ');
+                command.push_str(AUTO_CONFIRM_FLAG);
+            }
+            None => {}
         }
         if let Some(session_id) = options
             .session_id
@@ -926,6 +943,7 @@ mod tests {
                     "model_providers.termexo.base_url='''https://api.deepseek.com/v1'''".into(),
                 ],
                 auto_confirm: true,
+                approval_level: None,
             })
             .unwrap();
         assert!(fresh.command.contains("-c 'notify=["));
@@ -961,6 +979,7 @@ mod tests {
                 hook_configs: Vec::new(),
                 provider_configs: Vec::new(),
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
         assert!(resumed

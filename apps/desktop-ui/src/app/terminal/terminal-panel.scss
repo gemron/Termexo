@@ -815,6 +815,15 @@ footer {
     }
   }
 
+  .images-toggle img {
+    width: 18px;
+    height: 18px;
+    object-fit: cover;
+    border-radius: 3px;
+    background: var(--surface-raised);
+    box-shadow: 0 0 0 1px var(--border-strong);
+  }
+
   .images-toggle ~ button,
   .links-toggle ~ .history-toggle,
   .links-toggle ~ .screen-refresh,

@@ -1,5 +1,5 @@
 import type { AgentType, TerminalStatus } from '../core/models/workspace.models';
-import { AGENT_INTERRUPT_SEQUENCE, AMP_INTERRUPT_SEQUENCE } from './terminal-key-sequences';
+import { AGENT_INTERRUPT_SEQUENCE, ALT_ENTER, AMP_INTERRUPT_SEQUENCE } from './terminal-key-sequences';
 
 /**
  * The status a keystroke moves a terminal to, for the moments an agent reports nothing itself.
@@ -73,7 +73,7 @@ export interface TerminalInputContext {
 
 /** Whether the input submits what was typed or confirms a choice. */
 export function isSubmission(data: string): boolean {
-  return data.includes(SUBMIT_SEQUENCE);
+  return data !== ALT_ENTER && data.includes(SUBMIT_SEQUENCE);
 }
 
 /**

@@ -65,7 +65,10 @@ registerTranslations(PROJECT_PREVIEW_TRANSLATIONS);
   ],
   templateUrl: './project-preview-panel.html',
   styleUrl: './project-preview-panel.scss',
-  host: { '(keydown)': 'handleKeydown($event)' },
+  host: {
+    '(keydown)': 'handleKeydown($event)',
+    '(window:beforeunload)': 'beforeUnload($event)',
+  },
 })
 export class ProjectPreviewPanelComponent {
   readonly session = input<ProjectPreviewSession | null>(null);
@@ -79,6 +82,13 @@ export class ProjectPreviewPanelComponent {
   protected get preview() {
     return this.session() ?? this.previewService;
   }
+  protected readonly editor = computed(() =>
+    (this.session() ?? this.previewService.activeTab?.())?.editor,
+  );
+  protected readonly source = computed(() =>
+    this.editor()?.draft() ?? this.preview.file()?.content ?? '',
+  );
+  private readonly confirmation = viewChild<ElementRef<HTMLDialogElement>>('confirmation');
   protected readonly browserId = computed(
     () => `preview-file-browser-${this.session()?.id ?? 'active'}`,
   );
@@ -127,15 +137,15 @@ export class ProjectPreviewPanelComponent {
       ? this.sanitizer.bypassSecurityTrustResourceUrl(this.preview.url())
       : null,
   );
-  protected readonly markdown = computed(() => renderMarkdown(this.preview.file()?.content ?? ''));
+  protected readonly markdown = computed(() => renderMarkdown(this.source()));
   protected readonly language = computed(() => codeLanguage(this.preview.file()?.path ?? ''));
   protected readonly highlighted = computed(() => {
     const file = this.preview.file();
-    return highlightCode(file?.path ?? '', file?.content ?? '');
+    return highlightCode(file?.path ?? '', this.source());
   });
   protected readonly lineNumbers = computed(() =>
     Array.from(
-      { length: (this.preview.file()?.content ?? '').split('\n').length },
+      { length: this.lineCount() },
       (_, i) => i + 1,
     ).join('\n'),
   );
@@ -146,7 +156,7 @@ export class ProjectPreviewPanelComponent {
     const { start, end } = this.selection();
     const lines =
       file.kind === 'text' || (file.kind === 'markdown' && this.sourceMode())
-        ? selectionLines(file.content, start, end)
+        ? selectionLines(this.source(), start, end)
         : undefined;
     return { path: file.path, lines };
   });
@@ -157,7 +167,7 @@ export class ProjectPreviewPanelComponent {
   protected readonly reference = computed(() =>
     codeReference(
       this.preview.file()?.path ?? '',
-      this.preview.file()?.content ?? '',
+      this.source(),
       this.selection().start,
       this.selection().end,
     ),
@@ -173,10 +183,10 @@ export class ProjectPreviewPanelComponent {
       this.projectTreeAvailable() && !!this.preview.file() && !this.preview.file()?.outsideProject,
   );
   protected readonly lineCount = computed(
-    () => (this.preview.file()?.content ?? '').split('\n').length,
+    () => this.source().split('\n').length,
   );
   protected readonly cursor = computed(() =>
-    codePosition(this.preview.file()?.content ?? '', this.selection().start),
+    codePosition(this.source(), this.selection().start),
   );
   protected readonly filteredEntries = computed(() => {
     const query = this.fileFilter().trim().toLocaleLowerCase();
@@ -197,17 +207,21 @@ export class ProjectPreviewPanelComponent {
     );
   });
   protected readonly searchResults = computed(() =>
-    findPreviewMatches(this.preview.file()?.content ?? '', this.findQuery(), this.matchCase()),
+    findPreviewMatches(this.source(), this.findQuery(), this.matchCase()),
   );
   protected readonly searchMarkup = computed(() =>
     previewMatchMarkup(
-      this.preview.file()?.content ?? '',
+      this.source(),
       this.menu()?.selection ? this.selection() : this.searchResults().matches[this.matchIndex()],
     ),
   );
   private objectUrl = '';
 
   constructor() {
+    effect(() => {
+      const dialog = this.confirmation()?.nativeElement;
+      if (dialog && !dialog.open) dialog.showModal?.();
+    });
     let previousDirectory = '';
     effect(() => {
       const path = this.preview.directory()?.path ?? '';
@@ -237,6 +251,8 @@ export class ProjectPreviewPanelComponent {
     let previousFile = '';
     effect(() => {
       const file = this.preview.file();
+      // A successful save updates the snapshot without changing the user's view.
+      if (file && file.path === previousFile && untracked(() => this.editor()?.editing())) return;
       if (file && file.path !== previousFile) {
         previousFile = file.path;
         this.sourceMode.set(false);
@@ -266,12 +282,13 @@ export class ProjectPreviewPanelComponent {
       }
     });
     effect(() => {
-      const file = this.preview.file();
+      const path = this.currentAddress();
       const element = this.code()?.nativeElement;
       const location = this.preview.location();
-      if (!file || !element) return;
-      const offset = previewOffset(file.content, location.line, location.column);
-      untracked(() => this.selectOffset(offset, offset, file.content));
+      if (!path || !element) return;
+      const source = untracked(this.source);
+      const offset = previewOffset(source, location.line, location.column);
+      untracked(() => this.selectOffset(offset, offset, source));
     });
     inject(DestroyRef).onDestroy(() => {
       if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
@@ -302,6 +319,7 @@ export class ProjectPreviewPanelComponent {
   protected async navigate(): Promise<void> {
     const value = this.address().trim();
     if (!value) return;
+    if (this.confirmNavigation(() => void this.navigate())) return;
     await this.perform(async () => {
       const url = previewWebAddress(value);
       if (url) {
@@ -352,7 +370,9 @@ export class ProjectPreviewPanelComponent {
 
   protected async open(path: string, directory = false): Promise<void> {
     if (directory) await this.browse(path);
-    else await this.perform(() => this.openPath(path));
+    else if (!this.confirmNavigation(() => void this.open(path))) {
+      await this.perform(() => this.openPath(path));
+    }
   }
 
   protected toggleBrowser(): void {
@@ -366,6 +386,7 @@ export class ProjectPreviewPanelComponent {
   }
 
   protected async refresh(): Promise<void> {
+    if (this.confirmNavigation(() => void this.refresh())) return;
     this.address.set(this.currentAddress());
     if (this.developmentUrl()) {
       this.development()?.reload();
@@ -474,7 +495,16 @@ export class ProjectPreviewPanelComponent {
   }
 
   protected handleKeydown(event: KeyboardEvent): void {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || event.isComposing) return;
+    const editor = this.editor();
+    if (editor?.editing() && (event.ctrlKey || event.metaKey) &&
+        !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (editor.pending()) void editor.resolve('save');
+      else void editor.save();
+      return;
+    }
     if (
       (event.ctrlKey || event.metaKey) &&
       this.textFile() &&
@@ -497,6 +527,40 @@ export class ProjectPreviewPanelComponent {
       this.lineOpen.set(false);
       this.code()?.nativeElement.focus();
     }
+  }
+
+  protected beforeUnload(event: BeforeUnloadEvent): void {
+    const editor = this.editor();
+    if (editor?.dirty() || editor?.saving()) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+  }
+
+  protected beginEdit(): void {
+    const editor = this.editor();
+    if (!editor?.available()) return;
+    editor.begin();
+    this.sourceMode.set(true);
+    this.message.set('');
+    requestAnimationFrame(() => this.code()?.nativeElement.focus({ preventScroll: true }));
+  }
+
+  protected finishEdit(): void {
+    this.editor()?.leave(() => this.sourceMode.set(false));
+  }
+
+  protected editText(element: HTMLTextAreaElement): void {
+    this.editor()?.change(element.value);
+    this.updateSelection(element);
+    this.message.set('');
+  }
+
+  private confirmNavigation(proceed: () => void): boolean {
+    const editor = this.editor();
+    if (!editor?.dirty() && !editor?.saving()) return false;
+    editor.leave(proceed);
+    return true;
   }
 
   protected updateSelection(element: HTMLTextAreaElement): void {
@@ -538,18 +602,19 @@ export class ProjectPreviewPanelComponent {
   protected async copy(kind: 'path' | 'all' | 'location' | 'quote'): Promise<void> {
     const file = this.preview.file();
     if (!file) return;
+    const content = this.source();
     await this.perform(async () => {
       let text = file.path;
       const { start, end } = this.selection();
-      if (kind === 'all') text = file.content;
+      if (kind === 'all') text = content;
       if (kind === 'location') text = this.reference();
       if (kind === 'quote') {
-        let body = file.content.slice(start, end);
+        let body = content.slice(start, end);
         if (start === end) {
-          const position = codePosition(file.content, start);
-          body = file.content.split('\n')[position.line - 1] ?? '';
-          const lineStart = start === 0 ? 0 : file.content.lastIndexOf('\n', start - 1) + 1;
-          text = codeReference(file.path, file.content, lineStart, lineStart + body.length);
+          const position = codePosition(content, start);
+          body = content.split('\n')[position.line - 1] ?? '';
+          const lineStart = start === 0 ? 0 : content.lastIndexOf('\n', start - 1) + 1;
+          text = codeReference(file.path, content, lineStart, lineStart + body.length);
         } else text = this.reference();
         text += `\n${body}`;
       }
@@ -589,14 +654,16 @@ export class ProjectPreviewPanelComponent {
     }
     if (/^https?:\/\//i.test(href)) {
       void this.perform(async () => {
-        this.preview.openUrl(href, this.preview.workspaceId());
+        const target = this.editor()?.editing() ? this.previewService : this.preview;
+        target.openUrl(href, this.preview.workspaceId());
       });
     } else {
       const path = this.preview.file()?.path;
       const directory = path?.replace(/[\\/][^\\/]+$/, '');
       void this.perform(async () => {
         const target = parsePreviewAddress(decodeURIComponent(href));
-        await this.preview.openFile(
+        const destination = this.editor()?.editing() ? this.previewService : this.preview;
+        await destination.openFile(
           this.preview.workspaceId(),
           target.path.split('#')[0],
           directory,

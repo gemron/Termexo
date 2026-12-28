@@ -12,6 +12,13 @@
   background: var(--surface-raised);
   box-shadow: 0 24px 80px rgb(0 0 0 / 55%);
 
+  > app-handoff-progress {
+    flex: none;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--border);
+    background: var(--primary-soft);
+  }
+
   > header {
     flex: 0 0 65px;
     display: flex;

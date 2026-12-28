@@ -276,7 +276,12 @@ impl AgentAdapter for OpenCodeAdapter {
             command.push_str(" --continue");
         }
         append_option(&mut command, "--model", options.model.as_deref());
-        if options.auto_confirm {
+        let pass_auto = match options.approval_level {
+            Some(super::ApprovalLevel::Full) => true,
+            Some(super::ApprovalLevel::Auto | super::ApprovalLevel::Manual) => false,
+            None => options.auto_confirm,
+        };
+        if pass_auto {
             command.push(' ');
             command.push_str(AUTO_CONFIRM_FLAG);
         }
@@ -396,6 +401,7 @@ mod tests {
                 model: None,
                 continue_last: false,
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
         assert!(
@@ -523,6 +529,7 @@ mod tests {
                 model: Some("anthropic/claude-sonnet-4-5".into()),
                 continue_last: false,
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
         assert!(fresh
@@ -535,6 +542,7 @@ mod tests {
                 model: None,
                 continue_last: false,
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
         assert!(resumed.command.contains("--session 'ses_123'"));
@@ -545,6 +553,7 @@ mod tests {
                 model: None,
                 continue_last: true,
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
         assert!(continued.command.ends_with(" --continue"));
@@ -555,6 +564,7 @@ mod tests {
                 model: Some("anthropic/claude-sonnet-4-5".into()),
                 continue_last: false,
                 auto_confirm: true,
+                approval_level: None,
             })
             .unwrap();
         assert!(with_prompt.initial_prompt_handled);
@@ -580,6 +590,7 @@ mod tests {
                 model: None,
                 continue_last: false,
                 auto_confirm: true,
+                approval_level: None,
             })
             .unwrap();
         assert!(
@@ -594,6 +605,7 @@ mod tests {
                 model: None,
                 continue_last: false,
                 auto_confirm: false,
+                approval_level: None,
             })
             .unwrap();
         assert!(!manual.command.contains("--auto"), "{}", manual.command);
@@ -642,6 +654,7 @@ mod tests {
                 model: None,
                 continue_last: true,
                 auto_confirm: true,
+                approval_level: None,
             })
             .unwrap();
         assert!(spec.command.contains("--continue"), "{}", spec.command);

@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, input, signal } from '@angular/core';
 
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { WindowControlsService, type WindowCloseChoice } from '../core/services/window-controls.service';
@@ -36,11 +36,14 @@ import { ModalFocusDirective } from '../shared/modal-focus.directive';
             </span>
             <app-icon name="arrow-right" [size]="16" aria-hidden="true" />
           </button>
-          <button type="button" class="choice exit" [disabled]="windowControls.closePromptBusy()" (click)="choose('exit')">
+          <button type="button" class="choice exit" [disabled]="saving() || windowControls.closePromptBusy()" (click)="choose('exit')">
             <app-icon name="x" [size]="18" aria-hidden="true" />
             <span>
               <strong>{{ 'windowClose.exit' | t }}</strong>
               <small>{{ 'windowClose.exitHint' | t }}</small>
+              @if (hasUnsaved()) {
+                <small class="draft-warning" role="status">{{ (saving() ? 'preview.saving' : 'preview.exitWarning') | t }}</small>
+              }
             </span>
             <app-icon name="arrow-right" [size]="16" aria-hidden="true" />
           </button>
@@ -66,6 +69,8 @@ import { ModalFocusDirective } from '../shared/modal-focus.directive';
   styleUrl: './window-close-dialog.scss',
 })
 export class WindowCloseDialogComponent {
+  readonly hasUnsaved = input(false);
+  readonly saving = input(false);
   protected readonly windowControls = inject(WindowControlsService);
   protected readonly remember = signal(false);
 

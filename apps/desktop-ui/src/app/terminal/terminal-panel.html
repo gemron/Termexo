@@ -331,10 +331,11 @@
     @if (!readOnly() && !historyOpen() && pastedImages.items().at(-1); as latest) {
       <button type="button" class="images-toggle" aria-haspopup="dialog"
         [attr.aria-label]="('terminal.pastedImages' | t) + ' (' + pastedImages.items().length + ')'"
+        [title]="('terminal.pastedImages' | t) + ' (' + pastedImages.items().length + ')'"
         (mousedown)="$event.stopPropagation()"
         (pointerenter)="$event.pointerType === 'mouse' ? pastedImages.peek(latest, $event) : null"
         (pointerleave)="pastedImages.hover.set(null)" (click)="pastedImages.open(latest)">
-        <app-icon name="file-image" [size]="14" />{{ pastedImages.items().length }}
+        <img [src]="latest.src" alt="" draggable="false" />{{ pastedImages.items().length }}
       </button>
     }
     @if (offersLinkPicker && runtimeReadyState() && !historyOpen() && !readOnly() && !session().accountLogin && workspaceId()) {

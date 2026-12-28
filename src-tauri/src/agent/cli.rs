@@ -53,6 +53,10 @@ pub(super) fn query_command(executable: &Path) -> Command {
     hidden_command(executable)
 }
 
+pub(crate) fn supports_permission(spec: &super::AgentLaunchSpec, permission: &'static str) -> bool {
+    verify_permission(spec, Some(permission)).is_ok()
+}
+
 /// Only probe explicit choices. An older CLI must not silently ignore a permission
 /// option or start a different mode. Use the same executable as the eventual PTY.
 pub(crate) fn verify_permission(
@@ -117,7 +121,9 @@ fn advertises_permission(help: &str, permission: &str) -> bool {
             .trim_start_matches([' ', '\t', '│', '┃', '|'])
             .split_whitespace();
         let first = fields.next().unwrap_or_default();
-        let option = if first.starts_with('-') && first.ends_with(',') {
+        let option = if first.starts_with("--") {
+            first
+        } else if first.starts_with('-') && first.ends_with(',') {
             fields.next().unwrap_or_default()
         } else {
             first
@@ -214,6 +220,14 @@ mod prompt_capability_tests {
             "  -a, --always-approve",
             "--always-approve"
         ));
+        assert!(advertises_permission(
+            "  --approve, -a   Trust project-local files",
+            "--approve"
+        ));
+        assert!(advertises_permission(
+            "  --no-approve, -na   Ignore project-local files",
+            "--no-approve"
+        ));
         assert!(!advertises_permission(
             "--allow-dangerously-skip-permissions",
             "--dangerously-skip-permissions"
@@ -228,15 +242,16 @@ mod prompt_capability_tests {
             (
                 ClaudeCodeAdapter::new().detect().unwrap(),
                 &[
+                    ClaudePermissionMode::Manual.argument(),
                     ClaudePermissionMode::Auto.argument(),
                     ClaudePermissionMode::AcceptEdits.argument(),
                     ClaudePermissionMode::DontAsk.argument(),
-                    "--dangerously-skip-permissions",
+                    ClaudePermissionMode::BypassPermissions.argument(),
                 ][..],
             ),
             (
                 CodexCliAdapter::new().detect().unwrap(),
-                &[CODEX_AUTO_CONFIRM][..],
+                &[CODEX_MANUAL_APPROVAL, CODEX_AUTO_CONFIRM, CODEX_FULL_APPROVAL][..],
             ),
             (
                 OpenCodeAdapter::new().detect().unwrap(),
@@ -244,15 +259,15 @@ mod prompt_capability_tests {
             ),
             (
                 KimiAdapter::new().detect().unwrap(),
-                &[KIMI_AUTO_CONFIRM][..],
+                &[KIMI_YOLO_MODE, KIMI_AUTO_CONFIRM][..],
             ),
             (
                 AntigravityAdapter::new().detect().unwrap(),
-                &[ANTIGRAVITY_AUTO_CONFIRM][..],
+                &[ANTIGRAVITY_AUTO_MODE, ANTIGRAVITY_AUTO_CONFIRM][..],
             ),
             (
                 GrokBuildAdapter::new().detect().unwrap(),
-                &[GROK_AUTO_CONFIRM][..],
+                &[GROK_MANUAL_MODE, GROK_AUTO_MODE, GROK_AUTO_CONFIRM][..],
             ),
             (PiAdapter::new().detect().unwrap(), &[][..]),
             (AmpAdapter::new().detect().unwrap(), &[][..]),

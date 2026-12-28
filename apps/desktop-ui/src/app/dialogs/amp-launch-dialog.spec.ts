@@ -44,8 +44,20 @@ describe('AmpLaunchDialogComponent', () => {
       model: 'vendor/model',
       continueLast: false,
       pickThread: false,
+      approvalLevel: 'full',
     });
     expect(root.querySelector('input[type=checkbox]')).toBeNull();
+  });
+
+  it('lets the user override the default approval level before starting Amp', async () => {
+    const { root, launch, start, fixture } = await dialog();
+    const approval = root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
+    expect(approval.value).toBe('full');
+    approval.value = 'manual';
+    approval.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    start.click();
+    expect(launch).toHaveBeenCalledWith(expect.objectContaining({ approvalLevel: 'manual' }));
   });
 
   it.each(['last', 'pick'])('drops new-thread model settings when selecting %s', async (choice) => {
@@ -64,6 +76,7 @@ describe('AmpLaunchDialogComponent', () => {
       model: undefined,
       continueLast: choice === 'last',
       pickThread: choice === 'pick',
+      approvalLevel: 'full',
     });
   });
 

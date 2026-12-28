@@ -938,6 +938,7 @@
       <app-terminal-tab-controls
         [remote]="remoteMode"
         [terminal]="terminal"
+        [approvalDisabled]="remoteConnection.readOnly() || switchingApprovalTerminalId() === terminal.id"
         (selected)="selectTerminalTab($event)"
         [inPane]="dock.split()"
         [menuOpen]="terminalMenuId() === terminal.id"
@@ -950,6 +951,8 @@
         (idleRequested)="handleTerminalStatus({ terminalId: $event, status: 'IDLE' })"
         (modelRequested)="openSingleModelSwitch($event)"
         (accountRequested)="openAccountSwitch($event)"
+        (approvalChanged)="switchTerminalApprovalLevel($event)"
+        (approvalSettingsRequested)="openSettings('approval')"
         (layoutRequested)="toggleTerminalLayoutFill($event)"
         (focusRequested)="toggleTerminalFocus($event)"
         (renameRequested)="renameTerminalFromTab($event)"
@@ -1082,6 +1085,7 @@
                     [sessionLaunchProfiles]="sessionLaunchProfiles"
                     (refreshed)="refreshSessions($event)"
                     [resumeHandler]="resumeFromCenter"
+                    [handoffProgress]="centerHandoffProgress()"
                   />
                 }
               }
@@ -1717,6 +1721,7 @@
       [accountProfiles]="agents.accountProfiles()"
       [previousProfiles]="handoff.previousProfiles"
       [busy]="terminalHandoffStarting()"
+      [progress]="terminalHandoffProgress()"
       [retryAvailable]="terminalHandoffError() !== null"
       [resumeError]="terminalHandoffError()"
       (confirmed)="confirmTerminalHandoff($event)"
@@ -1735,7 +1740,8 @@
       [terminals]="activeAgentTerminals()"
       [availableAgents]="installedNativeAgents()"
       [activeTerminalId]="handoffSourceTerminalId()"
-      [busy]="handoffs.busy() || handoffSending()"
+      [busy]="handoffs.busy() || !!packageProgress()"
+      [progress]="packageProgress()"
       (saved)="saveHandoffChanges($event)"
       [error]="handoffs.error()"
       (generated)="generateHandoff($event)"
@@ -1910,7 +1916,7 @@
 }
 
 @if (windowControls.closePromptOpen()) {
-  <app-window-close-dialog />
+  <app-window-close-dialog [hasUnsaved]="preview.unsaved().length > 0" [saving]="preview.saving()" />
 }
 
 <!-- Covers everything until the remote socket is authenticated; renders nothing on the desktop. -->

@@ -35,6 +35,7 @@ pub const LOCAL_INVOKE_URL: &str = "tauri://localhost/";
 /// Events a remote client is allowed to receive.
 pub const EVENT_TERMINAL_OUTPUT: &str = "terminal-output";
 pub const EVENT_TERMINAL_EXIT: &str = "terminal-exit";
+pub const EVENT_APPROVAL_CHANGED: &str = "default-approval-changed";
 pub const EVENT_WORKSPACE_CHANGED: &str = "workspace-changed";
 pub const EVENT_WORKSPACE_DELETED: &str = "workspace-deleted";
 pub const EVENT_TODO_SNAPSHOT_CHANGED: &str = "todo-snapshot-changed";
@@ -50,6 +51,7 @@ pub const REMOTE_EVENTS: &[&str] = &[
     EVENT_TERMINAL_OUTPUT,
     EVENT_TERMINAL_EXIT,
     EVENT_WORKSPACE_CHANGED,
+    EVENT_APPROVAL_CHANGED,
     EVENT_WORKSPACE_DELETED,
     EVENT_TODO_SNAPSHOT_CHANGED,
     EVENT_AGENT_EVENTS,
@@ -136,6 +138,8 @@ remote_commands! {
     config::list_model_profiles,
     config::save_model_profile,
     config::delete_model_profile,
+    config::get_default_approval_level,
+    config::set_default_approval_level,
     config::list_mcp_profiles,
     config::save_mcp_profile,
     config::delete_mcp_profile,
@@ -210,6 +214,7 @@ pub const REMOTE_DENIED: &[&str] = &[
     "paste_windows_clipboard_image",
     // Main-window close prompts and shutdown belong to the local desktop.
     "init_window_close_prompt",
+    "set_preview_dirty",
     "set_window_close_behavior",
     "resolve_window_close_prompt",
     // Selects executable local plugin code on the desktop host.
@@ -255,6 +260,7 @@ pub const REMOTE_DENIED: &[&str] = &[
     "open_support_email",
     "open_terminal_path",
     "read_local_preview",
+    "save_local_preview",
     "list_local_preview_directory",
     "open_directory",
     "download_update",
@@ -331,6 +337,7 @@ pub fn is_read_only_command_allowed(command: &str) -> bool {
             | "list_prompt_assets"
             | "list_handoff_packages"
             | "list_model_profiles"
+            | "get_default_approval_level"
             | "list_account_profiles"
             | "list_mcp_profiles"
             | "list_network_profiles"
@@ -680,7 +687,12 @@ mod tests {
         assert!(!is_remote_command_allowed("plugin:list_workspaces"));
         assert!(!is_remote_command_allowed("paste_windows_clipboard_image"));
         assert!(!is_remote_command_allowed("read_clipboard_file_paths"));
-        for command in ["read_local_preview", "list_local_preview_directory"] {
+        for command in [
+            "read_local_preview",
+            "list_local_preview_directory",
+            "save_local_preview",
+            "set_preview_dirty",
+        ] {
             assert!(!is_remote_command_allowed(command));
             assert!(!is_read_only_command_allowed(command));
         }

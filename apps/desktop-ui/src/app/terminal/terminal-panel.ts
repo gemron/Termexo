@@ -57,6 +57,7 @@ import {
 } from './terminal-card-preview';
 import {
   type QuickKey,
+  agentNewline,
   terminalKeySequence,
   terminalPasteShortcut,
   workbenchShortcut,
@@ -1872,6 +1873,16 @@ export class TerminalPanelComponent implements AfterViewInit {
     // escape sequence to the PTY; the event still bubbles to the shell, which acts on it.
     const restoreLayout = event.shiftKey && event.key === 'Escape' && this.layoutExpanded();
     if (workbenchShortcut(event) || restoreLayout) {
+      return false;
+    }
+    if (
+      event.type === 'keydown' && event.key === 'Enter' && event.shiftKey &&
+      !event.altKey && !event.ctrlKey && !event.metaKey && this.isAgentInput(this.session())
+    ) {
+      // Leave the candidate selection to the IME, without forwarding a CR to the PTY.
+      if (this.compositionActive || event.isComposing || event.keyCode === 229) return false;
+      event.preventDefault();
+      this.terminal.input(agentNewline(this.session().agentType));
       return false;
     }
     // Some Windows input methods report Ctrl+V as a control character or an unidentified key.

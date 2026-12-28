@@ -343,6 +343,7 @@ button[aria-pressed='true'],
   overflow: hidden;
 }
 .file-heading {
+  container: file-heading / inline-size;
   display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -356,6 +357,19 @@ app-preview-path {
 }
 .file-tools {
   flex-wrap: wrap;
+}
+.copy-file-path app-icon {
+  display: none;
+}
+// Keep the path readable before asking it to collapse any folders. On small
+// panels the tools already have their own row, so they can keep their labels.
+@container file-heading (min-width: 475px) and (max-width: 970px) {
+  .file-tools .text-button {
+    min-width: 28px;
+    padding-inline: 5px;
+    span { display: none; }
+  }
+  .copy-file-path app-icon { display: inline-flex; }
 }
 .text-button.reference-action {
   color: var(--accent);
@@ -389,6 +403,56 @@ app-preview-path {
 .mode-button {
   border-color: var(--border);
   background: var(--surface-inset);
+}
+.editor-begin,
+.editor-save {
+  min-height: 29px;
+  flex: none;
+  gap: 5px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.editor-save i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.editor-error {
+  flex-wrap: wrap;
+  span { flex: 1 1 190px; }
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-left: auto;
+  }
+  button { min-height: 24px; }
+}
+.editor-confirm {
+  width: min(400px, calc(100vw - 32px));
+  margin: auto;
+  padding: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 16px 52px rgb(0 0 0 / 32%);
+  &::backdrop { background: rgb(0 0 0 / 48%); }
+  h3 { margin: 0; font-size: var(--ui-text-15); }
+  p { margin: 10px 0 20px; overflow-wrap: anywhere; color: var(--text-secondary); font: var(--ui-text-12)/1.6 var(--mono); }
+  > div { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+  button { min-height: 32px; padding-inline: 12px; font-size: var(--ui-text-12); }
+  .discard { color: var(--color-error); }
+}
+.edit-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--accent);
+  &.dirty { color: var(--text); }
 }
 .find-bar,
 .line-bar {
@@ -596,6 +660,13 @@ iframe.document {
   }
 }
 @container preview (max-width: 500px) {
+  .editor-error {
+    row-gap: 2px;
+    span { flex-basis: calc(100% - 28px); }
+  }
+  .editor-begin span { display: none; }
+  .editor-begin { width: 30px; padding-inline: 0; }
+  .editor-save { padding-inline: 6px; }
   app-preview-path {
     flex-basis: 100%;
   }
@@ -615,6 +686,9 @@ iframe.document {
   .reference-action b {
     display: none;
   }
+}
+@container preview (max-width: 330px) {
+  .navigation-bar:has(.editor-save):has(.outside) .address-submit { display: none; }
 }
 @container preview (max-width: 420px) {
   .header-actions {
@@ -796,6 +870,9 @@ iframe.document {
   caret-color: var(--text);
   overflow: auto;
   scrollbar-gutter: stable;
+}
+.code:not([readonly]):focus {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .code::selection {
   background: color-mix(in srgb, var(--accent) 35%, transparent);

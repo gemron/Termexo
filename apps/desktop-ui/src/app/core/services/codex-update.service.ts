@@ -1,3 +1,4 @@
+import { launchOverrides } from '../models/approval.models';
 import { Injectable, inject, signal } from '@angular/core';
 
 import { I18nService } from '../i18n/i18n.service';
@@ -120,8 +121,11 @@ export class CodexUpdateService {
       const initialPrompt = this.startup.pendingCodexPrompt(id);
       const launch = await this.agents.prepareCodexLaunch({
         terminalId: id, workspaceId, sessionId, requireSession: !!sessionId,
+        ...launchOverrides(source),
         model: explicitCliModel(source.model), profileId: source.profileId,
-        accountProfileId: source.accountProfileId, autoConfirm: source.autoConfirm, initialPrompt,
+        accountProfileId: source.accountProfileId,
+        ...(source.approvalLevel ? { approvalLevel: source.approvalLevel } : { autoConfirm: source.autoConfirm }),
+        initialPrompt,
       });
       if (this.updates().get(id) !== update || !matches(find())) return;
       if (!this.state.restartTerminalWithProfile(id, launch.baseCommand ?? launch.command, {

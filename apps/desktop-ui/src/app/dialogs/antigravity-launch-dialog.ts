@@ -4,8 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { AgentInstallation, AntigravityModel } from '../core/models/agent.models';
-import { AGENT_ICONS } from '../core/models/workspace.models';
+import { AGENT_ICONS, type ApprovalLevel } from '../core/models/workspace.models';
 import { AgentService } from '../core/services/agent.service';
+import { ApprovalSettingsService } from '../core/services/approval-settings.service';
+import { ApprovalLevelPickerComponent } from './approval-level-picker';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
 
 /** Reasoning depth, which the CLI takes as `--effort`. */
@@ -16,12 +18,12 @@ export interface AntigravityLaunchDialogValue {
   model?: string;
   effort?: string;
   continueLast?: boolean;
-  autoConfirm?: boolean;
+  approvalLevel?: ApprovalLevel;
 }
 
 @Component({
   selector: 'app-antigravity-launch-dialog',
-  imports: [FormsModule, LaunchDialogShellComponent, TranslatePipe],
+  imports: [FormsModule, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [icon]="agentIcon"
@@ -87,17 +89,12 @@ export interface AntigravityLaunchDialogValue {
             <small>{{ 'launch.antigravityContinueHelp' | t }}</small>
           </span>
         </label>
-        <label class="wide checkbox-control auto-confirm-control">
-          <input
-            type="checkbox"
-            [ngModel]="autoConfirm()"
-            (ngModelChange)="autoConfirm.set($event)"
-          />
-          <span>
-            <strong>{{ 'launch.autoAll' | t }}</strong>
-            <small>{{ 'launch.antigravityAutoConfirmHelp' | t }}</small>
-          </span>
-        </label>
+        <app-approval-level-picker
+          agent="antigravity"
+          [level]="approvalLevel()"
+          [busy]="launching()"
+          (changed)="approvalLevel.set($event)"
+        />
       </div>
     </app-launch-dialog-shell>
   `,
@@ -119,13 +116,14 @@ export class AntigravityLaunchDialogComponent implements OnInit {
 
   private readonly i18n = inject(I18nService);
   private readonly agents = inject(AgentService);
+  private readonly approvalSettings = inject(ApprovalSettingsService);
 
   protected readonly effortLevels = EFFORT_LEVELS;
   protected readonly name = signal('');
   protected readonly model = signal('');
   protected readonly effort = signal('');
   protected readonly continueLast = signal(false);
-  protected readonly autoConfirm = signal(false);
+  protected readonly approvalLevel = signal<ApprovalLevel>(this.approvalSettings.defaultLevel());
   /** Reported by the CLI rather than known here, so it is empty until it answers. */
   protected readonly models = signal<readonly AntigravityModel[]>([]);
   private readonly modelsFailed = signal(false);
@@ -171,7 +169,7 @@ export class AntigravityLaunchDialogComponent implements OnInit {
       model: this.model().trim() || undefined,
       effort: this.effort().trim() || undefined,
       continueLast: this.continueLast(),
-      autoConfirm: this.autoConfirm(),
+      approvalLevel: this.approvalLevel(),
     });
   }
 }

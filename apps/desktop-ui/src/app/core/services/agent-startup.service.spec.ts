@@ -1,3 +1,4 @@
+import { computed } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -50,6 +51,30 @@ function trace() {
 describe('AgentStartupService', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it('tracks only a pending handoff across the Codex picker, restart and a replacement launch', () => {
+    const service = new AgentStartupService();
+    const progress = computed(() => service.handoffProgress('codex'));
+    const handoff = { startedAt: 123, target: 'Codex CLI', embedded: true };
+    expect(progress()).toBeNull();
+    service.arm('codex', { ...trace(), handoff });
+    service.markRuntimeStarted('codex');
+    expect(progress()).toEqual({ stage: 'waiting', startedAt: 123, target: 'Codex CLI' });
+    service.ingest('codex', 'OpenAI Codex ... ? for shortcuts\r\nUpdate available! › 1. Update now ');
+    service.ingest('codex', '(runs npm install -g @openai/codex)\r\n  2.Skip\r\n3.Skipuntilnextversion');
+    expect(progress()?.stage).toBe('confirm');
+    service.pauseForCodexUpdate('codex');
+    expect(progress()).toBeNull();
+    service.resumeAfterCodexUpdate('codex', 2, 'Timeout', false);
+    expect(progress()).toEqual({ stage: 'waiting', startedAt: 123, target: 'Codex CLI' });
+    service.markRuntimeStarted('codex');
+    service.ingest('codex', READY_PROMPT);
+    vi.advanceTimersByTime(AGENT_STARTUP_QUIET_MS);
+    expect(progress()?.stage).toBe('sending');
+    service.arm('codex', trace());
+    expect(progress()).toBeNull();
+    expect(service.awaitingTerminalIds()).toEqual(['codex']);
+  });
 
   it('does not automatically accept an Amp picker or paste into a failed thread', () => {
     expect(ampStartupError(UNKNOWN_PICKER)).toBe('launch.ampWaiting');

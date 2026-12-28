@@ -262,6 +262,7 @@ impl ClaudeCodeAdapter {
             &mut command,
             options
                 .permission_mode
+                .or_else(|| options.approval_level.map(ClaudePermissionMode::from_level))
                 .or(options.auto_confirm.then_some(ClaudePermissionMode::Auto)),
         );
         if let Some(session_id) = options
@@ -698,6 +699,7 @@ mod tests {
             mcp_config_path: None,
             auto_confirm: true,
             permission_mode: None,
+            approval_level: None,
             fork_session: false,
             attach_short_id: Some("04cd7760".into()),
         };
@@ -838,6 +840,7 @@ mod tests {
                 mcp_config_path: None,
                 auto_confirm: true,
                 permission_mode: None,
+                approval_level: None,
                 fork_session: false,
                 attach_short_id: None,
             },

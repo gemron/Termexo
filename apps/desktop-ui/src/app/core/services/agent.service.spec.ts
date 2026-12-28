@@ -61,6 +61,17 @@ describe('AgentService CLI detection', () => {
     await expect(service.prepareLaunch(request)).resolves.toMatchObject({ command: 'claude --permission-mode acceptEdits' });
   });
 
+  it('allows a legacy Auto request to use acceptEdits with a known custom endpoint', async () => {
+    vi.spyOn(service, 'modelProfiles').mockReturnValue([{
+      id: 'glm', name: 'GLM', provider: 'GLM', claudeEnabled: true, claudeModel: 'glm',
+      claudeBaseUrl: 'https://open.bigmodel.cn/api/anthropic', codexEnabled: false,
+      codexModel: '', isDefault: false, hasCredential: true,
+    }]);
+    invoke.mockResolvedValueOnce({ command: 'claude --permission-mode acceptEdits', executablePath: 'claude' });
+    await expect(service.prepareLaunch({ terminalId: 'tab', profileId: 'glm', autoConfirm: true }))
+      .resolves.toMatchObject({ command: 'claude --permission-mode acceptEdits' });
+  });
+
   it('rejects a missing Auto flag, but leaves permission selection to Claude by default', async () => {
     const request = { terminalId: 'tab', autoConfirm: true };
     invoke.mockResolvedValueOnce({ command: 'claude --permission-mode acceptEdits', executablePath: 'claude' });

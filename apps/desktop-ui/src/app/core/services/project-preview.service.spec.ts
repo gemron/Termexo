@@ -24,6 +24,120 @@ describe('ProjectPreviewService', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps an outside draft and its newer keystrokes across a slow save', async () => {
+    const path = 'C:/worktrees/说明.md';
+    invoke.mockResolvedValueOnce({
+      path, kind: 'markdown', content: 'old', outsideProject: true, revision: 'r1',
+    });
+    const tab = await service.openUserPath('w', path);
+    const editor = tab.editor;
+    expect(editor.available()).toBe(true);
+    editor.begin();
+    editor.change('one');
+    expect(tab.title()).toBe('● 说明.md');
+    expect(service.unsaved()).toEqual([tab]);
+    let complete!: (result: unknown) => void;
+    invoke.mockReturnValueOnce(new Promise(resolve => complete = resolve));
+    const write = editor.save();
+    expect(invoke).toHaveBeenLastCalledWith('save_local_preview', {
+      workspaceId: 'w', path, expectedRevision: 'r1', content: 'one',
+    }, undefined);
+    expect(service.saving()).toBe(true);
+    expect(await editor.save()).toBe(false);
+    service.close(tab.id);
+    expect(tab.open()).toBe(true);
+    editor.change('two');
+    complete({ status: 'saved', revision: 'r2' });
+    expect(await write).toBe(false);
+    expect(tab.file()).toMatchObject({ content: 'one', revision: 'r2' });
+    expect(editor.draft()).toBe('two');
+    expect(editor.saved()).toBe(false);
+    expect(editor.dirty()).toBe(true);
+    invoke.mockResolvedValueOnce({ status: 'saved', revision: 'r3' });
+    expect(await editor.save()).toBe(true);
+    expect(invoke).toHaveBeenLastCalledWith('save_local_preview', {
+      workspaceId: 'w', path, expectedRevision: 'r2', content: 'two',
+    }, undefined);
+    expect(tab.title()).toBe('说明.md');
+    expect(service.unsaved()).toEqual([]);
+  });
+
+  it('protects dirty tabs from tree reuse, MCP navigation, failed saves and stale revisions', async () => {
+    const path = 'D:/项目/a.ts';
+    invoke.mockResolvedValueOnce({ path, kind: 'text', content: 'a', revision: 'r1' });
+    await service.openFromTree('w', path);
+    const tab = service.activeTab()!;
+    tab.editor.begin();
+    tab.editor.change('new');
+    await expect(service.openFile('w', 'b', undefined, 1, 1, tab.id)).rejects.toThrow(/未保存/);
+    expect(() => service.openUrl('https://example.org', 'w', tab.id)).toThrow(/未保存/);
+    invoke.mockResolvedValueOnce({ path: 'D:/项目/b.ts', kind: 'text', content: 'b', revision: 'r2' });
+    await service.openFromTree('w', 'D:/项目/b.ts');
+    expect(service.tabs()).toHaveLength(2);
+    expect(service.activeTab()).not.toBe(tab);
+    tab.close();
+    expect(service.activeTab()).toBe(tab);
+    expect(tab.editor.pending()).toBeTruthy();
+    await tab.editor.resolve('cancel');
+    expect(tab.open()).toBe(true);
+    expect(tab.editor.pending()).toBeNull();
+    invoke.mockRejectedValueOnce(new Error('no permission'));
+    tab.close();
+    await tab.editor.resolve('save');
+    expect(tab.editor.error()).toBe('no permission');
+    expect(tab.editor.pending()).toBeNull();
+    invoke.mockResolvedValueOnce({ status: 'conflict' });
+    tab.close();
+    await tab.editor.resolve('save');
+    expect(tab.open()).toBe(true);
+    expect(tab.editor.conflict()).toBe(true);
+    expect(tab.editor.draft()).toBe('new');
+    expect(tab.file()?.content).toBe('a');
+    tab.close();
+    await tab.editor.resolve('discard');
+    expect(tab.open()).toBe(false);
+    expect(service.unsaved()).toHaveLength(0);
+    expect(invoke.mock.calls.filter(([name]) => name === 'save_local_preview')).toHaveLength(2);
+  });
+
+  it('shares a dirty flag only on transitions across all tabs and clears it after closing', async () => {
+    const tabs = [service.createTab('w'), service.createTab('w')];
+    TestBed.tick();
+    for (const tab of tabs) {
+      tab.file.set({ path: 'a', kind: 'text', content: '', mime: 'text/plain', revision: 'r' });
+      tab.editor.begin();
+      tab.editor.change('private draft');
+      TestBed.tick();
+    }
+    tabs[0].editor.change('');
+    TestBed.tick();
+    expect(invoke.mock.calls).toEqual([['set_preview_dirty', { dirty: true }, undefined]]);
+    tabs[1].close();
+    invoke.mockResolvedValueOnce({ status: 'saved', revision: 'next' });
+    await tabs[1].editor.resolve('save');
+    TestBed.tick();
+    expect(tabs[1].open()).toBe(false);
+    expect(invoke).toHaveBeenLastCalledWith('set_preview_dirty', { dirty: false }, undefined);
+  });
+
+  it('keeps remote viewers, media and files without a writable revision read-only', async () => {
+    const tab = service.createTab('w');
+    const text = { path: 'a.txt', kind: 'text' as const, content: '', mime: 'text/plain' };
+    tab.file.set(text);
+    expect(tab.editor.available()).toBe(false);
+    tab.file.set({ ...text, kind: 'image', revision: 'r' });
+    expect(tab.editor.available()).toBe(false);
+    const marker = document.createElement('meta');
+    marker.name = 'termexo-remote';
+    marker.content = JSON.stringify({ version: '1', secure: true });
+    document.head.append(marker);
+    tab.file.set({ ...text, revision: 'r' });
+    tab.editor.begin();
+    expect(tab.editor.editing()).toBe(false);
+    expect(await tab.editor.save()).toBe(false);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it('allows explicit desktop file clicks but never lends that access to MCP reusing a tab', async () => {
     const path = 'C:\\Users\\Demo\\.claude\\CLAUDE.md';
     invoke.mockResolvedValueOnce({
