@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.0-beta.5
+
+- **Work Center remembers expanded and collapsed groups.** Expand In progress and collapse Completed terminals in the unfiltered view. Your choices persist across restarts. Changes made while searching or filtering are temporary. See [#70](https://github.com/gemron/Termexo/issues/70#issuecomment-8149685653).
+- **Right-click to copy selected text in Markdown previews.** Select text in the rendered document and right-click to copy the visible text. A brief confirmation appears at the bottom and the selection stays in place. See [#71](https://github.com/gemron/Termexo/issues/71#issuecomment-8149498328).
+
 ## V0.31.0-beta.4
 
 - **Switch approvals from the terminal toolbar.** All eight agents support Full auto, Smart auto and Manual approval. New sessions default to Full auto. Existing sessions retain their choices. Change the default in Settings → Approval policy. Full auto skips tool confirmations and disables the Codex sandbox. Use it only in trusted environments.
