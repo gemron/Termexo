@@ -502,6 +502,7 @@
             class="markdown document"
             [innerHTML]="markdown()"
             (click)="markdownLink($event)"
+            (contextmenu)="copyMarkdownSelection($event, markdownDocument)"
           ></article>
         } @else {
           <div
@@ -543,9 +544,13 @@
           </div>
         }
         <div class="content-status">
-          <span [title]="reference()">{{
-            'preview.cursorPos' | t: { line: cursor().line, column: cursor().column }
-          }}</span>
+          @if (selectionCopied() && !sourceMode()) {
+            <span class="edit-status" role="status">{{ 'preview.copied' | t }}</span>
+          } @else {
+            <span [title]="reference()">{{
+              'preview.cursorPos' | t: { line: cursor().line, column: cursor().column }
+            }}</span>
+          }
           @if (edit && edit.editing()) {
             <span class="edit-status" [class.dirty]="edit.dirty()" role="status">{{
               (edit.saving() ? 'preview.saving' : edit.dirty() ? 'preview.unsaved'

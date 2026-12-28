@@ -35,6 +35,20 @@ import { IconComponent } from '../shared/icon/icon';
 
 registerTranslations(WORK_CENTER_TRANSLATIONS);
 
+const COLLAPSED_GROUPS_KEY = 'termexo.workCenter.collapsedGroups';
+
+function readCollapsedGroups(): Set<WorkGroup> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) ?? 'null');
+    if (Array.isArray(saved) && saved.every(group => WORK_GROUPS.includes(group))) {
+      return new Set<WorkGroup>(saved);
+    }
+  } catch {
+    // Storage may be unavailable or contain invalid JSON.
+  }
+  return new Set<WorkGroup>(['running', 'other']);
+}
+
 @Component({
   selector: 'app-work-center',
   imports: [AnchoredMenuDirective, IconComponent, TranslatePipe],
@@ -143,12 +157,14 @@ export class WorkCenterComponent implements OnDestroy {
   protected readonly count = computed(() =>
     this.groups.reduce((sum, g) => sum + this.matches().get(g)!.length, 0),
   );
+  // Each filter starts with all matches visible. Only the unfiltered view is saved.
+  private savedCollapsed = readCollapsedGroups();
   protected readonly collapsed = linkedSignal(() => {
     this.workspace();
     this.agent();
     this.status();
     this.terms();
-    return new Set<WorkGroup>(this.filtered() ? [] : ['running', 'other']);
+    return this.filtered() ? new Set<WorkGroup>() : this.savedCollapsed;
   });
 
   constructor() {
@@ -187,6 +203,13 @@ export class WorkCenterComponent implements OnDestroy {
     if (next.has(group)) next.delete(group);
     else next.add(group);
     this.collapsed.set(next);
+    if (this.filtered()) return;
+    this.savedCollapsed = next;
+    try {
+      localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...next]));
+    } catch {
+      // Keep the current choice when storage is disabled or full.
+    }
   }
 
   private matchesName(item: WorkItem, terms: string[]): boolean {

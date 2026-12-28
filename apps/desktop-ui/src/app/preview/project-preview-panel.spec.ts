@@ -38,11 +38,14 @@ describe('read-only project preview and code references', () => {
   };
   const clipboardWrite = vi.fn().mockResolvedValue(undefined);
   afterEach(() => {
+    document.getSelection()?.removeAllRanges();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     document.querySelector('meta[name="termexo-remote"]')?.remove();
   });
   beforeEach(() => {
+    clipboardWrite.mockClear();
     preview.file.set({ path, content, kind: 'text', mime: 'text/plain' });
     preview.location.set({ line: 2, column: 1 });
     preview.error.set('');
@@ -214,6 +217,69 @@ describe('read-only project preview and code references', () => {
     buttons.find((button) => button.textContent?.trim() === '复制代码及位置')!.click();
     await fixture.whenStable();
     expect(clipboardWrite).toHaveBeenLastCalledWith(`${path}:1:1\n`);
+  });
+
+  function selectedMarkdown() {
+    preview.file.set({ path, content: '# Title\n\nCopy **these** words', kind: 'markdown', mime: 'text/markdown' });
+    const fixture = TestBed.createComponent(ProjectPreviewPanelComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const paragraph = root.querySelector<HTMLElement>('.markdown p')!;
+    const selection = document.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const rightClick = () => paragraph.dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }),
+    );
+    return { fixture, root, paragraph, selection, range, rightClick };
+  }
+
+  it('copies only the rendered Markdown selection on right-click and briefly confirms it', async () => {
+    const { fixture, root, rightClick, selection } = selectedMarkdown();
+    vi.useFakeTimers();
+    expect(rightClick()).toBe(false);
+    await vi.advanceTimersByTimeAsync(20);
+    fixture.detectChanges();
+    expect(clipboardWrite).toHaveBeenCalledExactlyOnceWith('Copy these words');
+    expect(selection.toString()).toBe('Copy these words');
+    expect(root.querySelector('.content-status [role=status]')?.textContent).toContain('已复制');
+    vi.advanceTimersByTime(2000);
+    fixture.detectChanges();
+    expect(root.querySelector('.content-status [role=status]')).toBeNull();
+  });
+
+  it('leaves empty, cross-panel and touch selections alone', () => {
+    const { root, paragraph, selection, range, rightClick } = selectedMarkdown();
+    const touch = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+    Object.defineProperty(touch, 'pointerType', { value: 'touch' });
+    expect(paragraph.dispatchEvent(touch)).toBe(true);
+    expect(paragraph.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))).toBe(true);
+    range.setStart(root.querySelector('.file-heading')!, 0);
+    expect(rightClick()).toBe(true);
+    selection.collapse(paragraph, 0);
+    expect(rightClick()).toBe(true);
+    selection.removeAllRanges();
+    expect(rightClick()).toBe(true);
+    expect(clipboardWrite).not.toHaveBeenCalled();
+  });
+
+  it('shows a clipboard error without losing the selection and allows retry', async () => {
+    const { fixture, root, rightClick, selection } = selectedMarkdown();
+    clipboardWrite.mockRejectedValueOnce(new Error('Clipboard denied'));
+    rightClick();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('.notice')?.textContent).toContain('Clipboard denied');
+    expect(root.querySelector('.content-status [role=status]')).toBeNull();
+    expect(selection.toString()).toBe('Copy these words');
+    rightClick();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(clipboardWrite).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('.notice')).toBeNull();
+    expect(root.querySelector('.content-status [role=status]')?.textContent).toContain('已复制');
   });
 
   it('offers source references only after switching Markdown to selectable source', async () => {

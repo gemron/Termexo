@@ -72,6 +72,10 @@ describe('work center flyout', () => {
     i18n = TestBed.inject(I18nService);
     i18n.setPreference('en');
     anchor = document.body.appendChild(document.createElement('button'));
+    openCenter();
+  });
+
+  function openCenter(): void {
     fixture = TestBed.createComponent(WorkCenterComponent);
     fixture.componentRef.setInput('anchor', anchor);
     fixture.componentRef.setInput('viewed', new Set());
@@ -79,7 +83,11 @@ describe('work center flyout', () => {
     fixture.detectChanges();
     root =
       fixture.nativeElement.querySelector('.work-center') ?? document.querySelector('.work-center');
-  });
+  }
+
+  function groupButton(group: string): HTMLButtonElement {
+    return root.querySelector<HTMLButtonElement>('[data-group="' + group + '"] .group-label')!;
+  }
 
   afterEach(() => {
     anchor.remove();
@@ -128,6 +136,61 @@ describe('work center flyout', () => {
     fixture.detectChanges();
     expect(rows()).toHaveLength(3);
     expect(rows()[2].textContent).toContain(active.title);
+  });
+
+  it('restores the last expanded and collapsed groups after reopening, even across missing rows', () => {
+    const done: WorkItem = { ...prompt, key: 'done', status: 'COMPLETED', group: 'done' };
+    update('overview', overview(active, done));
+    groupButton('running').click();
+    groupButton('done').click();
+    fixture.detectChanges();
+    fixture.destroy();
+    openCenter();
+    expect(groupButton('running').getAttribute('aria-expanded')).toBe('true');
+    update('overview', overview(active, done));
+    expect(groupButton('done').getAttribute('aria-expanded')).toBe('false');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain(active.title);
+  });
+
+  it('keeps search and filter toggles temporary, including when the flyout closes while filtered', () => {
+    groupButton('running').click();
+    fixture.detectChanges();
+    select('agent', 'codex');
+    groupButton('running').click();
+    fixture.detectChanges();
+    expect(groupButton('running').getAttribute('aria-expanded')).toBe('false');
+    select('agent', '');
+    expect(groupButton('running').getAttribute('aria-expanded')).toBe('true');
+    root.querySelector<HTMLButtonElement>('[data-testid=work-search-toggle]')!.click();
+    fixture.detectChanges();
+    const input = root.querySelector<HTMLInputElement>('[data-testid=work-search]')!;
+    input.value = active.title;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    groupButton('running').click();
+    fixture.detectChanges();
+    fixture.destroy();
+    openCenter();
+    expect(groupButton('running').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('distinguishes all groups open from missing or invalid preferences', () => {
+    const other: WorkItem = { ...active, key: 'other', status: 'IDLE', group: 'other' };
+    update('overview', overview(active, other));
+    groupButton('running').click();
+    groupButton('other').click();
+    fixture.detectChanges();
+    fixture.destroy();
+    openCenter();
+    update('overview', overview(active, other));
+    expect(rows()).toHaveLength(2);
+    for (const value of ['invalid', '["unknown"]']) {
+      fixture.destroy();
+      localStorage.setItem('termexo.workCenter.collapsedGroups', value);
+      openCenter();
+      expect(groupButton('running').getAttribute('aria-expanded')).toBe('false');
+    }
   });
 
   it('intersects filters and keeps the selected status visible after the last match goes away', () => {

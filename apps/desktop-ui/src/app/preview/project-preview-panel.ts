@@ -128,6 +128,8 @@ export class ProjectPreviewPanelComponent {
   protected readonly browserOpen = signal(true);
   protected readonly sourceMode = signal(false);
   protected readonly message = signal('');
+  protected readonly selectionCopied = signal(false);
+  private copyTimer?: number;
   protected readonly frameStateKey = signal<'webLoading' | 'webReloading' | 'webLoaded' | 'webError'>('webLoading');
   protected readonly frameState = computed(() => this.i18n.t(`preview.${this.frameStateKey()}`));
   protected readonly media = signal('');
@@ -268,6 +270,7 @@ export class ProjectPreviewPanelComponent {
       this.selection.set({ start: 0, end: 0 });
       this.menu.set(null);
       this.message.set('');
+      this.clearCopyFeedback();
       this.media.set('');
       this.mediaFrame.set(null);
       if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
@@ -291,6 +294,7 @@ export class ProjectPreviewPanelComponent {
       untracked(() => this.selectOffset(offset, offset, source));
     });
     inject(DestroyRef).onDestroy(() => {
+      window.clearTimeout(this.copyTimer);
       if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
     });
   }
@@ -621,6 +625,30 @@ export class ProjectPreviewPanelComponent {
       await writeClipboardText(text);
       this.message.set(this.i18n.t('preview.copied'));
     });
+  }
+
+  protected async copyMarkdownSelection(event: MouseEvent, article: HTMLElement): Promise<void> {
+    // Keep long-press and keyboard context menus available in remote browsers.
+    if (event.button !== 2 || ('pointerType' in event && event.pointerType === 'touch')) return;
+    const selection = article.ownerDocument.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount !== 1 ||
+        !article.contains(selection.getRangeAt(0).commonAncestorContainer)) return;
+    const text = selection.toString();
+    if (!text) return;
+
+    event.preventDefault();
+    this.clearCopyFeedback();
+    await this.perform(async () => {
+      await writeClipboardText(text);
+      if (this.markdownDocument()?.nativeElement !== article) return;
+      this.selectionCopied.set(true);
+      this.copyTimer = window.setTimeout(() => this.selectionCopied.set(false), 1800);
+    });
+  }
+
+  private clearCopyFeedback(): void {
+    window.clearTimeout(this.copyTimer);
+    this.selectionCopied.set(false);
   }
 
   protected markdownLink(event: MouseEvent): void {
