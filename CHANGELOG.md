@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.0-beta.3
+
+- **Preview pasted images in the terminal.** Hover over a recognized marker such as `[Image #1]` for a quick look, or click to open the viewer. The image button at the bottom of the terminal also works when an agent shows no marker.
+- **Fixed intermittent typing problems in Project Memory and Git file search.** Starting terminals no longer take focus from Project Memory. Pressing Enter to confirm an IME candidate no longer triggers a search or jumps to a file.
+- **Fixed cleared terminal history reappearing after a split.** Resizing, splitting a pane or reconnecting now respects scrollback erasure while keeping output written after the clear. See [#68](https://github.com/gemron/Termexo/issues/68#issuecomment-8137201629).
+
 ## V0.31.0-beta.2
 
 - **Fixed Work Center auto-closing during multi-terminal startup.** Anchored menus now dismiss on scroll only when the anchor's scroll container or document scrolls (ignoring unrelated `.xterm-viewport` scrolls), and mounting terminals no longer steal focus while Work Center is open.
