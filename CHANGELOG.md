@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.0-beta.6
+
+- **Distinguish startup approvals from the current CLI mode.** The shield separates saved launch settings, recent CLI reports and pending changes. Claude Code’s smart option explains when it uses `auto` or `acceptEdits`. Reapply the saved setting after a temporary `Shift+Tab` change. Protected operations, including some reads outside the project, may still prompt. See [#65](https://github.com/gemron/Termexo/issues/65#issuecomment-8171153428).
+- **Customize frequent actions.** The right sidebar toggle now sits beside Work Center. Change, check or reset bindings in **Settings → Keyboard shortcuts**. Fixed dropped Shift commits such as `test-aa` with Windows IMEs. **Settings → Workbench** adds an optional fullscreen renderer for Claude Code to help with blank space left by prompts. See [#72](https://github.com/gemron/Termexo/issues/72).
+- **Preview Markdown as you edit.** The main desktop window offers preview, edit and split views. File previews can refresh on focus, workspace or folder changes, and at a chosen interval. Checks pause during editing. See [the follow-up in #72](https://github.com/gemron/Termexo/issues/72#issuecomment-8181244458).
+- **Find pending work and reuse project decisions.** Work Center counts reflect your filters and actions take you to the relevant session or task. Project Memory adds a guided start, source lookup, and a review of selected notes before copying or sending. App updates and diagnostics now group versions, status and actions more clearly.
+
 ## V0.31.0-beta.5
 
 - **Work Center remembers expanded and collapsed groups.** Expand In progress and collapse Completed terminals in the unfiltered view. Your choices persist across restarts. Changes made while searching or filtering are temporary. See [#70](https://github.com/gemron/Termexo/issues/70#issuecomment-8149685653).
