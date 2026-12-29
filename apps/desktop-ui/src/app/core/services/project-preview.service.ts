@@ -26,6 +26,7 @@ export interface ProjectPreview {
   mime: string;
   content: string;
   revision?: string;
+  stamp?: string;
   message?: string;
 }
 export interface PreviewLocation {
@@ -97,6 +98,7 @@ export class ProjectPreviewSession {
   readonly workspaceId = signal('');
   readonly directory = signal<ProjectDirectory | null>(null);
   readonly file = signal<ProjectPreview | null>(null);
+  readonly refreshError = signal('');
   readonly editor = new PreviewEditor(this.file, this.workspaceId);
   readonly url = signal('');
   readonly error = signal('');
@@ -105,6 +107,7 @@ export class ProjectPreviewSession {
   readonly listing = signal(false);
   readonly location = signal<PreviewLocation>({ line: 1, column: 1 });
   private generation = 0;
+  private refreshing?: number;
   private directoryGeneration = 0;
 
   readonly title = computed(() => {
@@ -198,6 +201,7 @@ export class ProjectPreviewSession {
     }
     this.workspaceId.set(workspaceId);
     this.loading.set(true);
+    this.refreshError.set('');
     this.error.set('');
     this.url.set('');
     this.file.set(null);
@@ -237,6 +241,41 @@ export class ProjectPreviewSession {
     }
   }
 
+  /** Refresh in place. A failed or superseded read must never clear a tab or its draft. */
+  async refreshFile(stillVisible: () => boolean = () => true): Promise<void> {
+    const file = this.file();
+    const generation = this.generation;
+    if (!file || file.kind === 'unsupported' || !hasBackend() || this.refreshing === generation) return;
+    const current = () => this.open() && generation === this.generation && this.file() === file &&
+      !this.loading() && !this.listing() && !this.editor.editing() && !this.editor.saving() &&
+      !this.editor.pending() && stillVisible();
+    if (!current()) return;
+    const workspaceId = this.workspaceId();
+    // Only an existing, explicitly opened outside-project file can use the local command.
+    const local = !!file.outsideProject && runtimeMode() === 'desktop';
+    this.refreshing = generation;
+    try {
+      const next = await invoke<ProjectPreview | null>(
+        local ? 'read_local_preview' : 'read_project_preview',
+        { workspaceId, path: file.path, ...(file.stamp && { knownStamp: file.stamp }) },
+      );
+      if (!current()) return;
+      if (next && (next.path !== file.path || next.kind !== file.kind ||
+          !!next.outsideProject !== !!file.outsideProject)) {
+        throw new Error(file.path);
+      }
+      this.refreshError.set('');
+      if (next && (next.stamp !== file.stamp || next.revision !== file.revision ||
+          next.content !== file.content || next.mime !== file.mime)) {
+        this.file.set(next);
+      }
+    } catch (error) {
+      if (current()) this.refreshError.set(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (this.refreshing === generation) this.refreshing = undefined;
+    }
+  }
+
   openUrl(value: string, workspaceId = this.state.activeWorkspace()?.id ?? ''): void {
     const url = previewUrl(value);
     this.root(workspaceId);
@@ -251,6 +290,7 @@ export class ProjectPreviewSession {
     this.workspaceId.set(workspaceId);
     this.loading.set(false);
     this.url.set(url);
+    this.refreshError.set('');
     this.file.set(null);
     this.failedPath.set('');
     this.error.set('');

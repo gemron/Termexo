@@ -323,10 +323,6 @@ app-inspector-panel {
   }
 }
 
-.inspector-reveal {
-  margin-inline-end: 6px;
-}
-
 .workspace-reveal {
   max-width: clamp(76px, 26cqi, 176px);
 
@@ -361,10 +357,6 @@ app-inspector-panel {
 }
 
 @container terminal-tabs (max-width: 560px) {
-  .inspector-reveal > span {
-    display: none;
-  }
-
   .global-notice-trigger {
     position: relative;
     width: 32px;
@@ -424,6 +416,23 @@ app-inspector-panel {
     color: color-mix(in srgb, var(--text-muted) 52%, transparent);
     background: transparent;
     transform: none;
+  }
+}
+
+.tool-button.right-sidebar-toggle {
+  flex: none;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  margin-inline: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  &.active, &:hover, &:focus-visible {
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 48%, transparent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
   }
 }
 
@@ -3207,11 +3216,6 @@ app-inspector-panel {
     padding-inline: 3px;
   }
 
-  .inspector-reveal {
-    margin-inline-end: 2px;
-    padding-inline: 3px;
-  }
-
   .tab-bar .add-tab {
     padding: 0 7px;
 
@@ -3262,9 +3266,6 @@ app-inspector-panel {
     display: none;
   }
 }
-
-// More tools already opens Work status in the phone layout.
-.phone-tab-row .inspector-reveal { display: none; }
 
 // Give the scrollable strip its own row on phones. This keeps a full file name
 // and the close target reachable even when the remote connection badge is visible.

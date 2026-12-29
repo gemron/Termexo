@@ -799,11 +799,21 @@ pub fn capture_grok_hook_event_from_cli() -> Result<(), HookError> {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
     let incoming: Value = serde_json::from_str(&input)?;
+    let revision = env::var("TERMEXO_GROK_RUNTIME_REVISION")
+        .ok()
+        .and_then(|s| s.parse().ok());
+    append_stored_event(
+        &event_file,
+        terminal_id,
+        "grok",
+        grok_hook_payload(&incoming, revision),
+    )
+}
+
+fn grok_hook_payload(incoming: &Value, revision: Option<u64>) -> Value {
     let mut payload = serde_json::Map::new();
     // Never spool the prompt, tool input, or assistant message sent to a Grok hook.
     for field in [
-        "hook_event_name",
-        "hookEventName",
         "sessionId",
         "promptId",
         "notificationType",
@@ -817,7 +827,45 @@ pub fn capture_grok_hook_event_from_cli() -> Result<(), HookError> {
             payload.insert(field.into(), value.clone());
         }
     }
-    append_stored_event(&event_file, terminal_id, "grok", Value::Object(payload))
+    // Grok serializes camelCase and may add snake_case aliases for other clients.
+    if let Some(hook) = incoming
+        .get("hookEventName")
+        .or_else(|| incoming.get("hook_event_name"))
+    {
+        payload.insert("hook_event_name".into(), hook.clone());
+    }
+    if let (Some(revision), Some(mode)) = (revision, grok_permission_mode(incoming)) {
+        payload.insert("permission_mode".into(), mode.into());
+        payload.insert("runtime_revision".into(), revision.into());
+    }
+    Value::Object(payload)
+}
+
+fn grok_permission_mode(payload: &Value) -> Option<&str> {
+    let hook = payload
+        .get("hookEventName")
+        .or_else(|| payload.get("hook_event_name"))?
+        .as_str()?;
+    let child_fields = [
+        "agentId",
+        "agent_id",
+        "subagentId",
+        "subagent_id",
+        "subagentType",
+        "subagent_type",
+    ];
+    if matches!(hook, "" | "SubagentStart" | "SubagentStop")
+        || child_fields
+            .iter()
+            .any(|key| !payload[*key].is_null() && payload[*key] != "")
+    {
+        return None;
+    }
+    payload
+        .get("permissionMode")
+        .or_else(|| payload.get("permission_mode"))?
+        .as_str()
+        .filter(|mode| known_permission_mode(mode) || matches!(*mode, "ask" | "always-approve"))
 }
 
 pub fn capture_kimi_hook_event_from_cli() -> Result<(), HookError> {
@@ -1410,24 +1458,6 @@ fn map_hook_event(stored: StoredHookEvent) -> AgentEvent {
         _ => "agent.event",
     };
 
-    let mut detail = compact_detail(&stored.payload);
-    // Subagents can have different permission policies. Never display one as the main session.
-    if stored
-        .payload
-        .get("agent_id")
-        .and_then(Value::as_str)
-        .is_none()
-    {
-        if let Some(
-            mode @ ("default" | "plan" | "auto" | "acceptEdits" | "dontAsk" | "bypassPermissions"),
-        ) = stored
-            .payload
-            .get("permission_mode")
-            .and_then(Value::as_str)
-        {
-            detail["permission_mode"] = mode.into();
-        }
-    }
     AgentEvent {
         event_key: stored.event_key,
         agent_type: "claude".into(),
@@ -1438,9 +1468,37 @@ fn map_hook_event(stored: StoredHookEvent) -> AgentEvent {
             .map(str::to_owned),
         terminal_id: stored.terminal_id,
         event_type: event_type.into(),
-        detail,
+        detail: permission_detail(&stored.payload),
         created_at: stored.received_at,
     }
+}
+
+fn known_permission_mode(mode: &str) -> bool {
+    matches!(
+        mode,
+        "default" | "plan" | "auto" | "acceptEdits" | "dontAsk" | "bypassPermissions"
+    )
+}
+
+/// Claude and Codex both report a native mode. Do not infer a sandbox policy from it.
+fn permission_detail(payload: &Value) -> Value {
+    let mut detail = compact_detail(payload);
+    // Subagents can have different permission policies. Never display one as the main session.
+    if payload["agent_id"].is_null()
+        && !matches!(
+            payload["hook_event_name"].as_str(),
+            None | Some("SubagentStart" | "SubagentStop")
+        )
+        && payload["type"] != "agent-turn-complete"
+    {
+        if let Some(mode) = payload["permission_mode"]
+            .as_str()
+            .filter(|mode| known_permission_mode(mode))
+        {
+            detail["permission_mode"] = mode.into();
+        }
+    }
+    detail
 }
 
 /// Keeps only what the UI reads from a hook payload, with long strings cut short.
@@ -1529,6 +1587,18 @@ fn map_grok_event(stored: StoredHookEvent) -> AgentEvent {
             _ => "agent.notification",
         }
     };
+    let mut detail = json!({
+        "source": hook,
+        "prompt_id": payload.get("promptId"),
+        "tool_name": payload.get("toolName"),
+    });
+    if let (Some(mode), Some(revision)) = (
+        grok_permission_mode(payload),
+        payload["runtime_revision"].as_u64(),
+    ) {
+        detail["permission_mode"] = mode.into();
+        detail["runtime_revision"] = revision.into();
+    }
     AgentEvent {
         event_key: stored.event_key,
         agent_type: "grok".into(),
@@ -1539,11 +1609,7 @@ fn map_grok_event(stored: StoredHookEvent) -> AgentEvent {
             .map(str::to_owned),
         terminal_id: stored.terminal_id,
         event_type: event_type.into(),
-        detail: json!({
-            "source": hook,
-            "prompt_id": payload.get("promptId"),
-            "tool_name": payload.get("toolName"),
-        }),
+        detail,
         created_at: stored.received_at,
     }
 }
@@ -1780,7 +1846,7 @@ fn map_codex_event(stored: StoredHookEvent) -> AgentEvent {
             .map(str::to_owned),
         terminal_id: stored.terminal_id,
         event_type: event_type.into(),
-        detail: compact_detail(&stored.payload),
+        detail: permission_detail(&stored.payload),
         created_at: stored.received_at,
     }
 }
@@ -2169,6 +2235,36 @@ mod tests {
             assert_eq!(event.detail["runtime_revision"], 3);
             assert!(event.detail.get("tool_input").is_none());
         }
+    }
+
+    #[test]
+    fn codex_reports_only_a_known_main_session_mode_without_tool_content() {
+        for (hook, agent, mode, expected) in [
+            ("SessionStart", None, "default", Some("default")),
+            ("UserPromptSubmit", None, "plan", Some("plan")),
+            ("PreToolUse", None, "acceptEdits", Some("acceptEdits")),
+            ("PermissionRequest", None, "dontAsk", Some("dontAsk")),
+            ("Stop", None, "bypassPermissions", Some("bypassPermissions")),
+            ("SubagentStop", None, "bypassPermissions", None),
+            ("PreToolUse", Some("child"), "bypassPermissions", None),
+            ("PostToolUse", None, "unknown", None),
+        ] {
+            let event = map_hook_event(stored_event(
+                Some("codex"),
+                json!({
+                    "hook_event_name": hook, "runtime_revision": 4, "agent_id": agent,
+                    "permission_mode": mode, "tool_input": {"command":"private"}
+                }),
+            ));
+            assert_eq!(event.detail["permission_mode"].as_str(), expected);
+            assert_eq!(event.detail["runtime_revision"], 4);
+            assert!(event.detail.get("tool_input").is_none());
+        }
+        let notice = map_hook_event(stored_event(
+            Some("codex"),
+            json!({"type":"agent-turn-complete","permission_mode":"default"}),
+        ));
+        assert!(notice.detail.get("permission_mode").is_none());
     }
 
     #[test]
@@ -2775,6 +2871,45 @@ mod tests {
         ));
         assert_eq!(fs::read_to_string(&path).unwrap(), "user hook");
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn grok_reports_main_mode_from_either_spelling_and_only_uses_the_host_revision() {
+        for mode in [
+            "default",
+            "auto",
+            "ask",
+            "always-approve",
+            "bypassPermissions",
+        ] {
+            let incoming = json!({
+                "hookEventName":"PreToolUse", "sessionId":"session", "permissionMode":mode,
+                "permission_mode":"plan", "runtime_revision":777, "toolInput":{"command":"private"},
+                "prompt":"private"
+            });
+            let sanitized = grok_hook_payload(&incoming, Some(6));
+            assert!(!sanitized.to_string().contains("private"));
+            let event = map_hook_event(stored_event(Some("grok"), sanitized));
+            assert_eq!(event.event_type, "tool.started");
+            assert_eq!(event.detail["permission_mode"], mode);
+            assert_eq!(event.detail["runtime_revision"], 6);
+            let unbound = grok_hook_payload(&incoming, None);
+            assert!(unbound.get("permission_mode").is_none());
+            assert!(unbound.get("runtime_revision").is_none());
+        }
+        let mut main = json!({"hook_event_name":"UserPromptSubmit", "permission_mode":"plan"});
+        assert_eq!(grok_hook_payload(&main, Some(1))["permission_mode"], "plan");
+        for key in ["agentId", "subagentType", "subagent_id", "subagent_type"] {
+            let mut child = main.clone();
+            child[key] = "explore".into();
+            assert!(grok_hook_payload(&child, Some(1))
+                .get("permission_mode")
+                .is_none());
+        }
+        main["permission_mode"] = "unrecognized".into();
+        assert!(grok_hook_payload(&main, Some(1))
+            .get("permission_mode")
+            .is_none());
     }
 
     #[test]

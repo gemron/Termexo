@@ -3,12 +3,14 @@ import {
   ElementRef,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
   viewChild,
 } from '@angular/core';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { IconComponent } from '../shared/icon/icon';
 import type { DockTab, TabAction, TabDrop, WorkbenchDock } from './workbench-dock';
@@ -35,6 +37,7 @@ interface TabMenu {
   host: { '[class.pane-tabs]': 'local()', '[class.phone]': 'phone()' },
 })
 export class DockTabsComponent {
+  protected readonly shortcuts = inject(WorkbenchShortcutsService);
   readonly dock = input.required<WorkbenchDock>();
   readonly tabs = input.required<DockTab[]>();
   readonly active = input.required<string>();

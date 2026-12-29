@@ -47,6 +47,7 @@ One developer, multiple AI agents, shipping continuously from anywhere. Let Clau
 
 - **One Work Center across every project (`Ctrl+Shift+K`).** See agents waiting for input, approval requests, failures, and tasks awaiting review across every workspace. Filter by project, agent, or status, search with `/`, jump straight to the target terminal, and return with your split layout, focus, and reading line intact. [Work Center guide](./docs/work-center.md)
 - **Keep project decisions across agents.** Save local project decisions linked to their original conversation excerpts, search local transcripts across sessions, preview selected notes before sending to another agent, and save/restore split work scenes. [End-to-end guide](./docs/roadmap-validation.md)
+- **Check the approval mode.** The terminal shield shows the saved **Launch** setting separately from the last mode reported by Claude Code, Codex CLI or Grok Build. In Claude, `Shift+Tab` changes the running session only. A question mark means the mode came from the terminal screen and Claude has yet to confirm it. To restore the saved setting, wait for the task to finish and choose **Reapply** from the shield to restart and resume the session. The global default applies to new sessions.
 - **Hand a conversation to another agent.** Open the handoff from the current terminal or Session Center, choose the receiving CLI and model, and continue with the available context. The source terminal stays open. [Watch Claude Code hand off to Codex](https://www.termexo.com/#session-handoff)
 - **See which terminal needs you.** Open the floating HUD from **Work status**. While you edit, it shows which agent needs input or approval. Select a notice to return to that terminal. [Watch the HUD tour](https://www.termexo.com/#floating-hud-promo)
 - **Reply and queue checks from your phone.** Leave Termexo or Termexo Server running and reconnect through your own relay, a trusted LAN, or a VPN. Queue saved non-interactive checks that keep running after you disconnect, with clear restart checkpoints and no automatic replay. [Phone setup guide](https://www.termexo.com/guide.en.html#remote)
@@ -68,6 +69,13 @@ One developer, multiple AI agents, shipping continuously from anywhere. Let Clau
 **Available today and planned:** These scenarios center on individuals and team members operating their own workbenches, with people assigning tasks and handling approvals. Shared workspaces, granular permissions, centralized audit, and broader automatic orchestration are part of the [long-term product direction](Termexo.md), not a ready-made enterprise administration platform.
 
 </details>
+
+### Everyday controls
+
+- **Switch and close tabs.** Use `Ctrl+Tab` and `Ctrl+Shift+Tab` to move between tabs, and `Ctrl+Shift+X` to close the current tab. Toggle the left and right sidebars with `Ctrl+Shift+B` and `Ctrl+Shift+E`. In **Settings → Keyboard shortcuts**, click a binding to change it or press `Esc` to cancel.
+- **Edit Markdown with a live preview.** Open a writable Markdown file in the main desktop window and choose **Edit and preview**. The panes sit side by side on wide screens and stack on narrow screens. Switching views keeps your draft. Save with `Ctrl+S` or `⌘+S`.
+- **See files your agent just changed.** In **Settings → Workbench**, choose whether to refresh on tab focus and on returning to a workspace or entering a folder. Set the interval in seconds for periodic checks. The default of 0 disables the timer. Checks pause during editing and leave web pages alone.
+- **Blank lines after a Claude prompt closes?** Try **Fullscreen** under **Settings → Workbench → Claude Code** on the next launch or resume. This uses Claude’s scrollback. Choose **Classic** to keep the terminal’s native scrollback.
 
 ## Get started on Windows, macOS or Linux
 

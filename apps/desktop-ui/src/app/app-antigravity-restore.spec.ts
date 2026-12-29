@@ -9,6 +9,7 @@ import type { HandoffProgress } from './core/models/handoff-progress';
 import { TERMINAL_INPUT_SETTLE_MS, TERMINAL_PASTE_SETTLE_MS, terminalPromptWrites } from './core/models/terminal-input';
 import { ANTIGRAVITY_DEFAULT_MODEL } from './core/models/workspace.models';
 import { AgentStartupService } from './core/services/agent-startup.service';
+import { AgentPermissionsService } from './core/services/agent-permissions.service';
 import { AgentService } from './core/services/agent.service';
 import { AppStateService } from './core/services/app-state.service';
 import { CodexUpdateService } from './core/services/codex-update.service';
@@ -494,6 +495,46 @@ describe('Antigravity session restore and resume', () => {
     await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'auto' });
     expect(close).not.toHaveBeenCalled();
     expect(state.activeTerminal()?.approvalLevel).toBe('manual');
+  });
+
+  it('reapplies the saved Claude level after a native change, without touching a matching session', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'claude', nativeSessionId: 'saved', approvalLevel: 'full',
+      command: 'claude --dangerously-skip-permissions --resume saved',
+    })!;
+    const report = (mode: string, at: number) => TestBed.inject(AgentPermissionsService).observe([{
+      terminalId: terminal.id, agentType: 'claude', eventType: 'agent.thinking', eventKey: String(at),
+      createdAt: at, detail: { permission_mode: mode, runtime_revision: terminal.runtimeRevision ?? 0 },
+    }]);
+    const request = { terminalId: terminal.id, level: 'full' as const };
+    report('bypassPermissions', 1);
+    await app.switchTerminalApprovalLevel(request);
+    expect(close).not.toHaveBeenCalled();
+    const prepare = vi.mocked(TestBed.inject(AgentService).prepareLaunch);
+    prepare.mockResolvedValueOnce({ command: terminal.command!, executablePath: 'claude' });
+    report('auto', 2);
+    await app.switchTerminalApprovalLevel(request);
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      sessionId: 'saved', approvalLevel: 'full', terminalId: terminal.id,
+    }));
+    expect(close).toHaveBeenCalledExactlyOnceWith(terminal.id, true);
+    expect(state.activeTerminal()?.nativeSessionId).toBe('saved');
+    expect(TestBed.inject(AgentPermissionsService).approvalState(state.activeTerminal()!).source).toBe('launch');
+  });
+
+  it('keeps the original PTY if a same-level Codex reapply cannot prepare the saved session', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'codex', nativeSessionId: 'missing', approvalLevel: 'auto',
+    })!;
+    prepareCodexLaunch.mockRejectedValueOnce(new Error('No saved session found'));
+    await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'auto' });
+    expect(prepareCodexLaunch).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'missing', requireSession: true, approvalLevel: 'auto',
+    }));
+    expect(close).not.toHaveBeenCalled();
+    expect(state.activeTerminal()?.approvalLevel).toBe('auto');
   });
 
   it('retains an explicit Claude context and effort override when switching', async () => {

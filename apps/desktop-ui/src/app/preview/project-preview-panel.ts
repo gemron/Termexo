@@ -26,6 +26,7 @@ import {
   type ProjectPreviewSession,
 } from '../core/services/project-preview.service';
 import { markdownAnchor, renderMarkdown } from './markdown-preview';
+import { installPreviewRefresh } from './preview-auto-refresh';
 import { codeLanguage, highlightCode } from './code-highlight';
 import { runtimeMode } from '../core/services/tauri-runtime';
 import { isDevelopmentAddress, previewWebAddress } from '../core/models/preview-address';
@@ -72,6 +73,8 @@ registerTranslations(PROJECT_PREVIEW_TRANSLATIONS);
 })
 export class ProjectPreviewPanelComponent {
   readonly session = input<ProjectPreviewSession | null>(null);
+  readonly inWorkspace = input(true);
+  readonly focused = input(true);
   readonly projectTreeAvailable = input(true);
   readonly revealRequested = output<void>();
   readonly target = input<ReferenceTarget | null>(null);
@@ -126,7 +129,8 @@ export class ProjectPreviewPanelComponent {
   protected readonly lineValue = signal('');
   protected readonly imageActualSize = signal(false);
   protected readonly browserOpen = signal(true);
-  protected readonly sourceMode = signal(false);
+  protected readonly documentMode = signal<'preview' | 'source' | 'split'>('preview');
+  protected readonly sourceMode = computed(() => this.documentMode() !== 'preview');
   protected readonly message = signal('');
   protected readonly selectionCopied = signal(false);
   private copyTimer?: number;
@@ -220,6 +224,14 @@ export class ProjectPreviewPanelComponent {
   private objectUrl = '';
 
   constructor() {
+    installPreviewRefresh(this.session, this.inWorkspace, this.focused);
+    // A clean preview can follow disk changes again. An unsaved preview is still
+    // the user's draft, even if they hide the source pane or save from there.
+    effect(() => {
+      if (this.documentMode() !== 'preview' || this.preview.file()?.kind !== 'markdown') return;
+      const editor = this.editor();
+      if (editor?.editing() && !editor.dirty() && !editor.pending() && !editor.saving()) editor.reset();
+    });
     effect(() => {
       const dialog = this.confirmation()?.nativeElement;
       if (dialog && !dialog.open) dialog.showModal?.();
@@ -253,11 +265,17 @@ export class ProjectPreviewPanelComponent {
     let previousFile = '';
     effect(() => {
       const file = this.preview.file();
-      // A successful save updates the snapshot without changing the user's view.
-      if (file && file.path === previousFile && untracked(() => this.editor()?.editing())) return;
+      // Saves and background reads update the snapshot without resetting the view.
+      if (file && file.path === previousFile && (file.kind === 'text' || file.kind === 'markdown')) {
+        if (!untracked(() => this.editor()?.editing())) {
+          if (untracked(this.documentMode) === 'split') this.documentMode.set('preview');
+          untracked(() => this.restoreReadingPosition(file.content.length));
+        }
+        return;
+      }
       if (file && file.path !== previousFile) {
         previousFile = file.path;
-        this.sourceMode.set(false);
+        this.documentMode.set('preview');
         this.findOpen.set(false);
         this.findQuery.set('');
         this.lineOpen.set(false);
@@ -420,7 +438,7 @@ export class ProjectPreviewPanelComponent {
   }
 
   protected toggleFind(): void {
-    this.sourceMode.set(true);
+    this.showSource();
     this.findOpen.set(!this.findOpen());
   }
 
@@ -510,13 +528,13 @@ export class ProjectPreviewPanelComponent {
       return;
     }
     if (
-      (event.ctrlKey || event.metaKey) &&
+      (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
       this.textFile() &&
       ['f', 'g'].includes(event.key.toLowerCase())
     ) {
       event.preventDefault();
       event.stopPropagation();
-      this.sourceMode.set(true);
+      this.showSource();
       if (event.key.toLowerCase() === 'f') {
         this.findOpen.set(true);
         this.searchInput()?.nativeElement.focus();
@@ -541,17 +559,44 @@ export class ProjectPreviewPanelComponent {
     }
   }
 
-  protected beginEdit(): void {
+  private restoreReadingPosition(length: number): void {
+    const code = this.code()?.nativeElement;
+    if (!code) return;
+    const { scrollTop, scrollLeft } = code;
+    const start = Math.min(code.selectionStart, length);
+    const end = Math.min(code.selectionEnd, length);
+    this.selection.set({ start, end });
+    requestAnimationFrame(() => {
+      if (this.code()?.nativeElement !== code || this.editor()?.editing()) return;
+      code.setSelectionRange(start, end);
+      code.scrollTop = scrollTop;
+      code.scrollLeft = scrollLeft;
+      this.scrollCode(code);
+    });
+  }
+
+  protected showSource(): void {
+    if (!this.sourceMode()) this.documentMode.set('source');
+  }
+
+  protected showDocument(): void {
+    this.documentMode.set('preview');
+    this.findOpen.set(false);
+    this.lineOpen.set(false);
+    this.menu.set(null);
+  }
+
+  protected beginEdit(split = false): void {
     const editor = this.editor();
     if (!editor?.available()) return;
     editor.begin();
-    this.sourceMode.set(true);
+    this.documentMode.set(split ? 'split' : 'source');
     this.message.set('');
     requestAnimationFrame(() => this.code()?.nativeElement.focus({ preventScroll: true }));
   }
 
   protected finishEdit(): void {
-    this.editor()?.leave(() => this.sourceMode.set(false));
+    this.editor()?.leave(() => this.showDocument());
   }
 
   protected editText(element: HTMLTextAreaElement): void {

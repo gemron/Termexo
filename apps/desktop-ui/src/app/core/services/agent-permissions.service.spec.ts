@@ -20,6 +20,75 @@ const event = (mode: string, revision = 4, at = 1): AgentEvent => ({
 });
 
 describe('Agent permission reports', () => {
+  it('invalidates the old mode immediately and keeps the footer separate from trusted reports', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    const tab = { ...session, approvalLevel: 'full' as const };
+    service.observe([event('bypassPermissions', 4, 3)]);
+    expect(service.alreadyApplied(tab, 'full')).toBe(true);
+    service.beginModeSwitch(tab);
+    expect(service.approvalState(tab)).toMatchObject({ source: 'pending', saved: 'full', level: undefined });
+    const key = service.pendingModeSwitch(tab)!;
+    service.observeModeFooter(tab, key, 'bypassPermissions');
+    expect(service.approvalState(tab).source).toBe('pending');
+    service.observeModeFooter(tab, key, 'auto');
+    expect(service.approvalState(tab)).toMatchObject({ source: 'screen', mode: 'auto', level: 'auto', saved: 'full' });
+    expect(service.claudeDetails(tab)?.mode).toBeUndefined();
+    expect(service.alreadyApplied(tab, 'full')).toBe(false);
+    service.observe([event('bypassPermissions', 4, 3), event('default', 3, 8)]);
+    expect(service.approvalState(tab).source).toBe('screen');
+    service.observe([event('plan', 4, 4)]);
+    service.observeModeFooter(tab, key, 'bypassPermissions');
+    expect(service.approvalState(tab)).toMatchObject({ source: 'reported', mode: 'plan', level: undefined });
+    expect(tab.approvalLevel).toBe('full');
+  });
+
+  it('discards late screen callbacks across repeated shortcuts, tabs and restarts', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    service.beginModeSwitch(session);
+    const first = service.pendingModeSwitch(session)!;
+    service.beginModeSwitch(session);
+    const second = service.pendingModeSwitch(session)!;
+    service.observeModeFooter(session, first, 'bypassPermissions');
+    service.observeModeFooter({ ...session, id: 'other' }, second, 'bypassPermissions');
+    expect(service.approvalState(session).source).toBe('pending');
+    service.observe([event('dontAsk', 5, 5)]);
+    service.observeModeFooter(session, second, 'bypassPermissions');
+    service.beginModeSwitch(session);
+    expect(service.approvalState({ ...session, runtimeRevision: 5 })).toMatchObject({
+      mode: 'dontAsk', level: undefined, source: 'reported',
+    });
+    expect(service.approvalState({ ...session, runtimeRevision: 6 }).source).toBe('launch');
+  });
+
+  it('uses the exact smart mode and ignores permission options inside a quoted prompt', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    const glm = { ...session, approvalLevel: 'auto' as const, command: 'claude --permission-mode acceptEdits' };
+    service.observe([event('auto')]);
+    expect(service.alreadyApplied(glm, 'auto')).toBe(false);
+    const standard = { ...glm, command: "claude --permission-mode auto -- 'ask --permission-mode acceptEdits here'" };
+    expect(service.alreadyApplied(standard, 'auto')).toBe(true);
+    service.observe([event('acceptEdits', 4, 2)]);
+    expect(service.alreadyApplied(glm, 'auto')).toBe(true);
+    expect(service.alreadyApplied({ ...glm, status: 'FAILED' }, 'auto')).toBe(false);
+    expect(service.alreadyApplied(standard, 'auto')).toBe(false);
+  });
+
+  it('does not equate a Codex mode with a reviewer, sandbox, or another agent at the same revision', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    const codex = { ...session, agentType: 'codex' as const, approvalLevel: 'full' as const };
+    service.observe([{ ...event('default'), agentType: 'codex' }]);
+    expect(service.approvalState(codex)).toMatchObject({
+      saved: 'full', level: undefined, mode: 'default', source: 'reported',
+    });
+    expect(service.status(codex)?.badge).toBe('DEFAULT');
+    expect(service.approvalState(session).source).toBe('launch');
+    expect(service.alreadyApplied(codex, 'full')).toBe(false);
+    service.observe([{ ...event('bypassPermissions', 4, 2), agentType: 'codex',
+      detail: { ...event('bypassPermissions').detail, agent_id: 'child' } }]);
+    expect(service.approvalState(codex).mode).toBe('default');
+    expect(service.approvalState({ ...codex, runtimeRevision: 5 }).source).toBe('launch');
+  });
+
   it('accepts the effective GLM permission mode but still reports genuine mode changes', () => {
     const service = TestBed.inject(AgentPermissionsService);
     const glm = { ...session, autoConfirm: undefined, approvalLevel: 'auto' as const,
@@ -140,12 +209,23 @@ describe('Agent permission reports', () => {
     ] as const) {
       expect(service.status({ ...session, agentType })?.title).toContain(flag);
       expect(service.status({ ...session, agentType })?.badge).toBe(
-        ['grok', 'antigravity', 'kimi'].includes(agentType) ? 'ALL' : 'AUTO',
+        agentType === 'codex' ? 'AUTO?' : 'ALL?',
       );
       expect(service.status({ ...session, agentType, autoConfirm: false })).toBeNull();
     }
     for (const agentType of ['amp', 'pi', 'shell'] as const) {
       expect(service.status({ ...session, agentType })).toBeNull();
+    }
+  });
+
+  it('labels saved settings consistently for agents without a runtime report', () => {
+    const service = TestBed.inject(AgentPermissionsService);
+    for (const agentType of ['codex', 'antigravity', 'grok', 'kimi', 'opencode', 'amp', 'pi'] as const) {
+      for (const [approvalLevel, badge] of [['manual', 'MANUAL?'], ['auto', 'AUTO?'], ['full', 'ALL?']] as const) {
+        const tab = { ...session, agentType, approvalLevel };
+        expect(service.approvalState(tab)).toMatchObject({ source: 'launch', saved: approvalLevel, level: approvalLevel });
+        expect(service.status(tab)?.badge).toBe(badge);
+      }
     }
   });
 });

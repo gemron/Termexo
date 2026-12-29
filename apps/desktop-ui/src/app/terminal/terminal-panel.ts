@@ -1,4 +1,5 @@
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
+import { claudeModeFooter } from './claude-mode-footer';
 import { isDevelopmentAddress } from '../core/models/preview-address';
 import { previewUrl, ProjectPreviewService } from '../core/services/project-preview.service';
 import {
@@ -22,6 +23,7 @@ import type { ILink, IMarker, ITheme } from '@xterm/xterm';
 import { Terminal } from '@xterm/xterm';
 
 import { I18nService } from '../core/i18n/i18n.service';
+import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
   AGENT_ICONS,
@@ -219,6 +221,7 @@ const RUNTIME_ISSUE_NOTICE_KEYS: Readonly<
 export class TerminalPanelComponent implements AfterViewInit {
   protected readonly readOnly = inject(RemoteConnectionService).readOnly;
   private readonly gateway = inject(TerminalGatewayService);
+  private readonly shortcuts = inject(WorkbenchShortcutsService);
   protected readonly codexUpdates = inject(CodexUpdateService);
   private updateDetector?: CodexUpdateDetector;
   private readonly appearance = inject(AppearancePreferencesService);
@@ -1872,7 +1875,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     // Tab shortcuts belong to the workbench. Declining them here keeps xterm from writing an
     // escape sequence to the PTY; the event still bubbles to the shell, which acts on it.
     const restoreLayout = event.shiftKey && event.key === 'Escape' && this.layoutExpanded();
-    if (workbenchShortcut(event) || restoreLayout) {
+    if (workbenchShortcut(event, this.shortcuts.bindings()) || restoreLayout) {
       return false;
     }
     if (
@@ -2551,9 +2554,36 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.replayGate.end();
         this.finishReplayWrite(writeId);
       });
-    } else {
-      this.terminal.write(data);
+      return;
     }
+    const session = this.session();
+    const pending = session.agentType === 'claude' && this.permissions.pendingModeSwitch(session);
+    if (!pending) {
+      this.terminal.write(data);
+      return;
+    }
+    // A keepalive or cursor blink must not promote a footer left over from a replay.
+    const before = this.renderedClaudeMode();
+    this.terminal.write(data, () => {
+      if (this.destroyRef.destroyed || this.permissions.pendingModeSwitch(this.session()) !== pending) return;
+      const mode = this.renderedClaudeMode();
+      if (mode && mode !== before) this.permissions.observeModeFooter(session, pending, mode);
+    });
+  }
+
+  private renderedClaudeMode() {
+    const buffer = this.terminal.buffer.active;
+    // ConPTY can leave the cursor on the redrawn footer or move it to an unrelated
+    // animation. Other renderers restore it to the input above the status lines.
+    const rows: string[] = [];
+    const bottom = Math.max(0, this.terminal.rows - 3);
+    for (let row = this.terminal.rows - 1; row >= bottom; row--) {
+      rows.push(buffer.getLine(buffer.baseY + row)?.translateToString(true) ?? '');
+    }
+    for (let row = buffer.cursorY; row < Math.min(bottom, buffer.cursorY + 9); row++) {
+      rows.push(buffer.getLine(buffer.baseY + row)?.translateToString(true) ?? '');
+    }
+    return claudeModeFooter(rows);
   }
 
   /**

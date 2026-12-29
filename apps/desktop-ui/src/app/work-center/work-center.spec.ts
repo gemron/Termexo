@@ -193,6 +193,60 @@ describe('work center flyout', () => {
     }
   });
 
+  it('scopes quick counts to the current search and never treats a viewed item as resolved', () => {
+    const quick = (name: string) =>
+      root.querySelector<HTMLButtonElement>('[data-testid=work-view-' + name + ']')!;
+    const click = (name: string) => {
+      quick(name).click();
+      fixture.detectChanges();
+    };
+    const choose = vi.fn();
+    fixture.componentInstance.selected.subscribe(choose);
+    update('viewed', new Set([prompt.key]));
+    groupButton('review').click();
+    fixture.detectChanges();
+    expect(quick('todo').textContent).toContain('2');
+    click('todo');
+    expect(rows().map((row) => row.dataset['status'])).toEqual(['WAITING_INPUT', 'REVIEW']);
+    expect(rows()[0].textContent).toContain(i18n.t('workCenter.question'));
+    expect(rows()[1].textContent).toContain(i18n.t('workCenter.verify'));
+    select('workspace', 'one');
+    expect(quick('all').textContent).toContain('2');
+    expect(quick('todo').textContent).toContain('1');
+    click('active');
+    expect(rows().map((row) => row.dataset['status'])).toEqual(['RUNNING']);
+    const status = select('status', 'WAITING_INPUT');
+    expect(quick('active').getAttribute('aria-pressed')).toBe('false');
+    expect(rows()[0].dataset['status']).toBe('WAITING_INPUT');
+    click('todo');
+    update('overview', overview(active));
+    expect(rows()).toHaveLength(0);
+    expect(status.value).toBe('todo');
+    root.querySelector<HTMLButtonElement>('.empty button')!.click();
+    fixture.detectChanges();
+    update('overview', overview(prompt, review, active));
+    expect(groupButton('review').getAttribute('aria-expanded')).toBe('false');
+    expect(groupButton('running').getAttribute('aria-expanded')).toBe('false');
+    expect(choose).not.toHaveBeenCalled();
+  });
+
+  it('opens help on demand and dismisses it before closing the center', () => {
+    const guide = root.querySelector<HTMLButtonElement>('[data-testid=work-guide-toggle]')!;
+    const dismissed = vi.fn();
+    fixture.componentInstance.dismissed.subscribe(dismissed);
+    guide.click();
+    fixture.detectChanges();
+    expect(guide.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('aside')?.textContent).toContain(i18n.t('workCenter.openHint'));
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    guide.dispatchEvent(event);
+    fixture.detectChanges();
+    expect(event.defaultPrevented).toBe(true);
+    expect(root.querySelector('aside')).toBeNull();
+    expect(dismissed).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(2);
+  });
+
   it('intersects filters and keeps the selected status visible after the last match goes away', () => {
     select('workspace', 'one');
     select('agent', 'codex');

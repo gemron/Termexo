@@ -70,15 +70,26 @@ import { IconComponent } from '../shared/icon/icon';
             <tbody>
               @for (agent of agents; track agent) {
                 <tr>
-                  <td class="agent-cell">
-                    <app-icon [name]="agentIcons[agent]" [size]="14" />
-                    <span>{{ agentLabels[agent] }}</span>
-                  </td>
+                  <th scope="row" class="agent-cell">
+                    <span>
+                      <app-icon [name]="agentIcons[agent]" [size]="14" />
+                      {{ agentLabels[agent] }}
+                    </span>
+                  </th>
                   @for (level of levels; track level) {
                     @let opt = optionFor(agent, level);
-                    <td [class.active-col]="approvalSettings.defaultLevel() === level" [title]="opt.detailKey | t">
+                    @let claudeAuto = agent === 'claude' && level === 'auto';
+                    <td [class.active-col]="approvalSettings.defaultLevel() === level"
+                      [title]="claudeAuto ? (opt.detailKey | t) + ' ' + (customAuto.detailKey | t) : (opt.detailKey | t)">
                       <span class="compact-level" aria-hidden="true">{{ opt.shortLabelKey | t }}</span>
-                      <code>{{ opt.flagHint }}</code>
+                      @if (claudeAuto) {
+                        <div class="endpoint-modes">
+                          <span>Anthropic</span><code>{{ opt.flagHint }}</code>
+                          <span>{{ 'approval.otherEndpoint' | t }}</span><code>{{ customAuto.flagHint }}</code>
+                        </div>
+                      } @else {
+                        <code>{{ opt.flagHint }}</code>
+                      }
                     </td>
                   }
                 </tr>
@@ -172,6 +183,17 @@ import { IconComponent } from '../shared/icon/icon';
       background: var(--surface-inset);
     }
     .compact-level { display: none; }
+    .endpoint-modes {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+      line-height: 1.35;
+      span {
+        font-weight: 600;
+        color: var(--text);
+      }
+      code + span { margin-top: 4px; }
+    }
     .approval-matrix {
       width: 100%;
       border-collapse: collapse;
@@ -183,10 +205,10 @@ import { IconComponent } from '../shared/icon/icon';
         text-align: start;
         vertical-align: middle;
       }
-      tr:last-child td {
+      tbody tr:last-child :is(th, td) {
         border-bottom: 0;
       }
-      th {
+      thead th {
         color: var(--text-secondary);
         font-weight: 600;
         white-space: nowrap;
@@ -196,12 +218,14 @@ import { IconComponent } from '../shared/icon/icon';
         background: color-mix(in srgb, var(--accent) 7%, transparent);
       }
       .agent-cell {
-        display: flex;
-        align-items: center;
-        gap: 6px;
         white-space: nowrap;
         font-weight: 580;
         color: var(--text);
+        > span {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
       }
       code {
         font-family: var(--mono);
@@ -232,6 +256,7 @@ import { IconComponent } from '../shared/icon/icon';
           border: 0;
         }
         .agent-cell {
+          display: block;
           background: var(--surface-2);
           font-size: var(--ui-text-12);
         }
@@ -254,6 +279,7 @@ export class ApprovalSettingsPanelComponent {
   protected readonly agents = APPROVAL_AGENT_ORDER;
   protected readonly agentIcons = AGENT_ICONS;
   protected readonly agentLabels = AGENT_LABELS;
+  protected readonly customAuto = agentApprovalOption('claude', 'auto', true);
 
   protected optionFor(agent: (typeof APPROVAL_AGENT_ORDER)[number], level: ApprovalLevel) {
     return agentApprovalOption(agent, level);

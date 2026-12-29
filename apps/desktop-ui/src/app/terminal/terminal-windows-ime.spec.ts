@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import type { TerminalSession } from '../core/models/workspace.models';
 import { PtyBackendService } from '../core/services/pty-backend.service';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
@@ -224,6 +225,9 @@ describe('Windows terminal IME', () => {
 
   it.each([
     { process: false, delay: 0, right: false, text: 'abc' },
+    { process: true, delay: 20, right: false, text: 'test-aa' },
+    { process: false, delay: 0, right: true, text: 'src/app_spec.test.ts' },
+    { process: true, delay: 5, right: true, text: 'a+b@example.com' },
     { process: true, delay: 30, right: true, text: 'Test123' },
     { process: true, delay: 0, right: false, text: 'x' },
   ])('delivers a standalone Sogou Shift commit exactly once with %o', ({ process, delay, right, text }) => {
@@ -235,6 +239,36 @@ describe('Windows terminal IME', () => {
     vi.advanceTimersByTime(250);
     expect(write).toHaveBeenCalledExactlyOnceWith(session, text);
   });
+
+  it.each(['test-aa', 'test_aa', 'v1.2.3', '--help', 'C:\\src\\a-b.ts'])(
+    'recovers a cleared Shift commit of %s without duplicating its late insertText', (text) => {
+      openPanel();
+      composition('compositionstart');
+      update(text);
+      shiftToggle('keydown', true);
+      update('');
+      composition('compositionend');
+      vi.advanceTimersByTime(12);
+      shiftToggle('keyup', false);
+      insertText(text);
+      vi.advanceTimersByTime(200);
+      expect(write).toHaveBeenCalledExactlyOnceWith(session, text);
+    },
+  );
+
+  it.each(['test-aa\r', 'test-aa\n', 'test\taa', '\x1b[Z', 'test aa', '--', '123.4'])(
+    'does not restore an ambiguous or control-bearing Shift draft %j', (text) => {
+      openPanel();
+      composition('compositionstart');
+      update(text);
+      shiftToggle('keydown', true);
+      update('');
+      composition('compositionend');
+      shiftToggle('keyup', false);
+      vi.advanceTimersByTime(200);
+      expect(write).not.toHaveBeenCalled();
+    },
+  );
 
   it('lets xterm win for immediate insertText with both Shift key variants', () => {
     openPanel();
@@ -535,6 +569,23 @@ describe('Windows terminal IME', () => {
     expect(handler(key)).toBe(false);
     textarea.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
     expect(handler(key)).toBe(true);
+  });
+
+  it('honors live custom shortcuts before xterm encodes the keystroke', () => {
+    openPanel();
+    const shortcuts = TestBed.inject(WorkbenchShortcutsService);
+    const handler = fixture.componentInstance['handleCustomKey'];
+    const key = (key: string) => new KeyboardEvent('keydown', { key, ctrlKey: true, shiftKey: true });
+    try {
+      expect(handler(key('K'))).toBe(false);
+      expect(shortcuts.assign('openWorkCenter', 'Ctrl+Shift+U')).toBeNull();
+      expect(handler(key('K'))).toBe(true);
+      expect(handler(key('U'))).toBe(false);
+      expect(shortcuts.assign('openWorkCenter', '')).toBeNull();
+      expect(handler(key('U'))).toBe(true);
+    } finally {
+      shortcuts.reset();
+    }
   });
 
   it('honors the native composing flag and leaves regular keys alone', () => {

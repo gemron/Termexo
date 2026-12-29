@@ -2,6 +2,7 @@ import { signal, type WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import type { Terminal } from '@xterm/xterm';
 import { I18nService } from '../core/i18n/i18n.service';
+import { AgentPermissionsService } from '../core/services/agent-permissions.service';
 import type { TerminalSession } from '../core/models/workspace.models';
 import { PtyBackendService } from '../core/services/pty-backend.service';
 import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
@@ -98,6 +99,50 @@ describe('terminal view attachment', () => {
     delete (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];
     document.querySelectorAll('meta[name="termexo-remote"]').forEach((node) => node.remove());
     vi.restoreAllMocks();
+  });
+
+  it('reads the live Claude footer after an ANSI redraw, never replayed approval text', async () => {
+    const permissions = TestBed.inject(AgentPermissionsService);
+    const flush = () => new Promise<void>(resolve => handlers.terminal.write('\x1b[0m', resolve));
+    const redraw = '\x1b[2J\x1b[2;1H❯ \x1b[5;1H';
+    const backToInput = '\x1b[2;3H';
+    permissions.beginModeSwitch(session);
+    handlers.handleOutput(redraw + '⏵⏵ bypass permissions on (shift+tab to cycle)' + backToInput, true);
+    await flush();
+    handlers.handleOutput('\x1b[?25h');
+    await flush();
+    expect(permissions.approvalState(session).source).toBe('pending');
+    handlers.handleOutput(redraw + '  \x1b[33m⏵⏵ auto mo');
+    await flush();
+    expect(permissions.approvalState(session).source).toBe('pending');
+    handlers.handleOutput('de on\x1b[0m (shift+tab to cycle) · ← for agents' + backToInput);
+    await flush();
+    expect(permissions.approvalState(session)).toMatchObject({ mode: 'auto', source: 'screen' });
+    expect(permissions.claudeDetails(session)?.mode).toBeUndefined();
+    handlers.handleOutput(redraw + '⏵⏵ bypass permissions on (shift+tab to cycle)' + backToInput);
+    await flush();
+    expect(permissions.approvalState(session).mode).toBe('auto');
+  });
+
+  it('follows Claude Code 2.1.358 differential ConPTY footer updates with the cursor on row 24', async () => {
+    const permissions = TestBed.inject(AgentPermissionsService);
+    handlers.terminal.resize(80, 24);
+    // ConPTY preserves individual cells with cursor-right rather than reprinting the entire label.
+    await new Promise<void>(resolve => handlers.terminal.write(
+      '\x1b[24;3H⏸ manual mode on · ? for shortcuts · ← for agents\x1b[4;2H', resolve,
+    ));
+    for (const [redraw, mode] of [
+      ['⏵⏵ \x1b[1Cccept e\x1b[1Cits on\x1b[1C(shift+tab to cycle) · ← for agents', 'acceptEdits'],
+      ['⏸ plan mod\x1b[1C on (shift+tab \x1b[1Co cycle)\x1b[K\x1b[43C', 'plan'],
+      ['⏵⏵ auto mode on (shift+tab to cycle)', 'auto'],
+      ['⏸ m\x1b[1Cnual mode on · ? for short\x1b[1Cuts\x1b[K\x1b[44C', 'default'],
+    ]) {
+      permissions.beginModeSwitch(session);
+      handlers.handleOutput('\x1b[24;3H' + redraw);
+      await new Promise<void>(resolve => handlers.terminal.write('\x1b[0m', resolve));
+      expect(permissions.approvalState(session), mode).toMatchObject({ mode, source: 'screen' });
+      expect(permissions.claudeDetails(session)?.mode).toBeUndefined();
+    }
   });
 
   it('reports the actual running revision so the desktop accepts output again', async () => {

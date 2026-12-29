@@ -1,12 +1,14 @@
 import {
   Component,
   computed,
+  inject,
   input,
   output,
   signal,
 } from '@angular/core';
 
 import { TranslatePipe } from '../core/i18n/translate.pipe';
+import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import {
   LayoutMode,
   MAX_TERMINAL_FONT_SIZE,
@@ -26,6 +28,7 @@ import { TerminalFontPickerComponent } from './terminal-font-picker';
   styleUrl: './terminal-toolbar.scss',
 })
 export class TerminalToolbarComponent {
+  protected readonly shortcuts = inject(WorkbenchShortcutsService);
   readonly visibleCount = input.required<number>();
   readonly visibleLimit = input.required<number>();
   readonly terminalCount = input.required<number>();

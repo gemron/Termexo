@@ -35,7 +35,7 @@
     }
   </div>
   @if (canSwitchApproval()) {
-    @let activeOption = currentApprovalOption();
+    @let policy = approval();
     <div class="approval-slot">
       <button
         #approvalTrigger
@@ -44,17 +44,18 @@
         data-testid="terminal-approval-switch"
         aria-haspopup="menu"
         [disabled]="approvalDisabled()"
-        [attr.data-level]="currentApprovalLevel()"
-        [attr.data-attention]="claudeAutoUnavailable() ? 'true' : null"
+        [attr.data-level]="policy.level"
+        [attr.data-source]="policy.source"
+        [attr.data-attention]="policy.promptHelp ? 'prompt' : claudeAutoUnavailable() ? 'true' : null"
         [attr.aria-expanded]="approvalMenuOpen()"
         [attr.aria-controls]="approvalMenuOpen() ? approvalMenuId() : null"
-        [title]="(activeOption.labelKey | t) + ' · ' + (activeOption.detailKey | t)"
-        [attr.aria-label]="('approval.toolbarAction' | t) + ' · ' + (activeOption.labelKey | t)"
+        [title]="policy.title"
+        [attr.aria-label]="('approval.toolbarAction' | t) + ' · ' + policy.title"
         (click)="toggleApprovalMenu()"
         (keydown.arrowdown)="$event.preventDefault(); !approvalDisabled() && approvalMenuOpen.set(true)"
       >
         <app-icon name="shield" [size]="12" />
-        <span>{{ activeOption.shortLabelKey | t }}</span>
+        <span>{{ policy.label }}{{ policy.source === 'screen' ? ' ?' : '' }}</span>
         <app-icon class="approval-chevron" name="chevron-down" [size]="10" />
       </button>
     </div>
@@ -73,7 +74,22 @@
           <strong>{{ 'approval.levelLabel' | t }}</strong>
           <span class="approval-agent-chip">{{ agentLabel() }}</span>
         </div>
-        @if (claudeAutoUnavailable()) {
+        <div class="approval-summary" role="status">
+          <strong>{{ policy.launch }}</strong>
+          <span>{{ policy.info }}</span>
+          @if (current.agentType === 'claude') {
+            <span>{{ 'approval.claudeHint' | t }}</span>
+          } @else if (current.agentType === 'grok') {
+            <span>{{ 'approval.grokHint' | t }}</span>
+          } @else if (current.agentType === 'codex' && policy.mode) {
+            <span>{{ 'approval.codexHint' | t }}</span>
+          }
+        </div>
+        @if (policy.promptHelp) {
+          <p class="approval-warning" role="status">{{ policy.promptHelp }}</p>
+        } @else if (policy.denyWithoutAsking) {
+          <p class="approval-warning" role="status">{{ 'launch.claudeDontAskHelp' | t }}</p>
+        } @else if (claudeAutoUnavailable()) {
           <p class="approval-warning" role="status">{{ 'approval.autoFallbackHint' | t }}</p>
         }
         @for (option of approvalOptions(); track option.level) {
@@ -83,18 +99,21 @@
             class="approval-option"
             [attr.data-testid]="'approval-option-' + option.level"
             [attr.data-level]="option.level"
-            [attr.aria-checked]="option.level === currentApprovalLevel()"
-            [class.active]="option.level === currentApprovalLevel()"
+            [attr.aria-checked]="option.level === policy.selected"
+            [class.active]="option.level === policy.selected"
             (click)="selectApprovalLevel(approvalTrigger, option.level)"
           >
             <span class="approval-option-check" aria-hidden="true">
-              @if (option.level === currentApprovalLevel()) {
+              @if (option.level === policy.selected) {
                 <app-icon name="check" [size]="13" />
               }
             </span>
             <span class="approval-option-copy">
               <span class="approval-option-top">
                 <strong>{{ option.labelKey | t }}</strong>
+                @if (option.level === policy.reapply) {
+                  <span class="approval-reapply">{{ 'approval.reapply' | t }}</span>
+                }
                 @if (option.flagHint) {
                   <code>{{ option.flagHint }}</code>
                 }
@@ -226,7 +245,11 @@
             </dd>
           }
         </dl>
-        @if (details.unavailable) {
+        @if (approval().source === 'screen' || approval().source === 'pending') {
+          <p role="status">{{ approval().info }}</p>
+        } @else if (approval().denyWithoutAsking) {
+          <p class="attention">{{ 'launch.claudeDontAskHelp' | t }}</p>
+        } @else if (details.unavailable) {
           <p class="attention">{{ 'terminal.autoUnavailable' | t }}</p>
         } @else if (details.requested && details.mode && details.mode !== details.requested) {
           <p class="attention">{{ 'terminal.permissionMismatch' | t: { requested: details.requested } }}</p>
@@ -234,14 +257,31 @@
           <p>{{ ('terminal.serverHelp.' + (details.server ?? 'unknown')) | t }}</p>
         }
       </div>
+    } @else if (canSwitchApproval()) {
+      <div class="approval-summary" role="status">
+        <strong>{{ approval().launch }}</strong>
+        <span>{{ approval().info }}</span>
+        @if (current.agentType === 'codex' && approval().mode) {
+          <span>{{ 'approval.codexHint' | t }}</span>
+        } @else if (current.agentType === 'grok') {
+          <span>{{ 'approval.grokHint' | t }}</span>
+        }
+      </div>
     } @else if (permission(); as permissionInfo) {
       <p class="menu-auto">{{ permissionInfo.title }}</p>
     }
     @if (canSwitchApproval()) {
+      @if (approval().promptHelp) {
+        <p class="approval-warning" role="status">{{ approval().promptHelp }}</p>
+      }
       <div class="compact-approval" role="group" [attr.aria-label]="'approval.levelLabel' | t">
         <div class="compact-approval-head">
           <app-icon name="shield" [size]="13" />
           <span>{{ 'approval.levelLabel' | t }}</span>
+          <button class="approval-global-link" type="button" role="menuitem"
+            (click)="openApprovalSettings(menuTrigger)">
+            {{ 'approval.openGlobal' | t }}
+          </button>
         </div>
         <div class="compact-approval-pills">
           @for (option of approvalOptions(); track option.level) {
@@ -249,15 +289,25 @@
               type="button"
               role="menuitemradio"
               [disabled]="approvalDisabled()"
-              [class.active]="option.level === currentApprovalLevel()"
-              [attr.aria-checked]="option.level === currentApprovalLevel()"
+              [class.active]="option.level === approval().selected"
+              [attr.aria-checked]="option.level === approval().selected"
               [attr.data-level]="option.level"
+              [title]="option.flagHint + ' · ' + (option.detailKey | t)"
               (click)="selectApprovalLevel(menuTrigger, option.level)"
             >
               {{ option.shortLabelKey | t }}
+              @if (option.level === approval().reapply) {
+                <small>{{ 'approval.reapply' | t }}</small>
+              }
             </button>
           }
         </div>
+        @for (option of approvalOptions(); track option.level) {
+          @if (option.level === approval().selected) {
+            <small><code>{{ option.flagHint }}</code> · {{ option.detailKey | t }}</small>
+          }
+        }
+        <small>{{ 'approval.toolbarHint' | t }}</small>
       </div>
     }
     @if (accountName(); as account) {

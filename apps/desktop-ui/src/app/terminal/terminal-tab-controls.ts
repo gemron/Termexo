@@ -6,14 +6,15 @@ import { type AccountProfile, type ModelProfile, terminalAccountName } from '../
 import {
   agentApprovalOption,
   agentApprovalOptions,
+  claudeApprovalProfile,
   customAnthropicEndpoint,
-  savedTerminalApprovalLevel,
   type ApprovalLevel,
 } from '../core/models/approval.models';
 import { CLI_NATIVE_PROFILE_ID } from '../core/models/launch-model-choice';
 import { AGENT_ICONS, AGENT_LABELS, type TerminalSession } from '../core/models/workspace.models';
 import { AgentStartupService } from '../core/services/agent-startup.service';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
+import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { HandoffProgressComponent } from '../shared/handoff-progress';
@@ -41,6 +42,7 @@ export class TerminalTabControlsComponent {
   );
   readonly terminal = input.required<TerminalSession>();
   private readonly permissions = inject(AgentPermissionsService);
+  private readonly i18n = inject(I18nService);
   protected readonly permission = computed(() => this.permissions.status(this.terminal()));
   protected readonly approvalMenuOpen = signal(false);
   readonly accountProfiles = input<AccountProfile[]>([]);
@@ -48,9 +50,9 @@ export class TerminalTabControlsComponent {
   protected readonly customClaudeEndpoint = computed(() => {
     const terminal = this.terminal();
     if (terminal.agentType !== 'claude') return false;
-    const profile = this.modelProfiles().find((item) => item.id === terminal.profileId);
+    const profile = claudeApprovalProfile(this.modelProfiles(), terminal.profileId);
     return customAnthropicEndpoint(profile?.claudeBaseUrl) ||
-      (terminal.approvalLevel === 'auto' && this.claudeDetails()?.requested === 'acceptEdits');
+      (this.claudeDetails()?.requested === 'acceptEdits' && !terminal.claudePermissionMode);
   });
   protected readonly isAttachedClaude = computed(() => {
     const terminal = this.terminal();
@@ -60,13 +62,39 @@ export class TerminalTabControlsComponent {
     const terminal = this.terminal();
     return terminal.agentType !== 'shell' && !terminal.accountLogin && !terminal.commonActionId && !this.isAttachedClaude();
   });
-  protected readonly currentApprovalLevel = computed(() => savedTerminalApprovalLevel(this.terminal()));
-  protected readonly currentApprovalOption = computed(() => {
-    const level = this.currentApprovalLevel();
-    return level ? agentApprovalOption(this.terminal().agentType, level, this.customClaudeEndpoint()) : {
-      labelKey: 'approval.native',
-      shortLabelKey: 'approval.native',
-      detailKey: 'approval.toolbarHint',
+  protected readonly approval = computed(() => {
+    const terminal = this.terminal();
+    const { level, saved, source, mode } = this.permissions.approvalState(terminal);
+    const savedLabel = saved ? this.i18n.t('approval.short.' + saved)
+      : this.claudeDetails()?.requested ?? this.i18n.t('approval.native');
+    const launch = this.i18n.t('approval.launch', { level: savedLabel });
+    const info = source === 'launch'
+      ? this.i18n.t('approval.unreported')
+      : this.i18n.t('approval.' + source, { mode: mode ?? '' });
+    const label = source === 'launch' ? launch
+      : source === 'pending' ? this.i18n.t('approval.pendingShort')
+      : level === 'full' || level === 'manual' ? this.i18n.t('approval.short.' + level)
+      : mode === 'auto' ? 'Auto' : mode;
+    const reapply = saved && !this.permissions.alreadyApplied(terminal, saved) ? saved : undefined;
+    // The Auto picker may launch acceptEdits on this endpoint. A native Auto mode
+    // reached by Shift+Tab is then not the option the user would actually launch.
+    const selected = level === 'auto' && mode &&
+      (mode === 'acceptEdits') !== this.customClaudeEndpoint() ? undefined : level;
+    const denyWithoutAsking = terminal.agentType === 'claude' &&
+      (source === 'launch' ? this.claudeDetails()?.requested : mode) === 'dontAsk';
+    const fullPrompt = terminal.status === 'WAITING_APPROVAL' &&
+      (saved === 'full' || mode === 'bypassPermissions' || mode === 'always-approve');
+    const promptHelp = fullPrompt
+      ? this.i18n.t(terminal.agentType === 'claude' && mode === 'bypassPermissions'
+        ? 'approval.claudeOutsideRead' : 'approval.nativePrompt')
+      : '';
+    const help = denyWithoutAsking ? this.i18n.t('launch.claudeDontAskHelp')
+      : saved && source === 'launch'
+        ? this.i18n.t(agentApprovalOption(terminal.agentType, saved, this.customClaudeEndpoint()).detailKey)
+        : '';
+    return {
+      level, mode, source, label, launch, info, reapply, selected, denyWithoutAsking, promptHelp,
+      title: [promptHelp, ...(source === 'launch' ? [launch, info] : [info, launch]), help].filter(Boolean).join(' · '),
     };
   });
   protected readonly approvalOptions = computed(() =>
@@ -85,7 +113,7 @@ export class TerminalTabControlsComponent {
     const account = this.accountProfiles().find(profile =>
       profile.agentType === 'claude' && profile.id === terminal.accountProfileId);
     // Describe the linked settings without exposing a path, URL, token or command line.
-    const profile = this.modelProfiles().find(profile => profile.id === terminal.profileId);
+    const profile = claudeApprovalProfile(this.modelProfiles(), terminal.profileId);
     const model = profile?.claudeBaseUrl?.trim() ? 'terminal.configEndpoint' : 'terminal.configProfile';
     return {
       ...details,
@@ -167,7 +195,8 @@ export class TerminalTabControlsComponent {
     this.approvalMenuOpen.set(false);
     this.menuOpen.set(false);
     trigger?.focus({ preventScroll: true });
-    if (this.approvalDisabled() || (level === this.currentApprovalLevel() && this.terminal().status !== 'FAILED')) return;
+    if (!this.canSwitchApproval() || this.approvalDisabled() ||
+        this.permissions.alreadyApplied(this.terminal(), level)) return;
     this.approvalChanged.emit({ terminalId: this.terminal().id, level });
   }
 

@@ -2,8 +2,11 @@ import { DestroyRef, inject, Injectable, NgZone } from '@angular/core';
 
 import { TerminalPromptCapture } from '../models/prompt-assets';
 import { type ApprovalLevel, TerminalSession } from '../models/workspace.models';
+import { REVERSE_TAB_SEQUENCE } from '../../terminal/terminal-key-sequences';
+import { AgentPermissionsService } from './agent-permissions.service';
 import { invoke, listen, UnlistenFn } from './backend-bridge';
 import { RemoteConnectionService } from './remote-connection.service';
+import { WorkbenchPreferencesService } from './workbench-preferences.service';
 import { hasBackend, runtimeClientId, runtimeMode, workbenchWindowId } from './tauri-runtime';
 
 interface TerminalOutputEvent {
@@ -191,6 +194,8 @@ interface TerminalConnection {
 
 @Injectable({ providedIn: 'root' })
 export class TerminalGatewayService {
+  private readonly preferences = inject(WorkbenchPreferencesService);
+  private readonly permissions = inject(AgentPermissionsService);
   private readonly remoteConnection = inject(RemoteConnectionService);
   private readonly zone = inject(NgZone);
   private readonly connections = new Map<string, TerminalConnection>();
@@ -534,7 +539,7 @@ export class TerminalGatewayService {
     workspaceId?: string,
   ): Promise<TerminalStartResult> {
     const request: TerminalStartRequest = {
-      environment: session.environment,
+      environment: this.preferences.launchEnvironment(session),
       terminalId: session.id,
       runtimeRevision: session.runtimeRevision ?? 0,
       shell: session.shell,
@@ -599,6 +604,8 @@ export class TerminalGatewayService {
 
   async write(session: TerminalSession, data: string, options?: { guardRuntimeRevision?: boolean }): Promise<void> {
     if (this.remoteConnection.readOnly()) return;
+    const modeKey = (data === REVERSE_TAB_SEQUENCE && (session.agentType === 'claude' || session.agentType === 'grok')) ||
+      (session.agentType === 'grok' && data === '\x0f'); // Ctrl+O in Grok Build
     if (hasBackend()) {
       const previous = this.bulkWrites.get(session.id);
       const runtimeRevision = session.runtimeRevision ?? 0;
@@ -607,7 +614,7 @@ export class TerminalGatewayService {
         const terminalId = session.id;
         // A paste is a single PTY write, even for multi-megabyte clipboard contents. Keys
         // pressed afterwards must not race it or reach a different launch after a restart.
-        const write = () => invoke<void>('write_terminal_bulk', { terminalId, runtimeRevision, data });
+        const write = () => this.sendTerminalInput(session, data, modeKey, runtimeRevision);
         const operation = pending ? pending.then(write) : write();
         this.bulkWrites.set(terminalId, { revision: runtimeRevision, promise: operation });
         try {
@@ -617,11 +624,27 @@ export class TerminalGatewayService {
         }
         return;
       }
-      await invoke('write_terminal', { terminalId: session.id, data });
+      await this.sendTerminalInput(session, data, modeKey);
       return;
     }
 
+    if (modeKey) this.permissions.beginModeSwitch(session);
     this.handleBrowserInput(session, data);
+  }
+
+  private sendTerminalInput(session: TerminalSession, data: string, modeKey: boolean, runtimeRevision?: number) {
+    // Desktop keyboard and touch shortcuts share this path. Mark the switch when a queued
+    // key actually leaves, before a fast redraw can arrive.
+    const rollback = modeKey ? this.permissions.beginModeSwitch(session) : undefined;
+    const terminalId = session.id;
+    const sent = runtimeRevision === undefined
+      ? invoke<void>('write_terminal', { terminalId, data })
+      : invoke<void>('write_terminal_bulk', { terminalId, runtimeRevision, data });
+    if (!rollback) return sent;
+    return sent.catch(error => {
+      rollback();
+      throw error;
+    });
   }
 
   async pasteImage(session: TerminalSession, runtimeRevision: number, imageBase64: string): Promise<string | null> {

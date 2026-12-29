@@ -56,7 +56,7 @@ export class PreviewEditor {
       }
       // More keystrokes may have arrived while the host was writing. Only advance
       // the saved snapshot. Never replace a newer draft with the bytes just saved.
-      this.file.set({ ...file, content, revision: result.revision });
+      this.file.set({ ...file, content, revision: result.revision, stamp: undefined });
       this.conflict.set(false);
       this.saved.set(!this.dirty());
       return !this.dirty();

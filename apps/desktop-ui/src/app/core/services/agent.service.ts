@@ -1,4 +1,4 @@
-import { customAnthropicEndpoint } from '../models/approval.models';
+import { claudeApprovalProfile, customAnthropicEndpoint } from '../models/approval.models';
 import { computed, effect, inject, Injectable, signal, untracked, type WritableSignal } from '@angular/core';
 import { open as openDialog, save } from '@tauri-apps/plugin-dialog';
 
@@ -369,10 +369,7 @@ export class AgentService {
   }
 
   async prepareLaunch(request: ClaudeLaunchRequest): Promise<AgentLaunchSpec> {
-    const profiles = this.modelProfiles();
-    const profile = request.profileId
-      ? profiles.find(item => item.id === request.profileId)
-      : profiles.find(item => item.isDefault && item.claudeEnabled) ?? profiles.find(item => item.claudeEnabled);
+    const profile = claudeApprovalProfile(this.modelProfiles(), request.profileId);
     const customEndpoint = customAnthropicEndpoint(profile?.claudeBaseUrl);
     if (!hasBackend()) {
       const autoFlag = customEndpoint

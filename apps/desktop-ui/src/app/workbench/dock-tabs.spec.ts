@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DockSource } from './dock-layout';
 import { DockTabsComponent } from './dock-tabs';
@@ -67,6 +68,23 @@ function mount() {
   const click = () => button.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
   return { dock, actions, moves, windows, hit, pointer, click, button, fixture };
 }
+
+it('only advertises the active tab close shortcut and updates it without reloading', () => {
+  const { fixture } = mount();
+  const root = fixture.nativeElement as HTMLElement;
+  const prefs = TestBed.inject(WorkbenchShortcutsService);
+  const buttons = root.querySelectorAll<HTMLButtonElement>('.tab-close');
+  expect(buttons).toHaveLength(2);
+  expect(buttons[0].hasAttribute('aria-keyshortcuts')).toBe(false);
+  expect(buttons[1].getAttribute('aria-keyshortcuts')).toBe('Control+Shift+X');
+  try {
+    prefs.assign('closeTab', 'Alt+X');
+    fixture.detectChanges();
+    expect(buttons[1].title).toContain('Alt+X');
+  } finally {
+    prefs.reset();
+  }
+});
 
 describe('workbench pointer and keyboard controls', () => {
   it('keeps stable tab IDs and handles F2 in the pane when there is no global strip', () => {

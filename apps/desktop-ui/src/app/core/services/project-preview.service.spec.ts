@@ -18,6 +18,64 @@ describe('ProjectPreviewService', () => {
     TestBed.configureTestingModule({ providers: [{ provide: AppStateService, useValue: state }] });
     service = TestBed.inject(ProjectPreviewService);
   });
+  it('revalidates project files in place and preserves the last successful snapshot on failure', async () => {
+    const original = { path: 'D:/项目/doc.md', kind: 'markdown', content: 'v1', stamp: 's1', revision: 'r1' };
+    invoke.mockResolvedValueOnce(original);
+    const tab = await service.openFile('w', original.path, undefined, 7, 3);
+    invoke.mockResolvedValueOnce(null);
+    await tab.refreshFile();
+    expect(invoke).toHaveBeenLastCalledWith('read_project_preview',
+      { workspaceId: 'w', path: original.path, knownStamp: 's1' }, undefined);
+    expect(tab.file()).toBe(original);
+    expect(tab.loading()).toBe(false);
+    invoke.mockRejectedValueOnce(new Error('file busy'));
+    await tab.refreshFile();
+    expect(tab.refreshError()).toBe('file busy');
+    expect(tab.error()).toBe('');
+    expect(tab.file()).toBe(original);
+    const updated = { ...original, content: 'disk v2', stamp: 's2', revision: 'r2' };
+    invoke.mockResolvedValueOnce(updated);
+    await tab.refreshFile();
+    expect(tab.file()).toBe(updated);
+    expect(tab.refreshError()).toBe('');
+    expect(tab.location()).toEqual({ line: 7, column: 3 });
+  });
+
+  it('coalesces concurrent checks, ignores late refreshes and never overwrites an editor', async () => {
+    const original = { path: 'D:/other/doc.md', outsideProject: true, kind: 'markdown', content: 'v1', revision: 'r1' };
+    invoke.mockResolvedValueOnce(original);
+    const tab = await service.openUserPath('w', original.path);
+    let resolve!: (value: unknown) => void;
+    const delayed = () => new Promise(done => { resolve = done; });
+    invoke.mockClear().mockImplementationOnce(delayed);
+    const first = tab.refreshFile();
+    await tab.refreshFile();
+    expect(invoke).toHaveBeenCalledExactlyOnceWith('read_local_preview',
+      { workspaceId: 'w', path: original.path }, undefined);
+    tab.editor.begin();
+    tab.editor.change('my draft');
+    resolve({ ...original, content: 'external', revision: 'r2' });
+    await first;
+    expect(tab.file()).toBe(original);
+    expect(tab.editor.draft()).toBe('my draft');
+    expect(tab.editor.pending()).toBeNull();
+    invoke.mockClear();
+    await tab.refreshFile();
+    expect(invoke.mock.calls.some(([name]) => name === 'read_local_preview')).toBe(false);
+    tab.editor.leave(() => undefined);
+    await tab.editor.resolve('discard');
+    invoke.mockImplementationOnce(delayed);
+    const stale = tab.refreshFile();
+    tab.openUrl('https://example.com');
+    resolve({ ...original, content: 'wrong' });
+    await stale;
+    expect(tab.file()).toBeNull();
+    expect(tab.url()).toMatch(/^https:\/\/example\.com/);
+    invoke.mockClear();
+    await tab.refreshFile();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   afterEach(() => {
     delete (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];
     document.querySelector('meta[name="termexo-remote"]')?.remove();

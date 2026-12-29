@@ -22,6 +22,11 @@ describe('ApprovalSettingsPanelComponent', () => {
     const autoCard = root.querySelector<HTMLButtonElement>('[data-testid="global-approval-auto"]')!;
     expect(fullCard.getAttribute('aria-checked')).toBe('true');
     expect(root.querySelectorAll('.approval-matrix tbody tr')).toHaveLength(8);
+    const flags = root.querySelectorAll('.endpoint-modes code');
+    expect(Array.from(flags, flag => flag.textContent?.trim())).toEqual([
+      '--permission-mode auto', '--permission-mode acceptEdits',
+    ]);
+    expect(root.querySelector('.endpoint-modes')?.textContent).toContain('GLM');
     const levels = root.querySelectorAll('.compact-level');
     expect(levels).toHaveLength(24);
     expect(new Set(Array.from(levels, label => label.textContent?.trim())).size).toBe(3);

@@ -2,6 +2,38 @@ import type { TranslationBundle } from '../core/i18n/i18n.service';
 
 export const PROJECT_TRANSLATIONS: TranslationBundle = {
   en: {
+    'project.guide': 'Guide',
+    'project.guideNotes':
+      'Write a rule and save it. Select decisions to preview, copy or send them.',
+    'project.guideSources':
+      'Search conversations or handoffs. Check the excerpt before saving a decision.',
+    'project.guideScenes':
+      'Save your panes and file positions to resume later. Restoring runs no commands.',
+    'project.guideDelivery': 'Track an issue, check evidence against feedback and prepare a reply.',
+    'project.guideWorkflows': 'Export a reviewed task or import a template to draft a new task.',
+    'project.manualPrivacy': 'Saved locally. Remove sensitive details first.',
+    'project.welcome':
+      'Save a project rule, the reason for a decision or a check you want repeated.',
+    'project.manualHint': 'Write one decision. Use an example to get started.',
+    'project.find': 'Find in conversations',
+    'project.findHint': 'Pick an excerpt from a session or handoff, then confirm the conclusion.',
+    'project.localHint': 'Saved on this device. Choose what to copy or send each time.',
+    'project.sourceTip':
+      'These are suggestions. Check the excerpt and edit the decision before saving.',
+    'project.showSaved': 'View saved decision',
+    'project.rule': 'Project rule',
+    'project.rationale': 'Reasoning',
+    'project.checklist': 'Verification',
+    'project.examples': 'Writing examples',
+    'project.exampleWhy': 'For example, keep drafts on this device so work can continue offline.',
+    'project.exampleCheck':
+      'For example, after changing login, test sign-in, sign-out and session recovery.',
+    'project.writeHint': 'Write one decision in your own words. Include any exceptions.',
+    'project.copyPreview': 'Copy preview',
+    'project.copyFailed': 'Copy failed. Select the text above and copy it manually.',
+    'project.copied': 'Copied. Paste into your next conversation.',
+    'project.previewOne': 'Preview this one',
+    'project.selectHint': 'Select decisions to preview them together.',
     'project.local': 'Local only',
     'project.notes': 'Decisions',
     'project.sources': 'Find sources',
@@ -102,6 +134,32 @@ export const PROJECT_TRANSLATIONS: TranslationBundle = {
     'project.invalidSearch': 'Conversation unavailable. Refresh and try again.',
   },
   'zh-CN': {
+    'project.guide': '使用指南',
+    'project.guideNotes': '新建一条项目约定，确认保存。下次勾选需要的记忆，预览后复制或发送。',
+    'project.guideSources': '用关键词找会话或交接记录，点「搜正文」深入查找。核对原文后再记下来。',
+    'project.guideScenes': '暂停工作前保存分屏和文件位置。下次恢复时保留当前标签，不重跑命令。',
+    'project.guideDelivery': '跟进一条 Issue，逐项对照反馈和验证记录，整理回复草稿。',
+    'project.guideWorkflows': '从已验收的任务导出做法，或导入模板生成新任务草稿。',
+    'project.manualPrivacy': '保存在本机，请先移除敏感信息。',
+    'project.welcome': '把反复交代的项目约定、做决定的原因或验收方法记在这里。',
+    'project.manualHint': '从一句话开始。可以参考示例，写清楚怎么做、什么时候例外。',
+    'project.find': '从会话查找',
+    'project.findHint': '从本项目的对话或交接记录中选一段原文，核对后提炼成结论。',
+    'project.localHint': '仅保存在本机。每次由你选择要复制或发给 Agent 的内容。',
+    'project.sourceTip': '以下是候选依据。点「记下来」后可以改写，确认保存才会成为项目记忆。',
+    'project.showSaved': '查看已存记忆',
+    'project.rule': '项目约定',
+    'project.rationale': '决策原因',
+    'project.checklist': '验收步骤',
+    'project.examples': '写法示例',
+    'project.exampleWhy': '例如，草稿保存在本机，断网时也能继续编辑。',
+    'project.exampleCheck': '例如，修改登录流程后，要验证登录、退出和会话恢复。',
+    'project.writeHint': '用自己的话写一条结论。有例外时也写清楚。',
+    'project.copyPreview': '复制预览内容',
+    'project.copyFailed': '复制失败，请选中上方文字手动复制。',
+    'project.copied': '已复制，可粘贴到新会话。',
+    'project.previewOne': '预览此条',
+    'project.selectHint': '勾选多条记忆，可以一起预览、复制或发送。',
     'project.local': '仅本机',
     'project.notes': '已确认',
     'project.sources': '查找依据',
@@ -195,6 +253,39 @@ export const PROJECT_TRANSLATIONS: TranslationBundle = {
     'project.invalidSearch': '无法读取会话，请刷新重试。',
   },
   es: {
+    'project.guide': 'Guía',
+    'project.guideNotes':
+      'Guarda una regla y selecciona las decisiones que quieras revisar, copiar o enviar.',
+    'project.guideSources':
+      'Busca en sesiones o traspasos y revisa el fragmento antes de guardarlo.',
+    'project.guideScenes':
+      'Guarda paneles y posiciones para continuar después. Restaurar no ejecuta comandos.',
+    'project.guideDelivery': 'Sigue un issue, comprueba las pruebas y redacta una respuesta.',
+    'project.guideWorkflows':
+      'Exporta una tarea aprobada o importa una plantilla para crear un borrador.',
+    'project.manualPrivacy': 'Se guarda en este equipo. Quita los datos confidenciales.',
+    'project.welcome': 'Guarda reglas, motivos de decisiones o comprobaciones que quieras repetir.',
+    'project.manualHint': 'Escribe una decisión con ayuda de los ejemplos.',
+    'project.find': 'Buscar en conversaciones',
+    'project.findHint': 'Elige un fragmento de una sesión o traspaso y confirma la conclusión.',
+    'project.localHint': 'Se guarda en este equipo. Elige qué copiar o enviar cada vez.',
+    'project.sourceTip':
+      'Son sugerencias. Revisa el fragmento y edita la decisión antes de guardarla.',
+    'project.showSaved': 'Ver decisión guardada',
+    'project.rule': 'Regla',
+    'project.rationale': 'Motivo',
+    'project.checklist': 'Verificación',
+    'project.examples': 'Ejemplos',
+    'project.exampleWhy':
+      'Por ejemplo, guarda los borradores en este equipo para trabajar sin conexión.',
+    'project.exampleCheck':
+      'Por ejemplo, tras cambiar el acceso, prueba el inicio, el cierre y la recuperación de sesión.',
+    'project.writeHint': 'Escribe una decisión con tus palabras e indica las excepciones.',
+    'project.copyPreview': 'Copiar vista previa',
+    'project.copyFailed': 'No se pudo copiar. Selecciona y copia el texto de arriba.',
+    'project.copied': 'Copiado. Pégalo en otra conversación.',
+    'project.previewOne': 'Ver esta decisión',
+    'project.selectHint': 'Selecciona varias decisiones para revisarlas juntas.',
     'project.local': 'Solo local',
     'project.notes': 'Decisiones',
     'project.sources': 'Buscar fuentes',
@@ -260,8 +351,10 @@ export const PROJECT_TRANSLATIONS: TranslationBundle = {
     'project.noSessions': 'No hay mensajes de sesión. Actualiza primero las sesiones.',
     'project.handoffOnly': 'Buscando solo en este relevo',
     'project.partial': 'Parte del contenido no está disponible o fue truncado',
-    'project.gone': 'La fuente cambió o no está disponible. El extracto guardado se conserva arriba.',
-    'project.sourceHint': 'Actualiza sesiones o crea un relevo de terminal para recoger decisiones.',
+    'project.gone':
+      'La fuente cambió o no está disponible. El extracto guardado se conserva arriba.',
+    'project.sourceHint':
+      'Actualiza sesiones o crea un relevo de terminal para recoger decisiones.',
     'project.more': 'Mostrar más',
     'project.snapshot': 'Guardar escena actual',
     'project.sceneName': 'Nombre de la escena',
@@ -295,6 +388,42 @@ export const PROJECT_TRANSLATIONS: TranslationBundle = {
     'project.invalidSearch': 'Conversación no disponible. Actualiza e inténtalo de nuevo.',
   },
   fr: {
+    'project.guide': 'Guide',
+    'project.guideNotes':
+      'Enregistrez une règle. Sélectionnez les décisions à relire, copier ou envoyer.',
+    'project.guideSources':
+      'Recherchez dans les échanges et transmissions, puis vérifiez l’extrait avant de l’enregistrer.',
+    'project.guideScenes':
+      'Retrouvez vos volets et positions de lecture sans exécuter de commandes.',
+    'project.guideDelivery': 'Suivez un ticket, vérifiez les résultats et préparez une réponse.',
+    'project.guideWorkflows':
+      'Exportez une tâche validée ou importez un modèle pour préparer une tâche.',
+    'project.manualPrivacy': 'Stockage local. Retirez les données sensibles.',
+    'project.welcome':
+      'Conservez vos règles, les motifs de vos décisions et les vérifications à reproduire.',
+    'project.manualHint': 'Écrivez une décision en vous aidant des exemples.',
+    'project.find': 'Parcourir les échanges',
+    'project.findHint':
+      'Choisissez un extrait de session ou de transmission et confirmez la conclusion.',
+    'project.localHint':
+      'Conservé sur cet appareil. Vous choisissez quoi copier ou envoyer à chaque fois.',
+    'project.sourceTip':
+      'Suggestions uniquement. Vérifiez l’extrait et modifiez la décision avant de l’enregistrer.',
+    'project.showSaved': 'Voir la décision',
+    'project.rule': 'Règle',
+    'project.rationale': 'Motif',
+    'project.checklist': 'Vérification',
+    'project.examples': 'Exemples',
+    'project.exampleWhy':
+      'Par exemple, conserver les brouillons sur cet appareil pour travailler hors ligne.',
+    'project.exampleCheck':
+      'Par exemple, après une modification, vérifier la connexion, la déconnexion et la reprise de session.',
+    'project.writeHint': 'Rédigez une décision et précisez les exceptions.',
+    'project.copyPreview': 'Copier l’aperçu',
+    'project.copyFailed': 'Échec de la copie. Sélectionnez et copiez le texte ci-dessus.',
+    'project.copied': 'Copié. Collez le texte dans une autre conversation.',
+    'project.previewOne': 'Aperçu de ce choix',
+    'project.selectHint': 'Cochez plusieurs décisions pour les examiner ensemble.',
     'project.local': 'Local uniquement',
     'project.notes': 'Décisions',
     'project.sources': 'Sources',
@@ -395,6 +524,40 @@ export const PROJECT_TRANSLATIONS: TranslationBundle = {
     'project.invalidSearch': 'Conversation indisponible. Actualisez et réessayez.',
   },
   de: {
+    'project.guide': 'Hilfe',
+    'project.guideNotes':
+      'Eine Regel speichern, Entscheidungen auswählen und vor dem Kopieren oder Senden prüfen.',
+    'project.guideSources':
+      'Sitzungen oder Übergaben durchsuchen und den Auszug vor dem Speichern prüfen.',
+    'project.guideScenes':
+      'Ansichten und Lesepositionen speichern. Beim Wiederherstellen werden keine Befehle ausgeführt.',
+    'project.guideDelivery': 'Ein Issue verfolgen, Nachweise prüfen und eine Antwort vorbereiten.',
+    'project.guideWorkflows':
+      'Eine geprüfte Aufgabe exportieren oder für einen Entwurf eine Vorlage importieren.',
+    'project.manualPrivacy': 'Lokale Speicherung. Sensible Angaben vorher entfernen.',
+    'project.welcome':
+      'Halten Sie Regeln, Gründe für Entscheidungen oder wiederkehrende Prüfungen fest.',
+    'project.manualHint': 'Formulieren Sie eine Entscheidung anhand der Beispiele.',
+    'project.find': 'In Gesprächen suchen',
+    'project.findHint':
+      'Einen Auszug aus einer Sitzung oder Übergabe wählen und die Entscheidung bestätigen.',
+    'project.localHint':
+      'Nur lokal gespeichert. Sie wählen jedes Mal, was kopiert oder gesendet wird.',
+    'project.sourceTip': 'Vorschläge prüfen und die Entscheidung vor dem Speichern bearbeiten.',
+    'project.showSaved': 'Gespeicherte Entscheidung',
+    'project.rule': 'Projektregel',
+    'project.rationale': 'Begründung',
+    'project.checklist': 'Prüfschritte',
+    'project.examples': 'Beispiele',
+    'project.exampleWhy': 'Zum Beispiel Entwürfe lokal speichern, um offline weiterzuarbeiten.',
+    'project.exampleCheck':
+      'Beispiel nach einer Änderung am Login – Anmeldung, Abmeldung und Wiederherstellung der Sitzung prüfen.',
+    'project.writeHint': 'Eine Entscheidung in eigenen Worten mit Ausnahmen formulieren.',
+    'project.copyPreview': 'Vorschau kopieren',
+    'project.copyFailed': 'Kopieren fehlgeschlagen. Text oben markieren und manuell kopieren.',
+    'project.copied': 'Kopiert. In den nächsten Chat einfügen.',
+    'project.previewOne': 'Einzelvorschau',
+    'project.selectHint': 'Mehrere Entscheidungen für die gemeinsame Vorschau markieren.',
     'project.local': 'Nur lokal',
     'project.notes': 'Entscheidungen',
     'project.sources': 'Quellen suchen',
@@ -495,6 +658,35 @@ export const PROJECT_TRANSLATIONS: TranslationBundle = {
     'project.invalidSearch': 'Sitzung nicht verfügbar. Aktualisieren und erneut versuchen.',
   },
   ja: {
+    'project.guide': '使い方',
+    'project.guideNotes':
+      'ルールを保存し、必要な項目を選んで、内容を確認してからコピーまたは送信します。',
+    'project.guideSources': '会話や引き継ぎを検索し、抜粋を確認してから記録します。',
+    'project.guideScenes': '分割表示やファイル位置を保存します。復元時にコマンドは実行されません。',
+    'project.guideDelivery': 'Issue の指摘と検証結果を照合し、返信の下書きを作ります。',
+    'project.guideWorkflows':
+      '承認済みタスクを書き出すか、テンプレートを読み込んで下書きを作ります。',
+    'project.manualPrivacy': 'この端末に保存します。機密情報は先に削除してください。',
+    'project.welcome': '繰り返し伝えるルール、決定した理由や確認方法をここに残します。',
+    'project.manualHint': '記入例を参考に、方針と例外を一つずつ書きます。',
+    'project.find': '会話から探す',
+    'project.findHint': 'このプロジェクトの会話や引き継ぎから抜粋し、内容を確認します。',
+    'project.localHint': 'この端末だけに保存されます。コピーや送信の対象は毎回選べます。',
+    'project.sourceTip': '以下は候補です。抜粋を確認し、決定事項を編集してから保存します。',
+    'project.showSaved': '保存済みの内容',
+    'project.rule': 'プロジェクトのルール',
+    'project.rationale': '理由',
+    'project.checklist': '確認手順',
+    'project.examples': '記入例',
+    'project.exampleWhy': '例：オフラインでも編集できるよう、下書きは端末に保存する。',
+    'project.exampleCheck':
+      '例：ログイン機能の変更後はログイン、ログアウト、セッション復元を確認する。',
+    'project.writeHint': '決定事項を一つ、例外があれば一緒に書いてください。',
+    'project.copyPreview': 'プレビューをコピー',
+    'project.copyFailed': 'コピーできません。上の文章を選択して手動でコピーしてください。',
+    'project.copied': 'コピーしました。次の会話に貼り付けられます。',
+    'project.previewOne': 'この項目を確認',
+    'project.selectHint': '複数選択するとまとめて確認できます。',
     'project.local': 'ローカルのみ',
     'project.notes': '確定済み',
     'project.sources': '根拠を探す',
@@ -589,6 +781,34 @@ export const PROJECT_TRANSLATIONS: TranslationBundle = {
     'project.invalidSearch': '会話を読み込めません。更新して再試行してください。',
   },
   ko: {
+    'project.guide': '사용법',
+    'project.guideNotes':
+      '규칙을 저장하고 필요한 항목을 선택한 다음 미리 보고 복사하거나 보내세요.',
+    'project.guideSources': '대화와 인계 기록을 검색한 뒤 발췌문을 확인하고 저장하세요.',
+    'project.guideScenes': '분할 화면과 파일 위치를 저장하세요. 복원해도 명령이 실행되지 않습니다.',
+    'project.guideDelivery': '이슈의 피드백과 검증 결과를 대조해 답변 초안을 작성하세요.',
+    'project.guideWorkflows': '승인된 작업을 내보내거나 템플릿을 가져와 새 작업 초안을 만드세요.',
+    'project.manualPrivacy': '기기에 저장됩니다. 민감한 정보는 먼저 지우세요.',
+    'project.welcome': '자주 전달하는 규칙, 결정을 내린 이유, 검증 방법을 기록하세요.',
+    'project.manualHint': '예시를 참고해 결정과 예외를 직접 적으세요.',
+    'project.find': '대화에서 찾기',
+    'project.findHint': '프로젝트의 대화나 인계 기록에서 발췌문을 선택하고 결론을 확인하세요.',
+    'project.localHint': '이 기기에만 저장됩니다. 복사하거나 보낼 내용은 매번 직접 선택합니다.',
+    'project.sourceTip': '아래는 후보입니다. 발췌문을 확인하고 결정을 편집한 후 저장하세요.',
+    'project.showSaved': '저장한 항목 보기',
+    'project.rule': '프로젝트 규칙',
+    'project.rationale': '결정 이유',
+    'project.checklist': '검증 절차',
+    'project.examples': '작성 예시',
+    'project.exampleWhy': '예를 들어 오프라인에서도 작업하도록 초안을 기기에 저장합니다.',
+    'project.exampleCheck':
+      '예를 들어 로그인 기능을 바꾼 뒤 로그인, 로그아웃, 세션 복구를 확인합니다.',
+    'project.writeHint': '결정 사항 하나를 직접 적으세요. 예외도 함께 작성하세요.',
+    'project.copyPreview': '미리보기 복사',
+    'project.copyFailed': '복사하지 못했습니다. 위의 내용을 선택하여 직접 복사하세요.',
+    'project.copied': '복사했습니다. 다음 대화에 붙여넣으세요.',
+    'project.previewOne': '이 항목 미리보기',
+    'project.selectHint': '여러 항목을 선택하면 함께 미리 볼 수 있습니다.',
     'project.local': '로컬 전용',
     'project.notes': '확정됨',
     'project.sources': '근거 찾기',
@@ -623,7 +843,8 @@ export const PROJECT_TRANSLATIONS: TranslationBundle = {
       '먼저 프로젝트 루트에서 대기 중인 에이전트를 여세요. 승인 대기 터미널은 제외됩니다.',
     'project.sendHint': '확인 시 이 터미널로 바로 전송됩니다. 대상과 내용을 먼저 확인하세요.',
     'project.send': '확인 후 전송',
-    'project.intro': '확정된 프로젝트 배경 정보입니다. 작업 승인이나 권한 변경을 의미하지 않습니다.',
+    'project.intro':
+      '확정된 프로젝트 배경 정보입니다. 작업 승인이나 권한 변경을 의미하지 않습니다.',
     'project.sent': '선택한 메모리를 전송했습니다',
     'project.targetChanged': '대상 터미널이 변경되었습니다. 다시 선택하세요.',
     'project.length': '선택한 내용에 민감한 정보가 없는지 확인하세요.',
@@ -679,7 +900,8 @@ export const PROJECT_TRANSLATIONS: TranslationBundle = {
     'project.documentChanged': '다른 창에서 변경되었습니다. 다시 불러와 확인하세요.',
     'project.scopeChanged': '프로젝트 또는 권한이 변경되었습니다. 패널을 다시 여세요.',
     'project.storageFailed': '로컬 데이터를 읽거나 저장할 수 없습니다.',
-    'project.invalidDocument': '형식이 잘못되었거나 용량을 초과했습니다. 기존 데이터를 유지했습니다.',
+    'project.invalidDocument':
+      '형식이 잘못되었거나 용량을 초과했습니다. 기존 데이터를 유지했습니다.',
     'project.invalidSearch': '대화를 읽을 수 없습니다. 새로고침 후 다시 시도하세요.',
   },
 };

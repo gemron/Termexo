@@ -1,10 +1,11 @@
+@use './maintenance';
+
 /* The title and save controls stay visible while only the profile fields scroll. */
 .settings-dialog {
   display: grid;
-  grid-template: 'header header' 64px 'nav warning' auto 'nav body' minmax(
-      0,
-      1fr
-    ) / 178px minmax(0, 1fr);
+  grid-template:
+    'header header' 64px 'nav warning' auto 'nav body' minmax(0, 1fr)
+    / 178px minmax(0, 1fr);
   width: min(1040px, 100%);
   max-width: 100%;
   height: min(760px, calc(100dvh - 36px));
@@ -124,6 +125,174 @@
 .settings-body > app-storage-panel,
 .settings-body > app-remote-access-panel {
   display: block;
+}
+
+.diagnostic-panel {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  font-size: var(--ui-text-13);
+}
+.diagnostic-list,
+.diagnostic-details {
+  margin: 0;
+  padding: 0;
+  border-radius: var(--radius-box);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-1) 48%, transparent);
+}
+.diagnostic-list {
+  list-style: none;
+  li {
+    --tone: var(--text-muted);
+    &[data-state='ready'] {
+      --tone: var(--color-success);
+    }
+    &[data-state='checking'] {
+      --tone: var(--accent);
+    }
+    &[data-state='missing'],
+    &[data-state='unhealthy'] {
+      --tone: var(--color-warning);
+    }
+    &[data-state='error'] {
+      --tone: var(--color-error);
+    }
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) 10em;
+    gap: 4px 10px;
+    align-items: center;
+    margin-inline: 14px;
+    padding-block: 10px;
+    overflow-wrap: anywhere;
+    + li {
+      border-top: 1px solid var(--border);
+    }
+  }
+  .agent-mark {
+    display: grid;
+    place-items: center;
+    height: 30px;
+    background: var(--surface-2);
+    color: var(--text);
+    border-radius: 8px;
+  }
+  strong {
+    font-weight: 600;
+  }
+  code {
+    grid-column: 3;
+    text-align: end;
+    color: var(--text-secondary);
+    font: var(--ui-text-11)/1.5 var(--mono);
+  }
+}
+.readiness {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  grid-area: 1 / 4;
+  justify-self: end;
+  font-size: var(--ui-text-11);
+  color: color-mix(in srgb, var(--tone) 80%, var(--text));
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
+  padding: 4px 9px;
+  border-radius: 20px;
+  &::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--tone);
+  }
+}
+.diagnostic-detail {
+  display: flex;
+  gap: 4px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  grid-column: 2 / -1;
+  font-size: var(--ui-text-11);
+  color: var(--text-secondary);
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    font: inherit;
+    cursor: pointer;
+    color: var(--accent);
+    background: transparent;
+    border: 0;
+    padding: 0;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+.diagnostic-details {
+  color: var(--text-secondary);
+  font-size: var(--ui-text-12);
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 13px 14px;
+    cursor: pointer;
+    app-icon:last-child {
+      margin-inline-start: auto;
+    }
+    &:hover {
+      color: var(--accent);
+    }
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+  &[open] summary app-icon:last-child {
+    transform: rotate(180deg);
+  }
+  dl {
+    margin: 0 14px 8px;
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: minmax(110px, 24%) minmax(0, 1fr);
+    border-top: 1px solid var(--border);
+    padding-block: 9px;
+    gap: 4px 8px;
+    overflow-wrap: anywhere;
+  }
+  dt {
+    color: var(--text-muted);
+  }
+  dd {
+    margin: 0;
+    user-select: text;
+    font: var(--ui-text-11)/1.5 var(--mono);
+  }
+}
+@container (max-width: 505px) {
+  .diagnostic-list {
+    li {
+      grid-template-columns: 30px minmax(0, 1fr) fit-content(39%);
+      margin-inline: 10px;
+      gap: 3px 7px;
+    }
+    code {
+      grid-column: 2 / -1;
+      text-align: start;
+    }
+    .readiness {
+      grid-column: 3;
+      padding-inline: 6px;
+    }
+  }
+  .diagnostic-details dl div {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .profile-nav {
@@ -273,10 +442,9 @@
 
 @media (max-width: 800px) {
   .settings-dialog {
-    grid-template: 'header' 60px 'picker' auto 'warning' auto 'body' minmax(
-        0,
-        1fr
-      ) / minmax(0, 1fr);
+    grid-template:
+      'header' 60px 'picker' auto 'warning' auto 'body' minmax(0, 1fr)
+      / minmax(0, 1fr);
     > header {
       padding: 0 12px;
     }

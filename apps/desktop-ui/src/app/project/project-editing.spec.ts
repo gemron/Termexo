@@ -111,6 +111,108 @@ describe('project memory selection and preview', () => {
     return panel();
   }
 
+  it('dismisses the guide first and keeps its shortcuts keyboard accessible', async () => {
+    const { tap, el, draw, fixture } = await panel();
+    const close = vi.fn();
+    fixture.componentInstance.dismissed.subscribe(close);
+    await tap('project-guide-toggle');
+    expect(el('project-guide')).toBeTruthy();
+    el('guide-scenes').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await draw();
+    expect(el('project-guide')).toBeNull();
+    expect(document.activeElement).toBe(el('project-guide-toggle'));
+    expect(close).not.toHaveBeenCalled();
+    await tap('project-guide-toggle');
+    await tap('guide-scenes');
+    expect(el('scene-new')).toBeTruthy();
+    expect(document.activeElement).toBe(el('project-scenes'));
+    await tap('project-guide-toggle');
+    await tap('guide-sources');
+    expect(document.activeElement).toBe(el('source-query'));
+  });
+
+  it('guides a first decision without putting sample text into the editor or sending anything', async () => {
+    const { el, tap, fill, storage, fixture, backdrop } = await panel();
+    const send = vi.fn();
+    fixture.componentRef.setInput('send', send);
+    expect(el('memory-start')).toBeTruthy();
+    expect(el('memory-review')).toBeNull();
+    await tap('memory-new');
+    await tap('memory-example-1');
+    expect(el('decision-text').value).toBe('');
+    expect(el('decision-save').disabled).toBe(true);
+    await fill('decision-text', 'Check the Windows installer');
+    await tap('memory-example-2');
+    expect(el('decision-text').value).toBe('Check the Windows installer');
+    await tap('decision-save');
+    expect((await storage.read(scope, 'memory', isDecision)).items[0].text).toBe('Check the Windows installer');
+    expect(el('memory-choice-0').checked).toBe(false);
+    await tap('memory-use');
+    expect(el('memory-prompt').textContent).toContain('1. Check the Windows installer');
+    expect(el('memory-send').disabled).toBe(true);
+    await backdrop();
+    expect(el('memory-choice-0').checked).toBe(true);
+    expect(document.activeElement).toBe(el('memory-review'));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('retries copy without a recipient and never copies evidence or an unselected note', async () => {
+    const writeText = vi.fn().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined);
+    const { fixture, tap, el, root, fill, draw } = await withNotes(['Keep private']);
+    const send = vi.fn();
+    fixture.componentRef.setInput('send', send);
+    fixture.componentRef.setInput('sessions', [{
+      id: 'local', agentType: 'codex', title: 'Source', summary: 'Private evidence',
+      projectPath: workspace.projectPath, lastUsedAt: 5,
+    }]);
+    await draw();
+    await tap('project-sources');
+    await tap('evidence-add');
+    await fill('decision-text', 'Confirmed decision');
+    await tap('decision-save');
+    await tap('project-sources');
+    await tap('evidence-view');
+    expect(document.activeElement).toBe(el('memory-detail'));
+    await tap('memory-use');
+    const expected = el('memory-prompt').textContent;
+    expect(expected).toContain('Confirmed decision');
+    expect(expected).not.toContain('Private evidence');
+    expect(expected).not.toContain('Keep private');
+    vi.stubGlobal('navigator', { language: navigator.language, userAgent: navigator.userAgent, clipboard: { writeText } });
+    await tap('memory-copy');
+    expect(root.querySelector('.copy-preview [role=alert]')).toBeTruthy();
+    expect(el('memory-prompt').textContent).toBe(expected);
+    await tap('memory-copy');
+    expect(root.querySelector('.copy-preview [role=status]')).toBeTruthy();
+    expect(writeText.mock.calls).toEqual([[expected], [expected]]);
+    expect(send).not.toHaveBeenCalled();
+    expect(el('memory-send').disabled).toBe(true);
+  });
+
+  it('finds evidence from the welcome screen and retries failed searches in place', async () => {
+    const { fixture, tap, el, fill, draw, storage } = await panel();
+    await tap('memory-find');
+    expect(document.activeElement).toBe(el('source-query'));
+    expect(el('source-manual')).toBeTruthy();
+    const search = vi.spyOn(storage, 'search')
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValue({ scanned: 1, hits: [], partial: false, unavailable: 0 });
+    fixture.componentRef.setInput('sessions', [{
+      id: 's', agentType: 'codex', title: 'Orders', projectPath: workspace.projectPath, lastUsedAt: 5,
+    }]);
+    await draw();
+    await fill('source-query', 'absent');
+    await tap('search-body');
+    expect(el('source-retry')).toBeTruthy();
+    await tap('source-retry');
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(el('source-retry')).toBeNull();
+    expect(el('source-query').value).toBe('absent');
+    await tap('source-reset');
+    expect(el('evidence-add')).toBeTruthy();
+    expect(document.activeElement).toBe(el('source-query'));
+  });
+
   it('starts each new decision at the top without losing the reading position on the same decision', async () => {
     const { root, draw, fill, tap } = await withNotes(['Orders', 'Payments']);
     const detail = () => root.querySelector<HTMLElement>('.detail')!;

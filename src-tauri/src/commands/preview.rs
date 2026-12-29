@@ -42,6 +42,8 @@ pub struct ProjectPreview {
     content: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     revision: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stamp: Option<String>,
     message: Option<String>,
     used_continuation: bool,
 }
@@ -155,11 +157,12 @@ pub fn read_local_preview(
     workspace_id: String,
     path: String,
     continued_path: Option<String>,
+    known_stamp: Option<String>,
     database: State<'_, WorkspaceDatabase>,
-) -> Result<ProjectPreview, String> {
+) -> Result<Option<ProjectPreview>, String> {
     let root = project_root(&database, &workspace_id)?;
     let (resolved, continued) = local_path(&root, &path, continued_path.as_deref())?;
-    read_resolved(&root, &resolved, continued)
+    read_snapshot(&root, &resolved, continued, known_stamp.as_deref())
 }
 
 #[cfg(feature = "desktop")]
@@ -360,12 +363,15 @@ pub fn read_project_preview(
     workspace_id: String,
     path: String,
     continued_path: Option<String>,
+    known_stamp: Option<String>,
     database: State<'_, WorkspaceDatabase>,
-) -> Result<ProjectPreview, String> {
+) -> Result<Option<ProjectPreview>, String> {
     let root = project_root(&database, &workspace_id)?;
-    read_preview(&root, &path, continued_path.as_deref())
+    let (resolved, continued) = project_path(&root, &path, continued_path.as_deref())?;
+    read_snapshot(&root, &resolved, continued, known_stamp.as_deref())
 }
 
+#[cfg(test)]
 fn read_preview(
     root: &Path,
     path: &str,
@@ -375,23 +381,46 @@ fn read_preview(
     read_resolved(root, &resolved, used_continuation)
 }
 
-fn read_resolved(
+#[cfg(test)]
+fn read_resolved(root: &Path, resolved: &Path, continued: bool) -> Result<ProjectPreview, String> {
+    read_snapshot(root, resolved, continued, None).map(Option::unwrap)
+}
+
+// A hint for automatic reads only. Saves still compare a digest of the actual disk bytes.
+fn file_stamp(file: &std::fs::File) -> Option<String> {
+    let meta = file.metadata().ok()?;
+    let modified = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    Some(format!(
+        "{}-{}-{}",
+        meta.len(),
+        modified.as_nanos(),
+        meta.permissions().readonly()
+    ))
+}
+
+fn read_snapshot(
     root: &Path,
     resolved: &Path,
     used_continuation: bool,
-) -> Result<ProjectPreview, String> {
+    known_stamp: Option<&str>,
+) -> Result<Option<ProjectPreview>, String> {
     let outside_project = !resolved.starts_with(root);
     if resolved.is_dir() {
-        return Ok(ProjectPreview {
+        return Ok(Some(ProjectPreview {
             path: display_path(resolved),
             outside_project,
             kind: "directory",
             mime: "",
             content: String::new(),
             revision: None,
+            stamp: None,
             message: None,
             used_continuation,
-        });
+        }));
     }
     if !resolved.is_file() {
         return Err("请选择一个文件。".into());
@@ -404,17 +433,26 @@ fn read_resolved(
         mime,
         content: String::new(),
         revision: None,
+        stamp: None,
         message: None,
         used_continuation,
     };
     if kind == "unsupported" {
         preview.message = Some("此格式暂不支持内置预览，请使用外部应用打开。".into());
-        return Ok(preview);
+        return Ok(Some(preview));
     }
     let mut file = std::fs::File::open(resolved).map_err(|_| "无法读取文件。")?;
+    let stamp = file_stamp(&file);
+    if stamp.is_some() && stamp.as_deref() == known_stamp {
+        return Ok(None);
+    }
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)
-        .map_err(|_| "读取文件失败。")?;
+    file.read_to_end(&mut bytes).map_err(|_| "读取文件失败。")?;
+    // A writer may have replaced the contents while we were reading. Never cache
+    // a partial snapshot under its final timestamp.
+    if stamp == file_stamp(&file) {
+        preview.stamp = stamp;
+    }
     if kind == "image" || kind == "pdf" {
         preview.content = STANDARD.encode(bytes);
     } else {
@@ -435,7 +473,7 @@ fn read_resolved(
             .replace("\r\n", "\n")
             .replace('\r', "\n");
     }
-    Ok(preview)
+    Ok(Some(preview))
 }
 
 fn preview_format(resolved: &Path) -> (&'static str, &'static str) {
@@ -466,6 +504,25 @@ fn preview_format(resolved: &Path) -> (&'static str, &'static str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn refresh_skips_unchanged_data_and_explicit_reads_always_return_the_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let path = root.join("preview.md");
+        std::fs::write(&path, "before").unwrap();
+        let initial = read_resolved(root, &path, false).unwrap();
+        let known = initial.stamp.as_deref();
+        assert!(known.is_some());
+        assert!(read_snapshot(root, &path, false, known).unwrap().is_none());
+        assert_eq!(read_resolved(root, &path, false).unwrap().content, "before");
+        std::fs::write(&path, "changed externally").unwrap();
+        let fresh = read_snapshot(root, &path, false, known).unwrap().unwrap();
+        assert_eq!(fresh.content, "changed externally");
+        assert_ne!(fresh.stamp, initial.stamp);
+        std::fs::remove_file(&path).unwrap();
+        assert!(read_snapshot(root, &path, false, known).is_err());
+    }
 
     #[cfg(feature = "desktop")]
     #[test]
@@ -534,7 +591,10 @@ mod tests {
         assert!(read_resolved(&root, &path, false).is_err());
         let large = vec![b'a'; 1024 * 1024 + 128];
         std::fs::write(&path, &large).unwrap();
-        assert_eq!(read_resolved(&root, &path, false).unwrap().content.len(), large.len());
+        assert_eq!(
+            read_resolved(&root, &path, false).unwrap().content.len(),
+            large.len()
+        );
     }
 
     #[test]

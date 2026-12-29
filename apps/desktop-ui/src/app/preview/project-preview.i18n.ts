@@ -2,6 +2,10 @@ import type { TranslationBundle } from '../core/i18n/i18n.service';
 
 export const PROJECT_PREVIEW_TRANSLATIONS: TranslationBundle = {
   en: {
+    'preview.documentMode': 'Markdown view',
+    'preview.rendered': 'Preview',
+    'preview.split': 'Edit and preview',
+    'preview.stale': 'Could not refresh. Showing the last loaded version.',
     'preview.nav': 'Content preview',
     'preview.hideDir': 'Hide folder',
     'preview.browseDir': 'Browse folder',
@@ -99,6 +103,10 @@ export const PROJECT_PREVIEW_TRANSLATIONS: TranslationBundle = {
     'preview.missingAnchor': 'Document section not found.',
   },
   'zh-CN': {
+    'preview.documentMode': 'Markdown 视图',
+    'preview.rendered': '预览',
+    'preview.split': '编辑和预览',
+    'preview.stale': '自动刷新失败，仍显示上次读取的内容。',
     'preview.nav': '内容预览',
     'preview.hideDir': '收起目录',
     'preview.browseDir': '浏览目录',
@@ -196,6 +204,10 @@ export const PROJECT_PREVIEW_TRANSLATIONS: TranslationBundle = {
     'preview.missingAnchor': '未找到此文档章节。',
   },
   es: {
+    'preview.documentMode': 'Vista Markdown',
+    'preview.rendered': 'Vista previa',
+    'preview.split': 'Editar y previsualizar',
+    'preview.stale': 'Error al actualizar. Se muestra la última versión cargada.',
     'preview.nav': 'Vista previa de contenido',
     'preview.hideDir': 'Ocultar carpeta',
     'preview.browseDir': 'Explorar carpeta',
@@ -293,6 +305,10 @@ export const PROJECT_PREVIEW_TRANSLATIONS: TranslationBundle = {
     'preview.missingAnchor': 'No se encontró la sección del documento.',
   },
   fr: {
+    'preview.documentMode': 'Vue Markdown',
+    'preview.rendered': 'Aperçu',
+    'preview.split': 'Éditer et prévisualiser',
+    'preview.stale': 'Échec de l’actualisation. Dernière version chargée affichée.',
     'preview.nav': 'Aperçu du contenu',
     'preview.hideDir': 'Masquer le dossier',
     'preview.browseDir': 'Parcourir le dossier',
@@ -390,6 +406,10 @@ export const PROJECT_PREVIEW_TRANSLATIONS: TranslationBundle = {
     'preview.missingAnchor': 'Section introuvable dans le document.',
   },
   de: {
+    'preview.documentMode': 'Markdown-Ansicht',
+    'preview.rendered': 'Vorschau',
+    'preview.split': 'Bearbeiten und Vorschau',
+    'preview.stale': 'Aktualisierung fehlgeschlagen. Zuletzt geladene Version wird angezeigt.',
     'preview.nav': 'Inhaltsvorschau',
     'preview.hideDir': 'Ordner ausblenden',
     'preview.browseDir': 'Ordner durchsuchen',
@@ -487,6 +507,10 @@ export const PROJECT_PREVIEW_TRANSLATIONS: TranslationBundle = {
     'preview.missingAnchor': 'Abschnitt im Dokument nicht gefunden.',
   },
   ja: {
+    'preview.documentMode': 'Markdown 表示',
+    'preview.rendered': 'プレビュー',
+    'preview.split': '編集とプレビュー',
+    'preview.stale': '更新できなかったため前回の内容を表示しています。',
     'preview.nav': 'コンテンツプレビュー',
     'preview.hideDir': 'フォルダを閉じる',
     'preview.browseDir': 'フォルダを参照',
@@ -584,6 +608,10 @@ export const PROJECT_PREVIEW_TRANSLATIONS: TranslationBundle = {
     'preview.missingAnchor': '該当する見出しが見つかりません。',
   },
   ko: {
+    'preview.documentMode': 'Markdown 보기',
+    'preview.rendered': '미리보기',
+    'preview.split': '편집 및 미리보기',
+    'preview.stale': '새로 고침에 실패하여 마지막으로 불러온 내용을 표시합니다.',
     'preview.nav': '콘텐츠 미리보기',
     'preview.hideDir': '폴더 숨기기',
     'preview.browseDir': '폴더 탐색',

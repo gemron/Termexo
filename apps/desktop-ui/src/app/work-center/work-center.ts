@@ -40,7 +40,7 @@ const COLLAPSED_GROUPS_KEY = 'termexo.workCenter.collapsedGroups';
 function readCollapsedGroups(): Set<WorkGroup> {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_GROUPS_KEY) ?? 'null');
-    if (Array.isArray(saved) && saved.every(group => WORK_GROUPS.includes(group))) {
+    if (Array.isArray(saved) && saved.every((group) => WORK_GROUPS.includes(group))) {
       return new Set<WorkGroup>(saved);
     }
   } catch {
@@ -133,6 +133,12 @@ export class WorkCenterComponent implements OnDestroy {
   ];
   protected readonly agent = signal('');
   protected readonly status = signal('');
+  protected readonly guide = signal(false);
+  protected readonly views = [
+    { id: '', label: 'workCenter.allView' },
+    { id: 'todo', label: 'workCenter.todoView' },
+    { id: 'active', label: 'workCenter.running' },
+  ] as const;
   protected readonly searching = signal(false);
   protected readonly query = signal('');
   private readonly terms = computed(() =>
@@ -141,15 +147,30 @@ export class WorkCenterComponent implements OnDestroy {
   protected readonly filtered = computed(
     () => !!(this.workspace() || this.agent() || this.status() || this.terms().length),
   );
-  protected readonly matches = computed(() => {
+  private readonly scopedItems = computed(() => {
     const terms = this.terms();
-    const items = this.overview().items.filter(
+    return this.overview().items.filter(
       (item) =>
         (!this.workspace() || this.workspace() === item.workspaceId) &&
         (!this.agent() || this.agent() === item.agentType) &&
-        (!this.status() || this.status() === item.status) &&
         (!terms.length || this.matchesName(item, terms)),
     );
+  });
+  // Quick views and individual statuses share one filter. Counts respect the other filters.
+  protected readonly viewItems = computed(() => {
+    const items = this.scopedItems();
+    return {
+      '': items,
+      todo: items.filter((i) => i.group === 'attention' || i.group === 'review'),
+      active: items.filter((i) => i.group === 'running'),
+    };
+  });
+  protected readonly matches = computed(() => {
+    const status = this.status();
+    const items =
+      status === '' || status === 'todo' || status === 'active'
+        ? this.viewItems()[status]
+        : this.scopedItems().filter((item) => item.status === status);
     return new Map(
       this.groups.map((group) => [group, items.filter((item) => item.group === group)]),
     );
@@ -187,6 +208,29 @@ export class WorkCenterComponent implements OnDestroy {
   protected label(status: WorkStatus): string {
     if (status === 'TIMEOUT') return 'workCenter.timeout';
     return status === 'REVIEW' ? 'workCenter.review' : TERMINAL_STATUS_META[status].labelKey;
+  }
+
+  protected nextStep(item: WorkItem): string {
+    switch (item.status) {
+      case 'WAITING_INPUT':
+        return 'workCenter.question';
+      case 'WAITING_APPROVAL':
+        return 'workCenter.approval';
+      case 'REVIEW':
+        return 'workCenter.verify';
+      default:
+        return 'workCenter.inspect';
+    }
+  }
+
+  protected show(status: string): void {
+    this.status.set(status);
+    this.list()?.nativeElement.scrollTo?.(0, 0);
+  }
+
+  protected toggleGuide(): void {
+    this.guide.update((open) => !open);
+    this.list()?.nativeElement.scrollTo?.(0, 0);
   }
 
   protected duration(since: number): string {
@@ -278,6 +322,12 @@ export class WorkCenterComponent implements OnDestroy {
       event.preventDefault();
       event.stopPropagation();
       this.toggleSearch(false);
+      return;
+    }
+    if (event.key === 'Escape' && this.guide()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.toggleGuide();
       return;
     }
     if (editing && !['ArrowDown', 'ArrowUp'].includes(event.key)) return;

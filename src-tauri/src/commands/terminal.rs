@@ -258,6 +258,7 @@ pub fn create_terminal(
         let revision_key = match request.agent_type.as_deref() {
             Some("claude") => Some("TERMEXO_CLAUDE_RUNTIME_REVISION"),
             Some("codex") => Some("TERMEXO_CODEX_RUNTIME_REVISION"),
+            Some("grok") => Some("TERMEXO_GROK_RUNTIME_REVISION"),
             _ => None,
         };
         if let Some(key) = revision_key {

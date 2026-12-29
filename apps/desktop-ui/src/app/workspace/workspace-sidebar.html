@@ -9,7 +9,8 @@
         data-testid="workspace-sidebar-toggle"
         aria-controls="workspace-sidebar"
         aria-expanded="true"
-        [title]="'workspace.collapseSidebar' | t"
+        [title]="('workspace.collapseSidebar' | t) + shortcuts.hint('toggleLeft')"
+        [attr.aria-keyshortcuts]="shortcuts.aria('toggleLeft')"
         [attr.aria-label]="'workspace.collapseSidebar' | t"
         (click)="collapseRequested.emit()"
       >

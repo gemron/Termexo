@@ -74,7 +74,7 @@
         <button type="button" class="icon-button editor-finish" [disabled]="edit.saving()"
           [attr.aria-label]="'preview.finishEdit' | t" [title]="'preview.finishEdit' | t"
           (click)="finishEdit()"><app-icon name="check" [size]="15" /></button>
-      } @else {
+      } @else if (preview.file()?.kind !== 'markdown') {
         <button type="button" class="mode-button editor-begin" data-testid="preview-edit"
           (click)="beginEdit()" [attr.aria-label]="'preview.edit' | t" [title]="'preview.edit' | t">
           <app-icon name="edit" [size]="14" /><span>{{ 'preview.edit' | t }}</span>
@@ -146,6 +146,12 @@
       <button type="button" (click)="refresh()">{{ 'preview.retry' | t }}</button
       ><button type="button" (click)="external()">{{ 'preview.openExternal' | t }}</button>
     }
+  </div>
+}
+@if (session()?.refreshError(); as reason) {
+  <div class="notice error" role="status" [title]="reason">
+    <app-icon name="triangle-alert" [size]="15" /><span>{{ 'preview.stale' | t }}</span>
+    <button type="button" [disabled]="edit?.editing()" (click)="session()?.refreshFile()">{{ 'preview.retry' | t }}</button>
   </div>
 }
 @if (message()) {
@@ -363,14 +369,29 @@
       }
       @if (file.kind === 'text' || file.kind === 'markdown') {
         <div class="content-tools">
-          @if (file.kind === 'markdown') {
-            <button
-              type="button"
-              class="mode-button"
-              [class.active]="!sourceMode()"
-              (click)="sourceMode.set(!sourceMode())"
-            >
-              {{ (sourceMode() ? 'preview.readDoc' : 'preview.viewSource') | t }}
+          @if (file.kind === 'markdown' && edit?.available()) {
+            <div class="document-modes" role="group" [attr.aria-label]="'preview.documentMode' | t">
+              <button type="button" class="mode-button" data-testid="preview-read"
+                [attr.aria-pressed]="!sourceMode()" (click)="showDocument()">
+                <app-icon name="file-text" [size]="13" />{{ 'preview.rendered' | t }}
+              </button>
+              <button type="button" class="mode-button" data-testid="preview-edit"
+                [attr.aria-pressed]="documentMode() === 'source' && edit?.editing()" (click)="beginEdit()">
+                <app-icon name="edit" [size]="13" />{{ 'preview.edit' | t }}
+              </button>
+              <button type="button" class="mode-button" data-testid="preview-split"
+                [attr.aria-pressed]="documentMode() === 'split'" (click)="beginEdit(true)">
+                <app-icon name="columns" [size]="13" />{{ 'preview.split' | t }}
+              </button>
+            </div>
+          }
+          @if (file.kind === 'markdown' && !edit?.editing()) {
+            <button type="button" [class]="edit?.available() ? 'icon-button' : 'mode-button'"
+              [attr.aria-label]="(sourceMode() ? 'preview.readDoc' : 'preview.viewSource') | t"
+              [title]="(sourceMode() ? 'preview.readDoc' : 'preview.viewSource') | t"
+              [attr.aria-pressed]="sourceMode()" (click)="sourceMode() ? showDocument() : showSource()">
+              @if (edit?.available()) { <app-icon name="file-code" [size]="14" /> }
+              @else { {{ (sourceMode() ? 'preview.readDoc' : 'preview.viewSource') | t }} }
             </button>
           }
           <div class="copy-tools">
@@ -417,7 +438,7 @@
               class="text-button"
               [title]="'preview.goToLineTitle' | t"
               [attr.aria-expanded]="lineOpen()"
-              (click)="sourceMode.set(true); lineOpen.set(!lineOpen())"
+              (click)="showSource(); lineOpen.set(!lineOpen())"
             >
               {{ 'preview.goToLine' | t }}
             </button>
@@ -496,17 +517,12 @@
             </button>
           </form>
         }
-        @if (file.kind === 'markdown' && !sourceMode()) {
-          <article
-            #markdownDocument
-            class="markdown document"
-            [innerHTML]="markdown()"
-            (click)="markdownLink($event)"
-            (contextmenu)="copyMarkdownSelection($event, markdownDocument)"
-          ></article>
-        } @else {
+        @let markdownFile = file.kind === 'markdown';
+        <div class="document-panes" [class.split]="markdownFile && documentMode() === 'split'">
+        @if (!markdownFile || sourceMode() || edit?.editing()) {
           <div
             class="code-body"
+            [hidden]="markdownFile && !sourceMode()"
             #codeBody
             [style.--code-line-height]="codeLineHeight + 'px'"
             [style.--code-padding-top]="codePaddingTop + 'px'"
@@ -543,8 +559,19 @@
             </div>
           </div>
         }
+        @if (markdownFile && documentMode() !== 'source') {
+          <article
+            #markdownDocument
+            class="markdown document"
+            [attr.aria-label]="'preview.rendered' | t"
+            [innerHTML]="markdown()"
+            (click)="markdownLink($event)"
+            (contextmenu)="copyMarkdownSelection($event, markdownDocument)"
+          ></article>
+        }
+        </div>
         <div class="content-status">
-          @if (selectionCopied() && !sourceMode()) {
+          @if (selectionCopied() && documentMode() !== 'source') {
             <span class="edit-status" role="status">{{ 'preview.copied' | t }}</span>
           } @else {
             <span [title]="reference()">{{

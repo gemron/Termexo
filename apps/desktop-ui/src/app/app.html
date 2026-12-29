@@ -334,7 +334,8 @@
           data-testid="workspace-sidebar-toggle"
           aria-controls="workspace-sidebar"
           aria-expanded="false"
-          [title]="expandLabel"
+          [title]="expandLabel + shortcuts.hint('toggleLeft')"
+          [attr.aria-keyshortcuts]="shortcuts.aria('toggleLeft')"
           [attr.aria-label]="expandLabel"
           (click)="toggleWorkspaceSidebar()"
         >
@@ -369,11 +370,11 @@
               data-testid="tab-overflow-toggle"
               [attr.data-pulse]="summary.pulseTone"
               aria-haspopup="dialog"
-              aria-keyshortcuts="Control+Shift+Space"
+              [attr.aria-keyshortcuts]="shortcuts.aria('openTabSwitcher')"
               [attr.aria-expanded]="tabMenuOpen()"
               [attr.aria-controls]="tabMenuOpen() ? 'workbench-overflow-tabs' : null"
               [attr.aria-label]="'terminal.openTabSwitcher' | t"
-              [title]="('terminal.openTabSwitcher' | t) + ' · Ctrl+Shift+Space'"
+              [title]="('terminal.openTabSwitcher' | t) + shortcuts.hint('openTabSwitcher')"
               (click)="toggleTabRecents()"
               (pointerenter)="hoverTabRecents($event)"
               (pointerleave)="leaveTabRecents($event)"
@@ -398,30 +399,22 @@
           </div>
         }
         @if (!terminalFocusMode()) {
-        @if (currentWorkspace) {
-          @let sharedDock = rightDockAvailable();
-          @let expanded = sharedDock ? filesDockedRight() : projectFilesVisible();
-          @let dockLabel = sharedDock
-            ? ((expanded ? 'files.collapseRight' : 'files.expandRight') | t) + ' · ' +
-              ((rightTab() === 'status' ? 'inspector.title' : 'files.title') | t)
-            : ('files.title' | t);
+        @if (currentWorkspace && !rightDockAvailable()) {
           <button
             #filesButton
             type="button"
             class="add-tab files-button"
             data-testid="project-files-toggle"
-            [class.active]="expanded"
-            [attr.aria-label]="dockLabel"
-            [title]="dockLabel"
-            [attr.aria-expanded]="expanded"
+            [class.active]="projectFilesVisible()"
+            [attr.aria-label]="'files.title' | t"
+            [title]="'files.title' | t"
+            [attr.aria-expanded]="projectFilesVisible()"
             [attr.aria-haspopup]="filesDockAvailable() ? null : 'dialog'"
-            [attr.aria-controls]="sharedDock ? 'right-dock' : expanded ? 'project-files' : null"
+            [attr.aria-controls]="projectFilesVisible() ? 'project-files' : null"
             (click)="toggleProjectFiles()"
             (keydown.arrowdown)="$event.preventDefault(); showFilesPanel(true)"
           >
-            <app-icon [name]="sharedDock
-              ? (expanded ? 'panel-close' : 'panel-right-open')
-              : (expanded ? 'tree-folder-open' : 'folder')" [size]="15" />
+            <app-icon [name]="projectFilesVisible() ? 'tree-folder-open' : 'folder'" [size]="15" />
           </button>
         }
         <div #newTabAnchor class="menu-anchor">
@@ -533,8 +526,8 @@
                   type="button"
                   role="menuitemcheckbox"
                   data-testid="session-center-open"
-                  aria-keyshortcuts="Control+Shift+H"
-                  [title]="('terminal.sessionCenter' | t) + ' · Ctrl+Shift+H'"
+                  [attr.aria-keyshortcuts]="shortcuts.aria('openSessionCenter')"
+                  [title]="('terminal.sessionCenter' | t) + shortcuts.hint('openSessionCenter')"
                   [attr.aria-checked]="isWorkspaceToolOpen('sessions')"
                   [attr.aria-current]="workspaceView() === 'sessions' ? 'page' : null"
                   (click)="newTerminalButton.focus(); toggleWorkspaceTool('sessions')"
@@ -587,24 +580,9 @@
         (gridDimensionChange)="adjustGridDimension($event.axis, $event.delta)"
         (gridSwapRequested)="swapGridDimensions()"
       />
-      @if (!inspectorVisible() && !rightDockAvailable() && hasVisibleTerminal() && !terminalFocusMode()) {
-        <button
-          type="button"
-          class="rail-reveal inspector-reveal"
-          data-testid="inspector-reveal"
-          aria-controls="agent-inspector"
-          aria-expanded="false"
-          [title]="'inspector.expand' | t"
-          [attr.aria-label]="'inspector.expand' | t"
-          (click)="toggleInspector()"
-        >
-          <app-icon name="panel-right-open" [size]="15" />
-          <span>{{ 'inspector.title' | t }}</span>
-        </button>
-      }
       }
     @let showNoticeButton = !terminalFocusMode() && (workCenterEnabled || globalTerminalNotices().length > 0);
-    @if (showNoticeButton || remoteMode || (windowControls.available && !windowControlsInInspector)) {
+    @if (showNoticeButton || rightSidebarAvailable() || remoteMode || (windowControls.available && !windowControlsInInspector)) {
     <div class="window-tools">
       @if (showNoticeButton) {
         @let count = workCenterEnabled ? workCenter.count() : globalTerminalNotices().length;
@@ -620,9 +598,9 @@
             [attr.aria-expanded]="globalNoticeOpen()"
             [attr.aria-controls]="globalNoticeOpen() ? 'global-notice-panel' : null"
             aria-haspopup="dialog"
-            [attr.aria-keyshortcuts]="workCenterEnabled ? 'Control+Shift+K' : null"
+            [attr.aria-keyshortcuts]="workCenterEnabled ? shortcuts.aria('openWorkCenter') : null"
             [attr.aria-label]="triggerName + ' (' + count + ')'"
-            [title]="workCenterEnabled ? triggerName + ' · ' + ('workCenter.pending' | t: { count }) + ' · Ctrl+Shift+K' : ('notice.globalDescription' | t)"
+            [title]="workCenterEnabled ? triggerName + ' · ' + ('workCenter.pending' | t: { count }) + shortcuts.hint('openWorkCenter') : ('notice.globalDescription' | t)"
             (click)="globalNoticeOpen.set(!globalNoticeOpen())"
           >
             <app-icon [name]="workCenterEnabled ? 'activity' : 'bell'" [size]="15" />
@@ -736,6 +714,22 @@
           }
         </div>
       }
+      @if (rightSidebarAvailable()) {
+        @let sharedDock = rightDockAvailable();
+        @let expanded = sharedDock ? filesDockedRight() : inspectorVisible();
+        @let dockLabel = ((expanded ? 'files.collapseRight' : 'files.expandRight') | t) + ' · ' +
+          ((sharedDock && rightTab() === 'files' ? 'files.title' : 'inspector.title') | t);
+        <button #rightSidebarButton type="button" class="tool-button right-sidebar-toggle"
+          [attr.data-testid]="sharedDock ? 'project-files-toggle' : 'inspector-reveal'"
+          [class.active]="expanded" [attr.aria-expanded]="expanded"
+          [attr.aria-controls]="sharedDock ? 'right-dock' : 'agent-inspector'"
+          [attr.aria-label]="dockLabel" [title]="dockLabel + shortcuts.hint('toggleRight')"
+          [attr.aria-keyshortcuts]="shortcuts.aria('toggleRight')"
+          (click)="toggleRightSidebar()"
+          (keydown.arrowdown)="sharedDock && $event.preventDefault(); sharedDock && showFilesPanel(true)">
+          <app-icon [name]="expanded ? 'panel-close' : 'panel-right-open'" [size]="15" />
+        </button>
+      }
       @defer (when standaloneServer && workspacesLoaded()) {
         <app-server-queue (manageActionsRequested)="openQueueCommonActions($event)" />
       }
@@ -842,7 +836,7 @@
   </header>
 
   <section #workspaceMain class="workspace-main" [class.files-docked]="filesDocked()" [class.files-right]="filesDockedRight()">
-    @let anchor = filesButton()?.nativeElement;
+    @let anchor = (rightDockAvailable() ? rightSidebarButton() : filesButton())?.nativeElement;
     @if (currentWorkspace && anchor) {
       <div class="project-dock" [class.tabbed]="filesDockedRight()" [attr.id]="rightDockAvailable() ? 'right-dock' : null">
         @if (filesDockedRight()) {
@@ -1106,6 +1100,8 @@
                 [attr.aria-labelledby]="'content-preview-tab-' + tab.id"
               >
                 <app-project-preview-panel [session]="tab" (revealRequested)="revealProjectFile(tab)"
+                  [inWorkspace]="tab.workspaceId() === activeWorkspace.id"
+                  [focused]="dock.layout().focus === workbenchTabId('preview', tab.id) && dock.insets().has(workbenchTabId('preview', tab.id))"
                   [projectTreeAvailable]="!paneWindow && !terminalFocusMode()"
                   [target]="tab.workspaceId() === activeWorkspace.id ? fileTarget() : null"
                   (insertRequested)="insertFileReference($event)" />

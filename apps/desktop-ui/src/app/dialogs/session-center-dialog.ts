@@ -27,6 +27,7 @@ import {
 import { AGENT_ICONS } from '../core/models/workspace.models';
 import type { HandoffProgress } from '../core/models/handoff-progress';
 import { I18nService } from '../core/i18n/i18n.service';
+import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { RemoteConnectionService } from '../core/services/remote-connection.service';
 import { IconComponent } from '../shared/icon/icon';
@@ -141,9 +142,9 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
             <button
               type="button"
               class="session-prompts"
-              [title]="('prompt.open' | t) + ' · Ctrl+Shift+P'"
+              [title]="('prompt.open' | t) + shortcuts.hint('openPromptLibrary')"
               [attr.aria-label]="'prompt.open' | t"
-              aria-keyshortcuts="Control+Shift+P"
+              [attr.aria-keyshortcuts]="shortcuts.aria('openPromptLibrary')"
               (click)="promptLibraryRequested.emit()"
             >
               <app-icon name="message" [size]="14" />
@@ -748,6 +749,7 @@ function presentationOf(agentType: NativeAgentType): AgentPresentation {
   `,
 })
 export class SessionCenterDialogComponent {
+  protected readonly shortcuts = inject(WorkbenchShortcutsService);
   private readonly i18n = inject(I18nService);
   protected readonly readOnly = inject(RemoteConnectionService).readOnly;
   readonly installation = input<AgentInstallation | null>(null);

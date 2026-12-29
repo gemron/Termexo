@@ -3,7 +3,9 @@ import type { Terminal } from '@xterm/xterm';
 // The IME may consume the physical keydown. Only keep a canceled-looking
 // composition long enough to pair it with the release of that same key.
 const RELEASE_WINDOW_MS = 180;
-const LATIN_COMMIT = /^[a-zA-Z][a-zA-Z0-9]*$/;
+// Sogou also commits identifiers, filenames and addresses as a single token.
+// Never reconstruct whitespace, a terminal control sequence, or just punctuation.
+const LATIN_COMMIT = /^(?=[\x21-\x7e]*[A-Za-z])[\x21-\x7e]+$/;
 type CommitSource = 'input' | 'shift' | 'composition';
 
 function isShift(event: KeyboardEvent): boolean {
@@ -21,7 +23,7 @@ function isShift(event: KeyboardEvent): boolean {
 
 /**
  * A Shift commit can clear the WebView2 textarea before xterm's deferred read.
- * Let xterm finish first and recover only a lost, plain Latin composition.
+ * Let xterm finish first and recover only a lost ASCII token containing letters.
  */
 export function installWindowsIme(
   textarea: HTMLTextAreaElement,

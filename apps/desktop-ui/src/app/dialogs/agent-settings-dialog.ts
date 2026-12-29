@@ -15,7 +15,8 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import { I18nService } from '../core/i18n/i18n.service';
-import { AgentService } from '../core/services/agent.service';
+import { registerOnboardingTranslations } from '../core/i18n/onboarding.i18n';
+import { AgentService, agentReadiness } from '../core/services/agent.service';
 import { ModelCatalogService } from '../core/services/model-catalog.service';
 import type { ModelUpgrade } from '../core/models/model-catalog';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
@@ -51,6 +52,9 @@ import { createId } from '../core/models/identifiers';
 import { AppUpdatePanelComponent } from './app-update-panel';
 import { AppearancePanelComponent } from './appearance-panel';
 import { ApprovalSettingsPanelComponent } from './approval-settings-panel';
+import { ShortcutsPanelComponent } from './shortcuts-panel';
+import { WorkbenchPreferencesPanelComponent } from './workbench-preferences-panel';
+import '../core/i18n/workbench-preferences.i18n';
 import '../core/i18n/approval.i18n';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 import { IconComponent } from '../shared/icon/icon';
@@ -58,13 +62,15 @@ import { RemoteAccessPanelComponent } from './remote-access-panel';
 import { StoragePanelComponent } from './storage-panel';
 import { McpServerPanelComponent } from './mcp-server-panel';
 import { registerMcpServerTranslations } from '../core/i18n/mcp-server.i18n';
-import { AGENT_ICONS } from '../core/models/workspace.models';
+import { AGENT_ICONS, AGENT_LABELS } from '../core/models/workspace.models';
 import { AgentInstallPanelComponent } from './agent-install-panel';
 import { isTauriRuntime } from '../core/services/tauri-runtime';
 import { WindowControlsService, type WindowCloseBehavior } from '../core/services/window-controls.service';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 
 export type SettingsTab =
+  | 'shortcuts'
+  | 'workbench'
   | 'diagnostics'
   | 'appearance'
   | 'approval'
@@ -82,6 +88,7 @@ export type SettingsTab =
   | 'storage';
 
 registerMcpServerTranslations();
+registerOnboardingTranslations();
 registerTranslations({
   en: {
     'email.keywords': 'mail alert SMTP inbox approval waiting input notify',
@@ -131,6 +138,8 @@ const DEFAULT_ALERT_THRESHOLD = 80;
     AppUpdatePanelComponent,
     AppearancePanelComponent,
     ApprovalSettingsPanelComponent,
+    ShortcutsPanelComponent,
+    WorkbenchPreferencesPanelComponent,
     TranslatePipe,
   ],
   template: `
@@ -211,6 +220,12 @@ const DEFAULT_ALERT_THRESHOLD = 80;
         }
         <div class="settings-body">
           @switch (tab()) {
+            @case ('workbench') {
+              <app-workbench-preferences-panel />
+            }
+            @case ('shortcuts') {
+              <app-shortcuts-panel />
+            }
             @case ('appearance') {
               <app-appearance-panel />
             }
@@ -253,177 +268,62 @@ const DEFAULT_ALERT_THRESHOLD = 80;
               </section>
             }
             @case ('diagnostics') {
-              <section class="diagnostic-panel card">
-                <div class="diagnostic-status alert" [class.unavailable]="!installation()?.healthy">
-                  <span><app-icon [name]="agentIcons.claude" [size]="18" /></span>
-                  <div>
-                    <strong>{{
-                      installation()?.healthy
-                        ? ('settings.available' | t: { name: 'Claude Code' })
-                        : ('settings.unavailable' | t: { name: 'Claude Code' })
-                    }}</strong>
-                    <small>{{
-                      installation()?.diagnostic ?? ('settings.awaitingDetection' | t)
-                    }}</small>
+              <section class="diagnostic-panel" aria-labelledby="diagnostic-title">
+                <header class="maintenance-heading">
+                  <span class="maintenance-icon"><app-icon name="activity" [size]="19" /></span>
+                  <h2 id="diagnostic-title">{{ 'settings.tabDiagnostics' | t }}</h2>
+                  <div class="maintenance-subtitle" role="status">
+                    {{ (detecting() ? 'onboarding.status.checking' : 'onboarding.readyCount') | t: { count: readyCount() } }}
                   </div>
-                  <code>{{ installation()?.version ?? ('common.notDetected' | t) }}</code>
-                </div>
-                <div
-                  class="diagnostic-status alert"
-                  [class.unavailable]="!codexInstallation()?.healthy"
-                >
-                  <span><app-icon [name]="agentIcons.codex" [size]="18" /></span>
-                  <div>
-                    <strong>{{
-                      codexInstallation()?.healthy
-                        ? ('settings.available' | t: { name: 'Codex CLI' })
-                        : ('settings.unavailable' | t: { name: 'Codex CLI' })
-                    }}</strong>
-                    <small>{{
-                      codexInstallation()?.diagnostic ?? ('settings.awaitingDetection' | t)
-                    }}</small>
-                  </div>
-                  <code>{{ codexInstallation()?.version ?? ('common.notDetected' | t) }}</code>
-                </div>
-                <div
-                  class="diagnostic-status alert"
-                  [class.unavailable]="!openCodeInstallation()?.healthy"
-                >
-                  <span><app-icon [name]="agentIcons.opencode" [size]="18" /></span>
-                  <div>
-                    <strong>{{
-                      openCodeInstallation()?.healthy
-                        ? ('settings.available' | t: { name: 'OpenCode' })
-                        : ('settings.unavailable' | t: { name: 'OpenCode' })
-                    }}</strong>
-                    <small>{{
-                      openCodeInstallation()?.diagnostic ?? ('settings.awaitingDetection' | t)
-                    }}</small>
-                  </div>
-                  <code>{{ openCodeInstallation()?.version ?? ('common.notDetected' | t) }}</code>
-                </div>
-                <div
-                  class="diagnostic-status alert"
-                  [class.unavailable]="!antigravityInstallation()?.healthy"
-                >
-                  <span><app-icon [name]="agentIcons.antigravity" [size]="18" /></span>
-                  <div>
-                    <strong>{{
-                      antigravityInstallation()?.healthy
-                        ? ('settings.available' | t: { name: 'Antigravity' })
-                        : ('settings.unavailable' | t: { name: 'Antigravity' })
-                    }}</strong>
-                    <small>{{
-                      antigravityInstallation()?.diagnostic ?? ('settings.awaitingDetection' | t)
-                    }}</small>
-                  </div>
-                  <code>{{
-                    antigravityInstallation()?.version ?? ('common.notDetected' | t)
-                  }}</code>
-                </div>
-                <div
-                  class="diagnostic-status alert"
-                  [class.unavailable]="!piInstallation()?.healthy"
-                >
-                  <span><app-icon [name]="agentIcons.pi" [size]="18" /></span>
-                  <div>
-                    <strong>{{
-                      piInstallation()?.healthy
-                        ? ('settings.available' | t: { name: 'Pi Agent' })
-                        : ('settings.unavailable' | t: { name: 'Pi Agent' })
-                    }}</strong>
-                    <small>{{
-                      piInstallation()?.diagnostic ?? ('settings.awaitingDetection' | t)
-                    }}</small>
-                  </div>
-                  <code>{{ piInstallation()?.version ?? ('common.notDetected' | t) }}</code>
-                </div>
-                <div
-                  class="diagnostic-status alert"
-                  [class.unavailable]="!grokInstallation()?.healthy"
-                >
-                  <span><app-icon [name]="agentIcons.grok" [size]="18" /></span>
-                  <div>
-                    <strong>{{
-                      grokInstallation()?.healthy
-                        ? ('settings.available' | t: { name: 'Grok Build' })
-                        : ('settings.unavailable' | t: { name: 'Grok Build' })
-                    }}</strong>
-                    <small>{{
-                      grokInstallation()?.diagnostic ?? ('settings.awaitingDetection' | t)
-                    }}</small>
-                  </div>
-                  <code>{{ grokInstallation()?.version ?? ('common.notDetected' | t) }}</code>
-                </div>
-                <div
-                  class="diagnostic-status alert"
-                  [class.unavailable]="!kimiInstallation()?.healthy"
-                >
-                  <span><app-icon [name]="agentIcons.kimi" [size]="18" /></span>
-                  <div>
-                    <strong>{{
-                      kimiInstallation()?.healthy
-                        ? ('settings.available' | t: { name: 'Kimi Code' })
-                        : ('settings.unavailable' | t: { name: 'Kimi Code' })
-                    }}</strong>
-                    <small>{{
-                      kimiInstallation()?.diagnostic ?? ('settings.awaitingDetection' | t)
-                    }}</small>
-                  </div>
-                  <code>{{ kimiInstallation()?.version ?? ('common.notDetected' | t) }}</code>
-                </div>
-                <div
-                  class="diagnostic-status alert"
-                  [class.unavailable]="!ampInstallation()?.healthy"
-                >
-                  <span><app-icon [name]="agentIcons.amp" [size]="18" /></span>
-                  <div>
-                    <strong>{{
-                      ampInstallation()?.healthy
-                        ? ('settings.available' | t: { name: 'Amp CLI' })
-                        : ('settings.unavailable' | t: { name: 'Amp CLI' })
-                    }}</strong>
-                    <small>{{
-                      ampInstallation()?.diagnostic ?? ('settings.awaitingDetection' | t)
-                    }}</small>
-                  </div>
-                  <code>{{ ampInstallation()?.version ?? ('common.notDetected' | t) }}</code>
-                </div>
+                  <button
+                    type="button"
+                    class="maintenance-action"
+                    [title]="'settings.detectBoth' | t"
+                    [disabled]="detecting()"
+                    [attr.aria-busy]="detecting()"
+                    (click)="detectRequested.emit()"
+                  >
+                    <app-icon name="refresh" [size]="14" />
+                    {{ 'onboarding.checkAgain' | t }}
+                  </button>
+                </header>
+                <ul class="diagnostic-list">
+                  @for (row of diagnosticRows(); track row.type) {
+                    <li [attr.data-agent]="row.type" [attr.data-state]="row.state">
+                      <span class="agent-mark"><app-icon [name]="row.icon" [size]="18" /></span>
+                      <strong>{{ row.name }}</strong>
+                      @if (row.version) {
+                        <code>{{ row.version }}</code>
+                      }
+                      <span class="readiness">{{ row.label | t }}</span>
+                      @if (row.detail || row.repairable) {
+                        <div class="diagnostic-detail">
+                          @if (row.detail) { <span>{{ row.detail }}</span> }
+                          @if (row.repairable) {
+                            <button type="button"
+                              [attr.aria-label]="('settings.tabCli' | t) + ' · ' + row.name"
+                              (click)="openInstaller(row.type)">
+                              {{ 'settings.tabCli' | t }}<app-icon name="arrow-right" [size]="13" />
+                            </button>
+                          }
+                        </div>
+                      }
+                    </li>
+                  }
+                </ul>
                 <details class="diagnostic-details">
-                  <summary>{{ 'settings.diagnosticDetails' | t }}</summary>
+                  <summary>
+                    <app-icon name="terminal" [size]="15" />
+                    {{ 'settings.diagnosticDetails' | t }}
+                    <app-icon name="chevron-down" [size]="14" />
+                  </summary>
                   <dl>
-                    <div>
-                      <dt>Claude</dt>
-                      <dd>{{ installation()?.executablePath ?? ('settings.notFound' | t) }}</dd>
-                    </div>
-                    <div>
-                      <dt>Codex</dt>
-                      <dd>
-                        {{ codexInstallation()?.executablePath ?? ('settings.notFound' | t) }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>OpenCode</dt>
-                      <dd>
-                        {{ openCodeInstallation()?.executablePath ?? ('settings.notFound' | t) }}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Pi Agent</dt>
-                      <dd>{{ piInstallation()?.executablePath ?? ('settings.notFound' | t) }}</dd>
-                    </div>
-                    <div>
-                      <dt>Grok Build</dt>
-                      <dd>{{ grokInstallation()?.executablePath ?? ('settings.notFound' | t) }}</dd>
-                    </div>
-                    <div>
-                      <dt>Kimi Code</dt>
-                      <dd>{{ kimiInstallation()?.executablePath ?? ('settings.notFound' | t) }}</dd>
-                    </div>
-                    <div>
-                      <dt>Amp CLI</dt>
-                      <dd>{{ ampInstallation()?.executablePath ?? ('settings.notFound' | t) }}</dd>
-                    </div>
+                    @for (row of diagnosticRows(); track row.type) {
+                      <div>
+                        <dt>{{ row.name }}</dt>
+                        <dd>{{ row.path || ((row.repairable || row.state === 'ready' ? 'settings.notFound' : row.label) | t) }}</dd>
+                      </div>
+                    }
                     <div>
                       <dt>{{ 'settings.credentialStorage' | t }}</dt>
                       <dd>{{ credentialStorage() }}</dd>
@@ -434,14 +334,6 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                     </div>
                   </dl>
                 </details>
-                <button
-                  type="button"
-                  class="secondary inline-command btn btn-outline btn-sm"
-                  (click)="detectRequested.emit()"
-                >
-                  <app-icon name="refresh" [size]="13" />{{ 'settings.detectBoth' | t }}
-                </button>
-
               </section>
             }
             @case ('updates') {
@@ -449,7 +341,7 @@ const DEFAULT_ALERT_THRESHOLD = 80;
             }
             @case ('cli') {
               <app-agent-install-panel
-                [initialAgent]="initialCliAgent()"
+                [initialAgent]="installerAgent() || initialCliAgent()"
                 [workspaceId]="activeWorkspaceId()"
                 (networkRequested)="selectTab('network')"
               />
@@ -1443,8 +1335,47 @@ export class AgentSettingsDialogComponent {
   readonly antigravityInstallation = input<AgentInstallation | null>(null);
   readonly kimiInstallation = input<AgentInstallation | null>(null);
   readonly ampInstallation = input<AgentInstallation | null>(null);
-  /** The agents' own marks, for the template. */
-  protected readonly agentIcons = AGENT_ICONS;
+  protected readonly installerAgent = signal<ManagedAgentType | ''>('');
+  protected readonly diagnosticRows = computed(() => {
+    const installations: Record<ManagedAgentType, AgentInstallation | null> = {
+      claude: this.installation(),
+      codex: this.codexInstallation(),
+      opencode: this.openCodeInstallation(),
+      antigravity: this.antigravityInstallation(),
+      pi: this.piInstallation(),
+      grok: this.grokInstallation(),
+      kimi: this.kimiInstallation(),
+      amp: this.ampInstallation(),
+    };
+    const detections = this.agents.detectionStates();
+    return (Object.keys(installations) as ManagedAgentType[]).map((type) => {
+      const item = installations[type];
+      const detection = detections[type];
+      const state = !item && !detection ? 'waiting' : agentReadiness(item, detection);
+      const repairable = state === 'missing' || state === 'unhealthy';
+      const current = state === 'ready' || repairable;
+      return {
+        type, state, repairable,
+        name: AGENT_LABELS[type],
+        icon: AGENT_ICONS[type],
+        label: state === 'waiting' ? 'settings.awaitingDetection' : 'onboarding.status.' + state,
+        version: current ? item?.version : undefined,
+        path: current ? item?.executablePath : undefined,
+        detail: detection?.status === 'error' ? detection.message : repairable ? item?.diagnostic : '',
+      };
+    });
+  });
+  protected readonly readyCount = computed(() =>
+    this.diagnosticRows().filter((row) => row.state === 'ready').length,
+  );
+  protected readonly detecting = computed(() =>
+    this.diagnosticRows().some((row) => row.state === 'checking'),
+  );
+
+  protected openInstaller(type: ManagedAgentType): void {
+    this.installerAgent.set(type);
+    this.selectTab('cli');
+  }
   readonly modelProfiles = input<ModelProfile[]>([]);
   readonly profileSaveCompleted = input<ProfileSaveCompleted | null>(null);
   readonly mcpProfiles = input<McpProfile[]>([]);
@@ -1505,6 +1436,8 @@ export class AgentSettingsDialogComponent {
         { id: 'approval', label: 'approval.tab', icon: 'shield', keywords: 'approval.search' },
         { id: 'cli', label: 'settings.tabCli', icon: 'download', keywords: 'settings.installSearchTerms' },
         { id: 'appearance', label: 'appearance.title', icon: 'palette', keywords: 'appearance.search' },
+        { id: 'workbench', label: 'workPrefs.title', icon: 'columns', keywords: 'workPrefs.search' },
+        { id: 'shortcuts', label: 'keys.title', icon: 'keyboard', keywords: 'keys.search' },
         ...(this.windowControls.canSetCloseBehavior
           ? [{ id: 'window' as const, label: 'windowClose.settings', icon: 'layout', keywords: 'windowClose.search' }]
           : []),

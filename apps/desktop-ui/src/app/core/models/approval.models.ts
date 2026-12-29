@@ -1,13 +1,29 @@
 import type { AgentType, TerminalSession } from './workspace.models';
+import type { ModelProfile } from './agent.models';
+import { CLI_NATIVE_PROFILE_ID } from './launch-model-choice';
 
 /**
  * Three-tier approval level shared across all agents.
  *
- * Level 3 (`full`) is the default so agents auto-accept operations without
- * blocking on approval prompts; each agent maps the three levels to its own CLI
- * flags or per-session settings.
+ * The three levels map to per-agent launch flags or session settings.
+ * Agents can enforce additional rules or change their mode while running.
  */
 export type ApprovalLevel = 'manual' | 'auto' | 'full';
+
+export type NativePermissionMode =
+  | 'default' | 'auto' | 'acceptEdits' | 'dontAsk' | 'plan' | 'bypassPermissions'
+  | 'ask' | 'always-approve';
+
+/** Plan and deny-without-asking have no equivalent in the launch picker. */
+export function claudeApprovalLevel(mode: NativePermissionMode): ApprovalLevel | undefined {
+  switch (mode) {
+    case 'default': return 'manual';
+    case 'auto':
+    case 'acceptEdits': return 'auto';
+    case 'bypassPermissions': return 'full';
+    default: return undefined;
+  }
+}
 
 export const DEFAULT_APPROVAL_LEVEL: ApprovalLevel = 'full';
 
@@ -287,6 +303,14 @@ export function customAnthropicEndpoint(url?: string | null): boolean {
   }
 }
 
+/** Mirror select_profile in the host, including old sessions with a missing or disabled profile. */
+export function claudeApprovalProfile(profiles: readonly ModelProfile[], id?: string) {
+  if (id === CLI_NATIVE_PROFILE_ID) return undefined;
+  return profiles.find(profile => profile.id === id && profile.claudeEnabled !== false)
+    ?? profiles.find(profile => profile.isDefault && profile.claudeEnabled)
+    ?? profiles.find(profile => profile.claudeEnabled);
+}
+
 /** Old workspace snapshots only stored per-launch overrides in the generated command. */
 export function launchOverrides(terminal: TerminalSession) {
   const command = terminal.command ?? '';
@@ -310,41 +334,44 @@ export function resolveTerminalApprovalLevel(terminal: ApprovalSource): Approval
   return savedTerminalApprovalLevel(terminal) ?? 'manual';
 }
 
-export function savedTerminalApprovalLevel(terminal: ApprovalSource): ApprovalLevel | undefined {
-  if (isApprovalLevel(terminal.approvalLevel)) {
-    return terminal.approvalLevel;
-  }
+function launchOptions(command?: string | null): (flag: string) => boolean {
   // Only match whole options from the generated command. Quoted values and text
   // following the end-of-options marker may contain examples of permission flags.
-  const options = (terminal.command ?? '')
+  const options = (command ?? '')
     .replace(/'(?:''|[^'])*'|"(?:\\.|[^"\\])*"/g, '<value>')
     .trim()
     .replace(/\s+/g, ' ')
     .split(/(?:^| )--(?: |$)/, 1)[0];
-  const hasFlag = (flag: string) => (' ' + options + ' ').includes(' ' + flag + ' ');
+  return (flag: string) => (' ' + options + ' ').includes(' ' + flag + ' ');
+}
+
+/** Use the command for legacy sessions and for the endpoint/CLI-specific Auto fallback. */
+export function requestedClaudeMode(terminal: ApprovalSource): NativePermissionMode | undefined {
+  if (terminal.approvalLevel === 'full') return 'bypassPermissions';
+  if (terminal.approvalLevel === 'manual') return 'default';
+  const hasFlag = launchOptions(terminal.command);
+  if (terminal.approvalLevel === 'auto') {
+    return hasFlag('--permission-mode acceptEdits') ? 'acceptEdits' : 'auto';
+  }
+  if (hasFlag('--dangerously-skip-permissions') || hasFlag('--permission-mode bypassPermissions')) {
+    return 'bypassPermissions';
+  }
+  if (hasFlag('--permission-mode acceptEdits')) return 'acceptEdits';
+  if (hasFlag('--permission-mode auto')) return 'auto';
+  if (hasFlag('--permission-mode manual') || hasFlag('--permission-mode default')) return 'default';
+  if (hasFlag('--permission-mode plan')) return 'plan';
+  if (hasFlag('--permission-mode dontAsk')) return 'dontAsk';
+  return terminal.autoConfirm ? 'auto' : terminal.claudePermissionMode;
+}
+
+export function savedTerminalApprovalLevel(terminal: ApprovalSource): ApprovalLevel | undefined {
+  if (isApprovalLevel(terminal.approvalLevel)) return terminal.approvalLevel;
+  if (terminal.agentType === 'claude') {
+    const mode = requestedClaudeMode(terminal);
+    return mode && claudeApprovalLevel(mode);
+  }
+  const hasFlag = launchOptions(terminal.command);
   switch (terminal.agentType) {
-    case 'claude':
-      if (
-        hasFlag('--dangerously-skip-permissions') ||
-        hasFlag('--permission-mode bypassPermissions')
-      ) {
-        return 'full';
-      }
-      if (
-        terminal.autoConfirm ||
-        terminal.claudePermissionMode === 'acceptEdits' ||
-        hasFlag('--permission-mode auto') ||
-        hasFlag('--permission-mode acceptEdits')
-      ) {
-        return 'auto';
-      }
-      if (
-        hasFlag('--permission-mode manual') ||
-        hasFlag('--permission-mode default')
-      ) {
-        return 'manual';
-      }
-      return undefined;
     case 'codex':
       if (hasFlag('--dangerously-bypass-approvals-and-sandbox')) return 'full';
       if (terminal.autoConfirm || hasFlag('--approve-for-me')) return 'auto';

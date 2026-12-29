@@ -10,6 +10,7 @@ import {
 } from '../core/models/agent.models';
 import { AgentSettingsDialogComponent } from './agent-settings-dialog';
 import { AgentService } from '../core/services/agent.service';
+import { UpdateService } from '../core/services/update.service';
 import { ModelCatalogService } from '../core/services/model-catalog.service';
 
 const CUSTOM_PROFILE: ModelProfile = {
@@ -75,6 +76,83 @@ describe('AgentSettingsDialogComponent', () => {
     expect(root.querySelector('app-project-links')).toBeNull();
   });
 
+  it('keeps diagnostics compact, displays the Antigravity path and routes repair to the right installer', async () => {
+    fixture.componentRef.setInput('antigravityInstallation', {
+      agentType: 'antigravity', installed: true, healthy: true, executablePath: '/opt/bin/agy',
+      diagnostic: 'Antigravity is available', version: '1.6.0',
+    });
+    fixture.componentRef.setInput('kimiInstallation', {
+      agentType: 'kimi', installed: false, healthy: false, diagnostic: 'Missing CLI',
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelectorAll('.diagnostic-list li')).toHaveLength(8);
+    const ready = root.querySelector('[data-agent=antigravity]')!;
+    expect(ready.textContent).toContain('1.6.0');
+    expect(ready.textContent).not.toContain('Antigravity is available');
+    expect(ready.getAttribute('data-state')).toBe('ready');
+    expect(root.querySelector('.diagnostic-details')?.textContent).toContain('/opt/bin/agy');
+    const missing = root.querySelector('[data-agent=kimi]')!;
+    expect(missing.textContent).toContain('Missing CLI');
+    missing.querySelector('button')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector('.agent-card.selected')?.textContent).toContain('Kimi Code');
+  });
+
+  it('shows detection errors, suppresses stale results and allows a new check after failure', () => {
+    const states = TestBed.inject(AgentService)['detectionState'];
+    const detect = vi.fn();
+    component.detectRequested.subscribe(detect);
+    fixture.componentRef.setInput('codexInstallation', {
+      agentType: 'codex', healthy: true, installed: true, version: 'old version',
+    });
+    states.set({ codex: { status: 'checking' } });
+    fixture.detectChanges();
+    const button = root.querySelector<HTMLButtonElement>('.maintenance-action')!;
+    expect(button.disabled).toBe(true);
+    expect(root.textContent).not.toContain('old version');
+    button.click();
+    expect(detect).not.toHaveBeenCalled();
+    states.set({ codex: { status: 'error', message: 'Probe failed' } });
+    fixture.detectChanges();
+    expect(button.disabled).toBe(false);
+    expect(root.textContent).toContain('Probe failed');
+    expect(root.textContent).not.toContain('old version');
+    button.click();
+    expect(detect).toHaveBeenCalledOnce();
+  });
+
+  it('separates the update result from preferences and prevents duplicate checks', async () => {
+    const updates = TestBed.inject(UpdateService);
+    Object.assign(updates, { desktop: true });
+    const check = vi.spyOn(updates, 'check').mockResolvedValue(null);
+    updates['resultValue'].set({
+      currentVersion: '1.0.0', latestVersion: '1.0.0', updateAvailable: false,
+      releaseUrl: '', installMethod: 'manual', installedViaNpm: false,
+    });
+    fixture.componentRef.setInput('initialTab', 'updates');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const button = root.querySelector<HTMLButtonElement>('.update-heading .maintenance-action')!;
+    expect(root.querySelector('.feedback.current')).toBeTruthy();
+    expect(root.querySelector('.update-options .feedback')).toBeNull();
+    button.click();
+    updates['checkingValue'].set(true);
+    fixture.detectChanges();
+    button.click();
+    expect(check).toHaveBeenCalledOnce();
+    expect(button.disabled).toBe(true);
+    expect(root.querySelector('.feedback.current')).toBeNull();
+    updates['checkingValue'].set(false);
+    updates['errorValue'].set('Check failed');
+    fixture.detectChanges();
+    expect(root.querySelector('.feedback[role=alert]')?.textContent).toContain('Check failed');
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(check).toHaveBeenCalledTimes(2);
+  });
+
   it('finds categories by familiar terms and keeps every category in the narrow-screen picker', async () => {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -91,7 +169,8 @@ describe('AgentSettingsDialogComponent', () => {
     setQuery('xyzxyzxyz');
     expect(root.querySelector('.settings-navigation [role="status"]')).toBeTruthy();
     const options = Array.from(root.querySelectorAll<HTMLOptionElement>('.settings-category-select option'));
-    expect(options).toHaveLength(14);
+    expect(options).toHaveLength(16);
+    expect(options.map((option) => option.value)).toEqual(expect.arrayContaining(['workbench', 'shortcuts']));
     expect(options.map((option) => option.value)).toContain('approval');
     expect(options.map((option) => option.value)).toContain('email');
     setQuery('审批');

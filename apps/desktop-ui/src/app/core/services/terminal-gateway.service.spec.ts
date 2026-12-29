@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
+import { WorkbenchPreferencesService } from './workbench-preferences.service';
 
 import { TerminalSession } from '../models/workspace.models';
 import { terminalEventMatchesSession, TerminalGatewayService } from './terminal-gateway.service';
 import { RemoteConnectionService } from './remote-connection.service';
+import { AgentPermissionsService } from './agent-permissions.service';
 
 describe('terminal runtime event matching', () => {
   it('accepts events from the active PTY revision', () => {
@@ -761,6 +763,38 @@ describe('TerminalGatewayService attachment', () => {
     ]);
   });
 
+  it('only overrides rendering for new or resumed Claude launches with an explicit preference', async () => {
+    const prefs = TestBed.inject(WorkbenchPreferencesService);
+    const session: TerminalSession = {
+      ...startableSession(), agentType: 'claude', command: 'claude --resume stored-id',
+      environment: { SOURCE: 'kept', claude_code_disable_alternate_screen: '1' },
+    };
+    const environments: unknown[] = [];
+    commandHandler = async (command, args) => {
+      if (command === 'create_terminal') environments.push((args['request'] as TerminalSession).environment);
+      return { attached: false, runtimeRevision: 0 };
+    };
+    try {
+      await service.start(session, 80, 24);
+      prefs.update({ claudeRenderer: 'fullscreen' });
+      await service.start(session, 80, 24);
+      for (const extra of [{ accountLogin: true }, { commonActionId: 'action' }, { agentType: 'codex' as const }]) {
+        await service.start({ ...session, ...extra }, 80, 24);
+      }
+      prefs.update({ claudeRenderer: 'classic' });
+      await service.start(session, 80, 24);
+      expect(environments).toEqual([
+        session.environment,
+        { SOURCE: 'kept', CLAUDE_CODE_NO_FLICKER: '1', CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '0' },
+        session.environment, session.environment, session.environment,
+        { SOURCE: 'kept', CLAUDE_CODE_NO_FLICKER: '0', CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1' },
+      ]);
+      expect(session.environment).toEqual({ SOURCE: 'kept', claude_code_disable_alternate_screen: '1' });
+    } finally {
+      prefs.update({ claudeRenderer: 'default' });
+    }
+  });
+
   it('keeps the login purpose and account identity when starting or restoring authentication', async () => {
     let startedRequest: Record<string, unknown> | undefined;
     commandHandler = async (command, args) => {
@@ -850,6 +884,65 @@ describe('TerminalGatewayService attachment', () => {
       runtimeRevision: 3,
       agentType: 'claude',
     }) as TerminalSession;
+
+  it('invalidates a Claude report only when sending an actual reverse tab from a writable client', async () => {
+    const permissions = TestBed.inject(AgentPermissionsService);
+    const session = startableSession();
+    permissions.observe([{
+      terminalId: session.id, agentType: 'claude', eventType: 'tool.started',
+      detail: { runtime_revision: 3, permission_mode: 'bypassPermissions' }, eventKey: 'mode', createdAt: 1,
+    }]);
+    const readOnly = TestBed.inject(RemoteConnectionService).readOnly;
+    readOnly.set(true);
+    await service.write(session, '\x1b[Z');
+    readOnly.set(false);
+    await service.write(session, '\x1b[200~\x1b[Z\x1b[201~');
+    await service.write({ ...session, agentType: 'codex' }, '\x1b[Z');
+    expect(permissions.approvalState(session).source).toBe('reported');
+    await service.write(session, '\x1b[Z');
+    expect(permissions.approvalState(session).source).toBe('pending');
+  });
+
+  it('invalidates Grok mode shortcuts and waits for Grok rather than interpreting Claude output', async () => {
+    const permissions = TestBed.inject(AgentPermissionsService);
+    const session = { ...startableSession(), agentType: 'grok' as const, approvalLevel: 'full' as const };
+    const report = (mode: string, at: number, revision = 3) => permissions.observe([{
+      terminalId: session.id, agentType: 'grok', eventType: 'tool.started', eventKey: String(at),
+      detail: { runtime_revision: revision, permission_mode: mode }, createdAt: at,
+    }]);
+    report('always-approve', 1);
+    await service.write(session, '\x1b[200~\x0f\x1b[201~');
+    expect(permissions.approvalState(session)).toMatchObject({ source: 'reported', mode: 'always-approve' });
+    await service.write(session, '\x0f');
+    report('auto', 2, 2);
+    permissions.observeModeFooter(session, permissions.pendingModeSwitch(session)!, 'bypassPermissions');
+    expect(permissions.approvalState(session)).toMatchObject({ source: 'pending', saved: 'full' });
+    report('ask', 3);
+    expect(permissions.status(session)?.badge).toBe('ASK');
+    await service.write(session, '\x1b[Z');
+    expect(permissions.status(session)?.badge).toBe('…');
+    report('auto', 4);
+    expect(permissions.approvalState(session)).toMatchObject({ source: 'reported', mode: 'auto' });
+  });
+
+  it('restores the last reported mode if Shift+Tab fails, unless a newer report arrived', async () => {
+    const permissions = TestBed.inject(AgentPermissionsService);
+    const session = startableSession();
+    const report = (at: number, mode: string) => permissions.observe([{
+      terminalId: session.id, agentType: 'claude', eventType: 'tool.started',
+      detail: { runtime_revision: 3, permission_mode: mode }, eventKey: String(at), createdAt: at,
+    }]);
+    report(1, 'acceptEdits');
+    commandHandler = async () => { throw new Error('offline'); };
+    await expect(service.write(session, '\x1b[Z')).rejects.toThrow('offline');
+    expect(permissions.approvalState(session).mode).toBe('acceptEdits');
+    commandHandler = async () => {
+      report(2, 'default');
+      throw new Error('offline');
+    };
+    await expect(service.write(session, '\x1b[Z', { guardRuntimeRevision: true })).rejects.toThrow('offline');
+    expect(permissions.approvalState(session).mode).toBe('default');
+  });
 
   it('guards a short file reference against an intervening relaunch', async () => {
     commandHandler = vi.fn().mockResolvedValue(undefined);

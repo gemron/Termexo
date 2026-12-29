@@ -86,10 +86,12 @@
           <app-icon name="more" [size]="14" />
         </button>
         @if (!tab.pinned) {
+          @let focused = dock().layout().focus === tab.key;
           <button
             type="button"
             class="tab-close"
-            [title]="closeLabel"
+            [title]="closeLabel + (focused ? shortcuts.hint('closeTab') : '')"
+            [attr.aria-keyshortcuts]="focused ? shortcuts.aria('closeTab') : null"
             [attr.aria-label]="closeLabel + ' · ' + tab.label"
             (click)="run(tab, 'close', $event)"
           >

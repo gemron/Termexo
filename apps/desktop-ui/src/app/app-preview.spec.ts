@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { AppStateService } from './core/services/app-state.service';
 import { ProjectPreviewService } from './core/services/project-preview.service';
+import { WorkbenchShortcutsService } from './core/services/workbench-shortcuts.service';
 import { WorkspaceRepository } from './core/services/workspace.repository';
 import type { DockTab, TabAction, TabDrop, WorkbenchDock } from './workbench/workbench-dock';
 
@@ -77,6 +78,7 @@ describe('content preview tab', () => {
     TestBed.tick();
   });
   afterEach(() => {
+    localStorage.removeItem('termexo.workbenchShortcuts.v1');
     localStorage.removeItem('termexo.projectFilesPinnedRight');
     localStorage.removeItem('termexo.rightDockTab');
     localStorage.removeItem('termexo.projectFilesPinned');
@@ -311,6 +313,41 @@ describe('content preview tab', () => {
     TestBed.tick();
     expect(flow.workspaceView()).toBe('terminal');
     expect(preview.activeTab()?.id).toBe(tab.id);
+  });
+
+  it('keeps keyboard toggles synced with the shared dock, and guards repeats and active drafts', () => {
+    const prefs = TestBed.inject(WorkbenchShortcutsService);
+    const key = (key: string, options: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key, ctrlKey: true, shiftKey: true, cancelable: true, ...options });
+      flow.handleWindowKeydown(event);
+      return event.defaultPrevented;
+    };
+    flow.workspaceMainWidth.set(760);
+    flow.workspaceWithInspectorWidth.set(1030);
+    flow.pinProjectFiles(true, true);
+    flow.selectRightTab('status');
+    const before = flow.workspaceSidebarOpen();
+    expect(key('B')).toBe(true);
+    expect(flow.workspaceSidebarOpen()).toBe(!before);
+    key('B', { repeat: true });
+    expect(flow.workspaceSidebarOpen()).toBe(!before);
+    key('B');
+    expect(key('E')).toBe(true);
+    expect(flow.filesDockedRight()).toBe(false);
+    expect(prefs.assign('toggleRight', 'Ctrl+Shift+R')).toBeNull();
+    expect(key('E')).toBe(false);
+    expect(key('R', { isComposing: true })).toBe(false);
+    expect(key('R')).toBe(true);
+    expect(flow.filesDockedRight()).toBe(true);
+    expect(flow.rightTab()).toBe('status');
+    const tab = preview.createTab(state.activeWorkspace()!.id);
+    tab.file.set({ path: 'a.md', kind: 'markdown', mime: 'text/markdown', content: 'disk' });
+    tab.editor.draft.set('unsaved draft');
+    TestBed.tick();
+    expect(key('X')).toBe(true);
+    expect(tab.editor.pending()).not.toBeNull();
+    expect(tab.editor.draft()).toBe('unsaved draft');
+    expect(tab.open()).toBe(true);
   });
 
   it('includes the preview in Ctrl+Tab switching', () => {

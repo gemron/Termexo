@@ -14,6 +14,9 @@
   (keydown)="navigate($event)"
 >
   <header>
+    <app-icon class="heading-icon" name="activity" [size]="17" />
+    <h2>{{ 'workCenter.title' | t }}</h2>
+    <span class="local">{{ server() ? 'Termexo Server' : ('workCenter.machine' | t) }}</span>
     <button
       #searchButton
       type="button"
@@ -26,22 +29,17 @@
     >
       <app-icon name="search" [size]="15" />
     </button>
-    <h2>{{ 'workCenter.title' | t }}</h2>
-    <span class="local">{{ server() ? 'Termexo Server' : ('workCenter.machine' | t) }}</span>
-    @if (currentProject(); as current) {
-      <button
-        type="button"
-        data-testid="project-open"
-        class="project-link"
-        [title]="'workCenter.projectHint' | t: { name: current.name }"
-        [attr.aria-label]="('project.title' | t) + ' · ' + current.name"
-        (click)="openProject()"
-      >
-        <app-icon name="bookmark" [size]="14" />
-        <span>{{ 'project.title' | t }}</span>
-        <strong>{{ current.name }}</strong>
-      </button>
-    }
+    <button
+      type="button"
+      class="guide-toggle"
+      data-testid="work-guide-toggle"
+      [attr.aria-expanded]="guide()"
+      [attr.aria-label]="'workCenter.guide' | t"
+      [title]="'workCenter.guide' | t"
+      (click)="toggleGuide()"
+    >
+      <app-icon name="info" [size]="14" /><span>{{ 'workCenter.guide' | t }}</span>
+    </button>
     @if (noticeCount()) {
       <button
         type="button"
@@ -88,6 +86,20 @@
       <small role="status">{{ count() }} / {{ overview().items.length }}</small>
     </label>
   }
+  <div class="views" role="group" [attr.aria-label]="'workCenter.statuses' | t">
+    @for (view of views; track view.id) {
+      <button
+        type="button"
+        [attr.data-testid]="'work-view-' + (view.id || 'all')"
+        [attr.aria-pressed]="status() === view.id"
+        [class.has-todo]="view.id === 'todo' && viewItems().todo.length > 0"
+        [title]="(view.id === 'todo' ? 'workCenter.pendingHint' : view.label) | t"
+        (click)="show(view.id)"
+      >
+        {{ view.label | t }}<b>{{ viewItems()[view.id].length }}</b>
+      </button>
+    }
+  </div>
   <div class="filters">
     <label>
       <select
@@ -122,9 +134,16 @@
         #state
         [attr.aria-label]="'workCenter.statuses' | t"
         data-testid="work-filter-status"
-        (change)="status.set(state.value)"
+        (change)="show(state.value)"
       >
         <option value="" [selected]="!status()">{{ 'workCenter.statuses' | t }}</option>
+        @for (view of views; track view.id) {
+          @if (view.id) {
+            <option [value]="view.id" [selected]="status() === view.id">
+              {{ view.label | t }}
+            </option>
+          }
+        }
         @for (value of statusOptions; track value) {
           <option [value]="value" [selected]="status() === value">{{ label(value) | t }}</option>
         }
@@ -143,6 +162,16 @@
     }
   </div>
   <div #list class="list">
+    @if (guide()) {
+      <aside class="guide" data-testid="work-guide">
+        <app-icon name="focus" [size]="15" />
+        <p>{{ 'workCenter.pendingHint' | t }}</p>
+        <app-icon name="shield" [size]="15" />
+        <p>{{ 'workCenter.openHint' | t }}</p>
+        <app-icon name="history" [size]="15" />
+        <p>{{ 'workCenter.returnHint' | t }}</p>
+      </aside>
+    }
     @if (alternate(); as other) {
       <div class="project-choice">
         <span [title]="currentProject()?.name ?? ''"
@@ -178,6 +207,12 @@
           {{ overview().unavailable.join(' · ') }}</span
         >
         <button type="button" (click)="retry.emit()">{{ 'common.retry' | t }}</button>
+      </div>
+    } @else if (status() === 'todo' && !count() && !workspace() && !agent() && !query().trim()) {
+      <div class="empty" role="status">
+        <app-icon name="check" [size]="21" />
+        <strong>{{ 'workCenter.empty' | t }}</strong>
+        <button type="button" (click)="reset()">{{ 'workCenter.clearFilters' | t }}</button>
       </div>
     } @else if (filtered() && !count()) {
       <div class="empty" role="status">
@@ -235,7 +270,12 @@
                     <small [title]="'workCenter.elapsed' | t">{{ duration(item.since) }}</small>
                   }
                 </span>
-                <span class="arrow"><app-icon name="arrow-right" [size]="13" /></span>
+                <span class="arrow">
+                  @if (group === 'attention' || group === 'review') {
+                    <span>{{ nextStep(item) | t }}</span>
+                  }
+                  <app-icon name="arrow-right" [size]="13" />
+                </span>
                 <span class="sr-only"
                   >{{ action }} {{ viewed().has(item.key) ? ('workCenter.read' | t) : '' }}</span
                 >
@@ -246,6 +286,22 @@
       }
     }
   </div>
+  @if (currentProject(); as current) {
+    <button
+      type="button"
+      data-testid="project-open"
+      class="project-link"
+      [title]="'workCenter.projectHint' | t: { name: current.name }"
+      [attr.aria-label]="('project.title' | t) + ' · ' + current.name"
+      (click)="openProject()"
+    >
+      <app-icon name="bookmark" [size]="14" />
+      <span>{{ 'project.title' | t }}</span>
+      <strong>{{ current.name }}</strong>
+      <small>{{ 'workCenter.memoryHint' | t }}</small>
+      <app-icon name="arrow-right" [size]="14" />
+    </button>
+  }
   <footer aria-hidden="true">
     <kbd>↑</kbd><kbd>↓</kbd>{{ 'workCenter.move' | t }} <kbd>↵</kbd>{{ 'workCenter.open' | t }}
     <kbd>Esc</kbd>{{ 'common.close' | t }}

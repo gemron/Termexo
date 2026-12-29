@@ -1,3 +1,4 @@
+import { writeClipboardText } from '../core/services/clipboard-text';
 import { AppStateService } from '../core/services/app-state.service';
 import { DatePipe } from '@angular/common';
 import {
@@ -103,6 +104,14 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
   private readonly delivery = viewChild(ProjectDeliveryComponent);
   protected readonly pages = ['notes', 'sources', 'scenes', 'delivery', 'workflows'] as const;
   protected readonly page = signal<ProjectPage>('notes');
+  protected readonly guide = signal(false);
+  protected readonly guideHints: Record<ProjectPage, string> = {
+    notes: 'project.guideNotes',
+    sources: 'project.guideSources',
+    scenes: 'project.guideScenes',
+    delivery: 'project.guideDelivery',
+    workflows: 'project.guideWorkflows',
+  };
   protected readonly scope = computed(() => projectScope(this.workspace()));
   protected readonly busy = signal(false);
   protected readonly issue = signal('');
@@ -110,6 +119,22 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
   protected readonly decisions = signal<ProjectRecords<Decision> | null>(null);
   protected readonly scenes = signal<ProjectRecords<WorkScene> | null>(null);
   protected readonly notes = computed(() => this.decisions()?.items ?? []);
+  protected readonly bySource = computed(() => {
+    const result = new Map<string, Decision>();
+    for (const note of this.notes()) {
+      if (!note.source) continue;
+      const key = sourceKey(note.source);
+      if (!result.has(key)) result.set(key, note);
+    }
+    return result;
+  });
+  protected readonly starters = [
+    { label: 'project.rule', example: 'project.example', icon: 'shield' },
+    { label: 'project.rationale', example: 'project.exampleWhy', icon: 'message' },
+    { label: 'project.checklist', example: 'project.exampleCheck', icon: 'check' },
+  ] as const;
+  protected readonly starter = signal(0);
+  protected readonly copyState = signal<'idle' | 'copying' | 'copied' | 'failed'>('idle');
   protected readonly filter = signal('');
   protected readonly selected = signal<string[]>([]);
   protected readonly selectedOnly = signal(false);
@@ -252,6 +277,7 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
     this.busy.set(true);
     this.issue.set('');
     this.message.set('');
+    this.copyState.set('idle');
     this.clearSelection();
     this.preview.set(null);
     this.removal.set('');
@@ -286,6 +312,7 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
     this.focusNext(this.form() ? 'decision-text' : 'scene-title');
   }
   protected resetAction() {
+    this.guide.set(false);
     this.discarding.set(false);
     this.form.set(null);
     this.preview.set(null);
@@ -293,6 +320,7 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
     this.sceneForm.set(false);
     this.message.set('');
     this.text.set('');
+    this.copyState.set('idle');
     this.name.set('');
     this.note.set('');
     this.target.set('');
@@ -317,6 +345,20 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
     this.resetAction();
     this.focusNext(origin);
   }
+  protected dismiss() {
+    if (this.guide()) {
+      this.guide.set(false);
+      this.focusNext('project-guide-toggle');
+      return;
+    }
+    this.close();
+  }
+
+  protected followGuide(page: ProjectPage) {
+    this.switchTo(page);
+    this.focusNext(this.page() === 'sources' ? 'source-query' : 'project-' + this.page());
+  }
+
   protected close() {
     if (
       this.delivery()?.allowLeave() === false ||
@@ -340,6 +382,7 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
     this.dismissed.emit();
   }
   protected switchTo(page: ProjectPage) {
+    this.guide.set(false);
     if (
       page === this.page() ||
       this.delivery()?.allowLeave() === false ||
@@ -354,10 +397,23 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
   }
   protected edit(source?: Evidence, old?: Decision) {
     this.resetAction();
+    this.starter.set(0);
     this.form.set({ base: old, source: old?.source ?? source });
     this.text.set(old?.text ?? source?.excerpt ?? '');
     this.focusNext('decision-text');
   }
+  protected findEvidence() {
+    this.switchTo('sources');
+    this.focusNext('source-query');
+  }
+
+  protected viewDecision(note: Decision) {
+    this.switchTo('notes');
+    this.filterNotes('');
+    this.active.set(note.id);
+    this.focusNext('memory-detail');
+  }
+
   protected editScene() {
     this.resetAction();
     this.sceneForm.set(true);
@@ -508,6 +564,12 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
     this.message.set('');
     this.removal.set('');
   }
+  protected reviewOne(id: string) {
+    if (this.busy() || this.selected().length || this.current()?.id !== id) return;
+    this.toggle(id);
+    this.review();
+  }
+
   protected review() {
     const data = this.decisions(),
       ids = this.selected(),
@@ -515,6 +577,8 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
     if (!data || this.busy() || !this.canPreview()) return;
     this.target.set('');
     this.removal.set('');
+    this.copyState.set('idle');
+    this.guide.set(false);
     this.focusNext('memory-preview');
     this.preview.set({
       scope: this.scope(),
@@ -525,6 +589,19 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
       prompt,
     });
   }
+  protected async copyPreview() {
+    const preview = this.preview();
+    if (!preview || this.busy() || this.copyState() === 'copying') return;
+    this.copyState.set('copying');
+    try {
+      // Copy exactly what was reviewed. No source text, terminal access or automatic submission.
+      await writeClipboardText(preview.prompt);
+      if (this.preview() === preview) this.copyState.set('copied');
+    } catch {
+      if (this.preview() === preview) this.copyState.set('failed');
+    }
+  }
+
   protected async confirm() {
     const transfer = this.preview(),
       target = this.targetInfo();
@@ -582,6 +659,7 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
   }
   protected invalidate() {
     this.generation++;
+    if (this.issue() === 'project.invalidSearch') this.issue.set('');
     this.searching.set(false);
     this.lastQuery.set(null);
     this.progress.set(0);

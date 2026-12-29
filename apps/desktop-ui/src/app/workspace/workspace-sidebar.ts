@@ -25,6 +25,7 @@ import {
   hasSiblingFolderName,
 } from '../core/services/workspace-organization.service';
 import { AppearancePreferencesService } from '../core/services/appearance-preferences.service';
+import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
@@ -46,6 +47,7 @@ type FolderEditor = {
 })
 export class WorkspaceSidebarComponent {
   private readonly appearance = inject(AppearancePreferencesService);
+  protected readonly shortcuts = inject(WorkbenchShortcutsService);
   protected readonly agentIcons = AGENT_ICONS;
   protected readonly restore = inject(TerminalRestoreService);
   readonly workspaces = input.required<Workspace[]>();

@@ -2,6 +2,20 @@ import type { TranslationBundle } from './i18n.service';
 
 export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
   en: {
+    'workCenter.allView': 'All',
+    'workCenter.todoView': 'To do',
+    'workCenter.guide': 'Guide',
+    'workCenter.pendingHint':
+      'Choose To do for questions, approvals, issues and tasks to review. A dot marks items you haven’t viewed.',
+    'workCenter.openHint':
+      'Open an item to check the terminal or task. You decide whether to reply, approve or retry.',
+    'workCenter.returnHint':
+      'Reopen Work Center and choose Back to return to where you were. Search with / and press Enter on a result.',
+    'workCenter.memoryHint': 'Save decisions for the next agent',
+    'workCenter.question': 'See question',
+    'workCenter.approval': 'Check request',
+    'workCenter.verify': 'Review result',
+    'workCenter.inspect': 'Investigate',
     'workCenter.attention': 'Needs you',
     'workCenter.review': 'Awaiting review',
     'workCenter.running': 'In progress',
@@ -31,6 +45,19 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.unsaved': 'Task changes could not be saved.',
   },
   'zh-CN': {
+    'workCenter.allView': '全部',
+    'workCenter.todoView': '待办',
+    'workCenter.guide': '使用指南',
+    'workCenter.pendingHint':
+      '先看「待办」，集中处理提问、审批、异常和待验收任务。圆点表示还没查看，查看后待办仍会保留。',
+    'workCenter.openHint': '点一条记录，回到原终端或任务核对详情。回复、批准和重试都由你决定。',
+    'workCenter.returnHint':
+      '按 / 搜索，按方向键选择，回车打开。再打开工作中心，点「回到…」就能返回原位置。',
+    'workCenter.memoryHint': '把结论留给下一个 Agent',
+    'workCenter.question': '查看提问',
+    'workCenter.approval': '核对请求',
+    'workCenter.verify': '核对结果',
+    'workCenter.inspect': '排查原因',
     'workCenter.attention': '需要你处理',
     'workCenter.review': '待验收',
     'workCenter.running': '进行中',
@@ -60,6 +87,20 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.unsaved': '任务变更尚未保存。',
   },
   es: {
+    'workCenter.allView': 'Todo',
+    'workCenter.todoView': 'Pendiente',
+    'workCenter.guide': 'Guía',
+    'workCenter.pendingHint':
+      'Pendiente reúne preguntas, permisos, incidencias y revisiones. El punto indica que aún no lo has visto.',
+    'workCenter.openHint':
+      'Abre la terminal o tarea para comprobarla. Tú decides si responder, aprobar o reintentar.',
+    'workCenter.returnHint':
+      'Pulsa / para buscar y Enter para abrir un resultado. Vuelve al centro y pulsa Volver para retomar tu trabajo.',
+    'workCenter.memoryHint': 'Guarda decisiones para otro agente',
+    'workCenter.question': 'Ver pregunta',
+    'workCenter.approval': 'Ver solicitud',
+    'workCenter.verify': 'Revisar',
+    'workCenter.inspect': 'Investigar',
     'workCenter.attention': 'Requiere atención',
     'workCenter.review': 'Por revisar',
     'workCenter.running': 'En curso',
@@ -89,6 +130,20 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.unsaved': 'No se guardaron los cambios.',
   },
   fr: {
+    'workCenter.allView': 'Tout',
+    'workCenter.todoView': 'À faire',
+    'workCenter.guide': 'Guide',
+    'workCenter.pendingHint':
+      'À faire regroupe questions, autorisations, incidents et validations. Le point indique un élément non consulté.',
+    'workCenter.openHint':
+      'Ouvrez le terminal ou la tâche pour vérifier. À vous de répondre, d’approuver ou de réessayer.',
+    'workCenter.returnHint':
+      'Utilisez / pour chercher et Entrée pour ouvrir un résultat. Rouvrez le centre et cliquez sur Revenir pour reprendre votre travail.',
+    'workCenter.memoryHint': 'Transmettre les décisions',
+    'workCenter.question': 'Voir la question',
+    'workCenter.approval': 'Vérifier',
+    'workCenter.verify': 'Voir le résultat',
+    'workCenter.inspect': 'Examiner',
     'workCenter.attention': 'À traiter',
     'workCenter.review': 'À valider',
     'workCenter.running': 'En cours',
@@ -118,6 +173,20 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.unsaved': 'Modifications non enregistrées.',
   },
   de: {
+    'workCenter.allView': 'Alle',
+    'workCenter.todoView': 'Offen',
+    'workCenter.guide': 'Hilfe',
+    'workCenter.pendingHint':
+      'Offen enthält Fragen, Freigaben, Probleme und zu prüfende Aufgaben. Ein Punkt kennzeichnet ungelesene Einträge.',
+    'workCenter.openHint':
+      'Öffnen Sie das Terminal oder die Aufgabe zur Prüfung. Sie entscheiden über Antwort, Freigabe und Wiederholung.',
+    'workCenter.returnHint':
+      'Mit / suchen und mit Eingabe einen Treffer öffnen. Öffnen Sie die Arbeitszentrale erneut und wählen Sie Zurück.',
+    'workCenter.memoryHint': 'Entscheidungen festhalten',
+    'workCenter.question': 'Frage lesen',
+    'workCenter.approval': 'Anfrage prüfen',
+    'workCenter.verify': 'Prüfen',
+    'workCenter.inspect': 'Untersuchen',
     'workCenter.attention': 'Handlungsbedarf',
     'workCenter.review': 'Abnahme offen',
     'workCenter.running': 'In Arbeit',
@@ -147,6 +216,20 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.unsaved': 'Änderungen nicht gespeichert.',
   },
   ja: {
+    'workCenter.allView': 'すべて',
+    'workCenter.todoView': '要対応',
+    'workCenter.guide': '使い方',
+    'workCenter.pendingHint':
+      '「要対応」には質問、承認依頼、問題、レビュー待ちのタスクが集まります。点は未読を示し、開いてもタスクは残ります。',
+    'workCenter.openHint':
+      '項目を開いて元のターミナルやタスクを確認し、返信、承認、再試行を判断します。',
+    'workCenter.returnHint':
+      '/ で検索し、矢印キーで選び Enter で開きます。もう一度開いて「戻る」で元の位置に戻れます。',
+    'workCenter.memoryHint': '次のエージェントに決定を残す',
+    'workCenter.question': '質問を読む',
+    'workCenter.approval': '依頼を確認',
+    'workCenter.verify': '結果を確認',
+    'workCenter.inspect': '原因を調べる',
     'workCenter.attention': '対応が必要',
     'workCenter.review': '確認待ち',
     'workCenter.running': '進行中',
@@ -176,6 +259,20 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.unsaved': 'タスクの変更を保存できません。',
   },
   ko: {
+    'workCenter.allView': '전체',
+    'workCenter.todoView': '할 일',
+    'workCenter.guide': '사용법',
+    'workCenter.pendingHint':
+      '할 일에는 질문, 승인 요청, 문제, 검토할 작업이 표시됩니다. 점은 아직 보지 않은 항목입니다.',
+    'workCenter.openHint':
+      '항목을 열어 터미널이나 작업을 확인하세요. 답변, 승인, 재시도는 직접 결정합니다.',
+    'workCenter.returnHint':
+      '/ 키로 검색하고 방향키와 Enter로 여세요. 작업 센터를 다시 열고 돌아가기를 누르면 원래 위치로 돌아갑니다.',
+    'workCenter.memoryHint': '다음 에이전트에 결정 전달',
+    'workCenter.question': '질문 보기',
+    'workCenter.approval': '요청 확인',
+    'workCenter.verify': '결과 검토',
+    'workCenter.inspect': '원인 확인',
     'workCenter.attention': '처리 필요',
     'workCenter.review': '검수 대기',
     'workCenter.running': '진행 중',

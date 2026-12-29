@@ -1,6 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { TerminalSession } from '../core/models/workspace.models';
+import { APPROVAL_AGENT_ORDER } from '../core/models/approval.models';
+import { CLI_NATIVE_PROFILE_ID } from '../core/models/launch-model-choice';
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
 import { AgentStartupService } from '../core/services/agent-startup.service';
 import { TerminalTabControlsComponent } from './terminal-tab-controls';
@@ -174,6 +176,175 @@ describe('Terminal session toolbar', () => {
     expect(root.querySelector('[data-testid="terminal-approval-menu"]')?.textContent).toContain(
       '--dangerously-bypass-approvals-and-sandbox',
     );
+  });
+
+  it('follows a native switch on GLM and lets the user reapply the saved level in both menus', () => {
+    const { fixture, root, controls } = mount({
+      agentType: 'claude', approvalLevel: 'full', runtimeRevision: 3, profileId: 'glm',
+    });
+    fixture.componentRef.setInput('modelProfiles', [{ id: 'glm', claudeBaseUrl: 'https://glm.example/api' }]);
+    const permissions = TestBed.inject(AgentPermissionsService);
+    const report = (mode: string, at: number) => {
+      permissions.observe([{
+        agentType: 'claude', terminalId: 'a', eventKey: String(at), eventType: 'tool.started',
+        createdAt: at, detail: { runtime_revision: 3, permission_mode: mode },
+      }]);
+      fixture.detectChanges();
+    };
+    const changed = vi.fn();
+    controls.approvalChanged.subscribe(changed);
+    const trigger = root.querySelector<HTMLButtonElement>('.approval-switch')!;
+    const pickFull = () => {
+      trigger.click();
+      fixture.detectChanges();
+      root.querySelector<HTMLButtonElement>('[data-testid="approval-option-full"]')!.click();
+      fixture.detectChanges();
+    };
+    report('bypassPermissions', 1);
+    expect(trigger.dataset['level']).toBe('full');
+    pickFull();
+    expect(changed).not.toHaveBeenCalled();
+    permissions.beginModeSwitch(controls.terminal());
+    fixture.detectChanges();
+    expect(trigger.dataset['source']).toBe('pending');
+    expect(trigger.dataset['level']).toBeUndefined();
+    permissions.observeModeFooter(controls.terminal(), permissions.pendingModeSwitch(controls.terminal())!, 'auto');
+    fixture.detectChanges();
+    expect(trigger.dataset['source']).toBe('screen');
+    expect(trigger.textContent).toContain('Auto');
+    report('auto', 2);
+    expect(trigger.dataset['source']).toBe('reported');
+    expect(trigger.dataset['level']).toBe('auto');
+    trigger.click();
+    fixture.detectChanges();
+    const menu = root.querySelector('.terminal-approval-menu')!;
+    expect(menu.querySelector('.approval-summary')?.textContent).toContain('auto');
+    expect(menu.querySelector('.approval-option.active')).toBeNull();
+    expect(menu.querySelector('[data-level="full"] .approval-reapply')).toBeTruthy();
+    menu.querySelector<HTMLButtonElement>('[data-level="full"]')!.click();
+    fixture.detectChanges();
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ terminalId: 'a', level: 'full' });
+    report('acceptEdits', 3);
+    expect(trigger.textContent).toContain('acceptEdits');
+    root.querySelector<HTMLButtonElement>('.more-actions')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.compact-approval-pills [aria-checked="true"]')?.getAttribute('data-level')).toBe('auto');
+    root.querySelector<HTMLButtonElement>('.compact-approval-pills [data-level="full"]')!.click();
+    expect(changed).toHaveBeenCalledTimes(2);
+    expect(changed).toHaveBeenLastCalledWith({ terminalId: 'a', level: 'full' });
+  });
+
+  it('uses the default endpoint for old or missing profiles but not explicitly native launches', () => {
+    const { fixture, root, update } = mount({ agentType: 'claude' });
+    fixture.componentRef.setInput('modelProfiles', [
+      { id: 'old', claudeEnabled: false },
+      { id: 'glm', isDefault: true, claudeEnabled: true, claudeBaseUrl: 'https://glm.example/api' },
+    ]);
+    for (const profileId of [undefined, 'deleted', 'old', CLI_NATIVE_PROFILE_ID]) {
+      update({ id: profileId ?? 'legacy', profileId });
+      root.querySelector<HTMLButtonElement>('.approval-switch')!.click();
+      fixture.detectChanges();
+      const flag = root.querySelector('.approval-option[data-level="auto"] code')?.textContent;
+      expect(flag).toBe(profileId === CLI_NATIVE_PROFILE_ID ? '--permission-mode auto' : '--permission-mode acceptEdits');
+    }
+  });
+
+  it('preserves a legacy deny-without-asking choice and explains its effect in both menus', () => {
+    const { root, fixture } = mount({ agentType: 'claude', claudePermissionMode: 'dontAsk' });
+    const trigger = root.querySelector<HTMLButtonElement>('.approval-switch')!;
+    expect(trigger.textContent).toContain('dontAsk');
+    expect(trigger.dataset['level']).toBeUndefined();
+    trigger.click();
+    fixture.detectChanges();
+    const warning = root.querySelector('.approval-warning')?.textContent;
+    expect(warning).toBeTruthy();
+    expect(trigger.title).toContain(warning);
+    expect(root.querySelector('.approval-option.active')).toBeNull();
+    root.querySelector<HTMLButtonElement>('.more-actions')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.permission-details .attention')?.textContent).toBe(warning);
+  });
+
+  it('explains an approval request during confirmed bypass without diagnosing an unreported session', () => {
+    const { root, fixture, update } = mount({
+      agentType: 'claude', status: 'WAITING_APPROVAL', approvalLevel: 'full',
+    });
+    const trigger = root.querySelector<HTMLButtonElement>('.approval-switch')!;
+    const setting = 'permissions.blockReadsOutsideWorkingDirectories';
+    expect(trigger.dataset['attention']).toBe('prompt');
+    expect(trigger.title).not.toContain(setting);
+    TestBed.inject(AgentPermissionsService).observe([{
+      agentType: 'claude', terminalId: 'a', eventKey: 'approval', eventType: 'approval.required',
+      createdAt: 1, detail: { runtime_revision: 0, permission_mode: 'bypassPermissions', tool_name: 'Bash' },
+    }]);
+    fixture.detectChanges();
+    expect(trigger.title).toContain(setting);
+    expect(trigger.title).toContain('/permissions');
+    expect(trigger.dataset['source']).toBe('reported');
+    trigger.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.terminal-approval-menu .approval-warning')?.textContent).toContain(setting);
+    root.querySelector<HTMLButtonElement>('.more-actions')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.terminal-session-menu .approval-warning')?.textContent).toContain(setting);
+    update({ status: 'IDLE' });
+    expect(trigger.title).not.toContain(setting);
+    expect(trigger.dataset['attention']).toBeUndefined();
+    expect(root.querySelector('.approval-warning')).toBeNull();
+  });
+
+  it('shows a native mode without claiming a mapped approval level', () => {
+    const { controls, fixture, root, update } = mount({ agentType: 'claude', approvalLevel: 'full' });
+    const permissions = TestBed.inject(AgentPermissionsService);
+    const trigger = root.querySelector<HTMLElement>('.approval-switch')!;
+    for (const [agentType, mode] of [
+      ['claude', 'plan'], ['claude', 'dontAsk'], ['codex', 'default'], ['grok', 'always-approve'],
+    ] as const) {
+      update({ id: mode, agentType });
+      permissions.observe([{
+        agentType, terminalId: controls.terminal().id, eventKey: mode, eventType: 'tool.started',
+        createdAt: 1, detail: { runtime_revision: 0, permission_mode: mode },
+      }]);
+      fixture.detectChanges();
+      expect(trigger.textContent).toContain(mode);
+      expect(trigger.dataset['level']).toBeUndefined();
+      expect(trigger.dataset['source']).toBe('reported');
+    }
+  });
+
+  it('keeps the Grok runtime mode and its saved startup choice distinct in both menus', () => {
+    const { root, fixture } = mount({ agentType: 'grok', approvalLevel: 'full' });
+    const permissions = TestBed.inject(AgentPermissionsService);
+    permissions.observe([{
+      agentType: 'grok', terminalId: 'a', eventKey: 'g', eventType: 'tool.started',
+      createdAt: 1, detail: { runtime_revision: 0, permission_mode: 'ask' },
+    }]);
+    fixture.detectChanges();
+    const trigger = root.querySelector<HTMLButtonElement>('.approval-switch')!;
+    expect(trigger.textContent).toContain('ask');
+    trigger.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.approval-summary')?.textContent).toContain('Ctrl+O');
+    expect(root.querySelector('[data-level="full"] .approval-reapply')).toBeTruthy();
+    root.querySelector<HTMLButtonElement>('.more-actions')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.terminal-session-menu .approval-summary')?.textContent).toContain('ask');
+    expect(root.querySelector('.terminal-session-menu .approval-summary')?.textContent).toContain('Ctrl+O');
+  });
+
+  it.each(APPROVAL_AGENT_ORDER)('marks unconfirmed %s settings as launch choices and allows explicit reapplication', agentType => {
+    const { fixture, root, controls } = mount({ agentType, approvalLevel: 'manual' });
+    const changed = vi.fn();
+    controls.approvalChanged.subscribe(changed);
+    const trigger = root.querySelector<HTMLButtonElement>('.approval-switch')!;
+    expect(trigger.dataset['source']).toBe('launch');
+    expect(trigger.textContent).toContain('·');
+    trigger.click();
+    fixture.detectChanges();
+    const option = root.querySelector<HTMLButtonElement>('[data-testid="approval-option-manual"]')!;
+    expect(option.querySelector('.approval-reapply')).toBeTruthy();
+    option.click();
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ terminalId: 'a', level: 'manual' });
   });
 
   it('keeps completion separate from explicit remote termination', () => {

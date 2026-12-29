@@ -103,6 +103,7 @@ import {
   todoWorkingDirectory,
 } from './core/models/todo.models';
 import { I18nService } from './core/i18n/i18n.service';
+import { WorkbenchShortcutsService } from './core/services/workbench-shortcuts.service';
 import { localizeQuotaLabel } from './core/models/quota-label';
 import { TranslatePipe } from './core/i18n/translate.pipe';
 import {
@@ -127,7 +128,8 @@ import { GitService } from './core/services/git.service';
 import { PromptAssetService } from './core/services/prompt-asset.service';
 import { AgentStartupService } from './core/services/agent-startup.service';
 import { ApprovalSettingsService } from './core/services/approval-settings.service';
-import { launchOverrides, resolveTerminalApprovalLevel, savedTerminalApprovalLevel } from './core/models/approval.models';
+import { launchOverrides, resolveTerminalApprovalLevel } from './core/models/approval.models';
+import { AgentPermissionsService } from './core/services/agent-permissions.service';
 import { CodexUpdateService } from './core/services/codex-update.service';
 import { TerminalRestoreService } from './core/services/terminal-restore.service';
 import { TodoService } from './core/services/todo.service';
@@ -455,6 +457,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
 export class App {
   private readonly injector = inject(Injector);
   protected readonly state = inject(AppStateService);
+  protected readonly shortcuts = inject(WorkbenchShortcutsService);
   private readonly appearance = inject(AppearancePreferencesService);
   protected readonly commonActions = inject(CommonActionsService);
   protected readonly hasPinnedActions = computed(() =>
@@ -526,6 +529,7 @@ export class App {
   } | null>(null);
   protected readonly agentStartup = inject(AgentStartupService);
   protected readonly approvalSettings = inject(ApprovalSettingsService);
+  private readonly agentPermissions = inject(AgentPermissionsService);
   protected readonly switchingApprovalTerminalId = signal<string | null>(null);
   private readonly codexUpdates = inject(CodexUpdateService);
   private readonly handledEventKeys = new Set<string>();
@@ -579,6 +583,7 @@ export class App {
   protected readonly workspaceToolTabs = WORKSPACE_TOOL_TABS;
   private readonly workspaceMain = viewChild<ElementRef<HTMLElement>>('workspaceMain');
   protected readonly filesButton = viewChild<ElementRef<HTMLButtonElement>>('filesButton');
+  protected readonly rightSidebarButton = viewChild<ElementRef<HTMLButtonElement>>('rightSidebarButton');
   private readonly workspaceMainWidth = signal(0);
   private readonly workspaceWithInspectorWidth = signal(0);
   private readonly filesPinned = signal(readStoredBoolean(FILES_PIN_KEY, false));
@@ -597,6 +602,10 @@ export class App {
   protected readonly filesDocked = computed(() => this.filesDockAvailable() && !this.filesHidden());
   // The shared switch stays in place even when both right panes are collapsed.
   protected readonly rightDockAvailable = computed(() => this.filesDockAvailable() && this.filesRight());
+  protected readonly rightSidebarAvailable = computed(() =>
+    !this.paneWindow && !this.phoneLayout() && !this.terminalFocusMode() &&
+    (this.rightDockAvailable() || (!!this.state.activeWorkspace() && this.hasVisibleTerminal())),
+  );
   protected readonly filesDockedRight = computed(() => this.rightDockAvailable() && !this.filesHidden());
   protected readonly rightTabs = RIGHT_DOCK_TABS;
   protected readonly rightTab = signal<RightDockTab>(
@@ -1905,8 +1914,18 @@ export class App {
   }
 
   private collapseFilesDock(): void {
+    const hadFocus = document.activeElement?.closest('.project-dock');
     this.filesHidden.set(true);
-    this.filesButton()?.nativeElement.focus({ preventScroll: true });
+    if (hadFocus) {
+      const button = this.rightDockAvailable() ? this.rightSidebarButton() : this.filesButton();
+      button?.nativeElement.focus({ preventScroll: true });
+    }
+  }
+
+  protected toggleRightSidebar(): void {
+    if (!this.rightSidebarAvailable()) return;
+    if (this.rightDockAvailable()) this.toggleProjectFiles();
+    else this.toggleInspector();
   }
 
   protected toggleProjectFiles(): void {
@@ -4775,11 +4794,12 @@ export class App {
   }
 
   private runTabShortcut(event: KeyboardEvent): void {
-    const shortcut = workbenchShortcut(event);
-    if (!shortcut || event.isComposing) return;
+    if (event.defaultPrevented || this.pendingTerminalClose()) return;
+    const shortcut = workbenchShortcut(event, this.shortcuts.bindings());
+    if (!shortcut) return;
     const target = event.target;
     if (target instanceof Element &&
-        target.closest('[role="dialog"]:not(.recents-dialog), [role="alertdialog"], [role="menu"], .tab-rename-input')) return;
+        target.closest('dialog[open], [role="dialog"]:not(.recents-dialog), [role="alertdialog"], [role="menu"], .tab-rename-input')) return;
 
     if (shortcut.action === 'openTabSwitcher') {
       if (!this.tabMenuTrigger()) return;
@@ -4788,6 +4808,24 @@ export class App {
       return;
     }
     if (this.tabMenuOpen() && !this.recentsHoverOnly) return;
+
+    if (shortcut.action === 'toggleLeft' || shortcut.action === 'toggleRight') {
+      if (this.paneWindow || this.terminalFocusMode() || this.phoneLayout()) return;
+      if (shortcut.action === 'toggleRight' && !this.rightSidebarAvailable()) return;
+      event.preventDefault();
+      if (!event.repeat) {
+        if (shortcut.action === 'toggleLeft') this.toggleWorkspaceSidebar();
+        else this.toggleRightSidebar();
+      }
+      return;
+    }
+    if (shortcut.action === 'closeTab') {
+      const key = this.dock.layout().focus;
+      if (!key || !this.tabByKey().has(key)) return;
+      event.preventDefault();
+      if (!event.repeat) this.handleDockAction({ action: 'close', key });
+      return;
+    }
 
     if (shortcut.action === 'openWorkCenter') {
       if (!this.workCenterEnabled || this.terminalFocusMode()) return;
@@ -5337,7 +5375,7 @@ export class App {
     const { workspace, terminal } = located;
     if (terminal.agentType === 'shell' || terminal.accountLogin || terminal.commonActionId ||
         (terminal.agentType === 'claude' && /\sattach\s+/.test(terminal.command ?? ''))) return;
-    if (savedTerminalApprovalLevel(terminal) === request.level && terminal.status !== 'FAILED') return;
+    if (this.agentPermissions.alreadyApplied(terminal, request.level)) return;
 
     const original = { ...terminal };
     const agentType = original.agentType;
