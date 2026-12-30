@@ -210,6 +210,18 @@ header button,
   font-size: var(--ui-text-11);
   color: var(--text-secondary);
 
+  .group-unread {
+    flex: none;
+    margin-inline-start: auto;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--ui-text-11);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-error-content);
+    background: var(--color-error);
+  }
+
   &[aria-expanded='false'] app-icon {
     transform: rotate(-90deg);
   }
@@ -249,6 +261,28 @@ header button,
     border-radius: var(--radius-field);
     border: 1px solid var(--border);
     color: var(--text-secondary);
+  }
+
+  .item-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .item-unread {
+    flex: none;
+    font-size: var(--ui-text-11);
+    font-weight: 700;
+    color: color-mix(in srgb, var(--color-error) 68%, var(--text));
+  }
+
+  &.unread {
+    background: color-mix(in srgb, var(--color-error) 6%, transparent);
+    &:hover,
+    &:focus-visible {
+      background: color-mix(in srgb, var(--color-error) 10%, var(--surface-2));
+    }
   }
 
   .identity,
@@ -300,14 +334,14 @@ header button,
   }
 }
 
-.group:is([data-group='attention'], [data-group='review']) .work-item:not(.viewed) .agent::after {
+.work-item.unread .agent::after {
   content: '';
   position: absolute;
   inset: -2px -2px auto auto;
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--tone);
+  background: var(--color-error);
   box-shadow: 0 0 0 2px var(--surface-raised);
 }
 
@@ -526,7 +560,7 @@ header .guide-toggle {
 }
 .views {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0 12px 9px;
   padding: 3px;
   gap: 3px;
@@ -553,9 +587,19 @@ header .guide-toggle {
     font: 600 var(--ui-text-11)/1.25 var(--mono);
     font-variant-numeric: tabular-nums;
   }
+  .has-unread b {
+    min-width: 18px;
+    padding: 2px 5px;
+    border-radius: 999px;
+    color: var(--color-error-content);
+    background: var(--color-error);
+  }
   .has-todo:not([aria-pressed='true']) b {
     color: color-mix(in srgb, var(--color-warning) 82%, var(--text));
   }
+}
+@container (max-width: 33em) {
+  .views { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .project-link {
   display: flex;

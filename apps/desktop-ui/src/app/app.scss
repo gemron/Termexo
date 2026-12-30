@@ -446,13 +446,18 @@ app-inspector-panel {
   &.work-center-trigger {
     position: relative;
 
-    .completion-dot {
+    .unread-dot {
       position: absolute;
-      inset: 3px 4px auto auto;
-      width: 6px;
-      height: 6px;
+      inset: 2px 3px auto auto;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
-      background: var(--color-success);
+      background: var(--color-error);
+      box-shadow: 0 0 0 2px var(--surface-raised);
+    }
+
+    b + .unread-dot {
+      inset-inline: 2px auto;
     }
   }
 
@@ -656,6 +661,12 @@ app-inspector-panel {
     font-weight: 620;
   }
 
+  .notice-unread {
+    margin-inline-end: 5px;
+    font-weight: 700;
+    color: color-mix(in srgb, var(--color-error) 68%, var(--text));
+  }
+
   small {
     margin-top: 3px;
     color: var(--text-muted);
@@ -714,6 +725,17 @@ app-inspector-panel {
       color: color-mix(in srgb, var(--color-error) 84%, var(--text));
       background: color-mix(in srgb, var(--color-error) 11%, transparent);
     }
+  }
+
+  // Status remains on the right. In Work Center the leading dot is for unread items only.
+  &[data-unread] > i {
+    animation: none;
+    box-shadow: none;
+    background: var(--color-error);
+  }
+
+  &[data-unread='false'] > i {
+    visibility: hidden;
   }
 }
 

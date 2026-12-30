@@ -19,6 +19,12 @@ export interface WorkItem {
   since?: number;
 }
 
+/** Reading one occurrence leaves the terminal status and pending work intact. */
+export function isUnreadWorkItem(item: WorkItem, viewed: ReadonlySet<string>): boolean {
+  return (item.group === 'attention' || item.group === 'review' || item.group === 'done') &&
+    !viewed.has(item.key);
+}
+
 export interface WorkOverview {
   items: WorkItem[];
   attention: number;

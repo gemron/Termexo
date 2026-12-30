@@ -138,6 +138,75 @@ describe('work center flyout', () => {
     expect(rows()[2].textContent).toContain(active.title);
   });
 
+  it('keeps the unread total visible on a collapsed completed group, separate from the group size', () => {
+    const done: WorkItem = { ...prompt, key: 'done', status: 'COMPLETED', group: 'done' };
+    const seen = { ...done, key: 'seen', title: 'Another completion' };
+    const idle: WorkItem = { ...active, key: 'idle', status: 'IDLE', group: 'other' };
+    update('overview', overview(active, done, seen, idle));
+    update('viewed', new Set([seen.key]));
+    const group = groupButton('done');
+    group.click();
+    fixture.detectChanges();
+    expect(rows()).toHaveLength(0);
+    expect(group.querySelector('b')?.textContent).toBe('2');
+    expect(group.querySelector('.group-unread')?.textContent).toBe('1 unread');
+    for (const name of ['running', 'other']) expect(groupButton(name).querySelector('.group-unread')).toBeNull();
+    group.click();
+    fixture.detectChanges();
+    expect(rows()[0].querySelector('.item-unread')?.textContent).toBe('Unread');
+    expect(rows()[1].querySelector('.item-unread')).toBeNull();
+    update('viewed', new Set([done.key, seen.key]));
+    expect(group.querySelector('.group-unread')).toBeNull();
+    expect(group.querySelector('b')?.textContent).toBe('2');
+    expect(root.querySelector('.work-item.unread')).toBeNull();
+  });
+
+  it('filters unread occurrences across projects without expanding the saved default view', () => {
+    const done: WorkItem = { ...active, key: 'done', status: 'COMPLETED', group: 'done' };
+    update('overview', overview(prompt, review, active, done));
+    groupButton('done').click();
+    fixture.detectChanges();
+    const unread = root.querySelector<HTMLButtonElement>('[data-testid=work-view-unread]')!;
+    const total = () => unread.querySelector('b')?.textContent;
+    expect(total()).toBe('3');
+    unread.click();
+    fixture.detectChanges();
+    expect(rows().map((row) => row.dataset['status'])).toEqual(['WAITING_INPUT', 'REVIEW', 'COMPLETED']);
+    select('workspace', 'one');
+    expect(total()).toBe('2');
+    select('agent', 'claude');
+    expect(total()).toBe('0');
+    expect(root.querySelector('.empty')?.textContent).toContain(i18n.t('workCenter.noResults'));
+    select('agent', '');
+    select('workspace', '');
+    update('viewed', new Set([prompt.key, review.key, done.key]));
+    expect(unread.getAttribute('aria-pressed')).toBe('true');
+    expect(total()).toBe('0');
+    expect(root.querySelector('.empty')?.textContent).toContain(i18n.t('workCenter.emptyUnread'));
+    expect(root.querySelector('[data-testid=work-view-todo] b')?.textContent).toBe('2');
+    update('overview', overview(prompt, review, active, { ...done, key: 'next' }));
+    expect(total()).toBe('1');
+    expect(rows()).toHaveLength(1);
+    select('status', '');
+    expect(groupButton('done').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('uses matching rows for unread counts during a search and leaves read items accessible in All', () => {
+    root.querySelector<HTMLButtonElement>('[data-testid=work-search-toggle]')!.click();
+    fixture.detectChanges();
+    const input = root.querySelector<HTMLInputElement>('[data-testid=work-search]')!;
+    input.value = 'preview';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+    const badge = () => root.querySelector('[data-testid=work-view-unread] b')?.textContent;
+    expect(badge()).toBe('1');
+    expect(groupButton('review').textContent).toContain('1 unread');
+    update('viewed', new Set([review.key]));
+    expect(badge()).toBe('0');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain('Viewed');
+  });
+
   it('restores the last expanded and collapsed groups after reopening, even across missing rows', () => {
     const done: WorkItem = { ...prompt, key: 'done', status: 'COMPLETED', group: 'done' };
     update('overview', overview(active, done));

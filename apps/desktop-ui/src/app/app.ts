@@ -1282,9 +1282,7 @@ export class App {
   );
   protected readonly gridColumns = computed(() => this.dock.layout().columns);
   protected readonly gridRows = computed(() => this.dock.layout().rows);
-  protected statusLabel(status: TerminalStatus): string {
-    return this.i18n.t(TERMINAL_STATUS_META[status].labelKey);
-  }
+  protected readonly terminalStatusMeta = TERMINAL_STATUS_META;
 
   protected terminalStatusLabel(terminal: TerminalSession): string {
     return this.i18n.t(this.restore.statusMeta(terminal).labelKey);
@@ -4832,9 +4830,7 @@ export class App {
       if (!this.workCenterEnabled || this.terminalFocusMode()) return;
       event.preventDefault();
       if (event.repeat) return;
-      this.closeTabRecents(false);
-      this.showNoticeList.set(false);
-      this.globalNoticeOpen.set(!this.globalNoticeOpen());
+      this.toggleWorkCenter();
       return;
     }
 
@@ -5191,6 +5187,13 @@ export class App {
     else this.activateWorkbenchTab(tab);
     this.dock.focus(source.key);
     this.dock.zoom.set(source.zoom);
+  }
+
+  protected toggleWorkCenter(): void {
+    this.closeTabRecents(false);
+    // Reopen on the overview even when the last selection came from the bell.
+    this.showNoticeList.set(false);
+    this.globalNoticeOpen.update((open) => !open);
   }
 
   protected openWorkItem(item: WorkItem): void {

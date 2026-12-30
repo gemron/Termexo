@@ -92,8 +92,9 @@
         type="button"
         [attr.data-testid]="'work-view-' + (view.id || 'all')"
         [attr.aria-pressed]="status() === view.id"
+        [class.has-unread]="view.id === 'unread' && viewItems().unread.length > 0"
         [class.has-todo]="view.id === 'todo' && viewItems().todo.length > 0"
-        [title]="(view.id === 'todo' ? 'workCenter.pendingHint' : view.label) | t"
+        [title]="(view.id === 'todo' ? 'workCenter.pendingHint' : view.id === 'unread' ? 'workCenter.unreadHint' : view.label) | t"
         (click)="show(view.id)"
       >
         {{ view.label | t }}<b>{{ viewItems()[view.id].length }}</b>
@@ -166,6 +167,8 @@
       <aside class="guide" data-testid="work-guide">
         <app-icon name="focus" [size]="15" />
         <p>{{ 'workCenter.pendingHint' | t }}</p>
+        <app-icon name="bell" [size]="15" />
+        <p>{{ 'workCenter.unreadHint' | t }}</p>
         <app-icon name="shield" [size]="15" />
         <p>{{ 'workCenter.openHint' | t }}</p>
         <app-icon name="history" [size]="15" />
@@ -208,10 +211,10 @@
         >
         <button type="button" (click)="retry.emit()">{{ 'common.retry' | t }}</button>
       </div>
-    } @else if (status() === 'todo' && !count() && !workspace() && !agent() && !query().trim()) {
+    } @else if ((status() === 'todo' || status() === 'unread') && !count() && !workspace() && !agent() && !query().trim()) {
       <div class="empty" role="status">
         <app-icon name="check" [size]="21" />
-        <strong>{{ 'workCenter.empty' | t }}</strong>
+        <strong>{{ (status() === 'unread' ? 'workCenter.emptyUnread' : 'workCenter.empty') | t }}</strong>
         <button type="button" (click)="reset()">{{ 'workCenter.clearFilters' | t }}</button>
       </div>
     } @else if (filtered() && !count()) {
@@ -242,23 +245,33 @@
             <app-icon name="chevron-down" [size]="12" />
             <span>{{ 'workCenter.' + group | t }}</span>
             <b>{{ rows.length }}</b>
+            @if (groupUnread().get(group); as unread) {
+              <span class="group-unread">{{ 'workCenter.unreadCount' | t: { count: unread } }}</span>
+            }
           </button>
           @if (!collapsed().has(group)) {
             @for (item of rows; track item.key) {
               @let action =
                 (item.destination.kind === 'task' ? 'workCenter.task' : 'workCenter.terminal') | t;
               @let name = item.title + ' · ' + item.workspaceName;
+              @let unread = isUnread(item);
               <button
                 type="button"
                 class="work-item global-notice-item"
                 [attr.data-status]="item.status"
                 [class.viewed]="viewed().has(item.key)"
+                [class.unread]="unread"
                 [title]="action + ' · ' + name"
                 (click)="selected.emit(item)"
               >
                 <span class="agent"><app-icon [name]="icons[item.agentType]" [size]="17" /></span>
                 <span class="identity">
-                  <strong>{{ item.title }}</strong>
+                  <span class="item-title">
+                    @if (unread) {
+                      <span class="item-unread">{{ 'workCenter.unread' | t }}</span>
+                    }
+                    <strong>{{ item.title }}</strong>
+                  </span>
                   <small
                     >{{ item.workspaceName }} ·
                     {{ item.terminalName || agents[item.agentType] }}</small

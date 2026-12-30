@@ -24,6 +24,7 @@ import {
   type AgentType,
 } from '../core/models/workspace.models';
 import {
+  isUnreadWorkItem,
   WORK_GROUPS,
   type WorkGroup,
   type WorkItem,
@@ -136,6 +137,7 @@ export class WorkCenterComponent implements OnDestroy {
   protected readonly guide = signal(false);
   protected readonly views = [
     { id: '', label: 'workCenter.allView' },
+    { id: 'unread', label: 'workCenter.unread' },
     { id: 'todo', label: 'workCenter.todoView' },
     { id: 'active', label: 'workCenter.running' },
   ] as const;
@@ -161,6 +163,7 @@ export class WorkCenterComponent implements OnDestroy {
     const items = this.scopedItems();
     return {
       '': items,
+      unread: items.filter((item) => this.isUnread(item)),
       todo: items.filter((i) => i.group === 'attention' || i.group === 'review'),
       active: items.filter((i) => i.group === 'running'),
     };
@@ -168,12 +171,22 @@ export class WorkCenterComponent implements OnDestroy {
   protected readonly matches = computed(() => {
     const status = this.status();
     const items =
-      status === '' || status === 'todo' || status === 'active'
+      status === '' || status === 'unread' || status === 'todo' || status === 'active'
         ? this.viewItems()[status]
         : this.scopedItems().filter((item) => item.status === status);
     return new Map(
       this.groups.map((group) => [group, items.filter((item) => item.group === group)]),
     );
+  });
+  protected isUnread(item: WorkItem): boolean {
+    return isUnreadWorkItem(item, this.viewed());
+  }
+  protected readonly groupUnread = computed(() => {
+    const counts = new Map<WorkGroup, number>();
+    for (const [group, rows] of this.matches()) {
+      counts.set(group, rows.filter((row) => this.isUnread(row)).length);
+    }
+    return counts;
   });
   protected readonly count = computed(() =>
     this.groups.reduce((sum, g) => sum + this.matches().get(g)!.length, 0),

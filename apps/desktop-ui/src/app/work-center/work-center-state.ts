@@ -1,6 +1,6 @@
 import { computed, linkedSignal } from '@angular/core';
 import type { TodoWorkspaceSnapshot } from '../core/models/todo.models';
-import { collectWork, type WorkItem, type WorkOverview } from '../core/models/work-center';
+import { collectWork, isUnreadWorkItem, type WorkItem, type WorkOverview } from '../core/models/work-center';
 import type { AppStateService } from '../core/services/app-state.service';
 import type { TodoService } from '../core/services/todo.service';
 
@@ -64,6 +64,15 @@ export class WorkCenterState {
     computation: ({ items }, previous) =>
       new Set(items.filter((item) => previous?.value.has(item.key)).map((item) => item.key)),
   });
+
+  private readonly unread = computed(() => {
+    const viewed = this.viewed();
+    return this.overview().items.filter((item) => isUnreadWorkItem(item, viewed));
+  });
+  readonly unreadCount = computed(() => this.unread().length);
+  readonly unreadTerminalIds = computed(() => new Set(
+    this.unread().filter((row) => row.destination.kind === 'terminal').map((row) => row.destination.id),
+  ));
 
   /** An event may have arrived after the DOM was painted, including another
    * wait in the same process. Use the live destination, never the old row. */

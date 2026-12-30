@@ -587,6 +587,8 @@
       @if (showNoticeButton) {
         @let count = workCenterEnabled ? workCenter.count() : globalTerminalNotices().length;
         @let triggerName = (workCenterEnabled ? 'workCenter.title' : 'notice.global') | t;
+        @let unread = workCenterEnabled ? workCenter.unreadCount() : 0;
+        @let summary = ('workCenter.pending' | t: { count }) + ' · ' + ('workCenter.unreadCount' | t: { count: unread });
         <div class="global-notice-anchor">
           <button
             #noticeTrigger
@@ -600,8 +602,9 @@
             aria-haspopup="dialog"
             [attr.aria-keyshortcuts]="workCenterEnabled ? shortcuts.aria('openWorkCenter') : null"
             [attr.aria-label]="triggerName + ' (' + count + ')'"
-            [title]="workCenterEnabled ? triggerName + ' · ' + ('workCenter.pending' | t: { count }) + shortcuts.hint('openWorkCenter') : ('notice.globalDescription' | t)"
-            (click)="globalNoticeOpen.set(!globalNoticeOpen())"
+            [attr.aria-description]="workCenterEnabled ? summary : null"
+            [title]="workCenterEnabled ? triggerName + ' · ' + summary + shortcuts.hint('openWorkCenter') : ('notice.globalDescription' | t)"
+            (click)="toggleWorkCenter()"
           >
             <app-icon [name]="workCenterEnabled ? 'activity' : 'bell'" [size]="15" />
             <span>{{ workCenterEnabled ? triggerName : globalNoticeSummary() }}</span>
@@ -609,8 +612,9 @@
               <b>{{ count > 99 ? '99+' : count }}</b>
             } @else if (workCenterEnabled && workProblem()) {
               <b>!</b>
-            } @else if (workCenterEnabled && globalTerminalNotices().length) {
-              <i class="completion-dot" aria-hidden="true"></i>
+            }
+            @if (unread) {
+              <i class="unread-dot" aria-hidden="true"></i>
             }
           </button>
 
@@ -684,19 +688,28 @@
                   notice of globalTerminalNotices();
                   track noticeKey(notice)
                 ) {
+                  @let isUnread = workCenterEnabled && workCenter.unreadTerminalIds().has(notice.terminalId);
+                  @let meta = terminalStatusMeta[notice.status];
                   <div class="global-notice-row">
                     <button
                       type="button"
                       class="global-notice-item"
                       [attr.data-status]="notice.status"
+                      [attr.data-tone]="meta.tone"
+                      [attr.data-unread]="workCenterEnabled ? isUnread : null"
                       (click)="openGlobalTerminalNotice(notice)"
                     >
                       <i aria-hidden="true"></i>
                       <span>
-                        <strong>{{ notice.terminalName }}</strong>
+                        <strong>
+                          @if (isUnread) {
+                            <span class="notice-unread">{{ 'workCenter.unread' | t }}</span>
+                          }
+                          {{ notice.terminalName }}
+                        </strong>
                         <small>{{ notice.workspaceName }}</small>
                       </span>
-                      <em>{{ statusLabel(notice.status) }}</em>
+                      <em>{{ meta.labelKey | t }}</em>
                     </button>
                     <button
                       type="button"

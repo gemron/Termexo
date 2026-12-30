@@ -118,6 +118,31 @@ describe('desktop work center integration', () => {
     expect(app['workCenter'].count()).toBe(1);
   });
 
+  it('reads only the selected occurrence from the bell or work center and never clears a waiting status', () => {
+    const center = app['workCenter'];
+    state.updateTerminalStatus('three', 'COMPLETED');
+    state.updateTerminalStatus('four', 'WAITING_APPROVAL');
+    expect(center.unreadCount()).toBe(2);
+    expect(center.count()).toBe(1);
+    const completion = app['globalTerminalNotices']().find((notice) => notice.terminalId === 'three')!;
+    app['openGlobalTerminalNotice'](completion);
+    TestBed.tick();
+    expect(center.unreadTerminalIds()).toEqual(new Set(['four']));
+    expect(center.unreadCount()).toBe(1);
+    app['openWorkItem'](entry('four'));
+    TestBed.tick();
+    expect(center.unreadCount()).toBe(0);
+    expect(center.count()).toBe(1);
+    expect(state.activeTerminal()?.status).toBe('WAITING_APPROVAL');
+    state.updateTerminalStatus('three', 'RUNNING');
+    expect(center.unreadCount()).toBe(0);
+    state.updateTerminalStatus('three', 'COMPLETED');
+    expect(center.unreadCount()).toBe(1);
+    app['openGlobalTerminalNotice'](completion);
+    expect(center.unreadCount()).toBe(1);
+    expect(center.unreadTerminalIds()).toEqual(new Set(['three']));
+  });
+
   it('retains a wait across duplicate hooks and ignores late events without resetting elapsed time', () => {
     const time = Date.now() + 20;
     const hook = (eventType: string, createdAt: number) =>
@@ -377,6 +402,21 @@ describe('desktop work center integration', () => {
     }
     expect(merge).not.toHaveBeenCalled();
     expect(state.workspaces()).toHaveLength(2);
+  });
+
+  it('reopens the overview after selecting a notice from the bell without clearing other reminders', () => {
+    state.updateTerminalStatus('three', 'WAITING_APPROVAL');
+    state.updateTerminalStatus('four', 'COMPLETED');
+    app['toggleWorkCenter']();
+    app['showNoticeList'].set(true);
+    app['openGlobalTerminalNotice'](app['globalTerminalNotices']()[0]);
+    TestBed.tick();
+    expect(app['globalNoticeOpen']()).toBe(false);
+    app['toggleWorkCenter']();
+    expect(app['globalNoticeOpen']()).toBe(true);
+    expect(app['showNoticeList']()).toBe(false);
+    expect(app['workCenter'].unreadTerminalIds()).toEqual(new Set(['four']));
+    expect(app['workCenter'].count()).toBe(1);
   });
 
   it('toggles the work center with Ctrl+Shift+K and opens common actions from server queue', () => {
