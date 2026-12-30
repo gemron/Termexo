@@ -2,8 +2,9 @@
 
 按版本倒序记录每个版本的变更。当前版本的要点见 [README.cn.md](README.cn.md)。
 
-## V0.31.0-beta.7
+## V0.31.0-beta.8
 
+- **一眼找到工作中心的新提醒。** 折叠分组会显示红色未读数，展开后可看到具体条目的「未读」标记。点「未读」能跨工作区筛选新提醒。打开条目只标为已查看，待办仍会保留。见 [#72 的补充截图](https://github.com/gemron/Termexo/issues/72#issuecomment-8217082871)。
 - **让 Claude Code 沿用终端里的权限设置。** 选「遵循 Claude 设置」即可使用 Claude 自己的默认模式。选「智能审批」时，即使使用 GLM 等第三方接口，Termexo 也会向 Claude Code 传入 `--permission-mode auto`。需要原先的 `acceptEdits` 行为时，可单独选「自动接受编辑」。见 [#65](https://github.com/gemron/Termexo/issues/65#issuecomment-8210059229)。
 - **让工作台快捷键与常用 IDE 保持一致。** 在「设置 → 快捷键」中可绑定 `Ctrl+W`、`Ctrl+Alt+J`、`Ctrl+/` 和单独的功能键。界面会提示冲突及部分按键在终端中的作用范围。见 [#72](https://github.com/gemron/Termexo/issues/72#issuecomment-8205389580)。
 

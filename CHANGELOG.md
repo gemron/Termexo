@@ -2,8 +2,9 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
-## V0.31.0-beta.7
+## V0.31.0-beta.8
 
+- **Find unread alerts in Work Center.** Collapsed groups show a red unread count. Expand a group to see which items are new, or select **Unread** to filter across workspaces. Opening an item marks it as viewed and keeps pending work in **To do**. See the [follow-up in #72](https://github.com/gemron/Termexo/issues/72#issuecomment-8217082871).
 - **Use your usual Claude Code permission settings.** Choose **Follow Claude settings** to keep Claude’s own default mode. **Smart auto** now requests `--permission-mode auto` on GLM and other gateways too. Use **Auto-accept edits** for the previous `acceptEdits` behavior. See [#65](https://github.com/gemron/Termexo/issues/65#issuecomment-8210059229).
 - **Match the shortcuts in your IDE.** Bind `Ctrl+W`, `Ctrl+Alt+J`, `Ctrl+/` or a single function key in **Settings → Keyboard shortcuts**. The panel identifies conflicts and explains when a binding affects terminal input. See [#72](https://github.com/gemron/Termexo/issues/72#issuecomment-8205389580).
 
