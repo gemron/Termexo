@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { AGENT_STARTUP_QUIET_MS } from './core/models/agent-startup';
 import type { AgentEvent, AgentSession, AntigravityLaunchRequest } from './core/models/agent.models';
+import type { ApprovalLevel } from './core/models/approval.models';
 import type { HandoffProgress } from './core/models/handoff-progress';
 import { TERMINAL_INPUT_SETTLE_MS, TERMINAL_PASTE_SETTLE_MS, terminalPromptWrites } from './core/models/terminal-input';
 import { ANTIGRAVITY_DEFAULT_MODEL } from './core/models/workspace.models';
@@ -21,7 +22,7 @@ describe('Antigravity session restore and resume', () => {
   let app: {
     refreshRestoredNativeModelLaunches(agentType: 'grok' | 'pi' | 'antigravity'): Promise<void>;
     resumeAgent(value: ResumeSessionValue): Promise<boolean>;
-    switchTerminalApprovalLevel(request: { terminalId: string; level: 'manual' | 'auto' | 'full' }): Promise<void>;
+    switchTerminalApprovalLevel(request: { terminalId: string; level: ApprovalLevel }): Promise<void>;
     openTerminalHandoff(terminalId: string): void;
     confirmTerminalHandoff(value: ResumeSessionValue): Promise<void>;
     handleTerminalOutput(event: { terminalId: string; data: string }): void;
@@ -537,17 +538,21 @@ describe('Antigravity session restore and resume', () => {
     expect(state.activeTerminal()?.approvalLevel).toBe('auto');
   });
 
-  it('retains an explicit Claude context and effort override when switching', async () => {
+  it.each(['native', 'acceptEdits', 'auto'] as const)('retains Claude context and effort when switching to %s', async level => {
     vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
     const terminal = state.createTerminal({
       agentType: 'claude', model: 'glm-5.2', nativeSessionId: 'saved', profileId: 'glm',
       effort: 'high', context1m: false, mcpProfileId: 'active', approvalLevel: 'manual',
     })!;
-    await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level: 'auto' });
-    expect(TestBed.inject(AgentService).prepareLaunch).toHaveBeenCalledWith(expect.objectContaining({
-      sessionId: 'saved', effort: 'high', context1m: false, approvalLevel: 'auto',
+    const prepare = vi.mocked(TestBed.inject(AgentService).prepareLaunch);
+    const command = level === 'native' ? 'claude --resume saved' : 'claude --permission-mode ' + level + ' --resume saved';
+    prepare.mockResolvedValueOnce({ command, executablePath: 'claude' });
+    await app.switchTerminalApprovalLevel({ terminalId: terminal.id, level });
+    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'saved', effort: 'high', context1m: false, approvalLevel: level,
       mcpProfileId: 'active', model: 'glm-5.2',
     }));
+    expect(state.activeTerminal()).toMatchObject({ approvalLevel: level, nativeSessionId: 'saved', command });
   });
 
   it('requires the original Codex transcript and preserves launch settings', async () => {

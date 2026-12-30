@@ -8,7 +8,9 @@ import { CLI_NATIVE_PROFILE_ID } from './launch-model-choice';
  * The three levels map to per-agent launch flags or session settings.
  * Agents can enforce additional rules or change their mode while running.
  */
-export type ApprovalLevel = 'manual' | 'auto' | 'full';
+export type SharedApprovalLevel = 'manual' | 'auto' | 'full';
+// Claude-only session choices never become defaults for other agents.
+export type ApprovalLevel = SharedApprovalLevel | 'native' | 'acceptEdits';
 
 export type NativePermissionMode =
   | 'default' | 'auto' | 'acceptEdits' | 'dontAsk' | 'plan' | 'bypassPermissions'
@@ -18,16 +20,17 @@ export type NativePermissionMode =
 export function claudeApprovalLevel(mode: NativePermissionMode): ApprovalLevel | undefined {
   switch (mode) {
     case 'default': return 'manual';
-    case 'auto':
-    case 'acceptEdits': return 'auto';
+    case 'auto': return 'auto';
+    case 'acceptEdits': return 'acceptEdits';
     case 'bypassPermissions': return 'full';
     default: return undefined;
   }
 }
 
-export const DEFAULT_APPROVAL_LEVEL: ApprovalLevel = 'full';
+export const DEFAULT_APPROVAL_LEVEL: SharedApprovalLevel = 'full';
 
-export const APPROVAL_LEVELS: readonly ApprovalLevel[] = ['full', 'auto', 'manual'];
+export const APPROVAL_LEVELS: readonly SharedApprovalLevel[] = ['full', 'auto', 'manual'];
+const CLAUDE_LEVELS: readonly ApprovalLevel[] = ['native', 'auto', 'acceptEdits', 'manual', 'full'];
 
 export const APPROVAL_AGENT_ORDER: readonly Exclude<AgentType, 'shell'>[] = [
   'claude',
@@ -40,11 +43,15 @@ export const APPROVAL_AGENT_ORDER: readonly Exclude<AgentType, 'shell'>[] = [
   'pi',
 ];
 
-export function isApprovalLevel(value: unknown): value is ApprovalLevel {
+export function isApprovalLevel(value: unknown): value is SharedApprovalLevel {
   return value === 'manual' || value === 'auto' || value === 'full';
 }
 
-export function parseApprovalLevel(value: unknown): ApprovalLevel | undefined {
+export function isApprovalFor(agent: AgentType, value: unknown): value is ApprovalLevel {
+  return isApprovalLevel(value) || (agent === 'claude' && (value === 'native' || value === 'acceptEdits'));
+}
+
+export function parseApprovalLevel(value: unknown): SharedApprovalLevel | undefined {
   if (typeof value !== 'string') return undefined;
   const normalized = value.trim().toLowerCase();
   return isApprovalLevel(normalized) ? normalized : undefined;
@@ -62,7 +69,7 @@ export function agentApprovalOptions(
   agent: AgentType,
   customClaudeEndpoint = false,
 ): readonly AgentApprovalOption[] {
-  return APPROVAL_LEVELS.map((level) => agentApprovalOption(agent, level, customClaudeEndpoint));
+  return (agent === 'claude' ? CLAUDE_LEVELS : APPROVAL_LEVELS).map((level) => agentApprovalOption(agent, level, customClaudeEndpoint));
 }
 
 export function agentApprovalOption(
@@ -74,6 +81,13 @@ export function agentApprovalOption(
   const shortLabelKey = `approval.short.${level}`;
   switch (agent) {
     case 'claude':
+      if (level === 'native' || level === 'acceptEdits') {
+        return {
+          level, labelKey, shortLabelKey,
+          detailKey: 'approval.agent.claude.' + level,
+          flagHint: level === 'native' ? '' : '--permission-mode acceptEdits',
+        };
+      }
       if (level === 'full') {
         return {
           level,
@@ -91,7 +105,7 @@ export function agentApprovalOption(
           detailKey: customClaudeEndpoint
             ? 'approval.agent.claude.autoCustom'
             : 'approval.agent.claude.auto',
-          flagHint: customClaudeEndpoint ? '--permission-mode acceptEdits' : '--permission-mode auto',
+          flagHint: '--permission-mode auto',
         };
       }
       return {
@@ -347,6 +361,8 @@ function launchOptions(command?: string | null): (flag: string) => boolean {
 
 /** Use the command for legacy sessions and for the endpoint/CLI-specific Auto fallback. */
 export function requestedClaudeMode(terminal: ApprovalSource): NativePermissionMode | undefined {
+  if (terminal.approvalLevel === 'native') return undefined;
+  if (terminal.approvalLevel === 'acceptEdits') return 'acceptEdits';
   if (terminal.approvalLevel === 'full') return 'bypassPermissions';
   if (terminal.approvalLevel === 'manual') return 'default';
   const hasFlag = launchOptions(terminal.command);
@@ -365,7 +381,7 @@ export function requestedClaudeMode(terminal: ApprovalSource): NativePermissionM
 }
 
 export function savedTerminalApprovalLevel(terminal: ApprovalSource): ApprovalLevel | undefined {
-  if (isApprovalLevel(terminal.approvalLevel)) return terminal.approvalLevel;
+  if (isApprovalFor(terminal.agentType, terminal.approvalLevel)) return terminal.approvalLevel;
   if (terminal.agentType === 'claude') {
     const mode = requestedClaudeMode(terminal);
     return mode && claudeApprovalLevel(mode);

@@ -570,29 +570,8 @@ pub struct PrepareAccountLoginRequest {
 
 const CLAUDE_SKIP_PERMISSIONS: &str = "--dangerously-skip-permissions";
 
-fn is_custom_anthropic_endpoint(base_url: Option<&str>) -> bool {
-    let Some(raw) = base_url.map(str::trim).filter(|value| !value.is_empty()) else {
-        return false;
-    };
-    !url::Url::parse(raw)
-        .ok()
-        .and_then(|parsed| parsed.host_str().map(str::to_owned))
-        .is_some_and(|host| host.eq_ignore_ascii_case("api.anthropic.com"))
-}
-
-// Third-party gateways may not serve Claude's Auto classifier. Apply this also to
-// restored legacy Auto requests, but never inject permissions into an attached CLI.
-fn effective_claude_permission(
-    request: &PrepareClaudeLaunchRequest,
-    base_url: Option<&str>,
-) -> Result<Option<ClaudePermissionMode>, String> {
-    match claude_permission(request)? {
-        Some(ClaudePermissionMode::Auto) if is_custom_anthropic_endpoint(base_url) =>
-            Ok(Some(ClaudePermissionMode::AcceptEdits)),
-        mode => Ok(mode),
-    }
-}
-
+// Auto is a CLI choice. A custom gateway may or may not provide review results.
+// Leave that decision to Claude and never substitute a different permission policy.
 fn claude_permission(
     request: &PrepareClaudeLaunchRequest,
 ) -> Result<Option<ClaudePermissionMode>, String> {
@@ -753,9 +732,7 @@ pub fn prepare_claude_launch(
         &credentials,
         request.workspace_id.as_deref(),
     )?);
-    let base_url = environment.get("ANTHROPIC_BASE_URL").cloned()
-        .or_else(|| std::env::var("ANTHROPIC_BASE_URL").ok());
-    let permission_mode = effective_claude_permission(&request, base_url.as_deref())?;
+    let permission_mode = claude_permission(&request)?;
     let claude_config_dir = environment.get("CLAUDE_CONFIG_DIR").map(PathBuf::from);
     log_proxy_environment(&environment);
 
@@ -783,46 +760,16 @@ pub fn prepare_claude_launch(
         .map(ClaudePermissionMode::argument)
         .or((request.approval_level.is_none() && request.skip_permissions)
             .then_some(CLAUDE_SKIP_PERMISSIONS));
-    if let Some(level) = request.approval_level {
-        if request.attach_short_id.is_none() {
-            match level {
-                ApprovalLevel::Manual => {
-                    if !crate::agent::supports_permission(
-                        &spec,
-                        ClaudePermissionMode::Manual.argument(),
-                    ) {
-                        let fallback = if crate::agent::supports_permission(
-                            &spec,
-                            ClaudePermissionMode::Default.argument(),
-                        ) {
-                            Some(ClaudePermissionMode::Default)
-                        } else {
-                            None
-                        };
-                        spec = adapter
-                            .build_launch_command(&build_options(fallback))
-                            .map_err(|error| error.to_string())?;
-                        verified_flag = fallback.map(ClaudePermissionMode::argument);
-                    }
-                }
-                ApprovalLevel::Auto => {
-                    if permission_mode == Some(ClaudePermissionMode::Auto)
-                        && !crate::agent::supports_permission(
-                            &spec,
-                            ClaudePermissionMode::Auto.argument(),
-                        )
-                    {
-                        spec = adapter
-                            .build_launch_command(&build_options(Some(
-                                ClaudePermissionMode::AcceptEdits,
-                            )))
-                            .map_err(|error| error.to_string())?;
-                        verified_flag = Some(ClaudePermissionMode::AcceptEdits.argument());
-                    }
-                }
-                ApprovalLevel::Full => {}
-            }
-        }
+    if permission_mode == Some(ClaudePermissionMode::Manual)
+        && request.approval_level == Some(ApprovalLevel::Manual)
+        && !crate::agent::supports_permission(&spec, ClaudePermissionMode::Manual.argument())
+    {
+        let fallback = crate::agent::supports_permission(&spec, ClaudePermissionMode::Default.argument())
+            .then_some(ClaudePermissionMode::Default);
+        spec = adapter
+            .build_launch_command(&build_options(fallback))
+            .map_err(|error| error.to_string())?;
+        verified_flag = fallback.map(ClaudePermissionMode::argument);
     }
     crate::agent::verify_permission(&spec, verified_flag)?;
     let once_skip = (request.approval_level.is_none() && request.skip_permissions)
@@ -2435,7 +2382,7 @@ mod tests {
     }
 
     #[test]
-    fn custom_anthropic_endpoint_omits_disable_nonessential_traffic_and_detects_third_party_hosts() {
+    fn custom_anthropic_endpoint_keeps_native_auto_and_explicit_choices() {
         let glm = ModelProfile {
             claude_model: "glm-5.2".into(),
             claude_base_url: Some("https://open.bigmodel.cn/api/anthropic".into()),
@@ -2451,20 +2398,17 @@ mod tests {
             "forcing CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC triggers server-side auto mode failures on third-party gateways"
         );
         for (mut input, expected) in [
-            (json!({"autoConfirm": true}), Some(ClaudePermissionMode::AcceptEdits)),
-            (json!({"approvalLevel": "auto"}), Some(ClaudePermissionMode::AcceptEdits)),
+            (json!({}), None),
+            (json!({"autoConfirm": true}), Some(ClaudePermissionMode::Auto)),
+            (json!({"approvalLevel": "auto"}), Some(ClaudePermissionMode::Auto)),
+            (json!({"claudePermissionMode": "acceptEdits"}), Some(ClaudePermissionMode::AcceptEdits)),
             (json!({"approvalLevel": "auto", "attachShortId": "abc"}), None),
             (json!({"approvalLevel": "manual"}), Some(ClaudePermissionMode::Manual)),
         ] {
             input["terminalId"] = "test".into();
             let request = serde_json::from_value(input).unwrap();
-            assert_eq!(effective_claude_permission(&request, glm.claude_base_url.as_deref()).unwrap(), expected);
+            assert_eq!(claude_permission(&request).unwrap(), expected);
         }
-        assert!(is_custom_anthropic_endpoint(glm.claude_base_url.as_deref()));
-        assert!(!is_custom_anthropic_endpoint(Some(
-            "https://api.anthropic.com"
-        )));
-        assert!(!is_custom_anthropic_endpoint(None));
     }
 
     #[test]

@@ -5,6 +5,7 @@ import type { AgentEvent } from '../models/agent.models';
 import {
   agentApprovalOption,
   claudeApprovalLevel,
+  isApprovalLevel,
   requestedClaudeMode,
   savedTerminalApprovalLevel,
   type ApprovalLevel,
@@ -158,6 +159,9 @@ export class AgentPermissionsService {
     if (session.status === 'FAILED' || session.agentType !== 'claude' ||
         savedTerminalApprovalLevel(session) !== level) return false;
     const details = this.claudeDetails(session);
+    if (level === 'native') return true;
+    // An older saved Auto launch on a gateway could actually be acceptEdits.
+    if (level === 'auto' && details?.requested !== 'auto') return false;
     return !!details?.mode && !details.unavailable && details.mode === details.requested;
   }
 
@@ -244,7 +248,7 @@ export class AgentPermissionsService {
         return { badge, title: this.i18n.t('approval.reported', { mode: report.mode }) };
       }
       const level = savedTerminalApprovalLevel(session);
-      if (!level) return null;
+      if (!isApprovalLevel(level)) return null;
       const option = agentApprovalOption(session.agentType, level);
       return {
         badge: { full: 'ALL?', auto: 'AUTO?', manual: 'MANUAL?' }[level],

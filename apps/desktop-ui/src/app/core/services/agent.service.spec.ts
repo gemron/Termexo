@@ -61,7 +61,7 @@ describe('AgentService CLI detection', () => {
     await expect(service.prepareLaunch(request)).resolves.toMatchObject({ command: 'claude --permission-mode acceptEdits' });
   });
 
-  it('allows a legacy Auto request to use acceptEdits with a known custom endpoint', async () => {
+  it('rejects an old host silently changing Auto to acceptEdits on a gateway', async () => {
     vi.spyOn(service, 'modelProfiles').mockReturnValue([{
       id: 'glm', name: 'GLM', provider: 'GLM', claudeEnabled: true, claudeModel: 'glm',
       claudeBaseUrl: 'https://open.bigmodel.cn/api/anthropic', codexEnabled: false,
@@ -69,7 +69,25 @@ describe('AgentService CLI detection', () => {
     }]);
     invoke.mockResolvedValueOnce({ command: 'claude --permission-mode acceptEdits', executablePath: 'claude' });
     await expect(service.prepareLaunch({ terminalId: 'tab', profileId: 'glm', autoConfirm: true }))
-      .resolves.toMatchObject({ command: 'claude --permission-mode acceptEdits' });
+      .rejects.toThrow(/auto/);
+    invoke.mockResolvedValueOnce({ command: "claude --permission-mode acceptEdits -- 'use --permission-mode auto here'", executablePath: 'claude' });
+    await expect(service.prepareLaunch({ terminalId: 'tab', profileId: 'glm', approvalLevel: 'auto' }))
+      .rejects.toThrow(/auto/);
+  });
+
+  it('prepares native and edit-only resumes without leaking stale overrides to the host', async () => {
+    const base = { terminalId: 'tab', sessionId: 'saved', profileId: 'glm' };
+    const legacy = { ...base, autoConfirm: true, skipPermissions: true, claudePermissionMode: 'dontAsk' as const };
+    invoke.mockResolvedValueOnce({ command: "claude --resume saved -- 'example --permission-mode auto text'" });
+    await service.prepareLaunch({ ...legacy, approvalLevel: 'native' });
+    expect(invoke).toHaveBeenLastCalledWith('prepare_claude_launch', { request: base }, undefined);
+    invoke.mockResolvedValueOnce({ command: 'claude --permission-mode acceptEdits --resume saved' });
+    await service.prepareLaunch({ ...legacy, approvalLevel: 'acceptEdits' });
+    expect(invoke).toHaveBeenLastCalledWith('prepare_claude_launch', {
+      request: { ...base, claudePermissionMode: 'acceptEdits' },
+    }, undefined);
+    invoke.mockResolvedValueOnce({ command: 'claude --dangerously-skip-permissions --resume saved' });
+    await expect(service.prepareLaunch({ ...base, approvalLevel: 'native' })).rejects.toThrow(/native/);
   });
 
   it('rejects a missing Auto flag, but leaves permission selection to Claude by default', async () => {

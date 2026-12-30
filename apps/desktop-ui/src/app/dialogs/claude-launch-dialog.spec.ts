@@ -38,7 +38,7 @@ describe('Claude launch model selection', () => {
     choose('custom'); root.querySelector<HTMLButtonElement>('footer .primary')!.click();
     expect(launches[1].profileId).toBe('custom'); expect(launches[1].model).toBeUndefined();
   });
-  it.each(['full', 'auto', 'manual'] as const)('launches with the selected %s approval level', level => {
+  it.each(['full', 'auto', 'manual', 'native', 'acceptEdits'] as const)('launches with the selected %s approval level', level => {
     const launches: ClaudeLaunchDialogValue[] = [];
     fixture.componentInstance.launched.subscribe(value => launches.push(value));
     const select = root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
@@ -52,7 +52,7 @@ describe('Claude launch model selection', () => {
     expect(launches[0].approvalLevel).toBe(level);
   });
 
-  it('adapts Auto guidance at custom endpoints to acceptEdits without changing the selected profile', async () => {
+  it('keeps Auto on a custom endpoint and explains how to check the gateway', async () => {
     fixture.componentRef.setInput('profiles', [{ ...custom, claudeBaseUrl: 'https://open.bigmodel.cn/api/anthropic' }]);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -62,7 +62,9 @@ describe('Claude launch model selection', () => {
     select.value = 'auto';
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(note()).toContain('acceptEdits');
+    expect(note()).toContain('--permission-mode auto');
+    expect(note()).toContain('/status');
+    expect(note()).not.toContain('acceptEdits');
     const launches: ClaudeLaunchDialogValue[] = [];
     fixture.componentInstance.launched.subscribe(value => launches.push(value));
     root.querySelector<HTMLButtonElement>('footer .primary')!.click();

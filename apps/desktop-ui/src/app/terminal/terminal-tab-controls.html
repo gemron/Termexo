@@ -292,7 +292,7 @@
               [class.active]="option.level === approval().selected"
               [attr.aria-checked]="option.level === approval().selected"
               [attr.data-level]="option.level"
-              [title]="option.flagHint + ' · ' + (option.detailKey | t)"
+              [title]="(option.flagHint ? option.flagHint + ' · ' : '') + (option.detailKey | t)"
               (click)="selectApprovalLevel(menuTrigger, option.level)"
             >
               {{ option.shortLabelKey | t }}
@@ -304,7 +304,7 @@
         </div>
         @for (option of approvalOptions(); track option.level) {
           @if (option.level === approval().selected) {
-            <small><code>{{ option.flagHint }}</code> · {{ option.detailKey | t }}</small>
+            <small>@if (option.flagHint) { <code>{{ option.flagHint }}</code> · }{{ option.detailKey | t }}</small>
           }
         }
         <small>{{ 'approval.toolbarHint' | t }}</small>

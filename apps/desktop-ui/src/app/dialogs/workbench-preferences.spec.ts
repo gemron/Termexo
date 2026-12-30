@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nService, SUPPORTED_LANGUAGES } from '../core/i18n/i18n.service';
 import '../core/i18n/workbench-preferences.i18n';
-import { DEFAULT_BINDINGS, SHORTCUTS, shortcutKeys, workbenchShortcut } from '../core/models/workbench-shortcuts';
+import { DEFAULT_BINDINGS, SHORTCUTS, shortcutKeys, validShortcut, workbenchShortcut } from '../core/models/workbench-shortcuts';
 import { WorkbenchPreferencesService } from '../core/services/workbench-preferences.service';
 import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import { ShortcutsPanelComponent } from './shortcuts-panel';
@@ -40,8 +40,8 @@ describe('workbench preferences', () => {
     press('k', { ctrlKey: true, shiftKey: true });
     expect(row.querySelector('[role=alert]')?.textContent).toContain('工作中心');
     expect(prefs.bindings()['toggleRight']).toBe('Ctrl+Shift+E');
-    press('s', { ctrlKey: true });
-    expect(row.querySelector('[role=alert]')?.textContent).toContain('剪贴板');
+    press('F4', { altKey: true });
+    expect(row.querySelector('[role=alert]')?.textContent).toContain('Ctrl+Alt+K');
     expect(press('Escape').defaultPrevented).toBe(true);
     expect(row.querySelector('[role=alert]')).toBeNull();
     capture.click();
@@ -61,14 +61,87 @@ describe('workbench preferences', () => {
     expect(localStorage.getItem(keysKey)).toBeNull();
   });
 
-  it('does not capture plain typing, composition, reserved editing keys or AltGr', () => {
+  it('records, persists and dispatches IDE keys through the same path, including Ctrl+W', () => {
+    const fixture = TestBed.createComponent(ShortcutsPanelComponent);
+    const service = TestBed.inject(WorkbenchShortcutsService);
+    fixture.detectChanges();
+    const row = fixture.nativeElement.querySelector('[data-shortcut=closeTab]') as HTMLElement;
+    const button = row.querySelector<HTMLButtonElement>('.capture')!;
+    for (const [keys, init] of [
+      ['Ctrl+W', { key: 'w', ctrlKey: true }],
+      ['Ctrl+Shift+W', { key: 'W', ctrlKey: true, shiftKey: true }],
+      ['Meta+W', { key: 'w', metaKey: true }],
+      ['Ctrl+Alt+W', { key: 'w', ctrlKey: true, altKey: true }],
+      ['Ctrl+Alt+Shift+F12', { key: 'F12', ctrlKey: true, altKey: true, shiftKey: true }],
+      ['Ctrl+/', { key: '/', ctrlKey: true }],
+      ['Ctrl+Shift+/', { key: '?', code: 'Slash', ctrlKey: true, shiftKey: true }],
+      ['Ctrl+Shift+1', { key: '!', code: 'Digit1', ctrlKey: true, shiftKey: true }],
+      ['Shift+F6', { key: 'F6', shiftKey: true }],
+      ['F6', { key: 'F6' }],
+    ] as const) {
+      button.click();
+      const event = new KeyboardEvent('keydown', { ...init, cancelable: true, bubbles: true });
+      button.dispatchEvent(event);
+      fixture.detectChanges();
+      expect(row.querySelector('[role=alert]')).toBeNull();
+      expect(service.bindings()['closeTab']).toBe(keys);
+      if (keys === 'Ctrl+W') expect(row.querySelector('.key-scope')?.textContent).toContain('终端');
+      expect(JSON.parse(localStorage.getItem(keysKey)!).closeTab).toBe(keys);
+      window.dispatchEvent(new StorageEvent('storage', { key: keysKey }));
+      const pressed = new KeyboardEvent('keydown', init);
+      expect(workbenchShortcut(pressed, service.bindings(), true)).toEqual({ action: 'closeTab' });
+      expect(workbenchShortcut(pressed, service.bindings())).toEqual({ action: 'closeTab' });
+      expect(workbenchShortcut(pressed, DEFAULT_BINDINGS)).toBeNull();
+    }
+  });
+
+  it('keeps editing, copy, paste and PTY interrupts available when their keys are rebound', () => {
+    const fixture = TestBed.createComponent(ShortcutsPanelComponent);
+    const service = TestBed.inject(WorkbenchShortcutsService);
+    fixture.detectChanges();
+    const row = fixture.nativeElement.querySelector('[data-shortcut=toggleRight]') as HTMLElement;
     for (const init of [
-      { key: 'a' }, { key: 'A', shiftKey: true }, { key: 'a', ctrlKey: true, altKey: true },
-      { key: 'q', altKey: true, isComposing: true }, { key: 'w', ctrlKey: true },
-      { key: 'v', metaKey: true }, { key: 'C', ctrlKey: true, shiftKey: true },
-      { key: 'F4', altKey: true }, { key: 'Tab', shiftKey: true },
+      { key: 'c', ctrlKey: true }, { key: 's', ctrlKey: true }, { key: 'v', metaKey: true },
+      { key: 'V', ctrlKey: true, shiftKey: true }, { key: 'Insert', shiftKey: true },
+    ]) {
+      const e = new KeyboardEvent('keydown', init);
+      expect(service.assign('toggleRight', shortcutKeys(e)!)).toBeNull();
+      fixture.detectChanges();
+      expect(row.querySelector('.key-scope')?.textContent).toContain('剪贴板');
+      expect(workbenchShortcut(e, service.bindings())).toEqual({ action: 'toggleRight' });
+      expect(workbenchShortcut(e, service.bindings(), true)).toBeNull();
+      document.createElement('textarea').dispatchEvent(e);
+      expect(workbenchShortcut(e, service.bindings())).toBeNull();
+    }
+  });
+
+  it('rejects plain typing, composition, AltGr, system switches and malformed overrides', () => {
+    for (const init of [
+      { key: 'a' }, { key: 'A', shiftKey: true }, { key: 'F6', isComposing: true },
+      { key: 'q', altKey: true, isComposing: true }, { key: 'Dead', ctrlKey: true },
+      { key: 'F4', altKey: true }, { key: 'Tab', shiftKey: true }, { key: ' ', ctrlKey: true },
     ]) expect(shortcutKeys(new KeyboardEvent('keydown', init))).toBeNull();
+    const altGr = new KeyboardEvent('keydown', { key: 'q', ctrlKey: true, altKey: true });
+    vi.spyOn(altGr, 'getModifierState').mockImplementation(key => key === 'AltGraph');
+    expect(shortcutKeys(altGr)).toBeNull();
+    expect(shortcutKeys(new KeyboardEvent('keydown', {
+      key: ']', code: 'Digit9', ctrlKey: true, altKey: true,
+    }))).toBeNull();
+    for (const keys of ['Alt+Ctrl+W', 'Ctrl+Ctrl+W', 'Ctrl++W', 'Shift+Q', 'F0', 'F25', 'Ctrl+Backdoor']) {
+      expect(validShortcut(keys)).toBe(false);
+    }
     expect(new Set(Object.values(DEFAULT_BINDINGS)).size).toBe(SHORTCUTS.length);
+  });
+
+  it('keeps all default workbench shortcuts usable from a focused terminal', () => {
+    for (const { keys, command } of SHORTCUTS) {
+      const parts = keys.split('+');
+      const event = new KeyboardEvent('keydown', {
+        key: parts.at(-1) === 'Space' ? ' ' : parts.at(-1),
+        ctrlKey: parts.includes('Ctrl'), altKey: parts.includes('Alt'), shiftKey: parts.includes('Shift'),
+      });
+      expect(workbenchShortcut(event, DEFAULT_BINDINGS, true), keys).toEqual(command);
+    }
   });
 
   it('synchronizes other windows, ignores malformed data and keeps controls usable without storage', () => {

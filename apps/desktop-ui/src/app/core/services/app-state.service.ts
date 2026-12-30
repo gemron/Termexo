@@ -7,7 +7,7 @@ import {
   matchesAgentRuntime,
   TOOL_STARTED_EVENT_TYPE,
 } from '../models/agent.models';
-import { isApprovalLevel, resolveTerminalApprovalLevel } from '../models/approval.models';
+import { isApprovalFor, resolveTerminalApprovalLevel } from '../models/approval.models';
 import { createId } from '../models/identifiers';
 import {
   AGENT_LABELS,
@@ -849,7 +849,7 @@ export class AppStateService {
     if (!terminal) {
       if (!agentType) return null;
       const key = agentType + ':' + nativeSessionId.trim();
-      const approvalLevel = workspaces.map(item => item.sessionApprovals?.[key]).find(isApprovalLevel);
+      const approvalLevel = workspaces.map(item => item.sessionApprovals?.[key]).find(level => isApprovalFor(agentType, level));
       return approvalLevel ? { approvalLevel } : null;
     }
     return {

@@ -1,6 +1,7 @@
 import { DestroyRef, inject, Injectable, NgZone } from '@angular/core';
 
 import { TerminalPromptCapture } from '../models/prompt-assets';
+import { isApprovalLevel } from '../models/approval.models';
 import { type ApprovalLevel, TerminalSession } from '../models/workspace.models';
 import { REVERSE_TAB_SEQUENCE } from '../../terminal/terminal-key-sequences';
 import { AgentPermissionsService } from './agent-permissions.service';
@@ -557,7 +558,9 @@ export class TerminalGatewayService {
       accountProfileId: session.accountProfileId,
       profileId: session.profileId,
       workspaceId,
-      approvalLevel: session.approvalLevel,
+      // The PTY API only accepts the shared levels. Claude-specific options are
+      // already part of the prepared command (or deliberately omitted for native).
+      approvalLevel: isApprovalLevel(session.approvalLevel) ? session.approvalLevel : undefined,
     };
 
     if (hasBackend()) {

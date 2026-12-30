@@ -68,7 +68,9 @@ describe('Agent permission reports', () => {
     const standard = { ...glm, command: "claude --permission-mode auto -- 'ask --permission-mode acceptEdits here'" };
     expect(service.alreadyApplied(standard, 'auto')).toBe(true);
     service.observe([event('acceptEdits', 4, 2)]);
-    expect(service.alreadyApplied(glm, 'auto')).toBe(true);
+    // A beta.6 launch may have silently substituted acceptEdits. Let the user reapply Auto.
+    expect(service.alreadyApplied(glm, 'auto')).toBe(false);
+    expect(service.alreadyApplied({ ...glm, approvalLevel: 'acceptEdits' }, 'acceptEdits')).toBe(true);
     expect(service.alreadyApplied({ ...glm, status: 'FAILED' }, 'auto')).toBe(false);
     expect(service.alreadyApplied(standard, 'auto')).toBe(false);
   });

@@ -3,8 +3,9 @@ import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import '../i18n/approval.i18n';
 import {
   DEFAULT_APPROVAL_LEVEL,
+  isApprovalLevel,
   parseApprovalLevel,
-  type ApprovalLevel,
+  type SharedApprovalLevel as ApprovalLevel,
 } from '../models/approval.models';
 import { invoke, listen } from './backend-bridge';
 import { RemoteConnectionService } from './remote-connection.service';
@@ -87,7 +88,7 @@ export class ApprovalSettingsService {
   }
 
   async setDefaultLevel(level: ApprovalLevel): Promise<boolean> {
-    if (this.savingState() || this.connection.readOnly?.()) return false;
+    if (!isApprovalLevel(level) || this.savingState() || this.connection.readOnly?.()) return false;
     const revision = ++this.revision;
     this.savingState.set(true);
     this.errorState.set(false);

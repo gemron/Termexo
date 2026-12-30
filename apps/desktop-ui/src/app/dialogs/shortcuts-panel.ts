@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
-import { DIRECT_SHORTCUTS, SHORTCUTS, TAB_SHORTCUTS, TOOL_SHORTCUTS, shortcutKeys,
+import { DIRECT_SHORTCUTS, SHORTCUTS, TAB_SHORTCUTS, TOOL_SHORTCUTS, editingShortcut, shortcutKeys,
   type ShortcutDefinition } from '../core/models/workbench-shortcuts';
 import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import { IconComponent } from '../shared/icon/icon';
@@ -43,7 +43,13 @@ import { IconComponent } from '../shared/icon/icon';
               <button type="button" class="icon-action" [disabled]="keys === def.keys"
                 [attr.aria-label]="('keys.reset' | t) + ' · ' + name" [title]="('keys.reset' | t) + ' · ' + def.keys"
                 (click)="assign(def, def.keys)"><app-icon name="refresh" [size]="13" /></button>
-              @if (error()?.id === def.id) { <small role="alert">{{ error()?.text }}</small> }
+              @if (error()?.id === def.id) {
+                <small role="alert">{{ error()?.text }}</small>
+              } @else if (!active && editingShortcut(keys)) {
+                <small class="key-scope" role="status">{{ 'keys.editScope' | t }}</small>
+              } @else if (!active && terminalShortcut(keys)) {
+                <small class="key-scope" role="status">{{ 'keys.terminalScope' | t }}</small>
+              }
             </div>
           }
         </div>
@@ -73,17 +79,22 @@ import { IconComponent } from '../shared/icon/icon';
     .recording .capture { border-color: var(--accent); padding-inline: 12px; }
     kbd { padding: 2px 6px; border: 1px solid var(--border-strong); border-bottom-width: 2px;
       border-radius: 5px; font-size: var(--ui-text-11); color: var(--text); background: var(--surface-2); }
-    .capture { flex-wrap: wrap; }
+    .capture { flex-wrap: wrap; max-width: min(44cqi, 240px); }
+    .key-scope { grid-column: 1 / -1; line-height: 1.45; }
     @container (max-width: 420px) {
       .shortcut { grid-template-columns: minmax(0, 1fr) 34px 34px; padding-block: 10px; }
       .shortcut > span { grid-column: 1 / -1; }
-      .shortcut .capture { justify-content: start; padding-inline: 0; }
+      .shortcut .capture { justify-content: start; padding-inline: 0; max-width: 100%; }
       .shortcut button { min-height: 34px; }
     }
   `,
 })
 export class ShortcutsPanelComponent {
   protected readonly bindings = inject(WorkbenchShortcutsService);
+  protected readonly editingShortcut = editingShortcut;
+  protected terminalShortcut(keys: string): boolean {
+    return /^(Ctrl|Meta)\+(Shift\+)?W$/.test(keys);
+  }
   private readonly i18n = inject(I18nService);
   protected readonly groups = [
     { title: 'keys.tools', items: TOOL_SHORTCUTS },
@@ -111,11 +122,12 @@ export class ShortcutsPanelComponent {
 
   protected capture(def: ShortcutDefinition, event: KeyboardEvent): void {
     if (this.recording() !== def.id) return;
+    if (event.isComposing || event.keyCode === 229 || event.getModifierState('AltGraph')) return;
     if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.key === 'Escape') return this.cancel();
-    if (event.isComposing || event.repeat || ['Control', 'Shift', 'Meta', 'Alt', 'AltGraph'].includes(event.key)) return;
+    if (event.repeat || ['Control', 'Shift', 'Meta', 'Alt', 'AltGraph'].includes(event.key)) return;
     const keys = shortcutKeys(event);
     if (!keys) this.error.set({ id: def.id, text: this.i18n.t('keys.invalid') });
     else this.assign(def, keys);

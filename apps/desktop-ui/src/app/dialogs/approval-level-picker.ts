@@ -5,7 +5,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
   agentApprovalOption,
   agentApprovalOptions,
-  isApprovalLevel,
+  isApprovalFor,
   type ApprovalLevel,
 } from '../core/models/approval.models';
 import type { AgentType } from '../core/models/workspace.models';
@@ -91,7 +91,7 @@ export class ApprovalLevelPickerComponent {
 
   protected onSelect(event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
-    if (!isApprovalLevel(value)) return;
+    if (!isApprovalFor(this.agent(), value)) return;
     this.changed.emit(value);
   }
 }

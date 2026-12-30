@@ -1,4 +1,4 @@
-import { claudeApprovalProfile, customAnthropicEndpoint } from '../models/approval.models';
+import { requestedClaudeMode } from '../models/approval.models';
 import { computed, effect, inject, Injectable, signal, untracked, type WritableSignal } from '@angular/core';
 import { open as openDialog, save } from '@tauri-apps/plugin-dialog';
 
@@ -369,23 +369,21 @@ export class AgentService {
   }
 
   async prepareLaunch(request: ClaudeLaunchRequest): Promise<AgentLaunchSpec> {
-    const profile = claudeApprovalProfile(this.modelProfiles(), request.profileId);
-    const customEndpoint = customAnthropicEndpoint(profile?.claudeBaseUrl);
+    // Keep the shared host protocol at three levels. Claude's native choice omits
+    // every permission override, including flags left over from legacy sessions.
+    const choice = request.approvalLevel;
+    if (choice === 'native' || choice === 'acceptEdits') {
+      const { approvalLevel, autoConfirm, skipPermissions, claudePermissionMode, ...base } = request;
+      request = choice === 'native' || request.attachShortId
+        ? base : { ...base, claudePermissionMode: 'acceptEdits' };
+    }
     if (!hasBackend()) {
-      const autoFlag = customEndpoint
-        ? ' --permission-mode acceptEdits' : ' --permission-mode auto';
-      const flag =
-        request.approvalLevel === 'full' || request.skipPermissions
+      const mode = request.approvalLevel === 'auto' || request.autoConfirm ? 'auto'
+        : request.approvalLevel === 'manual' ? 'manual' : request.claudePermissionMode;
+      const flag = request.attachShortId ? ''
+        : request.approvalLevel === 'full' || request.skipPermissions
           ? ' --dangerously-skip-permissions'
-          : request.approvalLevel === 'auto'
-            ? autoFlag
-            : request.approvalLevel === 'manual'
-              ? ' --permission-mode manual'
-              : request.autoConfirm
-                ? autoFlag
-                : request.claudePermissionMode
-                  ? ' --permission-mode ' + request.claudePermissionMode
-                  : '';
+          : mode ? ' --permission-mode ' + mode : '';
       const baseCommand = `claude${flag}${
         request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : ''
       }`;
@@ -397,21 +395,16 @@ export class AgentService {
       };
     }
     const launch = await invoke<AgentLaunchSpec>('prepare_claude_launch', { request });
-    // Hosts predating the additional modes can ignore an unfamiliar JSON field.
-    const command = (launch.baseCommand ?? launch.command) + ' ';
-    if (!request.attachShortId && request.approvalLevel === 'full') {
-      if (!command.includes(' --dangerously-skip-permissions ')) {
-        throw new Error(this.i18n.t('launch.permissionUnsupported', { choice: 'full' }));
-      }
-    } else if (!request.attachShortId && (request.approvalLevel === 'auto' ||
-      (!request.approvalLevel && request.autoConfirm && customEndpoint))) {
-      if (!command.includes(' --permission-mode auto ') && !command.includes(' --permission-mode acceptEdits ')) {
-        throw new Error(this.i18n.t('launch.permissionUnsupported', { choice: 'auto' }));
-      }
-    } else if (!request.approvalLevel) {
-      const choice = request.autoConfirm ? 'auto' : request.claudePermissionMode;
-      if (choice && !command.includes(' --permission-mode ' + choice + ' ')) {
-        throw new Error(this.i18n.t('launch.permissionUnsupported', { choice }));
+    // A remote host may still rewrite Auto to acceptEdits. Never silently launch
+    // with a different policy. Ignore flags in model names and initial prompts.
+    if (!request.attachShortId) {
+      const command = launch.baseCommand ?? launch.command;
+      const actual = requestedClaudeMode({ agentType: 'claude', command });
+      const expected = choice === 'full' ? 'bypassPermissions'
+        : choice === 'native' ? undefined
+        : choice === 'auto' || request.autoConfirm ? 'auto' : request.claudePermissionMode;
+      if ((choice === 'native' || expected) && actual !== expected) {
+        throw new Error(this.i18n.t('launch.permissionUnsupported', { choice: choice ?? expected ?? '' }));
       }
     }
     return launch;

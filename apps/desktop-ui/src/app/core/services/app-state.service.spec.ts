@@ -349,6 +349,17 @@ describe('AppStateService', () => {
     expect(service.findSessionLaunchProfiles('same-id', 'codex')).toBeNull();
   });
 
+  it.each(['native', 'acceptEdits', 'auto'] as const)('restores Claude %s after closing the terminal', async approvalLevel => {
+    await service.initialize();
+    const tab = service.createTerminal({
+      agentType: 'claude', nativeSessionId: 'claude-history', approvalLevel,
+    })!;
+    expect(service.findSessionLaunchProfiles('claude-history', 'claude')?.approvalLevel).toBe(approvalLevel);
+    service.closeTerminal(tab.id);
+    expect(service.findSessionLaunchProfiles('claude-history', 'claude')).toEqual({ approvalLevel });
+    expect(service.findSessionLaunchProfiles('claude-history', 'codex')).toBeNull();
+  });
+
   it('adds a task terminal to its requested workspace even after the user switches away', async () => {
     await service.initialize();
     const sourceWorkspace = service.activeWorkspace()!;

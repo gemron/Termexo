@@ -46,6 +46,7 @@ import { IconComponent } from '../shared/icon/icon';
 import { ModalFocusDirective } from '../shared/modal-focus.directive';
 import {
   customAnthropicEndpoint,
+  isApprovalFor,
   resolveTerminalApprovalLevel,
   type ApprovalLevel,
 } from '../core/models/approval.models';
@@ -1031,7 +1032,7 @@ export class SessionResumeDialogComponent {
       const saved = untracked(() => this.previousProfiles());
       const fallback = untracked(() => this.approvalSettings.defaultLevel());
       if (!saved) return fallback;
-      if (saved.approvalLevel) return saved.approvalLevel;
+      if (isApprovalFor(target, saved.approvalLevel)) return saved.approvalLevel;
       if (target === session.agentType) {
         return resolveTerminalApprovalLevel({ ...saved, agentType: target });
       }

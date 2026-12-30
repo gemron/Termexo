@@ -128,7 +128,7 @@ import { GitService } from './core/services/git.service';
 import { PromptAssetService } from './core/services/prompt-asset.service';
 import { AgentStartupService } from './core/services/agent-startup.service';
 import { ApprovalSettingsService } from './core/services/approval-settings.service';
-import { launchOverrides, resolveTerminalApprovalLevel } from './core/models/approval.models';
+import { isApprovalFor, launchOverrides, resolveTerminalApprovalLevel } from './core/models/approval.models';
 import { AgentPermissionsService } from './core/services/agent-permissions.service';
 import { CodexUpdateService } from './core/services/codex-update.service';
 import { TerminalRestoreService } from './core/services/terminal-restore.service';
@@ -2813,10 +2813,11 @@ export class App {
       // Attaching opens a live process. Only a fresh launch or fork can set permissions.
       const approvalLevel = reclaim.attachShortId
         ? undefined
-        : (value.approvalLevel ??
+        : (isApprovalFor(targetAgent, value.approvalLevel) ? value.approvalLevel :
           (value.autoConfirm !== undefined || value.claudePermissionMode
             ? resolveTerminalApprovalLevel({ ...value, agentType: targetAgent })
-            : previous?.approvalLevel ?? this.approvalSettings.defaultLevel()));
+            : isApprovalFor(targetAgent, previous?.approvalLevel)
+              ? previous.approvalLevel : this.approvalSettings.defaultLevel()));
       const explicitModel =
         isProfileAgent && value.profileId === CLI_NATIVE_PROFILE_ID
           ? value.model
@@ -5375,7 +5376,8 @@ export class App {
     const { workspace, terminal } = located;
     if (terminal.agentType === 'shell' || terminal.accountLogin || terminal.commonActionId ||
         (terminal.agentType === 'claude' && /\sattach\s+/.test(terminal.command ?? ''))) return;
-    if (this.agentPermissions.alreadyApplied(terminal, request.level)) return;
+    if (!isApprovalFor(terminal.agentType, request.level) ||
+        this.agentPermissions.alreadyApplied(terminal, request.level)) return;
 
     const original = { ...terminal };
     const agentType = original.agentType;

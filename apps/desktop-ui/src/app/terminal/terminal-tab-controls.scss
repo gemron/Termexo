@@ -383,6 +383,12 @@
 }
 
 .compact-approval-pills {
+  // Give the two remaining Claude choices equal width on the second line.
+  &:has(> :nth-child(5)) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    > button { grid-column: span 2; }
+    > button:nth-child(n + 4) { grid-column: span 3; }
+  }
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;

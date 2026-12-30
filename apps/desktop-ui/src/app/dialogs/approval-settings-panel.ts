@@ -6,7 +6,7 @@ import {
   APPROVAL_AGENT_ORDER,
   APPROVAL_LEVELS,
   agentApprovalOption,
-  type ApprovalLevel,
+  type SharedApprovalLevel as ApprovalLevel,
 } from '../core/models/approval.models';
 import { AGENT_ICONS, AGENT_LABELS } from '../core/models/workspace.models';
 import { ApprovalSettingsService } from '../core/services/approval-settings.service';
@@ -78,17 +78,11 @@ import { IconComponent } from '../shared/icon/icon';
                   </th>
                   @for (level of levels; track level) {
                     @let opt = optionFor(agent, level);
-                    @let claudeAuto = agent === 'claude' && level === 'auto';
-                    <td [class.active-col]="approvalSettings.defaultLevel() === level"
-                      [title]="claudeAuto ? (opt.detailKey | t) + ' ' + (customAuto.detailKey | t) : (opt.detailKey | t)">
+                    <td [class.active-col]="approvalSettings.defaultLevel() === level" [title]="opt.detailKey | t">
                       <span class="compact-level" aria-hidden="true">{{ opt.shortLabelKey | t }}</span>
-                      @if (claudeAuto) {
-                        <div class="endpoint-modes">
-                          <span>Anthropic</span><code>{{ opt.flagHint }}</code>
-                          <span>{{ 'approval.otherEndpoint' | t }}</span><code>{{ customAuto.flagHint }}</code>
-                        </div>
-                      } @else {
-                        <code>{{ opt.flagHint }}</code>
+                      <code>{{ opt.flagHint }}</code>
+                      @if (agent === 'claude' && level === 'auto') {
+                        <small class="claude-hint">{{ 'approval.otherEndpoint' | t }}</small>
                       }
                     </td>
                   }
@@ -183,16 +177,13 @@ import { IconComponent } from '../shared/icon/icon';
       background: var(--surface-inset);
     }
     .compact-level { display: none; }
-    .endpoint-modes {
-      display: grid;
-      gap: 2px;
-      min-width: 0;
-      line-height: 1.35;
-      span {
-        font-weight: 600;
-        color: var(--text);
-      }
-      code + span { margin-top: 4px; }
+    .claude-hint {
+      display: block;
+      margin-top: 4px;
+      color: var(--text-secondary);
+      font-size: inherit;
+      line-height: 1.4;
+      white-space: normal;
     }
     .approval-matrix {
       width: 100%;
@@ -279,7 +270,6 @@ export class ApprovalSettingsPanelComponent {
   protected readonly agents = APPROVAL_AGENT_ORDER;
   protected readonly agentIcons = AGENT_ICONS;
   protected readonly agentLabels = AGENT_LABELS;
-  protected readonly customAuto = agentApprovalOption('claude', 'auto', true);
 
   protected optionFor(agent: (typeof APPROVAL_AGENT_ORDER)[number], level: ApprovalLevel) {
     return agentApprovalOption(agent, level);

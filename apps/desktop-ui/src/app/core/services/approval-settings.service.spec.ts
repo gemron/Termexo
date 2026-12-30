@@ -8,6 +8,8 @@ import {
   customAnthropicEndpoint,
   savedTerminalApprovalLevel,
   agentApprovalOption,
+  agentApprovalOptions,
+  parseApprovalLevel,
   resolveTerminalApprovalLevel,
 } from '../models/approval.models';
 import { ApprovalSettingsService } from './approval-settings.service';
@@ -31,7 +33,7 @@ describe('Approval levels & global settings', () => {
     expect(localStorage.getItem('termexo.defaultApprovalLevel')).toBe('manual');
   });
 
-  it('maps all 8 agents across all 3 levels and adapts Claude Auto for custom endpoints', () => {
+  it('keeps shared defaults separate from Claude-only modes on all endpoints', () => {
     expect(APPROVAL_AGENT_ORDER).toHaveLength(8);
     expect(APPROVAL_LEVELS).toEqual(['full', 'auto', 'manual']);
 
@@ -46,7 +48,12 @@ describe('Approval levels & global settings', () => {
 
     expect(agentApprovalOption('claude', 'full').flagHint).toBe('--dangerously-skip-permissions');
     expect(agentApprovalOption('claude', 'auto', false).flagHint).toBe('--permission-mode auto');
-    expect(agentApprovalOption('claude', 'auto', true).flagHint).toBe('--permission-mode acceptEdits');
+    expect(agentApprovalOption('claude', 'auto', true).flagHint).toBe('--permission-mode auto');
+    expect(agentApprovalOption('claude', 'native', true).flagHint).toBe('');
+    expect(agentApprovalOption('claude', 'acceptEdits', false).flagHint).toBe('--permission-mode acceptEdits');
+    expect(agentApprovalOptions('codex').map(o => o.level)).toEqual(APPROVAL_LEVELS);
+    expect(parseApprovalLevel('native')).toBeUndefined();
+    expect(parseApprovalLevel('acceptEdits')).toBeUndefined();
     expect(agentApprovalOption('claude', 'manual').flagHint).toBe('--permission-mode manual');
 
     expect(agentApprovalOption('codex', 'full').flagHint).toBe(

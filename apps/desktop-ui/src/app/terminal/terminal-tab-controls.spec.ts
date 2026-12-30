@@ -131,7 +131,7 @@ describe('Terminal session toolbar', () => {
     expect(changed).toHaveBeenCalledWith({ terminalId: 'a', level: 'full' });
   });
 
-  it('lets the user switch 3-level approval from the terminal toolbar and open global settings', () => {
+  it('lets the user switch approval from the terminal toolbar and open global settings', () => {
     const { fixture, root, controls, update } = mount({
       id: 'c1',
       agentType: 'claude',
@@ -154,6 +154,8 @@ describe('Terminal session toolbar', () => {
 
     const menu = root.querySelector('[data-testid="terminal-approval-menu"]')!;
     expect(menu.textContent).toContain('--dangerously-skip-permissions');
+    expect(menu.querySelector('[data-level="auto"] code')?.textContent).toBe('--permission-mode auto');
+    expect(menu.querySelector('[data-level="native"] code')).toBeNull();
     expect(menu.textContent).toContain('--permission-mode acceptEdits');
     expect(menu.textContent).toContain('--permission-mode manual');
 
@@ -176,6 +178,22 @@ describe('Terminal session toolbar', () => {
     expect(root.querySelector('[data-testid="terminal-approval-menu"]')?.textContent).toContain(
       '--dangerously-bypass-approvals-and-sandbox',
     );
+  });
+
+  it('shows the mode reported by Claude while keeping native settings selected for the next launch', () => {
+    const { fixture, root } = mount({ agentType: 'claude', approvalLevel: 'native' });
+    TestBed.inject(AgentPermissionsService).observe([{
+      agentType: 'claude', terminalId: 'a', eventKey: 'auto', eventType: 'tool.started',
+      createdAt: 1, detail: { runtime_revision: 0, permission_mode: 'auto' },
+    }]);
+    fixture.detectChanges();
+    const trigger = root.querySelector<HTMLButtonElement>('.approval-switch')!;
+    expect(trigger.dataset['level']).toBe('auto');
+    trigger.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.approval-summary')?.textContent).toContain('auto');
+    expect(root.querySelector('.approval-option.active')?.getAttribute('data-level')).toBe('native');
+    expect(root.querySelector('.approval-reapply')).toBeNull();
   });
 
   it('follows a native switch on GLM and lets the user reapply the saved level in both menus', () => {
@@ -219,7 +237,7 @@ describe('Terminal session toolbar', () => {
     fixture.detectChanges();
     const menu = root.querySelector('.terminal-approval-menu')!;
     expect(menu.querySelector('.approval-summary')?.textContent).toContain('auto');
-    expect(menu.querySelector('.approval-option.active')).toBeNull();
+    expect(menu.querySelector('.approval-option.active')?.getAttribute('data-level')).toBe('auto');
     expect(menu.querySelector('[data-level="full"] .approval-reapply')).toBeTruthy();
     menu.querySelector<HTMLButtonElement>('[data-level="full"]')!.click();
     fixture.detectChanges();
@@ -228,7 +246,7 @@ describe('Terminal session toolbar', () => {
     expect(trigger.textContent).toContain('acceptEdits');
     root.querySelector<HTMLButtonElement>('.more-actions')!.click();
     fixture.detectChanges();
-    expect(root.querySelector('.compact-approval-pills [aria-checked="true"]')?.getAttribute('data-level')).toBe('auto');
+    expect(root.querySelector('.compact-approval-pills [aria-checked="true"]')?.getAttribute('data-level')).toBe('acceptEdits');
     root.querySelector<HTMLButtonElement>('.compact-approval-pills [data-level="full"]')!.click();
     expect(changed).toHaveBeenCalledTimes(2);
     expect(changed).toHaveBeenLastCalledWith({ terminalId: 'a', level: 'full' });
@@ -245,7 +263,9 @@ describe('Terminal session toolbar', () => {
       root.querySelector<HTMLButtonElement>('.approval-switch')!.click();
       fixture.detectChanges();
       const flag = root.querySelector('.approval-option[data-level="auto"] code')?.textContent;
-      expect(flag).toBe(profileId === CLI_NATIVE_PROFILE_ID ? '--permission-mode auto' : '--permission-mode acceptEdits');
+      expect(flag).toBe('--permission-mode auto');
+      expect(root.querySelector('.approval-option[data-level="auto"]')?.textContent?.includes('/status'))
+        .toBe(profileId !== CLI_NATIVE_PROFILE_ID);
     }
   });
 

@@ -51,8 +51,7 @@ export class TerminalTabControlsComponent {
     const terminal = this.terminal();
     if (terminal.agentType !== 'claude') return false;
     const profile = claudeApprovalProfile(this.modelProfiles(), terminal.profileId);
-    return customAnthropicEndpoint(profile?.claudeBaseUrl) ||
-      (this.claudeDetails()?.requested === 'acceptEdits' && !terminal.claudePermissionMode);
+    return customAnthropicEndpoint(profile?.claudeBaseUrl);
   });
   protected readonly isAttachedClaude = computed(() => {
     const terminal = this.terminal();
@@ -76,10 +75,9 @@ export class TerminalTabControlsComponent {
       : level === 'full' || level === 'manual' ? this.i18n.t('approval.short.' + level)
       : mode === 'auto' ? 'Auto' : mode;
     const reapply = saved && !this.permissions.alreadyApplied(terminal, saved) ? saved : undefined;
-    // The Auto picker may launch acceptEdits on this endpoint. A native Auto mode
-    // reached by Shift+Tab is then not the option the user would actually launch.
-    const selected = level === 'auto' && mode &&
-      (mode === 'acceptEdits') !== this.customClaudeEndpoint() ? undefined : level;
+    // Native is a launch policy, not a runtime mode. Show Claude's report above
+    // without changing the option the user selected for future restarts.
+    const selected = saved === 'native' ? saved : level;
     const denyWithoutAsking = terminal.agentType === 'claude' &&
       (source === 'launch' ? this.claudeDetails()?.requested : mode) === 'dontAsk';
     const fullPrompt = terminal.status === 'WAITING_APPROVAL' &&

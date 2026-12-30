@@ -1875,7 +1875,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     // Tab shortcuts belong to the workbench. Declining them here keeps xterm from writing an
     // escape sequence to the PTY; the event still bubbles to the shell, which acts on it.
     const restoreLayout = event.shiftKey && event.key === 'Escape' && this.layoutExpanded();
-    if (workbenchShortcut(event, this.shortcuts.bindings()) || restoreLayout) {
+    if (workbenchShortcut(event, this.shortcuts.bindings(), true) || restoreLayout) {
       return false;
     }
     if (

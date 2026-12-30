@@ -763,6 +763,19 @@ describe('TerminalGatewayService attachment', () => {
     ]);
   });
 
+  it.each(['native', 'acceptEdits', 'auto'] as const)('starts Claude %s with the prepared command and a compatible PTY request', async level => {
+    const requests: TerminalSession[] = [];
+    commandHandler = async (command, args) => {
+      if (command === 'create_terminal') requests.push(args['request'] as TerminalSession);
+      return { attached: false, runtimeRevision: 0 };
+    };
+    const command = level === 'native' ? 'claude --resume saved' : `claude --permission-mode ${level} --resume saved`;
+    await service.start({ ...startableSession(), agentType: 'claude', approvalLevel: level, command }, 80, 24);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].command).toBe(command);
+    expect(requests[0].approvalLevel).toBe(level === 'auto' ? level : undefined);
+  });
+
   it('only overrides rendering for new or resumed Claude launches with an explicit preference', async () => {
     const prefs = TestBed.inject(WorkbenchPreferencesService);
     const session: TerminalSession = {
