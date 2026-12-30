@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.0-beta.7
+
+- **Use your usual Claude Code permission settings.** Choose **Follow Claude settings** to keep Claude’s own default mode. **Smart auto** now requests `--permission-mode auto` on GLM and other gateways too. Use **Auto-accept edits** for the previous `acceptEdits` behavior. See [#65](https://github.com/gemron/Termexo/issues/65#issuecomment-8210059229).
+- **Match the shortcuts in your IDE.** Bind `Ctrl+W`, `Ctrl+Alt+J`, `Ctrl+/` or a single function key in **Settings → Keyboard shortcuts**. The panel identifies conflicts and explains when a binding affects terminal input. See [#72](https://github.com/gemron/Termexo/issues/72#issuecomment-8205389580).
+
 ## V0.31.0-beta.6
 
 - **Distinguish startup approvals from the current CLI mode.** The shield separates saved launch settings, recent CLI reports and pending changes. Claude Code’s smart option explains when it uses `auto` or `acceptEdits`. Reapply the saved setting after a temporary `Shift+Tab` change. Protected operations, including some reads outside the project, may still prompt. See [#65](https://github.com/gemron/Termexo/issues/65#issuecomment-8171153428).

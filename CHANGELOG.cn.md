@@ -2,6 +2,11 @@
 
 按版本倒序记录每个版本的变更。当前版本的要点见 [README.cn.md](README.cn.md)。
 
+## V0.31.0-beta.7
+
+- **让 Claude Code 沿用终端里的权限设置。** 选「遵循 Claude 设置」即可使用 Claude 自己的默认模式。选「智能审批」时，即使使用 GLM 等第三方接口，Termexo 也会向 Claude Code 传入 `--permission-mode auto`。需要原先的 `acceptEdits` 行为时，可单独选「自动接受编辑」。见 [#65](https://github.com/gemron/Termexo/issues/65#issuecomment-8210059229)。
+- **让工作台快捷键与常用 IDE 保持一致。** 在「设置 → 快捷键」中可绑定 `Ctrl+W`、`Ctrl+Alt+J`、`Ctrl+/` 和单独的功能键。界面会提示冲突及部分按键在终端中的作用范围。见 [#72](https://github.com/gemron/Termexo/issues/72#issuecomment-8205389580)。
+
 ## V0.31.0-beta.6
 
 - **分清启动审批设置和运行中的模式。** 顶部盾牌区分保存的启动选项、CLI 最近上报的模式和待确认状态。Claude Code 的智能审批会按接口和版本说明 `auto` 或 `acceptEdits`。按 `Shift+Tab` 临时切换后，可以重新应用启动设置。免审批下仍可能遇到项目外读取等受保护操作的确认。见 [#65](https://github.com/gemron/Termexo/issues/65#issuecomment-8171153428)。
