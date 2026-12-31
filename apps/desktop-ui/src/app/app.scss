@@ -259,6 +259,19 @@ app-inspector-panel {
   min-width: 0;
   align-items: center;
   gap: 8px;
+  height: calc(var(--panel-header-height) - 2px);
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: default;
+  user-select: none;
+  > * { pointer-events: none; }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+  &.celebrating {
+    img { filter: drop-shadow(0 0 6px #ffd17b); }
+    strong { color: var(--text); text-shadow: 0 0 10px #eeae4a99; }
+  }
 
   .brand-mark {
     display: block;
@@ -283,7 +296,9 @@ app-inspector-panel {
 }
 
 .sidebar-brand {
-  flex: none;
+  flex: 1;
+  min-width: 22px;
+  .app-brand { width: 100%; }
 }
 
 @container workspace-heading (max-width: 164px) {

@@ -1,0 +1,150 @@
+:host {
+  display: contents;
+  pointer-events: none;
+}
+
+.greeting {
+  position: fixed;
+  z-index: var(--z-popover);
+  top: calc(var(--panel-header-height, 38px) + 6px);
+  left: 9px;
+  width: min(380px, calc(100vw - 18px), calc((100vh - 54px) * 2.28));
+  aspect-ratio: 380 / 166;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  border-radius: 16px;
+  border: 1px solid #dfbc71;
+  background:
+    radial-gradient(ellipse at 54% 134%, #15796b 0, transparent 52%),
+    radial-gradient(ellipse at 0 0, #104644, transparent 55%),
+    linear-gradient(115deg, #081c27, #061528 59%, #153643);
+  box-shadow: 0 12px 32px #02070e66, inset 0 0 26px #66fed413;
+  transform-origin: 9% 0;
+  animation: reveal 4.4s both;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border-radius: 11px;
+    border: 1px solid #f8dd932e;
+  }
+}
+
+svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  &:not(:lang(zh)) { opacity: .72; }
+}
+
+.stars { animation: twinkle 1.3s ease-in-out 4 alternate; }
+.waves { opacity: .48; }
+.burst {
+  transform-origin: 0 0;
+  animation: blossom 1.65s cubic-bezier(.12,.6,.19,1) var(--delay) both;
+  path {
+    stroke-dasharray: 18 72;
+    animation: scatter 1.65s ease-out var(--delay) both;
+    + path { stroke-dasharray: 3 87; animation-name: glitter; }
+  }
+}
+.rocket {
+  stroke-dasharray: 24 158;
+  animation: launch .42s ease-out calc(var(--delay) - .24s) both;
+}
+
+.year, .title, .wish { position: relative; }
+.year {
+  display: flex;
+  align-items: center;
+  gap: 2.5cqw;
+  color: #8ff4cf;
+  font: 600 4cqw/1 var(--mono);
+  letter-spacing: .2em;
+  animation: rise .5s .07s both;
+  i {
+    width: 11cqw;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #ffdb93);
+    &::after {
+      display: block;
+      content: '';
+      margin: -0.65cqw 0 0 auto;
+      width: 1.5cqw;
+      height: 1.5cqw;
+      transform: rotate(45deg);
+      background: #ffdf9b;
+    }
+    &:last-child { transform: rotate(180deg); }
+  }
+}
+.title {
+  margin: 1.8cqw 0 2.8cqw;
+  white-space: pre;
+  font: 700 7cqw/1.22 Georgia, 'Times New Roman', serif;
+  filter: drop-shadow(0 2px 2px #061528) drop-shadow(0 1px 9px #f9b5464d);
+  &:lang(zh) { font: 700 11cqw/1.15 'STKaiti', 'KaiTi', 'Songti SC', 'SimSun', serif; }
+  &:lang(ja), &:lang(ko), &:lang(de), &:lang(es) { font-size: 6.4cqw; }
+  span {
+    display: inline-block;
+    color: #ffe5a4;
+    background: linear-gradient(165deg, #fffada 12%, #ffd075 50%, #fff7c6 68%, #f6ad47);
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    --stagger: calc(var(--i) * .034s);
+    animation:
+      rise .52s cubic-bezier(.18,.86,.32,1.25) calc(.15s + var(--stagger)) both,
+      gleam .65s ease-in-out calc(1.55s + var(--stagger));
+    &:lang(zh) {
+      margin: 0 .38cqw;
+      --stagger: calc(var(--i) * .11s);
+    }
+  }
+}
+.wish {
+  color: #fdf4d7;
+  font: 500 3.6cqw/1.45 var(--font-ui);
+  text-shadow: 0 1px 4px #02141b;
+  animation: rise .62s .72s both;
+  &:lang(zh) { font-size: 3.85cqw; letter-spacing: .09em; }
+}
+
+@keyframes reveal {
+  0% { transform: translateY(-9px) scale(.75); opacity: 0; }
+  7% { transform: scale(1.015); opacity: 1; }
+  12%, 89% { transform: none; opacity: 1; }
+  100% { transform: translateY(-6px) scale(.98); opacity: 0; }
+}
+@keyframes rise {
+  from { transform: translateY(10px) scale(.84); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes launch {
+  from { stroke-dashoffset: 24; opacity: 0; }
+  40% { opacity: 1; }
+  to { stroke-dashoffset: -128; opacity: 0; }
+}
+@keyframes blossom {
+  0% { transform: scale(.08); opacity: 0; }
+  14%, 50% { opacity: .96; }
+  100% { transform: translateY(12px) scale(1.05); opacity: 0; }
+}
+@keyframes scatter { from { stroke-dashoffset: 17; } to { stroke-dashoffset: -49; } }
+@keyframes glitter { from { stroke-dashoffset: 3; } to { stroke-dashoffset: -30; } }
+@keyframes twinkle { from { opacity: .26; } to { opacity: .95; } }
+@keyframes gleam { 50% { text-shadow: 0 0 12px #fff0abcc; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .greeting, .greeting * { animation: none !important; }
+  .rocket { display: none; }
+  .burst { opacity: .65; }
+  .burst path { stroke-dashoffset: -16; }
+}

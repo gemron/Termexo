@@ -1,0 +1,31 @@
+@if (visible()) {
+  <div class="greeting" role="status" data-testid="new-year-greeting">
+    <svg viewBox="0 0 380 166" aria-hidden="true" fill="none" stroke-linecap="round">
+      <path class="stars" stroke="#ffebaa" stroke-width="2"
+        d="M20 36h.1 M63 54h.1 M109 18h.1 M33 119h.1 M280 44h.1 M247 25h.1 M351 30h.1 M300 135h.1 M360 81h.1 M101 138h.1 M69 106h.1 M263 104h.1 M148 146h.1 M226 13h.1" />
+      @for (burst of bursts; track burst.position) {
+        <g [attr.transform]="burst.position" [style.--delay.s]="burst.delay" [attr.stroke]="burst.color">
+          <g class="burst">
+            <path [attr.d]="trails().long" stroke-width="1.3" />
+            <path [attr.d]="trails().short" stroke-width="1.8" stroke="#fff0be" />
+            <circle r="3" fill="#fff6ce" />
+          </g>
+          <path class="rocket" d="M-12 126 Q-7 42 0 0" stroke-width="1.6"/>
+        </g>
+      }
+      <g class="waves" stroke-width=".8">
+        <path stroke="#5bdcbd" d="M-12 117 Q44 168 131 152 T264 153 T397 126"/>
+        <path stroke="#6af2c1" d="M-12 123 Q44 174 131 156 T264 157 T397 132"/>
+        <path stroke="#ffce76" d="M-12 144 Q63 125 143 152 T282 151 T397 139"/>
+        <path stroke="#ffce76" d="M-12 149 Q63 130 143 157 T282 156 T397 144"/>
+      </g>
+    </svg>
+    <div class="year"><i></i>{{ year() }}<i></i></div>
+    <div class="title" [attr.aria-label]="copy().title">
+      @for (letter of letters(); track $index) {
+        <span aria-hidden="true" [style.--i]="$index">{{ letter }}</span>
+      }
+    </div>
+    <div class="wish">{{ copy().wish }}</div>
+  </div>
+}

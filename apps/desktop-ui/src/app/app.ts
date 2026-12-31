@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { NewYearGreetingComponent } from './shared/new-year-greeting';
 import './core/i18n/approval.i18n';
 import './core/i18n/terminal-switcher.i18n';
 import './core/i18n/session-resume.i18n';
@@ -402,6 +403,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
   selector: 'app-root',
   imports: [
     NgTemplateOutlet,
+    NewYearGreetingComponent,
     DockTabsComponent,
     DockSurfaceComponent,
     RemoteReadOnlyViewComponent,

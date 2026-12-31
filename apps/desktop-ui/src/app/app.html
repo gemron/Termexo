@@ -210,15 +210,20 @@
     </div>
   </ng-template>
 
+  <app-new-year-greeting #newYear />
   <ng-template #appBrand>
-    <div class="app-brand" title="Termexo">
+    <button type="button" class="app-brand" data-tauri-drag-region="deep"
+      [class.celebrating]="newYear.visible()" [attr.aria-label]="'Termexo · ' + newYear.copy().title"
+      (pointerenter)="newYear.hover($event)" (pointerleave)="newYear.leave($event)"
+      (pointerdown)="newYear.cancel()" (pointercancel)="newYear.cancel()"
+      (click)="newYear.play()" (keydown.escape)="newYear.cancel()" (blur)="newYear.cancel()">
       <span class="brand-mark" aria-hidden="true">
-        <img src="termexo-mark.svg" alt="" />
+        <img src="termexo-mark.svg" alt="" draggable="false" />
       </span>
       @if (workspaceSidebarOpen()) {
         <strong>Termexo</strong>
       }
-    </div>
+    </button>
   </ng-template>
   <ng-template #appTools>
     @defer (on immediate) {
