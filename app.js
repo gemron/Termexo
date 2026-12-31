@@ -181,14 +181,14 @@ const translations = {
     "zoomImage": "100%",
     "fitImage": "Fit",
     "closeImage": "Close",
-    "betaEyebrow": "v0.31.0-beta.1 · End-to-end developer workflow",
+    "betaEyebrow": "v0.31.0 Stable · End-to-end developer workflow",
     "betaTitle": "From GitHub Issue to beta release, without losing your place.",
     "betaLead": "Follow an indie developer’s afternoon fixing a real QuickMark issue with follow-up comments across Global Work Center, Project Memory, Mobile Host Queue, Fleet Acceptance, and Portable Workflows.",
     "betaPreviewAlt": "QuickMark interactive walkthrough preview showing Work Center, Issue Delivery, and Mobile Host Queue",
     "betaPreviewCap": "Interactive tour + bilingual 1080p walkthrough (ZH / EN)",
     "betaOpenTour": "Open tour ↗",
     "betaCard1Title": "Global AI Work Center",
-    "betaCard1Body": "Press Ctrl+Shift+K to triage prompts, approvals, failures, and pending reviews across every workspace, then return to your exact split layout and reading line.",
+    "betaCard1Body": "Press Ctrl+Shift+K to see unread alerts across workspaces. Open a question, approval or failed restore, then return to your split view.",
     "betaCard2Title": "Project Memory & Work Scenes",
     "betaCard2Body": "Capture local project decisions linked to native session excerpts, search transcripts safely, preview before sending to another agent, and restore split scenes.",
     "betaCard3Title": "Server Mobile Host Queue",
@@ -200,9 +200,9 @@ const translations = {
     "betaCard6Title": "Fleet Multi-Node Acceptance",
     "betaCard6Body": "Verify clean-commit receipts across Windows, macOS, and Linux nodes, compare historical agent pass rates and spend, and switch Fleet between English and Chinese.",
     "betaWatchCta": "Open QuickMark interactive tour",
-    "betaNotesLink": "Read v0.31.0-beta.1 release notes",
+    "betaNotesLink": "Read v0.31.0 release notes",
     "betaRepoLink": "Run QuickMark locally on GitHub",
-    "betaTryHint": "Try the beta with npx termexo@beta or Settings → App updates → Beta. Default downloads below stay on stable v0.30.0."
+    "betaTryHint": "Install v0.31.0 with npx termexo@latest or choose a desktop installer below."
   },
   "zh": {
     "caseJump": "看短片 · 消失的 37 笔订单",
@@ -386,14 +386,14 @@ const translations = {
     "zoomImage": "原图",
     "fitImage": "适应",
     "closeImage": "关闭",
-    "betaEyebrow": "v0.31.0-beta.1 测试版 · 完整研发交付闭环",
+    "betaEyebrow": "v0.31.0 正式版 · 完整研发交付闭环",
     "betaTitle": "从一条 GitHub Issue 到测试版发布，全程不丢现场。",
     "betaLead": "跟随独立开发者的一个下午，看 QuickMark 如何用全局工作中心、项目记忆、手机主机队列、Fleet 多机验收与可分享工作流修完带追加评论的 Bug 并准备 Beta。",
     "betaPreviewAlt": "QuickMark 全功能交互导览预览，展示全局工作中心、Issue 交付与手机主机队列",
     "betaPreviewCap": "交互式沙盒 + 中英双语 1080p 有声演示",
     "betaOpenTour": "打开交互导览 ↗",
     "betaCard1Title": "全局 AI 工作中心",
-    "betaCard1Body": "按 Ctrl+Shift+K 跨工作区集中处理待回答、待审批、失败与待验收，一键跳回原终端并在处理完后原位恢复分屏布局与阅读行。",
+    "betaCard1Body": "按 Ctrl+Shift+K 查看各工作区的未读提醒，跳到需要回答、审批或重试的终端，处理后可返回原来的分屏。",
     "betaCard2Title": "项目记忆与工作现场",
     "betaCard2Body": "在本机记录带原始会话出处的项目决定，支持跨会话正文检索、发送前勾选预览，以及一键保存与恢复当前分屏现场。",
     "betaCard3Title": "Server 手机主机队列",
@@ -405,9 +405,9 @@ const translations = {
     "betaCard6Title": "Fleet 多机同提交验收",
     "betaCard6Body": "核对多台节点同一干净提交的验收回执，对照不同 Agent 的历史通过率与耗时实付，并支持 Fleet 界面一键中英切换。",
     "betaWatchCta": "打开 QuickMark 全功能交互导览",
-    "betaNotesLink": "查看 v0.31.0-beta.1 测试版发布说明",
+    "betaNotesLink": "查看 v0.31.0 正式版发布说明",
     "betaRepoLink": "在 GitHub 获取 QuickMark 示例仓库",
-    "betaTryHint": "可通过 npx termexo@beta 或「设置 → 应用更新 → 测试版」抢先体验；下方默认下载入口继续保持正式版 v0.30.0。"
+    "betaTryHint": "运行 npx termexo@latest 或在下方下载安装包，即可使用 v0.31.0 正式版。"
   }
 };
 
