@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.1-beta.1
+
+- **Find files and folders.** Search names and paths with fuzzy matching, whole words, regular expressions and exclusions. Right-click a result or press → to reveal it in the project tree. [#72](https://github.com/gemron/Termexo/issues/72#issuecomment-8241043800)
+- **Resize the project tree and preview.** Drag the edge of Project files or the divider between the Markdown editor and preview. Double-click to reset.
+- **Open files directly from desktop terminals.** Ctrl+right-click a path to use the system default app. Ctrl+left-click still opens the workbench preview. [#72](https://github.com/gemron/Termexo/issues/72#issuecomment-8240717413)
+- **Read Claude Code approval modes after Shift+Tab.** The toolbar uses localized mode labels. Hover to check the source of the mode and the saved launch setting. [#65](https://github.com/gemron/Termexo/issues/65#issuecomment-8240854613)
+
 ## V0.31.0
 
 - **Find the terminal that needs you.** Press `Ctrl+Shift+K` to filter unread questions, approvals, failures and reviews across projects. Queued terminals appear under Other terminals as Waiting to restore. They no longer inflate In progress. Open a failed restore to retry it from the terminal.
