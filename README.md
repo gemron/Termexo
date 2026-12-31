@@ -32,7 +32,7 @@
 
 One developer, multiple AI agents, shipping continuously from anywhere. Let Claude Code implement a change while Codex reviews the diff beside it. Termexo gives each agent a terminal in your project. Read its output, answer a question, open the **Global AI Work Center (`Ctrl+Shift+K`)** to jump straight to whichever agent needs you, capture cross-agent project memory, or use local MCP to ask one agent to give another a task. The workbench supports Claude Code, Codex CLI, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI, and Amp CLI.
 
-**New in v0.31 Beta — follow an indie developer's afternoon end to end:** [Watch the QuickMark interactive tour & 1080p walkthrough](https://www.termexo.com/quickmark.html) or [run the zero-dependency QuickMark repo locally](./examples/quickmark/) to see Global Work Center, Project Memory, Mobile Host Queue, GitHub Issue Delivery, and Portable Workflows working together.
+**Explore v0.31.0 with QuickMark.** [Watch the QuickMark interactive tour & 1080p walkthrough](https://www.termexo.com/quickmark.html) or [run the zero-dependency QuickMark repo locally](./examples/quickmark/) to see Global Work Center, Project Memory, Mobile Host Queue, GitHub Issue Delivery, and Portable Workflows working together.
 
 **Would you trust two reports that both say 37?** [Find the two missing orders in your browser](https://www.termexo.com/order-audit.html?lang=en) or [run the checks in two terminals](./examples/order-audit/). See how to answer the agent from your phone in this [44-second walkthrough](https://www.termexo.com/#orders).
 
@@ -188,21 +188,12 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers (v0.30.0)](https://github.com/gemron/Termexo/releases/latest)** · [What's new in v0.30.0](docs/releases/v0.30.0.md)
+**[Stable release and installers (v0.31.0)](https://github.com/gemron/Termexo/releases/latest)** · [What's new in v0.31.0](docs/releases/v0.31.0.md)
 
-- **Point an agent to the exact lines.** Pin the project tree on either side, select lines in a code preview and insert a reference such as `@a.log#L10-15` into the terminal. Add your instructions before sending.
-- **Keep the terminal beside the result.** Drag tabs to a pane edge to split or to the center to merge. Arrange files, web previews, common actions, tasks, Git and the session center alongside terminals. Desktop users can also open separate windows.
-- **Terminal input and permissions.** Improved Shift handling for Windows IMEs. Ctrl+C copies selected text and still interrupts a command when nothing is selected. Claude can now accept file edits or deny actions that need approval.
-- **Remote access and updates.** Closing a remote tab hides the view. Read-only development previews require per-port approval on the host. Updates default to stable, with an optional beta channel in Settings.
-
-### Beta preview: v0.31.0-beta.1
-
-Try the latest beta via **Settings → App updates → Beta**, `npx termexo@beta`, or [GitHub Pre-releases](https://github.com/gemron/Termexo/releases/tag/v0.31.0-beta.1) ([release notes](docs/releases/v0.31.0-beta.1.md)):
-
-- **Global AI Work Center (`Ctrl+Shift+K`)** — cross-workspace triage for prompts, approvals, failures, and reviews with one-click return restoring split layout, focus, and scroll line.
-- **Cross-agent Project Memory & Work Scenes** — local decisions with source excerpts, conflict-safe transcript search, preview-before-send, and restorable split scenes.
-- **Termexo Server Mobile Host Queue** — queue saved non-interactive actions from mobile with command/revision preview, disconnect survival, and restart checkpoints without auto-replay.
-- **GitHub Issue Delivery & Portable Workflows** — import issues with follow-up comment triage, one-click current HEAD verification, local beta release/reply drafts, and sanitized JSON workflow templates shared with Fleet ([QuickMark tour](https://www.termexo.com/quickmark.html)).
+- **Find the terminal that needs you.** Press `Ctrl+Shift+K` to filter unread questions, approvals, failures and reviews across projects. Queued terminals appear under Other terminals as Waiting to restore. They no longer inflate In progress. Open a failed restore to retry it from the terminal.
+- **Carry decisions between agents.** Save notes with source excerpts in Project Memory, preview what you share and restore split layouts from saved work scenes.
+- **Check a GitHub issue against the right commit.** Review follow-up comments, match checks to HEAD and prepare a local report and reply. Share workflow templates with Fleet or queue checks from your phone on Termexo Server.
+- **Edit and review in the workbench.** Preview Markdown while typing, customize shortcuts and paste screenshots into all eight desktop agents. Check approval settings before starting a session. The default Full auto mode skips tool confirmations and disables the Codex sandbox.
 
 [Full changelog](CHANGELOG.md).
 
@@ -581,6 +572,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 | V0.24.1 | Paste images with Ctrl+V in desktop Codex terminals | [Release notes](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git repository switching and AI tasks, sortable actions, faster mobile terminal loading and PixPin paste support | [Release notes](docs/releases/v0.25.0.md) |
 | V0.25.2 | Mobile terminal screen recovery, manual refresh and scrolling to the last terminal | [Release notes](docs/releases/v0.25.2.md) |
+| V0.31.0 | Work Center, Project Memory, mobile host queue, Issue delivery, live previews and session approvals | [Release notes](docs/releases/v0.31.0.md) |
 | V0.31.0-beta.1 | Global AI Work Center (`Ctrl+Shift+K`), cross-agent project memory & work scenes, Termexo Server mobile host queue, GitHub Issue delivery drafts, and portable workflow templates | [Beta release notes](docs/releases/v0.31.0-beta.1.md) |
 | V0.30.0 | Shared tabs, split views, code references, remote previews, input and permission improvements, update channels | [Release notes](docs/releases/v0.30.0.md) |
 | V0.29.0 | Pinnable project tree, Windows session recovery and input fixes, and Claude permission choices | [Release notes](docs/releases/v0.29.0.md) |

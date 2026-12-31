@@ -123,7 +123,7 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 80);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 84);
   assert.ok(guides.zh.includes('将文件树固定到内容区左侧'));
   assert.ok(guides.en.includes('Pin the tree on the left'));
   assert.ok(guides.zh.includes('直接添加与修改常用操作'));
@@ -140,6 +140,8 @@ test('both feature version references cover the same releases', () => {
   assert.ok(guides.en.includes('pin commands above the status bar'));
   assert.ok(guides.zh.includes('「刷新画面」'));
   assert.ok(guides.en.includes('<strong>Refresh screen</strong>'));
+  assert.ok(guides.zh.includes('等待恢复'));
+  assert.ok(guides.en.includes('Waiting to restore'));
   assert.equal(chinese.at(-1)[0], 'v' + version);
   for (const guide of Object.values(guides)) {
     assert.ok(guide.includes('Amp CLI'));

@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="Guide navigation">
           <a href="./">Home</a>
-          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.30.0-en.pdf">Download PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.0-en.pdf">Download PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="Guide language">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English" aria-current="page" class="active">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　Data &amp; security</a>
           <a href="#versions">Feature version reference</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.30.0 · English</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.31.0 · English</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="en">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>User guide</h1>
           <p class="guide-lead">Start with your first workspace. Keep your terminals, Agents and project progress together.</p>
-          <p class="guide-meta">For V0.30.0 · Updated 2026-12-25 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
+          <p class="guide-meta">For V0.31.0 · Updated 2026-12-31 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.30.0-en.pdf">Download English guide · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.0-en.pdf">Download English guide · PDF</a>
             <a class="button secondary" href="#quick-start">Start reading ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>The English PDF matches this page and works offline. Labels and button locations may vary by app language or version. The workbench screenshot shows the Chinese interface.</p>
@@ -130,19 +130,21 @@
           <p>Press <code>Ctrl+Shift+Space</code> for the terminal switcher. Choose All workspaces to search by tab, project or model, or Needs you to find terminals awaiting attention. Hover or use the arrows to preview, click or press Enter to switch, and press Esc to cancel. The switcher remembers your stacked or split view.</p>
           <p>Drag rows to reorder them or use <code>Ctrl+Up</code> and <code>Ctrl+Down</code>. Press <code>Alt+P</code> to pin or unpin a tab. Click an Agent icon in the workspace sidebar to open its terminal directly.</p>
           <p>Press <code>Ctrl+Shift+P</code> for the prompt library. Write a prompt or edit a copy from history. Save it as a favorite, or choose Insert to place it in the current terminal for review before sending. Hold <code>Ctrl</code> and click a file path in the output to preview it.</p>
-          <p>Paste files or folders into a desktop agent terminal to insert their paths. Edit the prompt, then press <code>Enter</code>. In Codex, <code>Ctrl+V</code> also pastes screenshots. Windows converts PixPin bitmaps to PNG (8 MiB limit).</p>
+          <p>Press <code>Ctrl+V</code> to paste screenshots or file paths in any of the eight desktop agent terminals. Hover over an image marker to preview it or use the image button to review pasted images. Press <code>Enter</code> to send. Windows converts PixPin bitmaps to PNG (8 MiB limit).</p>
           <h3>Appearance and readability (v0.19.0+)</h3>
           <ul>
             <li>In Settings → Appearance, choose <strong>Tide, Amber, Iris or Pine</strong>. Tide is the default, with deep blue surfaces and a mint accent. Workbench, terminals and the floating widget share the palette. You can keep a custom workspace accent.</li>
             <li>Choose the interface font and text size from <strong>12–16 px</strong> separately from terminal text. Preferences persist across restarts. Secondary text has higher contrast, and wide, short windows can keep terminals side by side.</li>
           </ul>
           <h3>Understand status alerts</h3>
+          <p>Press <code>Ctrl+Shift+K</code> to open Work Center. Choose Unread to see new alerts across workspaces. Opening an item marks it as read and keeps pending work in To do. Choose Back to return to your split view.</p>
+          <p>Filter by Waiting to restore to see queued terminals under Other terminals. They do not count as In progress. For Restore failed, choose Open to retry, check the configuration in the terminal and select Retry.</p>
           <ul>
             <li><strong>Running / thinking:</strong> the Agent is processing a task or using tools.</li>
             <li><strong>Waiting for input / approval:</strong> read the request in that terminal. On Windows, input, approval and completion notices keep the taskbar flashing until acknowledged or cleared, even after activating the window.</li>
             <li><strong>Completed / failed / stopped:</strong> inspect terminal output and file changes before accepting, troubleshooting or restarting. A status badge does not prove the code passed validation.</li>
           </ul>
-          <p class="guide-callout">Automatic confirmation reduces approval prompts and expands what an Agent may execute without asking each time. Keep manual confirmation for unfamiliar or sensitive projects. An AUTO badge is not a security review.</p>
+          <p class="guide-callout">Check the approval mode in the terminal toolbar. New sessions default to Full auto, which skips tool confirmations and disables the Codex sandbox. For unfamiliar projects, select Manual approval in Settings → Approval policy before starting. Existing sessions keep their settings.</p>
           <p>Workspace Agent icons follow terminal order and use state colors; hover to see the latest window name. When an Agent finishes, Confirm completion clears its notice; it does not replace task verification. Git confirms the selected terminal's branch; an unconfirmed branch or a non-Git folder stays blank.</p>
           <h3>3D floating widget and token activity (v0.18.0+)</h3>
           <ul>
@@ -214,6 +216,10 @@
             <li>Select a commit to see its metadata, changed files and diffs. Merge commits use their first parent as the baseline. Select Load earlier commits for more history (v0.17.0+).</li>
             <li>Use Branch comparison to see each branch's unique commit count and file-by-file differences from base to target. You can reverse the comparison (v0.17.0+).</li>
           </ul>
+          <h3>Hand off a project decision</h3>
+          <p>Open Project Memory at the bottom of Work Center. Save a decision locally with an excerpt from the source session. Select the notes to share, preview them and check for sensitive information before copying or sending them to another agent. Save a work scene from the workspace menu to restore the split layout later.</p>
+          <h3>Check an issue against a revision</h3>
+          <p>Import a public GitHub issue or an offline snapshot. Review each follow-up comment. Load the current Git HEAD and verify that the checks passed on that commit before generating a local report and reply draft. Review the draft before posting. Export a workflow template to reuse the steps elsewhere, then check paths and commands after import.</p>
           <h3>Reuse prompts and hand off context</h3>
           <ul>
             <li>Prompt assets let you save, search, favorite and reuse submitted prompts. Drafts are restored per terminal. Check paths, accounts and task context before reusing a prompt.</li>
@@ -222,6 +228,7 @@
           </ul>
           <p>Automatic redaction cannot guarantee removal of every secret. Before sharing, manually check for API keys, access tokens, internal addresses, customer data and source-code access restrictions. A handoff is a context document, not a lossless conversion of a native session file.</p>
           <h3>Content previews and saved project actions</h3>
+          <p>Open a Markdown file in the main desktop window and choose split view to preview edits as you type. Press <code>Ctrl+S</code> to save. If the file changed on disk, review it first. Customize workbench shortcuts in Settings → Keyboard shortcuts.</p>
           <p>Click the folder in the tab bar to search by name or path. Selecting a file closes the popover. Pin the tree on the left or right. Right-click to copy a relative or absolute path. Select lines in a code preview and right-click to insert a reference in the terminal. Ctrl-click or Command-click opens a new preview tab.</p>
           <p>Preview files, images or websites in resizable tabs. Code previews preserve line breaks and indentation. Agents can also open previews through MCP.</p>
           <p>Saved actions show names and controls. Details show commands, folders and status. Drag a handle or focus it and press Up or Down to reorder. Identical commands, folders and environments merge. Live terminals stay open.</p>
@@ -276,7 +283,7 @@
             <li>Reconnect or restart that AI app, then send the example above. Copied configuration includes your access token; keep it private. After changing the port or regenerating the token, copy again and update manual configuration.</li>
           </ol>
           <p>AI control (MCP) lets AI operate Termexo; MCP profiles connect AI to other external tools. They are separate. Automatic connection for Grok and Antigravity adds a user-level entry; disabling automatic connection or the server and applying removes Termexo-owned entries.</p>
-          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.30.0/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
+          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.0/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -309,9 +316,10 @@
           <h3 id="headless">Run Termexo on a headless server</h3>
           <ol>
             <li>Choose the standalone archive for your host in <a href="https://www.termexo.com/#download">Downloads</a>. Extract it, open <code>artifacts/server</code> and run <code>./termexo-server serve</code> as an unprivileged user. On Windows use <code>.\termexo-server.exe</code>.</li>
-            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.30.0/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
+            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.0/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
             <li>Closing the browser leaves terminals running. Restarting the service stops them, so save your work before upgrading.</li>
           </ol>
+          <p>On your phone, open the Termexo Server host queue and choose a saved non-interactive action. Check the command and Git revision before queuing it. If you disconnect, the job continues. Reconnect to see its exit code and recent output. After a server restart, review interrupted jobs before rerunning them.</p>
           <h3>Install an Agent on a remote host</h3>
           <ol>
             <li>Update both ends to v0.22.0 or later. In More tools → Remote Hosts, paste a host and port or an HTTPS relay link. For a self-signed certificate, verify the SHA-256 fingerprint through a trusted channel before accepting. Repeat the check if the certificate changes.</li>
@@ -584,11 +592,18 @@
             <li>Improved Shift input, agent permissions and stable or beta update channels</li>
             <li>Read-only previews for development ports approved individually on the host</li>
           </ul>
+          <h3>v0.31.0</h3>
+          <ul>
+            <li>Work Center with unread filters, cross-workspace alerts and separate restore states</li>
+            <li>Project Memory, saved split layouts, GitHub Issue tracking and workflow templates</li>
+            <li>Queue checks on Termexo Server from a phone and review results after reconnecting</li>
+            <li>Per-session approvals, custom shortcuts, image paste and live Markdown previews</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.30.0</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.30.0-en.pdf">Download PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.31.0</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.0-en.pdf">Download PDF</a></div>
       <div class="shell site-counter">
         <p>Website visits (PV): <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>Third-party website statistics only; “-” means unavailable.</p>

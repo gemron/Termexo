@@ -2,6 +2,13 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.0
+
+- **Find the terminal that needs you.** Press `Ctrl+Shift+K` to filter unread questions, approvals, failures and reviews across projects. Queued terminals appear under Other terminals as Waiting to restore. They no longer inflate In progress. Open a failed restore to retry it from the terminal.
+- **Carry decisions between agents.** Save notes with source excerpts in Project Memory, preview what you share and restore split layouts from saved work scenes.
+- **Check a GitHub issue against the right commit.** Review follow-up comments, match checks to HEAD and prepare a local report and reply. Share workflow templates with Fleet or queue checks from your phone on Termexo Server.
+- **Edit and review in the workbench.** Preview Markdown while typing, customize shortcuts and paste screenshots into all eight desktop agents. Check approval settings before starting a session. The default Full auto mode skips tool confirmations and disables the Codex sandbox.
+
 ## V0.31.0-beta.8
 
 - **Find unread alerts in Work Center.** Collapsed groups show a red unread count. Expand a group to see which items are new, or select **Unread** to filter across workspaces. Opening an item marks it as viewed and keeps pending work in **To do**. See the [follow-up in #72](https://github.com/gemron/Termexo/issues/72#issuecomment-8217082871).

@@ -32,7 +32,7 @@
 
 一个人，多个 AI，随时随地，持续开发。让 Claude Code 改功能，让 Codex 在旁边审查改动。Termexo 把每个 Agent 放在项目自己的终端里。你可以按 **`Ctrl+Shift+K` 打开全局 AI 工作中心**一眼看清谁在等你回复，沉淀跨 Agent 项目记忆，或通过本地 MCP 让一个 Agent 给另一个派活。支持 Claude Code、Codex CLI、OpenCode、Pi Agent、Grok Build、Antigravity、Kimi Code CLI 和 Amp CLI。
 
-**v0.31 测试版全功能实景演示 — 独立开发者的一个下午：** [打开 QuickMark 交互式导览与双语 1080p 演示视频](https://www.termexo.com/quickmark.html)，或[在本地运行零依赖 QuickMark 示例仓库](./examples/quickmark/README.cn.md)，完整体验工作中心、项目记忆、手机主机队列、Issue 交付与可分享工作流。
+**v0.31.0 正式版实景演示。** [打开 QuickMark 交互式导览与双语 1080p 演示视频](https://www.termexo.com/quickmark.html)，或[在本地运行零依赖 QuickMark 示例仓库](./examples/quickmark/README.cn.md)，完整体验工作中心、项目记忆、手机主机队列、Issue 交付与可分享工作流。
 
 **两份报表都是 37 笔，哪一份敢交给财务？** [直接在网页找出漏掉的两单](https://www.termexo.com/order-audit.html?lang=zh)，也可以[开两个终端跑一遍](./examples/order-audit/README.cn.md)。再用 [44 秒看看怎样从手机接回原终端](https://www.termexo.com/#orders)。
 
@@ -176,21 +176,12 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包（v0.30.0）](https://github.com/gemron/Termexo/releases/latest)** · [查看 v0.30.0 发布说明](docs/releases/v0.30.0.md)
+**[最新稳定版和安装包（v0.31.0）](https://github.com/gemron/Termexo/releases/latest)** · [查看 v0.31.0 发布说明](docs/releases/v0.31.0.md)
 
-- **边看代码，边让 Agent 修改。** 把文件树固定在左侧或右侧，在代码预览里选中几行，右键将 `@a.log#L10-15` 这样的引用填入终端，补充要求后再发送。
-- **终端和预览并排放。** 拖动标签到窗格边缘分屏，拖到中间合并。文件、网页、常用操作、任务、Git 和会话中心都能与终端一起排列。桌面还可打开独立窗口。
-- **终端输入与权限。** 改进 Windows 输入法按 Shift 提交英文的处理。选中文字时 Ctrl+C 复制，未选中时仍可中断命令。Claude 新增自动接受编辑和拒绝未获批操作两种选择。
-- **远程使用与应用更新。** 远程端关闭标签只收起视图，开发端口只读预览需主机逐项授权。更新默认接收正式版，可在设置中选择测试版。
-
-### 测试版抢先体验：v0.31.0-beta.1
-
-在「设置 → 应用更新 → 更新渠道」选择「测试版」，运行 `npx termexo@beta`，或前往 [GitHub Pre-release](https://github.com/gemron/Termexo/releases/tag/v0.31.0-beta.1) 试用（[查看测试版发布说明](docs/releases/v0.31.0-beta.1.md)）：
-
-- **全局 AI 工作中心（`Ctrl+Shift+K`）**：跨工作区集中处理待回答、待审批、执行失败与待验收事项，一键跳转并原位恢复分屏、焦点与阅读行。
-- **跨 Agent 项目记忆与工作现场**：本机保存带原始会话出处的项目决定，支持正文检索、发送前预览确认，以及一键保存与恢复分屏现场。
-- **Termexo Server 手机主机队列**：手机远程排队执行已保存的非交互操作，断网继续运行，服务重启清晰标注中断点且不自动重放。
-- **GitHub Issue 交付与可分享工作流**：导入 Issue 并逐条确认追加评论、一键读取当前 Git HEAD 核验、本地生成测试版发布说明与回复草稿，并与 Fleet 互通脱敏 JSON 工作流模板（[QuickMark 交互导览](https://www.termexo.com/quickmark.html)）。
+- **跨工作区处理提醒。** 按 `Ctrl+Shift+K` 筛选未读消息、提问、审批和待验收任务。排队的终端显示为「等待恢复」，归入「其他终端」，不再误计入「进行中」。遇到「恢复失败」可跳到对应终端重试。
+- **在不同 Agent 之间交接决定。** 将项目决定和会话摘录存入本机的项目记忆，发送前预览所选内容。保存工作现场后可恢复分屏布局。
+- **核对 GitHub Issue 和提交。** 逐条检查追加评论，对照当前 HEAD 核验检查结果，生成本地报告和回复草稿。可与 Fleet 共享工作流模板，或从手机向 Termexo Server 提交检查。
+- **边编辑边检查。** 实时预览 Markdown，自定义工作台快捷键，在 8 种桌面 Agent 终端粘贴截图。启动前请检查审批级别，新会话默认「免审批」，会跳过工具确认并关闭 Codex 沙箱。
 
 [完整更新记录](CHANGELOG.cn.md)。
 
@@ -549,6 +540,7 @@ flowchart LR
 | V0.24.1 | 桌面端 Codex 终端支持 Ctrl+V 粘贴图片 | [发布说明](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git 仓库切换与 AI 操作、常用操作排序、手机终端按需加载、PixPin 截图粘贴 | [发布说明](docs/releases/v0.25.0.md) |
 | V0.25.2 | 手机终端恢复时修正文字错位，支持手动刷新，可滚动到终端列表末尾 | [发布说明](docs/releases/v0.25.2.md) |
+| V0.31.0 | 全局工作中心、项目记忆、手机主机队列、Issue 交付、实时预览与会话审批 | [发布说明](docs/releases/v0.31.0.md) |
 | V0.31.0-beta.1 | 全局 AI 工作中心（`Ctrl+Shift+K`）、跨 Agent 项目记忆与工作现场、Server 手机主机队列、Issue 交付草稿与可分享工作流模板 | [测试版发布说明](docs/releases/v0.31.0-beta.1.md) |
 | V0.30.0 | 统一标签与分屏、文件引用、远程只读预览、输入和权限改进、双更新渠道 | [发布说明](docs/releases/v0.30.0.md) |
 | V0.29.0 | 浮动与固定项目文件树、Windows 会话恢复与输入修复、Claude 权限选项 | [发布说明](docs/releases/v0.29.0.md) |

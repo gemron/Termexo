@@ -42,7 +42,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-For stable v0.30.0, run `npx termexo@0.30.0`. To try the latest beta (`v0.31.0-beta.1`), run `npx termexo@beta`.
+Run `npx termexo@latest` for the stable release or `npx termexo@0.31.0` for this exact version.
 
 ### GitHub Packages
 
@@ -97,11 +97,12 @@ directory. `--help` and `--version` work without a display.
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
 
-## Beta preview: 0.31.0-beta.1 (`npx termexo@beta`)
+## Version 0.31.0
 
-- **Global AI Work Center (`Ctrl+Shift+K`).** Triage agents waiting for input, approval requests, execution failures, and tasks awaiting review across every workspace, and return with your split layout, focus, and reading line intact.
-- **Cross-agent project memory & work scenes.** Save local project decisions linked to native session excerpts, search transcripts safely, preview selected notes before sending to another agent, and save/restore split scenes.
-- **Server mobile host queue, Issue delivery & portable workflows.** Enqueue non-interactive checks on Termexo Server that survive disconnects, triage GitHub Issue follow-up comments with one-click HEAD verification and local beta drafts, and share sanitized JSON v1 workflow templates with Termexo Fleet.
+- **Find the terminal that needs you.** Press `Ctrl+Shift+K` to filter unread questions, approvals, failures and reviews across projects. Queued terminals appear under Other terminals as Waiting to restore. They no longer inflate In progress. Open a failed restore to retry it from the terminal.
+- **Carry decisions between agents.** Save notes with source excerpts in Project Memory, preview what you share and restore split layouts from saved work scenes.
+- **Check a GitHub issue against the right commit.** Review follow-up comments, match checks to HEAD and prepare a local report and reply. Share workflow templates with Fleet or queue checks from your phone on Termexo Server.
+- **Edit and review in the workbench.** Preview Markdown while typing, customize shortcuts and paste screenshots into all eight desktop agents. Check approval settings before starting a session. The default Full auto mode skips tool confirmations and disables the Codex sandbox.
 
 ## Version 0.30.0
 
@@ -296,7 +297,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.30.0)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.31.0)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP
