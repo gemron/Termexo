@@ -2,6 +2,17 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.1-beta.2
+
+🎉 Happy New Year! Thank you to everyone who tried Termexo, shared feedback and helped us reproduce issues.
+
+Hover over the Termexo logo in the top left for a little New Year’s surprise.
+
+- **Edit files as you open them.** Each file gets its own tab. In the main desktop window, auto-save runs after three seconds of inactivity. Click the save status to adjust the delay or set it to 0 to turn it off.
+- **Fold code.** Click a gutter arrow to collapse a block or its hidden line count to expand it. Customize the shortcuts, undo edits and cut across folds. Search expands only the blocks containing the match. [#72](https://github.com/gemron/Termexo/issues/72)
+- **Mark alerts as read in bulk.** Work Center uses blue for unread alerts and respects your filters. Opening a terminal marks the current alert as read. Pending work updates when the agent resumes.
+- **Restore your workspace.** The main window remembers its size, position, maximized state and full screen. Background terminals use measured pane dimensions when available to reduce premature wrapping in scrollback.
+
 ## V0.31.1-beta.1
 
 - **Find files and folders.** Search names and paths with fuzzy matching, whole words, regular expressions and exclusions. Right-click a result or press → to reveal it in the project tree. [#72](https://github.com/gemron/Termexo/issues/72#issuecomment-8241043800)
