@@ -108,6 +108,22 @@ describe('local work overview', () => {
     ]);
   });
 
+  it('does not use an old status clock or task start time for a pending or failed restore', () => {
+    const saved = terminal('term', 'STARTING');
+    for (const status of ['WAITING_RESTORE', 'RESTORE_FAILED'] as const) {
+      const result = collectWork(
+        [workspace('w', saved)],
+        board(task()),
+        () => ({ since: 10, sequence: 1 }),
+        new Set(),
+        () => status,
+      );
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toMatchObject({ status, since: undefined, title: 'Fix preview' });
+      expect(saved.status).toBe('STARTING');
+    }
+  });
+
   it('never infers a question, success or an elapsed time from an idle or disconnected process', () => {
     const result = collectWork(
       [

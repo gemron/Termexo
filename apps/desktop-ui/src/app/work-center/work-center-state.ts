@@ -2,6 +2,7 @@ import { computed, linkedSignal } from '@angular/core';
 import type { TodoWorkspaceSnapshot } from '../core/models/todo.models';
 import { collectWork, isUnreadWorkItem, type WorkItem, type WorkOverview } from '../core/models/work-center';
 import type { AppStateService } from '../core/services/app-state.service';
+import type { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import type { TodoService } from '../core/services/todo.service';
 
 type Boards = Readonly<Record<string, TodoWorkspaceSnapshot>>;
@@ -47,6 +48,7 @@ export class WorkCenterState {
   constructor(
     private readonly state: AppStateService,
     private readonly todos: TodoService,
+    private readonly restore: TerminalRestoreService,
   ) {}
 
   private readonly boards = computed(() => this.todos.snapshots(), { equal: sameWork });
@@ -56,6 +58,13 @@ export class WorkCenterState {
       this.boards(),
       (id) => this.state.statusOccurrence(id),
       this.todos.unavailableBoards(),
+      (terminal) => {
+        const state = this.restore.state(terminal);
+        // Preparation may wait on a session choice before the terminal panel can start its PTY.
+        if (state === 'waiting' || state === 'preparing') return 'WAITING_RESTORE';
+        if (state === 'failed') return 'RESTORE_FAILED';
+        return undefined;
+      },
     ),
   );
   readonly count = computed(() => this.overview().attention + this.overview().review);

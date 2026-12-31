@@ -121,6 +121,7 @@ export class WorkCenterComponent implements OnDestroy {
     'WAITING_INPUT',
     'WAITING_APPROVAL',
     'FAILED',
+    'RESTORE_FAILED',
     'RATE_LIMITED',
     'TIMEOUT',
     'REVIEW',
@@ -129,6 +130,7 @@ export class WorkCenterComponent implements OnDestroy {
     'THINKING',
     'COMPLETED',
     'IDLE',
+    'WAITING_RESTORE',
     'STOPPED',
     'DISCONNECTED',
   ];
@@ -219,6 +221,8 @@ export class WorkCenterComponent implements OnDestroy {
   }
 
   protected label(status: WorkStatus): string {
+    if (status === 'WAITING_RESTORE') return 'restore.waiting';
+    if (status === 'RESTORE_FAILED') return 'workCenter.restoreFailed';
     if (status === 'TIMEOUT') return 'workCenter.timeout';
     return status === 'REVIEW' ? 'workCenter.review' : TERMINAL_STATUS_META[status].labelKey;
   }
@@ -231,6 +235,8 @@ export class WorkCenterComponent implements OnDestroy {
         return 'workCenter.approval';
       case 'REVIEW':
         return 'workCenter.verify';
+      case 'RESTORE_FAILED':
+        return 'workCenter.openToRetry';
       default:
         return 'workCenter.inspect';
     }

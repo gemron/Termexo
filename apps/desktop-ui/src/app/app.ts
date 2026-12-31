@@ -512,7 +512,7 @@ export class App {
     const w = this.state.activeWorkspace();
     return w && !this.remoteMode && this.workCenterEnabled ? JSON.stringify(projectScope(w)) : '';
   });
-  protected readonly workCenter = new WorkCenterState(this.state, this.todos);
+  protected readonly workCenter = new WorkCenterState(this.state, this.todos, this.restore);
   protected get workCenterEnabled(): boolean {
     return (!this.remoteMode || this.standaloneServer) && !this.paneWindow && !this.remoteConnection.readOnly();
   }
@@ -7668,12 +7668,16 @@ export class App {
       return;
     }
     this.sourceError.set(null);
-    const restored = this.state.workspaces().flatMap(w => w.terminals).filter(t =>
-      t.status === 'STARTING' && !t.commonActionId && !this.state.isAdoptedTerminal(t.id),
-    );
     if (this.remoteConnection.readOnly()) {
       this.workspacesLoaded.set(true);
       return;
+    }
+    if (runtimeMode() === 'desktop') {
+      // Expose queued tabs before Work Center loads. Admission still waits for agent initialization.
+      const restored = this.state.workspaces().flatMap(w => w.terminals).filter(t =>
+        t.status === 'STARTING' && !t.commonActionId && !this.state.isAdoptedTerminal(t.id),
+      );
+      this.restore.begin(restored, terminal => this.prepareRestoredTerminal(terminal));
     }
     await this.loadTaskBoards();
     this.workspacesLoaded.set(true);
@@ -7683,7 +7687,6 @@ export class App {
       this.handoffs.initialize(),
     ]);
     if (runtimeMode() === 'desktop') {
-      this.restore.begin(restored, terminal => this.prepareRestoredTerminal(terminal));
       effect(() => {
         const workspaces = this.state.workspaces();
         const workspace = this.state.activeWorkspace();

@@ -245,7 +245,8 @@ header button,
   padding: 8px;
   text-align: start;
 
-  &[data-status='FAILED'] {
+  &[data-status='FAILED'],
+  &[data-status='RESTORE_FAILED'] {
     --tone: var(--color-error);
   }
   &[data-status='RATE_LIMITED'] {

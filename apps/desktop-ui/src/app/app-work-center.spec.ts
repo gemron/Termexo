@@ -61,7 +61,61 @@ describe('desktop work center integration', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     localStorage.clear();
+  });
+
+  it('registers desktop restores before the boards load and leaves adopted terminals alone', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.spyOn(state, 'initialize').mockResolvedValue(undefined);
+    vi.spyOn(state, 'isAdoptedTerminal').mockImplementation((id) => id === 'one');
+    const stopped = new Error('Stop at task board loading');
+    vi.spyOn(app as unknown as { loadTaskBoards(): Promise<void> }, 'loadTaskBoards')
+      .mockRejectedValueOnce(stopped);
+    await expect(app['startWorkbench']()).rejects.toBe(stopped);
+    expect(entry('one')).toMatchObject({ status: 'STARTING', group: 'running' });
+    expect(entry('three')).toMatchObject({ status: 'WAITING_RESTORE', group: 'other' });
+  });
+
+  it('tracks queued restores across workspaces and opens a failed restore for manual retry', async () => {
+    const restore = app['restore'];
+    const center = app['workCenter'];
+    const workspace = state.workspaces().find((w) => w.id === target)!;
+    const terminal = workspace.terminals.find((t) => t.id === 'three')!;
+    const prepare = vi.fn(async () => true).mockResolvedValueOnce(false);
+    restore.setMode('on-demand');
+    restore.begin(workspace.terminals, prepare);
+    expect(entry('three')).toMatchObject({ group: 'other', status: 'WAITING_RESTORE' });
+    expect(entry('four').group).toBe('other');
+    expect(entry('one')).toMatchObject({ group: 'running', status: 'STARTING' });
+    expect(center.unreadCount()).toBe(0);
+    expect(prepare).not.toHaveBeenCalled();
+
+    restore.update(state.workspaces(), workspace, ['three'], 'three');
+    expect(restore.state(terminal)).toBe('preparing');
+    expect(entry('three').status).toBe('WAITING_RESTORE');
+    await vi.waitFor(() => expect(entry('three').status).toBe('RESTORE_FAILED'));
+    const failed = entry('three');
+    expect(failed.group).toBe('attention');
+    expect(center.count()).toBe(1);
+    expect(center.unreadCount()).toBe(1);
+    app['openWorkItem'](failed);
+    TestBed.tick();
+    expect(state.activeWorkspace()?.id).toBe(target);
+    expect(state.activeTerminal()?.id).toBe('three');
+    expect(prepare).toHaveBeenCalledOnce();
+    expect(center.unreadCount()).toBe(0);
+    expect(center.count()).toBe(1);
+
+    restore.retry(terminal);
+    await vi.waitFor(() => expect(restore.state(terminal)).toBeUndefined());
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(entry('three')).toMatchObject({ group: 'running', status: 'STARTING' });
+    expect(entry('four').status).toBe('WAITING_RESTORE');
+    expect(center.count()).toBe(0);
+    expect(center.resolve(failed)).toBeUndefined();
+    state.updateTerminalStatus('three', 'IDLE');
+    expect(entry('three').group).toBe('other');
   });
 
   it('switches to a named project only on explicit action and rejects stale selections', () => {

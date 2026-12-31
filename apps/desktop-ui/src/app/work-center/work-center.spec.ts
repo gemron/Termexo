@@ -299,6 +299,23 @@ describe('work center flyout', () => {
     expect(choose).not.toHaveBeenCalled();
   });
 
+  it('filters queued and failed restores separately from real starts', () => {
+    const waiting: WorkItem = { ...prompt, group: 'other', status: 'WAITING_RESTORE' };
+    const failed: WorkItem = { ...prompt, key: 'failure', status: 'RESTORE_FAILED' };
+    update('overview', overview(waiting, failed, { ...active, status: 'STARTING' }));
+    expect(root.querySelector('[data-testid=work-view-active]')?.textContent).toContain('1');
+    select('status', 'STARTING');
+    expect(rows().map((row) => row.dataset['status'])).toEqual(['STARTING']);
+    select('status', 'WAITING_RESTORE');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain('Waiting to restore');
+    expect(rows()[0].querySelector('.detail small')).toBeNull();
+    select('status', 'RESTORE_FAILED');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain('Restore failed');
+    expect(rows()[0].textContent).toContain('Open to retry');
+  });
+
   it('opens help on demand and dismisses it before closing the center', () => {
     const guide = root.querySelector<HTMLButtonElement>('[data-testid=work-guide-toggle]')!;
     const dismissed = vi.fn();

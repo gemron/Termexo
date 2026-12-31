@@ -1,9 +1,10 @@
 import { matchesTodoTerminal, type TodoTask, type TodoWorkspaceSnapshot } from './todo.models';
-import type { AgentType, TerminalStatus, Workspace } from './workspace.models';
+import type { AgentType, TerminalSession, TerminalStatus, Workspace } from './workspace.models';
 
 export const WORK_GROUPS = ['attention', 'review', 'running', 'done', 'other'] as const;
 export type WorkGroup = (typeof WORK_GROUPS)[number];
-export type WorkStatus = TerminalStatus | 'REVIEW' | 'TIMEOUT';
+type RestoreStatus = 'WAITING_RESTORE' | 'RESTORE_FAILED';
+export type WorkStatus = TerminalStatus | RestoreStatus | 'REVIEW' | 'TIMEOUT';
 
 export interface WorkItem {
   /** Opaque, window-local occurrence identity. Never resolve a target by its display name. */
@@ -38,12 +39,13 @@ export interface StatusOccurrence {
   timedOut?: boolean;
 }
 
-function terminalGroup(status: TerminalStatus): WorkGroup {
+function terminalGroup(status: TerminalStatus | RestoreStatus): WorkGroup {
   switch (status) {
     case 'WAITING_APPROVAL':
     case 'WAITING_INPUT':
     case 'RATE_LIMITED':
     case 'FAILED':
+    case 'RESTORE_FAILED':
       return 'attention';
     case 'STARTING':
     case 'THINKING':
@@ -100,6 +102,7 @@ export function collectWork(
   boards: Readonly<Record<string, TodoWorkspaceSnapshot>>,
   occurrence: (terminalId: string) => StatusOccurrence | undefined,
   unavailableBoards: ReadonlySet<string> = new Set(),
+  restoreStatus?: (terminal: TerminalSession) => RestoreStatus | undefined,
 ): WorkOverview {
   const items: WorkItem[] = [];
   const unavailable: string[] = [];
@@ -132,9 +135,11 @@ export function collectWork(
     const linkedFailures = new Set<string>();
     for (const terminal of terminals.values()) {
       const current = executing.get(terminal.id);
-      const status = terminal.status;
+      // Queued restores have no process. The saved status and its clock belong to another run.
+      const restore = restoreStatus?.(terminal);
+      const status = restore ?? terminal.status;
       const group = terminalGroup(status);
-      const change = occurrence(terminal.id);
+      const change = restore ? undefined : occurrence(terminal.id);
       const previous = finished.get(terminal.id);
       // A subsequent, unbound turn can finish in the very same CLI session.
       if (

@@ -2335,6 +2335,7 @@ const ES: TranslationTable = {
   'terminal.closeRunningConfirm':
     'Cerrar este terminal detendrá su proceso y puede interrumpir el trabajo pendiente. ¿Cerrar?',
   'terminal.closeForce': 'Cerrar de todos modos',
+  'restore.waiting': 'En espera de restauración',
   'status.starting': 'Iniciando',
   'status.running': 'En ejecución',
   'status.thinking': 'Pensando',
@@ -2577,6 +2578,7 @@ const FR: TranslationTable = {
   'terminal.closeRunningConfirm':
     'Fermer ce terminal arrêtera son processus et peut interrompre le travail en cours. Fermer ?',
   'terminal.closeForce': 'Fermer quand même',
+  'restore.waiting': 'En attente de restauration',
   'status.starting': 'Démarrage',
   'status.running': 'En cours',
   'status.thinking': 'Réflexion',
@@ -2820,6 +2822,7 @@ const DE: TranslationTable = {
   'terminal.closeRunningConfirm':
     'Das Schließen beendet den Prozess und kann unerledigte Arbeit unterbrechen. Schließen?',
   'terminal.closeForce': 'Trotzdem schließen',
+  'restore.waiting': 'Wartet auf Wiederherstellung',
   'status.starting': 'Startet',
   'status.running': 'Läuft',
   'status.thinking': 'Denkt nach',
@@ -3062,6 +3065,7 @@ const JA: TranslationTable = {
   'terminal.closeRunningConfirm':
     'このターミナルを閉じるとプロセスが終了し、未完了の作業が中断される可能性があります。閉じますか？',
   'terminal.closeForce': 'それでも閉じる',
+  'restore.waiting': '復元待ち',
   'status.starting': '起動中',
   'status.running': '実行中',
   'status.thinking': '思考中',
@@ -3303,6 +3307,7 @@ const KO: TranslationTable = {
   'terminal.closeRunningConfirm':
     '터미널을 닫으면 실행 중인 프로세스가 종료되고 완료되지 않은 작업이 중단될 수 있습니다. 닫을까요?',
   'terminal.closeForce': '그래도 닫기',
+  'restore.waiting': '복원 대기 중',
   'status.starting': '시작 중',
   'status.running': '실행 중',
   'status.thinking': '생각 중',
