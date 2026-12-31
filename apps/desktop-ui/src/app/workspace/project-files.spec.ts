@@ -246,6 +246,69 @@ describe('Project files', () => {
     expect(root.querySelectorAll('.entry')).toHaveLength(1);
   });
 
+  it('keeps results flat over expanded folders and locates a nested file from its menu', async () => {
+    invoke
+      .mockResolvedValueOnce({ path: '/project', entries: [folder] })
+      .mockResolvedValueOnce({ path: folder.path, entries: [file] })
+      .mockResolvedValueOnce({ path: '/project', entries: [folder, file] });
+    await show('docked');
+    await click('.entry');
+    await click('.filters');
+    await click('[data-mode="fuzzy"]');
+    const skip = root.querySelector<HTMLInputElement>('.exclusion input')!;
+    skip.value = 'docs, *.log';
+    skip.dispatchEvent(new Event('input'));
+    const search = root.querySelector('input')!;
+    search.value = 'sr';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.querySelectorAll('.result')).toHaveLength(2);
+    });
+    expect(invoke).toHaveBeenLastCalledWith('search_project_files', {
+      workspaceId: 'w', query: 'sr', options: { mode: 'fuzzy', exclude: 'docs, *.log' },
+    }, undefined);
+    root.querySelectorAll('.entry')[1].dispatchEvent(new MouseEvent('contextmenu'));
+    fixture.detectChanges();
+    await click('.file-actions .reveal');
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('title')).toBe(file.path));
+    expect(search.value).toBe('');
+    expect(root.querySelector('.result')).toBeNull();
+    expect(preview.tabs()).toHaveLength(0);
+  });
+
+  it('recovers from an invalid expression and reveals a folder with the keyboard', async () => {
+    invoke
+      .mockResolvedValueOnce({ path: '/project', entries: [folder] })
+      .mockRejectedValueOnce('invalid search regex')
+      .mockResolvedValueOnce({ path: '/project', entries: [folder] });
+    await show('docked');
+    await click('.filters');
+    await click('[data-mode="regex"]');
+    const search = root.querySelector('input')!;
+    search.value = '[';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.querySelector('[role="alert"]')?.textContent).toMatch(/正则|regular expression/);
+    });
+    search.value = '^src';
+    search.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(root.querySelector('.result .entry')).toBeTruthy();
+    });
+    root.querySelector('.result .entry')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute('title')).toBe(folder.path));
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(search.value).toBe('');
+    expect(preview.tabs()).toHaveLength(0);
+  });
+
   it('searches unopened folders and restores the tree after clearing', async () => {
     invoke
       .mockResolvedValueOnce({ path: '/project', entries: [folder] })

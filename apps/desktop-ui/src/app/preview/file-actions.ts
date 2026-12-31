@@ -51,6 +51,12 @@ export function fileMenu(
       <div class="path" dir="rtl" [title]="reference() || menu.file.path">
         <bdi>{{ reference() || relative() }}</bdi>
       </div>
+      @if (canReveal()) {
+        <button type="button" role="menuitem" class="reveal"
+          (click)="revealRequested.emit()">
+          <app-icon name="locate" [size]="15" />{{ 'files.reveal' | t }}
+        </button>
+      }
       <button
         type="button"
         role="menuitem"
@@ -161,6 +167,8 @@ export function fileMenu(
 export class FileActionsComponent {
   readonly context = input.required<FileMenu>();
   readonly root = input.required<string>();
+  readonly canReveal = input(false);
+  readonly revealRequested = output<void>();
   readonly dismissed = output<void>();
   readonly copyRequested = output<string>();
   readonly insertRequested = output<FileInsertion>();

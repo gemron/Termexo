@@ -55,7 +55,7 @@
         (keydown.arrowdown)="$event.preventDefault(); !approvalDisabled() && approvalMenuOpen.set(true)"
       >
         <app-icon name="shield" [size]="12" />
-        <span>{{ policy.label }}{{ policy.source === 'screen' ? ' ?' : '' }}</span>
+        <span>{{ policy.label }}</span>
         <app-icon class="approval-chevron" name="chevron-down" [size]="10" />
       </button>
     </div>

@@ -51,7 +51,7 @@ export function parseTerminalOscLink(uri: string): Omit<TerminalLink, 'start' | 
     } catch {
       return null;
     }
-    if (!decoded || /[\x00-\x1f\x7f]/.test(decoded)) return null;
+    if (!decoded || /[\x00-\x1f\x7f]/.test(decoded) || /^[\\/]{2}/.test(decoded)) return null;
     const normalized = decoded.replace(/^\/(?=[A-Za-z]:\/)/, '');
     const hashLocation = /^#L?(\d+)(?:(?:C|:)(\d+))?(?:-L?\d+(?:(?:C|:)\d+)?)?$/i.exec(parsed.hash);
     const suffixLocation = !hashLocation ? /:(\d+)(?::(\d+))?$/.exec(normalized) : null;
@@ -127,8 +127,10 @@ const LINE_SUFFIX = /(?::\d+){1,2}$/;
  */
 export function detectTerminalLinks(line: string): TerminalLink[] {
   const links: TerminalLink[] = [];
+  const fileUris: { start: number; end: number }[] = [];
   const claim = (start: number, end: number): boolean =>
-    !links.some((link) => start < link.end && end > link.start);
+    !links.some((link) => start < link.end && end > link.start) &&
+    !fileUris.some((uri) => start < uri.end && end > uri.start);
 
   for (const match of line.matchAll(URL_PATTERN)) {
     const start = match.index;
@@ -136,6 +138,18 @@ export function detectTerminalLinks(line: string): TerminalLink[] {
     if (text && claim(start, start + text.length)) {
       links.push({ kind: 'url', text, start, end: start + text.length });
     }
+  }
+
+  // Claim the whole URI even if it is rejected, so a remote host or an invalid
+  // escape cannot turn into a second, seemingly local path.
+  for (const match of line.matchAll(/\bfile:\/\/[^\s<>"'\x60，。！？；：、]+/gi)) {
+    const text = unquotedLinkText(match[0]);
+    const start = match.index;
+    const end = start + text.length;
+    if (!claim(start, end)) continue;
+    fileUris.push({ start, end });
+    const path = parseTerminalOscLink(text);
+    if (path) links.push({ ...path, start, end });
   }
 
   for (const match of line.matchAll(QUOTED_PATH_PATTERN)) {

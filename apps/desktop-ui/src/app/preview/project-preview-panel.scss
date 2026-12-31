@@ -428,17 +428,21 @@ app-preview-path {
   .code-body[hidden] { display: none; }
 }
 .document-panes.split {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: var(--source-size) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   gap: 1px;
   background: var(--border);
   .markdown { background: var(--surface-1); }
+  app-pane-resizer[data-edge='rows'] { display: none; }
 }
 @container reading-area (max-width: 640px) {
   .document-panes.split {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-rows: var(--source-size) minmax(0, 1fr);
+    app-pane-resizer[data-edge='columns'] { display: none; }
+    app-pane-resizer[data-edge='rows'] { display: block; }
     min-height: 190px;
   }
 }

@@ -26,6 +26,7 @@ import { FileActionsComponent, fileMenu, type FileMenu } from '../preview/file-a
 import type { FileInsertion, ReferenceTarget } from '../preview/file-reference';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { IconComponent } from '../shared/icon/icon';
+import { PaneResizerComponent } from '../shared/pane-resizer';
 import { fileRow } from './project-file-entry';
 
 type Row = ReturnType<typeof fileRow>;
@@ -37,6 +38,8 @@ interface Branch {
 }
 
 const SEARCH_DELAY_MS = 240;
+const SEARCH_MODES = ['fuzzy', 'word', 'regex'] as const;
+type SearchMode = (typeof SEARCH_MODES)[number] | 'contains';
 const COPIED_MS = 1500;
 
 function entries(directory: ProjectDirectory): Branch {
@@ -53,6 +56,7 @@ function entries(directory: ProjectDirectory): Branch {
     FileActionsComponent,
     IconComponent,
     NgTemplateOutlet,
+    PaneResizerComponent,
     TranslatePipe,
   ],
   templateUrl: './project-files.html',
@@ -67,6 +71,10 @@ export class ProjectFilesComponent {
   protected readonly menu = signal<FileMenu | null>(null);
   readonly anchor = input.required<HTMLButtonElement>();
   readonly floating = input(false);
+  protected readonly floatingWidth = signal(352);
+  protected readonly floatingEdge = computed(() =>
+    this.floating() && this.anchor().getBoundingClientRect().left > window.innerWidth / 2 ? 'left' : 'right',
+  );
   readonly docked = input(false);
   readonly dockedRight = input(false);
   readonly dockTitle = input('');
@@ -89,6 +97,15 @@ export class ProjectFilesComponent {
   protected readonly copied = signal('');
   protected readonly filter = signal('');
   protected readonly query = computed(() => this.filter().trim());
+  protected readonly searchModes = SEARCH_MODES;
+  protected readonly optionsOpen = signal(false);
+  protected readonly mode = signal<SearchMode>('contains');
+  protected readonly exclude = signal('');
+  protected readonly options = computed(() => {
+    const mode = this.mode();
+    const exclude = this.exclude().trim();
+    return mode === 'contains' && !exclude ? undefined : { mode, exclude };
+  });
   protected readonly matches = signal<Branch | null>(null);
   protected readonly refreshing = signal(false);
   protected readonly focused = signal('');
@@ -131,8 +148,11 @@ export class ProjectFilesComponent {
         this.matches.set(null);
         return;
       }
+      const options = this.options();
+      this.focused.set('');
+      this.menu.set(null);
       this.matches.set({ loading: true });
-      const timer = window.setTimeout(() => void this.findFiles(id, query), SEARCH_DELAY_MS);
+      const timer = window.setTimeout(() => void this.findFiles(id, query, options), SEARCH_DELAY_MS);
       onCleanup(() => window.clearTimeout(timer));
     });
     this.destroyRef.onDestroy(() => {
@@ -146,6 +166,9 @@ export class ProjectFilesComponent {
     this.menu.set(null);
     this.branches.set(new Map());
     this.filter.set('');
+    this.mode.set('contains');
+    this.exclude.set('');
+    this.optionsOpen.set(false);
     this.focused.set('');
     this.matches.set(null);
     this.message.set('');
@@ -230,16 +253,20 @@ export class ProjectFilesComponent {
     }
   }
 
-  protected async findFiles(workspaceId: string, query: string): Promise<void> {
+  protected async findFiles(workspaceId: string, query: string, options = this.options()): Promise<void> {
     const request: Branch = { loading: true };
     this.matches.set(request);
     let result: Branch;
     try {
       result = entries(
-        await invoke<ProjectDirectory>('search_project_files', { workspaceId, query }),
+        await invoke<ProjectDirectory>('search_project_files', {
+          workspaceId, query, ...(options ? { options } : {}),
+        }),
       );
     } catch (error) {
-      result = { error: error instanceof Error ? error.message : String(error) };
+      const message = error instanceof Error ? error.message : String(error);
+      result = { error: message === 'invalid search regex' ? this.i18n.t('files.badRegex')
+        : message === 'invalid search exclusion' ? this.i18n.t('files.badExclude') : message };
     }
     if (this.matches() === request && !this.destroyRef.destroyed) this.matches.set(result);
   }
@@ -257,7 +284,7 @@ export class ProjectFilesComponent {
     this.search()?.nativeElement.focus();
   }
 
-  private async reveal(path: string): Promise<void> {
+  protected async reveal(path: string): Promise<void> {
     this.filterBy('');
     const epoch = this.epoch;
     const revealId = this.revealId;
@@ -352,6 +379,8 @@ export class ProjectFilesComponent {
     else if (event.ctrlKey || event.metaKey) return;
     else if (event.key === '/') this.search()?.nativeElement.focus();
     else if (event.key === 'Escape' && this.filter()) this.clearSearch();
+    else if (this.query() && event.key === 'ArrowRight') void this.reveal(row.path);
+    else if (this.query() && event.key === 'ArrowLeft') this.search()?.nativeElement.focus();
     else if (event.key === 'ArrowRight' && row.directory && !this.branches().has(row.path))
       this.toggle(row.path);
     else if (event.key === 'ArrowLeft' && row.directory && this.branches().has(row.path))

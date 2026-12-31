@@ -45,6 +45,7 @@ describe('terminal clipboard interactions', () => {
   const pasteImage = vi.fn();
   const pasteWindowsClipboardImage = vi.fn();
   const openUrl = vi.fn();
+  const openPath = vi.fn();
   const previewOpenUrl = vi.fn();
   const previewOpenUserPath = vi.fn();
   const session: TerminalSession = {
@@ -80,7 +81,7 @@ describe('terminal clipboard interactions', () => {
       providers: [
         {
           provide: TerminalGatewayService,
-          useValue: { write, pasteImage, pasteWindowsClipboardImage, openUrl, setPalette: vi.fn(), setVisible: vi.fn(), onReconnected: () => () => undefined },
+          useValue: { write, pasteImage, pasteWindowsClipboardImage, openUrl, openPath, setPalette: vi.fn(), setVisible: vi.fn(), onReconnected: () => () => undefined },
         },
         {
           provide: ProjectPreviewService,
@@ -899,6 +900,29 @@ describe('terminal clipboard interactions', () => {
       expect(imageLinks(1).map((link) => link.text)).toEqual(['/tmp/termexo-clipboard-123/image-web.png']);
     },
   );
+
+  it('opens only the path under Ctrl+right click, without preview or clipboard side effects', async () => {
+    const terminal = handlers.terminal;
+    const screen = terminal.element!.querySelector('.xterm-screen')!;
+    vi.spyOn(screen, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 10, terminal.cols * 10, terminal.rows * 20));
+    await drawOutput('文 file:///D:/docs/a%20b.html  src/test.rs:17:5');
+    const click = (x: number) => screen.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, button: 2, ctrlKey: true, clientX: x * 10 + 5, clientY: 20,
+    }));
+    expect(click(5)).toBe(false);
+    expect(openPath).toHaveBeenCalledExactlyOnceWith('D:/docs/a b.html', session.workingDirectory);
+    click(35);
+    expect(openPath).toHaveBeenLastCalledWith('src/test.rs', session.workingDirectory);
+    terminal.options.linkHandler!.hover!(new MouseEvent('mousemove'), 'file:///D:/example.md',
+      { start: { x: 1, y: 1 }, end: { x: 2, y: 1 } });
+    click(1);
+    expect(openPath).toHaveBeenLastCalledWith('D:/example.md', session.workingDirectory);
+    click(64);
+    expect(openPath).toHaveBeenCalledTimes(3);
+    expect(previewOpenUserPath).not.toHaveBeenCalled();
+    expect(readText).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
 
   it('opens external OSC 8 and plain terminal URLs in the system browser while keeping localhost in preview', async () => {
     const agy: TerminalSession = {

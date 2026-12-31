@@ -246,13 +246,17 @@ export class TerminalPanelComponent implements AfterViewInit {
     linkHandler: {
       allowNonHttpProtocols: true,
       activate: (event: MouseEvent, uri: string) => this.activateOscLink(event, uri),
-      hover: (event, uri) => {
+      hover: (event, uri, range) => {
+        this.hoveredOsc = { uri, range };
         if (event.buttons || this.readOnly() || this.terminal.hasSelection()) return;
         const link = parseTerminalOscLink(uri);
         const image = link?.kind === 'path' && this.pastedImages.fromPath(link.text);
         if (image) this.pastedImages.peek(image, event);
       },
-      leave: () => this.pastedImages.hover.set(null),
+      leave: () => {
+        this.hoveredOsc = undefined;
+        this.pastedImages.hover.set(null);
+      },
     },
   });
   private readonly fitAddon = new FitAddon();
@@ -349,6 +353,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   private copyingWithKeyboard = false;
   /** The link under the pointer, whose underline follows Ctrl while the pointer stays put. */
   private hoveredLink?: ILink;
+  private hoveredOsc?: { uri: string; range: ILink['range'] };
   private readonly touchScroller = new TerminalTouchScroller(() => this.rowHeight());
   /** Carries the fraction of a row a wheel event left over, so a trackpad still scrolls. */
   private readonly wheelRows = new ScrollRowAccumulator();
@@ -2119,7 +2124,7 @@ export class TerminalPanelComponent implements AfterViewInit {
         }
       },
       activate: (event: MouseEvent) => {
-        if (event.ctrlKey) this.activateLink(match);
+        if (event.ctrlKey && event.button === 0) this.activateLink(match);
       },
     };
     return terminalLink;
@@ -2171,8 +2176,13 @@ export class TerminalPanelComponent implements AfterViewInit {
   private async openLink(
     { kind, text, line = 1, column = 1 }: Omit<TerminalLink, 'start' | 'end'>,
     continuation?: TerminalLink,
+    destination: 'preview' | 'external' = 'preview',
   ): Promise<void> {
     try {
+      if (destination === 'external' && kind === 'path') {
+        await this.gateway.openPath(text, this.session().workingDirectory);
+        return;
+      }
       await (kind === 'url'
         ? this.openUrlLink(text)
         : this.projectPreview.openUserPath(this.workspaceId(), text, {
@@ -2213,6 +2223,24 @@ export class TerminalPanelComponent implements AfterViewInit {
 
   protected readonly canOpenDirectory = this.desktop;
 
+  private openExternalPathAt(event: MouseEvent): void {
+    // A context menu can arrive before xterm's async link provider has fired hover.
+    // Use buffer cells, including scrollback and wrapped lines, for the hit test.
+    const screen = this.terminal.element?.querySelector('.xterm-screen')?.getBoundingClientRect();
+    if (!screen?.width || !screen.height) return;
+    const x = 1 + Math.floor((event.clientX - screen.left) * this.terminal.cols / screen.width);
+    const row = 1 + Math.floor((event.clientY - screen.top) * this.terminal.rows / screen.height);
+    if (x < 1 || x > this.terminal.cols || row < 1 || row > this.terminal.rows) return;
+    const y = this.terminal.buffer.active.viewportY + row;
+    const hit = ({ start, end }: ILink['range']) =>
+      (y > start.y || (y === start.y && x >= start.x)) &&
+      (y < end.y || (y === end.y && x <= end.x));
+    const link = this.hoveredOsc && hit(this.hoveredOsc.range)
+      ? parseTerminalOscLink(this.hoveredOsc.uri)
+      : this.locatedLinksOnLine(y).find(({ range }) => hit(range))?.link;
+    if (link?.kind === 'path') void this.openLink(link, undefined, 'external');
+  }
+
   /**
    * Handles right-click as copy-or-paste, the convention terminals on Windows follow.
    *
@@ -2221,6 +2249,10 @@ export class TerminalPanelComponent implements AfterViewInit {
    */
   private readonly handleContextMenu = (event: MouseEvent): void => {
     event.preventDefault();
+    if (event.ctrlKey && event.button === RIGHT_MOUSE_BUTTON) {
+      if (this.desktop && !this.readOnly() && !this.session().accountLogin) this.openExternalPathAt(event);
+      return;
+    }
     const selection = this.terminal.getSelection();
     if (selection) {
       void this.copySelection(selection);

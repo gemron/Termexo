@@ -110,6 +110,12 @@ describe('detectTerminalLinks', () => {
 
     expect(link.kind).toBe('path');
     expect(link.text).toBe('D:/secret.txt');
+    expect(link.start).toBe(0);
+    expect(detectTerminalLinks('file://host/share/dir/file.txt')).toEqual([]);
+    expect(detectTerminalLinks('file:////host/share/dir/file.txt')).toEqual([]);
+    expect(detectTerminalLinks('file:///D:/docs/a%20b.txt#L5')[0]).toMatchObject({
+      text: 'D:/docs/a b.txt', line: 5,
+    });
   });
 
   it('finds a drive-letter path', () => {

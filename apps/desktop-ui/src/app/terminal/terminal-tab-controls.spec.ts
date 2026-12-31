@@ -4,6 +4,7 @@ import type { TerminalSession } from '../core/models/workspace.models';
 import { APPROVAL_AGENT_ORDER } from '../core/models/approval.models';
 import { CLI_NATIVE_PROFILE_ID } from '../core/models/launch-model-choice';
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
+import { I18nService } from '../core/i18n/i18n.service';
 import { AgentStartupService } from '../core/services/agent-startup.service';
 import { TerminalTabControlsComponent } from './terminal-tab-controls';
 
@@ -229,7 +230,9 @@ describe('Terminal session toolbar', () => {
     permissions.observeModeFooter(controls.terminal(), permissions.pendingModeSwitch(controls.terminal())!, 'auto');
     fixture.detectChanges();
     expect(trigger.dataset['source']).toBe('screen');
-    expect(trigger.textContent).toContain('Auto');
+    const i18n = TestBed.inject(I18nService);
+    expect(trigger.textContent?.trim()).toBe(i18n.t('approval.short.auto'));
+    expect(trigger.title).toContain(i18n.t('approval.screen', { mode: 'auto' }));
     report('auto', 2);
     expect(trigger.dataset['source']).toBe('reported');
     expect(trigger.dataset['level']).toBe('auto');
@@ -242,8 +245,13 @@ describe('Terminal session toolbar', () => {
     menu.querySelector<HTMLButtonElement>('[data-level="full"]')!.click();
     fixture.detectChanges();
     expect(changed).toHaveBeenCalledExactlyOnceWith({ terminalId: 'a', level: 'full' });
+    permissions.beginModeSwitch(controls.terminal());
+    permissions.observeModeFooter(controls.terminal(), permissions.pendingModeSwitch(controls.terminal())!, 'acceptEdits');
+    fixture.detectChanges();
+    expect(trigger.textContent?.trim()).toBe(i18n.t('approval.short.acceptEdits'));
+    expect(trigger.title).toContain(i18n.t('approval.screen', { mode: 'acceptEdits' }));
     report('acceptEdits', 3);
-    expect(trigger.textContent).toContain('acceptEdits');
+    expect(trigger.textContent?.trim()).toBe(i18n.t('approval.short.acceptEdits'));
     root.querySelector<HTMLButtonElement>('.more-actions')!.click();
     fixture.detectChanges();
     expect(root.querySelector('.compact-approval-pills [aria-checked="true"]')?.getAttribute('data-level')).toBe('acceptEdits');

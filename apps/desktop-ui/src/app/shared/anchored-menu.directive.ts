@@ -22,6 +22,7 @@ import {
 export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
   readonly appAnchoredMenu = input.required<HTMLElement>();
   readonly appAnchoredMenuAlign = input<'start' | 'end'>('end');
+  readonly appAnchoredMenuResizeEdge = input<'left' | 'right'>();
   readonly appAnchoredMenuPoint = input<{ x: number; y: number }>();
   readonly dismissed = output<void>();
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -91,7 +92,15 @@ export class AnchoredMenuDirective implements AfterViewInit, OnDestroy {
     const alignedLeft = this.appAnchoredMenuAlign() === 'start' ? anchor.left : anchor.right - menu.width;
     const left = Math.max(margin, Math.min(alignedLeft, width - menu.width - margin));
     const top = opensBelow ? anchor.bottom + gap : anchor.top - gap - menu.height;
-    this.element.style.left = `${left}px`;
+    const edge = this.appAnchoredMenuResizeEdge();
+    // Anchor the opposite edge while the user resizes a popover.
+    const fixedRight = edge === 'left';
+    const inset = fixedRight ? width - left - menu.width : left;
+    this.element.style.left = fixedRight ? 'auto' : `${inset}px`;
+    if (edge) {
+      this.element.style.right = fixedRight ? `${inset}px` : 'auto';
+      this.element.style.maxWidth = `${width - inset - margin}px`;
+    }
     this.element.style.top = `${Math.max(margin, Math.min(top, height - menu.height - margin))}px`;
   }
 

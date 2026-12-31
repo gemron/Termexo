@@ -72,7 +72,7 @@ export class TerminalTabControlsComponent {
       : this.i18n.t('approval.' + source, { mode: mode ?? '' });
     const label = source === 'launch' ? launch
       : source === 'pending' ? this.i18n.t('approval.pendingShort')
-      : level === 'full' || level === 'manual' ? this.i18n.t('approval.short.' + level)
+      : level ? this.i18n.t('approval.short.' + level)
       : mode === 'auto' ? 'Auto' : mode;
     const reapply = saved && !this.permissions.alreadyApplied(terminal, saved) ? saved : undefined;
     // Native is a launch policy, not a runtime mode. Show Claude's report above

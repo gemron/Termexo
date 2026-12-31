@@ -848,18 +848,16 @@
     }
   </header>
 
-  <section #workspaceMain class="workspace-main" [class.files-docked]="filesDocked()" [class.files-right]="filesDockedRight()">
+  <section #workspaceMain class="workspace-main" [class.files-docked]="filesDocked()" [class.files-right]="filesDockedRight()"
+    [style.--files-width.px]="filesDockedRight() ? rightDockWidth() : filesWidth()">
     @let anchor = (rightDockAvailable() ? rightSidebarButton() : filesButton())?.nativeElement;
     @if (currentWorkspace && anchor) {
       <div class="project-dock" [class.tabbed]="filesDockedRight()" [attr.id]="rightDockAvailable() ? 'right-dock' : null">
         @if (filesDockedRight()) {
-          <div
-            class="sidebar-resizer"
-            role="separator"
-            [attr.aria-label]="'files.resizeDock' | t"
-            aria-orientation="vertical"
-            (pointerdown)="startSidebarResize('inspector', $event)"
-          ></div>
+          <app-pane-resizer edge="left" [label]="'files.resizeDock' | t"
+            [value]="rightDockWidth()" [min]="240" [max]="rightDockLimit()"
+            (resized)="inspectorWidth.set($event)" (committed)="saveRightDockWidth()"
+            (reset)="saveRightDockWidth(true)" />
           <div class="right-tabs" role="tablist" [attr.aria-label]="'files.rightDock' | t"
             (keydown)="navigateRightTabs($event)">
             @for (tab of rightTabs; track tab.id) {
@@ -872,6 +870,12 @@
               </button>
             }
           </div>
+        }
+        @if (filesDocked() && !filesDockedRight()) {
+          <app-pane-resizer edge="right" [label]="'files.resizeTree' | t"
+            [value]="filesWidth()" [min]="196" [max]="filesWidthLimit()"
+            (resized)="preferredFilesWidth.set($event)" (committed)="saveFilesWidth()"
+            (reset)="saveFilesWidth(true)" />
         }
         <app-project-files
           [attr.id]="filesDockedRight() ? 'right-panel-files' : null"

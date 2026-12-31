@@ -55,6 +55,7 @@ rcgen = { version = "0.14", default-features = false, features = [
     "pem",
     "aws_lc_rs",
 ] }
+regex = "1"
 reqwest = { version = "0.13.4", default-features = false, features = [
     "form",
     "json",

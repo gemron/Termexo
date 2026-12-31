@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 
 use crate::runtime::State;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use serde::Serialize;
+use regex::{Regex, RegexBuilder};
+use serde::{Deserialize, Serialize};
 
 use crate::database::WorkspaceDatabase;
 
@@ -243,22 +244,116 @@ fn list_resolved(root: &Path, directory: &Path) -> Result<ProjectDirectory, Stri
     })
 }
 
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum SearchMode {
+    #[default]
+    Contains,
+    Fuzzy,
+    Word,
+    Regex,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+pub struct SearchOptions {
+    mode: SearchMode,
+    exclude: String,
+}
+
+// A bare glob matches a name at any depth. Slashes anchor it to the project root.
+fn exclusion_pattern(input: &str) -> Result<Option<Regex>, String> {
+    if input.len() > 1024 {
+        return Err("invalid search exclusion".into());
+    }
+    let mut patterns = Vec::new();
+    let input = input.replace('\\', "/");
+    for glob in input
+        .split(',')
+        .map(|s| s.trim().trim_matches('/'))
+        .filter(|s| !s.is_empty())
+    {
+        let mut pattern = String::from(if glob.contains('/') { "^" } else { "(?:^|/)" });
+        let mut chars = glob.chars().peekable();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '*' if chars.next_if_eq(&'*').is_some() => {
+                    pattern.push_str(if chars.next_if_eq(&'/').is_some() {
+                        "(?:.*/)?"
+                    } else {
+                        ".*"
+                    });
+                }
+                '*' => pattern.push_str("[^/]*"),
+                '?' => pattern.push_str("[^/]"),
+                _ => pattern.push_str(&regex::escape(&ch.to_string())),
+            }
+        }
+        pattern.push('$');
+        patterns.push(pattern);
+    }
+    if patterns.is_empty() {
+        return Ok(None);
+    }
+    RegexBuilder::new(&patterns.join("|"))
+        .case_insensitive(true)
+        .size_limit(1 << 20)
+        .build()
+        .map(Some)
+        .map_err(|_| "invalid search exclusion".into())
+}
+
 #[crate::runtime::command(async)]
 pub fn search_project_files(
     workspace_id: String,
     query: String,
+    options: Option<SearchOptions>,
     database: State<'_, WorkspaceDatabase>,
 ) -> Result<ProjectDirectory, String> {
-    search_files(&project_root(&database, &workspace_id)?, &query)
+    search_files(
+        &project_root(&database, &workspace_id)?,
+        &query,
+        options.unwrap_or_default(),
+    )
 }
 
-/// Name-only search. The query is never treated as an OS path. Walk breadth-first so
+/// Path-only search. The query is never treated as an OS path. Walk breadth-first so
 /// a large dependency tree cannot crowd out the project's top-level source folders.
-fn search_files(root: &Path, query: &str) -> Result<ProjectDirectory, String> {
-    let needle = query.trim().replace('\\', "/").to_lowercase();
-    if needle.is_empty() || needle.len() > 512 {
+fn search_files(
+    root: &Path,
+    query: &str,
+    options: SearchOptions,
+) -> Result<ProjectDirectory, String> {
+    let query = query.trim();
+    if query.is_empty() || query.len() > 512 {
         return Err("请输入有效的文件名或相对路径。".into());
     }
+    let needle = query.replace('\\', "/").to_lowercase();
+    let pattern = match options.mode {
+        SearchMode::Regex => Some(query.to_owned()),
+        SearchMode::Word => Some(format!(r"(?:^|\W){}(?:$|\W)", regex::escape(&needle))),
+        _ => None,
+    };
+    let pattern = pattern
+        .map(|p| {
+            RegexBuilder::new(&p)
+                .case_insensitive(true)
+                .size_limit(1 << 20)
+                .build()
+        })
+        .transpose()
+        .map_err(|_| "invalid search regex")?;
+    let excluded = exclusion_pattern(&options.exclude)?;
+    let is_match = |text: &str| {
+        if let Some(pattern) = &pattern {
+            pattern.is_match(text)
+        } else if matches!(options.mode, SearchMode::Fuzzy) {
+            let mut chars = text.chars();
+            needle.chars().all(|ch| chars.any(|next| next == ch))
+        } else {
+            text.contains(&needle)
+        }
+    };
     let start = std::time::Instant::now();
     let mut pending = std::collections::VecDeque::from([root.to_path_buf()]);
     let mut visited = 0;
@@ -293,12 +388,12 @@ fn search_files(root: &Path, query: &str) -> Result<ProjectDirectory, String> {
             }
             let Ok(item) = item else { continue };
             let Ok(kind) = item.file_type() else { continue };
-            if kind.is_symlink() {
+            if !kind.is_file() && !kind.is_dir() {
                 continue;
             }
             let name = item.file_name().to_string_lossy().into_owned();
-            if kind.is_dir() {
-                if !matches!(
+            if kind.is_dir()
+                && matches!(
                     name.as_str(),
                     ".git"
                         | ".svn"
@@ -310,25 +405,42 @@ fn search_files(root: &Path, query: &str) -> Result<ProjectDirectory, String> {
                         | ".angular"
                         | ".next"
                         | "__pycache__"
-                ) {
-                    pending.push_back(item.path());
-                }
-                continue;
-            }
-            if !kind.is_file() {
+                )
+            {
                 continue;
             }
             let path = item.path();
             let Ok(relative) = path.strip_prefix(root) else {
                 continue;
             };
-            let relative = relative.to_string_lossy().replace('\\', "/").to_lowercase();
-            if !relative.contains(&needle) {
+            let relative = relative.to_string_lossy().replace('\\', "/");
+            if excluded
+                .as_ref()
+                .is_some_and(|pattern| pattern.is_match(&relative))
+            {
                 continue;
             }
-            let file = name.to_lowercase();
+            if kind.is_dir() {
+                pending.push_back(path.clone());
+            }
+            // Keep original letter case for regular expressions with inline flags.
+            let relative = if pattern.is_some() {
+                relative
+            } else {
+                relative.to_lowercase()
+            };
+            let file = if pattern.is_some() {
+                name.clone()
+            } else {
+                name.to_lowercase()
+            };
+            let name_match = is_match(&file);
+            if !name_match && !is_match(&relative) {
+                continue;
+            }
             // Exact names, prefixes and partial names precede directory-only matches.
             let rank = (
+                !name_match,
                 file != needle,
                 !file.starts_with(&needle),
                 !file.contains(&needle),
@@ -339,7 +451,7 @@ fn search_files(root: &Path, query: &str) -> Result<ProjectDirectory, String> {
                 ProjectEntry {
                     name,
                     path: display_path(&path),
-                    directory: false,
+                    directory: kind.is_dir(),
                 },
             ));
         }
@@ -611,12 +723,61 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, []).unwrap();
         }
-        let hits = search_files(&root, "MAIN.ts").unwrap();
+        let search = |query| search_files(&root, query, SearchOptions::default());
+        let hits = search("MAIN.ts").unwrap();
         assert_eq!(hits.entries.len(), 3);
         assert_eq!(hits.entries[2].name, "Main.tsx");
-        assert_eq!(search_files(&root, "示例\\main").unwrap().entries.len(), 1);
-        assert!(search_files(&root, "../").unwrap().entries.is_empty());
-        assert!(search_files(&root, " ").is_err());
+        assert_eq!(search("示例\\main").unwrap().entries.len(), 1);
+        assert!(search("../").unwrap().entries.is_empty());
+        assert!(search(" ").is_err());
+        assert!(search("示例").unwrap().entries[0].directory);
+        assert!(search("node_modules").unwrap().entries.is_empty());
+    }
+
+    #[test]
+    fn search_modes_match_names_and_paths_and_prune_exclusions() {
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path().canonicalize().unwrap();
+        for file in [
+            "src/MainView.ts",
+            "src/main.test.ts",
+            "src/旧/main.ts",
+            "main.ts",
+        ] {
+            let path = root.join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, []).unwrap();
+        }
+        let search = |query, mode, exclude: &str| {
+            search_files(
+                &root,
+                query,
+                SearchOptions {
+                    mode,
+                    exclude: exclude.into(),
+                },
+            )
+            .map(|hits| hits.entries.into_iter().map(|e| e.name).collect::<Vec<_>>())
+        };
+        assert_eq!(
+            search("smV", SearchMode::Fuzzy, "").unwrap(),
+            ["MainView.ts"]
+        );
+        assert_eq!(
+            search("main", SearchMode::Word, "src/旧, *.test.ts").unwrap(),
+            ["main.ts"]
+        );
+        assert_eq!(
+            search(r"^main\.ts$", SearchMode::Regex, "").unwrap().len(),
+            2
+        );
+        assert_eq!(
+            search(r"^src/.*\.ts$", SearchMode::Regex, "**/main*.ts")
+                .unwrap()
+                .len(),
+            0
+        );
+        assert!(search("[", SearchMode::Regex, "").is_err());
     }
 
     #[test]
@@ -626,7 +787,7 @@ mod tests {
         for n in 0..=MAX_SEARCH_RESULTS {
             std::fs::write(root.join(format!("{n}.ts")), []).unwrap();
         }
-        let results = search_files(&root, ".ts").unwrap();
+        let results = search_files(&root, ".ts", SearchOptions::default()).unwrap();
         assert!(results.truncated);
         assert_eq!(results.entries.len(), MAX_SEARCH_RESULTS);
     }

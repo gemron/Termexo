@@ -40,6 +40,7 @@ import {
   type ReferenceTarget,
 } from './file-reference';
 import { IconComponent } from '../shared/icon/icon';
+import { PaneResizerComponent } from '../shared/pane-resizer';
 import {
   CODE_LINE_HEIGHT,
   findPreviewMatches,
@@ -63,6 +64,7 @@ registerTranslations(PROJECT_PREVIEW_TRANSLATIONS);
     FileActionsComponent,
     DevelopmentPreviewComponent,
     PreviewPathComponent,
+    PaneResizerComponent,
   ],
   templateUrl: './project-preview-panel.html',
   styleUrl: './project-preview-panel.scss',
@@ -130,6 +132,8 @@ export class ProjectPreviewPanelComponent {
   protected readonly imageActualSize = signal(false);
   protected readonly browserOpen = signal(true);
   protected readonly documentMode = signal<'preview' | 'source' | 'split'>('preview');
+  protected readonly sourcePercent = signal(50);
+  protected readonly splitAxes = ['columns', 'rows'] as const;
   protected readonly sourceMode = computed(() => this.documentMode() !== 'preview');
   protected readonly message = signal('');
   protected readonly selectionCopied = signal(false);

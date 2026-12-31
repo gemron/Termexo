@@ -6337,6 +6337,7 @@ dependencies = [
  "portable-pty",
  "qrcode",
  "rcgen",
+ "regex",
  "reqwest",
  "rusqlite",
  "russh",

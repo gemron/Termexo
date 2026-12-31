@@ -518,7 +518,8 @@
           </form>
         }
         @let markdownFile = file.kind === 'markdown';
-        <div class="document-panes" [class.split]="markdownFile && documentMode() === 'split'">
+        <div class="document-panes" [class.split]="markdownFile && documentMode() === 'split'"
+          [style.--source-size.%]="sourcePercent()">
         @if (!markdownFile || sourceMode() || edit?.editing()) {
           <div
             class="code-body"
@@ -560,6 +561,13 @@
           </div>
         }
         @if (markdownFile && documentMode() !== 'source') {
+          @if (documentMode() === 'split') {
+            @for (axis of splitAxes; track axis) {
+              <app-pane-resizer [edge]="axis" [label]="'files.resizePreview' | t"
+                [value]="sourcePercent()" (resized)="sourcePercent.set($event)"
+                (reset)="sourcePercent.set(50)" />
+            }
+          }
           <article
             #markdownDocument
             class="markdown document"

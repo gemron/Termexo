@@ -10,9 +10,14 @@
     aria-modal="false"
     [attr.aria-label]="'files.title' | t"
     [appAnchoredMenu]="anchor()"
+    [appAnchoredMenuResizeEdge]="floatingEdge()"
+    [style.--floating-width.px]="floatingWidth()"
     (dismissed)="dismissed.emit()"
   >
     <ng-container *ngTemplateOutlet="content" />
+    <app-pane-resizer [edge]="floatingEdge()" [label]="'files.resizeTree' | t"
+      [value]="floatingWidth()" [min]="224" [max]="720"
+      (resized)="floatingWidth.set($event)" (reset)="floatingWidth.set(352)" />
   </div>
 }
 <ng-template #content>
@@ -120,7 +125,34 @@
           <app-icon name="x" [size]="12" />
         </button>
       }
+      <button type="button" class="action filters" [class.active]="!!options() || optionsOpen()"
+        [attr.aria-label]="'files.options' | t" [title]="'files.options' | t"
+        [attr.aria-expanded]="optionsOpen()" (click)="optionsOpen.set(!optionsOpen())">
+        <app-icon name="sliders" [size]="14" />
+      </button>
     </div>
+    @if (optionsOpen()) {
+      <div class="search-modes" role="group" [attr.aria-label]="'files.options' | t">
+        @for (item of searchModes; track item) {
+          <button type="button" [attr.data-mode]="item" [attr.aria-pressed]="mode() === item"
+            [title]="('files.' + item + 'Hint') | t"
+            (click)="mode.set(mode() === item ? 'contains' : item); search.focus()">
+            {{ ('files.' + item) | t }}
+          </button>
+        }
+      </div>
+      <div class="filter-box exclusion" [title]="'files.excludeHint' | t">
+        <span>{{ 'files.exclude' | t }}</span>
+        <input #skip type="text" autocomplete="off" spellcheck="false" maxlength="256"
+          [attr.aria-label]="'files.exclude' | t" placeholder="*.log, src/tmp"
+          [value]="exclude()" (input)="exclude.set(skip.value)"
+          (keydown.enter)="search.focus()" />
+        @if (exclude()) {
+          <button type="button" class="action" [attr.aria-label]="'common.clearSearch' | t"
+            (click)="exclude.set(''); skip.focus()"><app-icon name="x" [size]="12" /></button>
+        }
+      </div>
+    }
     @if (query() && matches()?.rows?.length) {
       <div class="result-count" aria-live="polite">
         {{ 'files.results' | t: { count: matches()?.rows?.length ?? 0 } }}
@@ -132,6 +164,8 @@
     @if (menu(); as actions) {
       <app-file-actions
         [context]="actions"
+        [canReveal]="!!query()"
+        (revealRequested)="reveal(actions.file.path)"
         [root]="projectPath()"
         (dismissed)="menu.set(null)"
         (copyRequested)="copy(actions.file.path, $event)"
@@ -152,7 +186,7 @@
 <ng-template #branch let-path let-level="level">
   @if (query() ? matches() : branches().get(path); as state) {
     @for (entry of state.rows ?? []; track entry.path) {
-      @let openFolder = branches().has(entry.path);
+      @let openFolder = !query() && branches().has(entry.path);
       @let isCopied = copied() === entry.path;
       <div
         class="row"
@@ -171,22 +205,22 @@
           [title]="entry.path"
           [attr.data-parent]="path"
           [attr.aria-label]="query() ? entry.name + ' · ' + entry.parent : entry.name"
-          [attr.aria-description]="entry.directory ? null : ('files.openHint' | t)"
+          [attr.aria-description]="query() ? ('files.revealHint' | t) : entry.directory ? null : ('files.openHint' | t)"
           [attr.aria-level]="level + 1"
-          [attr.aria-expanded]="entry.directory ? openFolder : null"
+          [attr.aria-expanded]="entry.directory && !query() ? openFolder : null"
           [attr.aria-selected]="entry.path === selected()"
-          [attr.aria-keyshortcuts]="'Control+c Meta+c'"
+          [attr.aria-keyshortcuts]="query() ? 'Control+c Meta+c ArrowRight' : 'Control+c Meta+c'"
           [attr.tabindex]="(focused() || first()) === entry.path ? 0 : -1"
           (focus)="focused.set(entry.path)"
           (keydown)="navigate($event, entry, path)"
           (click)="
             entry.directory
-              ? toggle(entry.path)
+              ? (query() ? reveal(entry.path) : toggle(entry.path))
               : open(entry.path, $event.ctrlKey || $event.metaKey)
           "
           (auxclick)="!entry.directory && $event.button === 1 && open(entry.path, true)"
         >
-          @if (entry.directory) {
+          @if (entry.directory && !query()) {
             <app-icon name="chevron-down" [class.folded]="!openFolder" [size]="11" class="arrow" />
           }
           <app-icon
@@ -197,7 +231,8 @@
           />
           <span
             class="caption"
-            [attr.title]="entry.directory ? null : entry.path + '\n' + ('files.openHint' | t)"
+            [attr.title]="query() ? entry.path + '\n' + ('files.revealHint' | t)
+              : entry.directory ? null : entry.path + '\n' + ('files.openHint' | t)"
           >
             <span class="name"
               ><span class="stem">{{ entry.stem }}</span

@@ -134,19 +134,24 @@ app-inspector-panel {
   background: var(--surface-0);
 
   &.files-docked {
-    grid-template-columns: clamp(218px, 26%, 304px) minmax(0, 1fr);
+    grid-template-columns: var(--files-width) minmax(0, 1fr);
     grid-template-areas:
       'attention attention'
       'files workbench'
       'files pinned-actions'
       'status status';
 
-    > .project-dock:not(.tabbed) > app-project-files {
+    > .project-dock:not(.tabbed) {
+      display: grid;
+      position: relative;
       grid-area: files;
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+      min-width: 0;
+      min-height: 0;
     }
 
     &.files-right {
-      grid-template-columns: minmax(0, 1fr) min(var(--inspector-track), 38%);
+      grid-template-columns: minmax(0, 1fr) var(--files-width);
       grid-template-areas:
         'attention files'
         'workbench files'
@@ -169,10 +174,6 @@ app-inspector-panel {
     min-height: 0;
     background: var(--surface-1);
 
-    > .sidebar-resizer {
-      position: absolute;
-      inset: 0 auto 0 -2px;
-    }
     > [role='tabpanel'] {
       min-width: 0;
       min-height: 0;

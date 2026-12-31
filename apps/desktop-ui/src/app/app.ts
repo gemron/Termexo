@@ -260,6 +260,7 @@ import { WorkCenterState } from './work-center/work-center-state';
 import { taskItem, type WorkItem } from './core/models/work-center';
 import { CLI_NATIVE_PROFILE_ID, explicitCliModel, matchesRunningModel } from './core/models/launch-model-choice';
 import { ProjectFilesComponent } from './workspace/project-files';
+import { PaneResizerComponent } from './shared/pane-resizer';
 import { WorkspaceSidebarComponent } from './workspace/workspace-sidebar';
 import { GitWorkbenchComponent } from './git/git-workbench';
 
@@ -306,6 +307,8 @@ const WORKSPACE_SIDEBAR_AUTO_COLLAPSE_WIDTH = 760;
 const PHONE_LAYOUT_MAX_WIDTH = 640;
 // Leave room for the file tree and a usable terminal after both sidebars are measured.
 const FILES_DOCK_MIN_WIDTH = 580;
+const FILES_WIDTH_KEY = 'termexo.projectFilesWidth';
+const FILES_MAX_WIDTH = 640;
 const FILES_PIN_KEY = 'termexo.projectFilesPinned';
 const FILES_RIGHT_KEY = 'termexo.projectFilesPinnedRight';
 const RIGHT_DOCK_TAB_KEY = 'termexo.rightDockTab';
@@ -449,6 +452,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     WebviewUpgradeDialogComponent,
     WindowCloseDialogComponent,
     ProjectFilesComponent,
+    PaneResizerComponent,
     WorkspaceSidebarComponent,
   ],
   templateUrl: './app.html',
@@ -586,6 +590,17 @@ export class App {
   protected readonly rightSidebarButton = viewChild<ElementRef<HTMLButtonElement>>('rightSidebarButton');
   private readonly workspaceMainWidth = signal(0);
   private readonly workspaceWithInspectorWidth = signal(0);
+  protected readonly preferredFilesWidth = signal(readStoredWidth(FILES_WIDTH_KEY, 0, 196, FILES_MAX_WIDTH));
+  protected readonly filesWidthLimit = computed(() =>
+    Math.max(196, Math.min(FILES_MAX_WIDTH, this.workspaceMainWidth() - 340)),
+  );
+  protected readonly filesWidth = computed(() => Math.min(this.filesWidthLimit(),
+    this.preferredFilesWidth() || Math.max(218, Math.min(304, Math.round(this.workspaceMainWidth() * 0.26))),
+  ));
+  protected readonly rightDockLimit = computed(() =>
+    Math.max(INSPECTOR_MIN_WIDTH, Math.min(INSPECTOR_MAX_WIDTH, this.workspaceMainWidth() - 320)),
+  );
+  protected readonly rightDockWidth = computed(() => Math.min(this.inspectorWidth(), this.rightDockLimit()));
   private readonly filesPinned = signal(readStoredBoolean(FILES_PIN_KEY, false));
   private readonly filesRight = signal(readStoredBoolean(FILES_RIGHT_KEY, false));
   private readonly filesHidden = signal(false);
@@ -618,7 +633,8 @@ export class App {
   private readonly tightSplit = computed(() => {
     const width = this.workspaceWithInspectorWidth();
     const min = this.dock.scene().min.width;
-    const tree = this.filesPinned() && !this.filesRight() && !this.filesHidden() ? 304 : 0;
+    const tree = this.filesPinned() && !this.filesRight() && !this.filesHidden()
+      ? this.preferredFilesWidth() || 304 : 0;
     return min && width && width < min + this.inspectorWidth() + tree + 16 ?
       this.workspaceTabScope() + ':' + min : null;
   });
@@ -4575,6 +4591,16 @@ export class App {
     this.openWorkspaceTool('git');
   }
 
+  protected saveFilesWidth(reset = false): void {
+    if (reset) this.preferredFilesWidth.set(0);
+    this.storePreference(FILES_WIDTH_KEY, this.preferredFilesWidth());
+  }
+
+  protected saveRightDockWidth(reset = false): void {
+    if (reset) this.inspectorWidth.set(INSPECTOR_DEFAULT_WIDTH);
+    this.storePreference('termexo.inspectorWidth', this.inspectorWidth());
+  }
+
   protected startSidebarResize(target: SidebarResizeTarget, event: PointerEvent): void {
     if (event.button !== 0 || this.terminalFocusMode()) {
       return;
@@ -4582,10 +4608,9 @@ export class App {
     event.preventDefault();
     this.resizeStartX = event.clientX;
     const handle = event.currentTarget as HTMLElement | null;
-    const dockWidth = this.filesDockedRight() && handle?.parentElement?.getBoundingClientRect().width;
     this.resizeStartWidth = target === 'workspace'
       ? this.workspaceSidebarWidth()
-      : dockWidth || this.inspectorWidth();
+      : this.inspectorWidth();
     handle?.setPointerCapture?.(event.pointerId);
     this.resizingSidebar.set(target);
   }

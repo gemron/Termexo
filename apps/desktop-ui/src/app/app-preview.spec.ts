@@ -35,6 +35,10 @@ interface PreviewFlow {
   selectTerminal(id: string): void;
   openProjectPreview(): Promise<void>;
   workspaceMainWidth: WritableSignal<number>;
+  preferredFilesWidth: WritableSignal<number>;
+  filesWidth(): number;
+  rightDockWidth(): number;
+  saveFilesWidth(reset?: boolean): void;
   workspaceWithInspectorWidth: WritableSignal<number>;
   inspectorOpen: WritableSignal<boolean>;
   inspectorVisible(): boolean;
@@ -78,6 +82,7 @@ describe('content preview tab', () => {
     TestBed.tick();
   });
   afterEach(() => {
+    localStorage.removeItem('termexo.projectFilesWidth');
     localStorage.removeItem('termexo.workbenchShortcuts.v1');
     localStorage.removeItem('termexo.projectFilesPinnedRight');
     localStorage.removeItem('termexo.rightDockTab');
@@ -110,6 +115,21 @@ describe('content preview tab', () => {
     expect(merge).not.toHaveBeenCalled();
     expect(preview.unsaved()).toEqual([tab]);
     expect(tab.editor.draft()).toBe('draft');
+  });
+
+  it('keeps the chosen tree width when space gets tight and restores the responsive default', () => {
+    flow.workspaceMainWidth.set(1000);
+    expect(flow.filesWidth()).toBe(260);
+    flow.preferredFilesWidth.set(400);
+    flow.saveFilesWidth();
+    expect(localStorage.getItem('termexo.projectFilesWidth')).toBe('400');
+    flow.workspaceMainWidth.set(580);
+    expect(flow.filesWidth()).toBe(240);
+    expect(flow.rightDockWidth()).toBe(260);
+    flow.workspaceMainWidth.set(1000);
+    expect(flow.filesWidth()).toBe(400);
+    flow.saveFilesWidth(true);
+    expect(flow.filesWidth()).toBe(260);
   });
 
   it('floats by default, remembers docking, and only docks when the workbench has room', () => {
