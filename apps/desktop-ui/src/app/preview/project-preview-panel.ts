@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   computed,
   DestroyRef,
@@ -28,6 +29,11 @@ import {
 import { markdownAnchor, renderMarkdown } from './markdown-preview';
 import { installPreviewRefresh } from './preview-auto-refresh';
 import { codeLanguage, highlightCode } from './code-highlight';
+import { codeFolds, foldedView, type CodeFold } from './code-folding';
+import { sourceEdit, SourceHistory, type SourceEdit } from './source-history';
+import { shortcutKeys } from '../core/models/workbench-shortcuts';
+import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
+import '../core/i18n/workbench-preferences.i18n';
 import { runtimeMode } from '../core/services/tauri-runtime';
 import { isDevelopmentAddress, previewWebAddress } from '../core/models/preview-address';
 import { DevelopmentPreviewComponent } from './development-preview';
@@ -40,6 +46,7 @@ import {
   type ReferenceTarget,
 } from './file-reference';
 import { IconComponent } from '../shared/icon/icon';
+import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { PaneResizerComponent } from '../shared/pane-resizer';
 import {
   CODE_LINE_HEIGHT,
@@ -60,6 +67,7 @@ registerTranslations(PROJECT_PREVIEW_TRANSLATIONS);
   imports: [
     FormsModule,
     IconComponent,
+    AnchoredMenuDirective,
     TranslatePipe,
     FileActionsComponent,
     DevelopmentPreviewComponent,
@@ -79,10 +87,22 @@ export class ProjectPreviewPanelComponent {
   readonly focused = input(true);
   readonly projectTreeAvailable = input(true);
   readonly revealRequested = output<void>();
+  readonly preferencesRequested = output<void>();
   readonly target = input<ReferenceTarget | null>(null);
   readonly insertRequested = output<FileInsertion>();
   protected readonly menu = signal<FileMenu | null>(null);
+  protected readonly copyOpen = signal(false);
+  protected readonly copyActions = computed(() => {
+    const markdown = this.preview.file()?.kind === 'markdown';
+    const all = { kind: 'all', label: markdown ? 'preview.copyAllSource' : 'preview.copyAllCode', icon: 'file-code' } as const;
+    return markdown && !this.sourceMode() ? [all] : [
+      all,
+      { kind: 'location', label: 'preview.copyLocation', icon: 'locate' },
+      { kind: 'quote', label: 'preview.copyQuote', icon: 'link' },
+    ] as const;
+  });
   private readonly previewService = inject(ProjectPreviewService);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly i18n = inject(I18nService);
   protected get preview() {
     return this.session() ?? this.previewService;
@@ -148,17 +168,37 @@ export class ProjectPreviewPanelComponent {
       : null,
   );
   protected readonly markdown = computed(() => renderMarkdown(this.source()));
+  protected readonly shortcuts = inject(WorkbenchShortcutsService);
+  private readonly lines = computed(() => this.source().split('\n'));
+  private readonly blocks = computed(() => codeFolds(this.lines()));
+  private readonly folded = signal<CodeFold[]>([]);
+  private history = new SourceHistory();
+  private historySource = '';
+  protected readonly view = computed(() => foldedView(this.source(), this.lines(), this.folded()));
+  private readonly firstRow = signal(0);
+  private readonly colorPage = computed(() => Math.floor(this.firstRow() / 128) * 128);
+  protected readonly foldButtons = computed(() => {
+    const start = this.firstRow();
+    const blocks = this.blocks();
+    const folded = new Set(this.folded().map(fold => fold.start));
+    return this.view().visible.slice(start, start + 192).flatMap((line, index) =>
+      blocks.has(line) ? [{ line, row: start + index, collapsed: folded.has(line) }] : []);
+  });
+  protected readonly foldLabels = computed(() => this.foldButtons().filter(block => block.collapsed)
+    .map(block => ({
+      ...block,
+      header: this.lines()[block.line - 1],
+      count: this.blocks().get(block.line)! - block.line,
+    })));
+  protected readonly activeRow = computed(() =>
+    codePosition(this.view().text, this.view().displayed(this.selection().start)).line - 1);
   protected readonly language = computed(() => codeLanguage(this.preview.file()?.path ?? ''));
   protected readonly highlighted = computed(() => {
     const file = this.preview.file();
-    return highlightCode(file?.path ?? '', this.source());
+    const text = this.view().text;
+    return highlightCode(file?.path ?? '', text, text.length > 200_000 ? this.colorPage() : 0);
   });
-  protected readonly lineNumbers = computed(() =>
-    Array.from(
-      { length: this.lineCount() },
-      (_, i) => i + 1,
-    ).join('\n'),
-  );
+  protected readonly lineNumbers = computed(() => this.view().visible.join('\n'));
   protected readonly selection = signal({ start: 0, end: 0 });
   protected readonly fileReference = computed(() => {
     const file = this.preview.file();
@@ -192,9 +232,7 @@ export class ProjectPreviewPanelComponent {
     () =>
       this.projectTreeAvailable() && !!this.preview.file() && !this.preview.file()?.outsideProject,
   );
-  protected readonly lineCount = computed(
-    () => this.source().split('\n').length,
-  );
+  protected readonly lineCount = computed(() => this.lines().length);
   protected readonly cursor = computed(() =>
     codePosition(this.source(), this.selection().start),
   );
@@ -219,23 +257,15 @@ export class ProjectPreviewPanelComponent {
   protected readonly searchResults = computed(() =>
     findPreviewMatches(this.source(), this.findQuery(), this.matchCase()),
   );
-  protected readonly searchMarkup = computed(() =>
-    previewMatchMarkup(
-      this.source(),
-      this.menu()?.selection ? this.selection() : this.searchResults().matches[this.matchIndex()],
-    ),
-  );
+  protected readonly searchMarkup = computed(() => {
+    const match = this.menu()?.selection ? this.selection() : this.searchResults().matches[this.matchIndex()];
+    const view = this.view();
+    return previewMatchMarkup(view.text, match && { start: view.displayed(match.start), end: view.displayed(match.end) });
+  });
   private objectUrl = '';
 
   constructor() {
     installPreviewRefresh(this.session, this.inWorkspace, this.focused);
-    // A clean preview can follow disk changes again. An unsaved preview is still
-    // the user's draft, even if they hide the source pane or save from there.
-    effect(() => {
-      if (this.documentMode() !== 'preview' || this.preview.file()?.kind !== 'markdown') return;
-      const editor = this.editor();
-      if (editor?.editing() && !editor.dirty() && !editor.pending() && !editor.saving()) editor.reset();
-    });
     effect(() => {
       const dialog = this.confirmation()?.nativeElement;
       if (dialog && !dialog.open) dialog.showModal?.();
@@ -255,12 +285,6 @@ export class ProjectPreviewPanelComponent {
       this.matchIndex.set(-1);
     });
     effect(() => {
-      this.searchInput()?.nativeElement.focus();
-    });
-    effect(() => {
-      this.lineInput()?.nativeElement.focus();
-    });
-    effect(() => {
       if (this.preview.url()) {
         this.browserOpen.set(false);
         this.frameStateKey.set('webLoading');
@@ -271,15 +295,26 @@ export class ProjectPreviewPanelComponent {
       const file = this.preview.file();
       // Saves and background reads update the snapshot without resetting the view.
       if (file && file.path === previousFile && (file.kind === 'text' || file.kind === 'markdown')) {
-        if (!untracked(() => this.editor()?.editing())) {
-          if (untracked(this.documentMode) === 'split') this.documentMode.set('preview');
-          untracked(() => this.restoreReadingPosition(file.content.length));
-        }
+        untracked(() => {
+          if (this.historySource !== this.source()) this.history = new SourceHistory();
+          if (this.folded().length && this.source() !== this.foldSource) {
+            this.folded.set([]);
+            this.foldSource = '';
+          }
+          if (this.code()?.nativeElement.value !== this.view().text)
+            this.restoreReadingPosition(this.view().text.length);
+        });
         return;
       }
+      this.folded.set([]);
+      this.history = new SourceHistory();
+      this.historySource = '';
+      this.firstRow.set(0);
+      this.foldSource = '';
+      if (!file) previousFile = '';
       if (file && file.path !== previousFile) {
         previousFile = file.path;
-        this.documentMode.set('preview');
+        this.documentMode.set(file.kind === 'markdown' && untracked(() => this.editor()?.editing()) ? 'split' : 'preview');
         this.findOpen.set(false);
         this.findQuery.set('');
         this.lineOpen.set(false);
@@ -291,6 +326,7 @@ export class ProjectPreviewPanelComponent {
       this.frameStateKey.set('webLoading');
       this.selection.set({ start: 0, end: 0 });
       this.menu.set(null);
+      this.copyOpen.set(false);
       this.message.set('');
       this.clearCopyFeedback();
       this.media.set('');
@@ -305,6 +341,13 @@ export class ProjectPreviewPanelComponent {
         this.media.set(this.objectUrl);
         this.mediaFrame.set(this.sanitizer.bypassSecurityTrustResourceUrl(this.objectUrl));
       }
+    });
+    // Only leave the Markdown editor when the reader has explicitly hidden
+    // the source and any draft has reached disk.
+    effect(() => {
+      if (this.documentMode() !== 'preview' || this.preview.file()?.kind !== 'markdown') return;
+      const editor = this.editor();
+      if (editor?.editing() && !editor.dirty() && !editor.pending() && !editor.saving()) editor.reset();
     });
     effect(() => {
       const path = this.currentAddress();
@@ -396,7 +439,9 @@ export class ProjectPreviewPanelComponent {
 
   protected async open(path: string, directory = false): Promise<void> {
     if (directory) await this.browse(path);
-    else if (!this.confirmNavigation(() => void this.open(path))) {
+    else if (this.preview.file() && runtimeMode() === 'desktop') {
+      await this.perform(() => this.previewService.openFromDirectory(this.preview.workspaceId(), path));
+    } else if (!this.confirmNavigation(() => void this.open(path))) {
       await this.perform(() => this.openPath(path));
     }
   }
@@ -441,9 +486,20 @@ export class ProjectPreviewPanelComponent {
     });
   }
 
-  protected toggleFind(): void {
+  protected showNavigation(mode: 'find' | 'line' | null): void {
     this.showSource();
-    this.findOpen.set(!this.findOpen());
+    this.findOpen.set(mode === 'find');
+    this.lineOpen.set(mode === 'line');
+    if (!mode) {
+      this.code()?.nativeElement.focus({ preventScroll: true });
+      return;
+    }
+    // Mount and focus the input before the next keystroke. Waiting for the
+    // next render could insert the first search character into a writable file.
+    this.changeDetector.detectChanges();
+    const field = (mode === 'find' ? this.searchInput() : this.lineInput())?.nativeElement;
+    field?.focus();
+    field?.select();
   }
 
   protected findNext(direction = 1): void {
@@ -476,7 +532,7 @@ export class ProjectPreviewPanelComponent {
     }
     const element = this.code()?.nativeElement;
     if (!element) return;
-    const offset = previewOffset(element.value, value);
+    const offset = previewOffset(this.source(), value);
     this.selectOffset(offset, offset);
     this.lineOpen.set(false);
     this.message.set('');
@@ -486,13 +542,22 @@ export class ProjectPreviewPanelComponent {
   private selectOffset(start: number, end: number, source?: string): void {
     const element = this.code()?.nativeElement;
     if (!element) return;
-    const content = source ?? element.value;
-    element.setSelectionRange(start, end);
-    const line = codePosition(content, start).line;
+    const content = source ?? this.source();
+    if (this.folded().length) {
+      const first = codePosition(content, start).line;
+      const last = codePosition(content, end).line;
+      const remaining = this.folded().filter(fold => fold.start >= last || fold.end < first);
+      if (remaining.length !== this.folded().length) this.setFolds(remaining);
+    }
+    const view = this.view();
+    if (element.value !== view.text) element.value = view.text;
+    const at = view.displayed(start);
+    element.setSelectionRange(at, view.displayed(end));
+    const line = codePosition(view.text, at).line;
     // Include the top padding when placing two full context lines above a jump.
     element.scrollTop = line <= 3 ? 0 : (line - 3) * CODE_LINE_HEIGHT + this.codePaddingTop;
     element.scrollLeft =
-      start && content[start - 1] !== '\n' ? this.columnScroll(element, start) : 0;
+      at && view.text[at - 1] !== '\n' ? this.columnScroll(element, at) : 0;
     this.selection.set({ start, end });
     this.scrollCode(element);
   }
@@ -522,11 +587,35 @@ export class ProjectPreviewPanelComponent {
 
   protected handleKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing) return;
+    const code = this.code()?.nativeElement;
+    if (code && event.target === code) {
+      const keys = shortcutKeys(event);
+      if (keys && this.history.detached && !code.readOnly && /^(Ctrl|Meta)\+(Z|Y|Shift\+Z)$/.test(keys)) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.restoreEdit(code, !keys.endsWith('+Z') || event.shiftKey);
+        return;
+      }
+      const binding = this.shortcuts.bindings();
+      if (keys && (keys === binding['foldCode'] || keys === binding['unfoldCode'])) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.updateSelection(code);
+        const line = this.cursor().line;
+        const opening = keys === binding['unfoldCode'];
+        const target = opening
+          ? this.folded().find(fold => fold.start === line)?.start
+          : this.enclosingBlock(line);
+        if (target) this.toggleFold(target);
+        return;
+      }
+    }
     const editor = this.editor();
     if (editor?.editing() && (event.ctrlKey || event.metaKey) &&
         !event.altKey && !event.shiftKey && event.key.toLowerCase() === 's') {
       event.preventDefault();
       event.stopPropagation();
+      if (editor.conflict()) return;
       if (editor.pending()) void editor.resolve('save');
       else void editor.save();
       return;
@@ -538,20 +627,11 @@ export class ProjectPreviewPanelComponent {
     ) {
       event.preventDefault();
       event.stopPropagation();
-      this.showSource();
-      if (event.key.toLowerCase() === 'f') {
-        this.findOpen.set(true);
-        this.searchInput()?.nativeElement.focus();
-      } else {
-        this.lineOpen.set(true);
-        this.lineInput()?.nativeElement.focus();
-      }
+      this.showNavigation(event.key.toLowerCase() === 'f' ? 'find' : 'line');
     } else if (event.key === 'Escape' && (this.findOpen() || this.lineOpen())) {
       event.preventDefault();
       event.stopPropagation();
-      this.findOpen.set(false);
-      this.lineOpen.set(false);
-      this.code()?.nativeElement.focus();
+      this.showNavigation(null);
     }
   }
 
@@ -569,9 +649,10 @@ export class ProjectPreviewPanelComponent {
     const { scrollTop, scrollLeft } = code;
     const start = Math.min(code.selectionStart, length);
     const end = Math.min(code.selectionEnd, length);
-    this.selection.set({ start, end });
+    const view = this.view();
+    this.selection.set({ start: view.original(start), end: view.original(end) });
     requestAnimationFrame(() => {
-      if (this.code()?.nativeElement !== code || this.editor()?.editing()) return;
+      if (this.code()?.nativeElement !== code || this.editor()?.dirty() || this.view() !== view) return;
       code.setSelectionRange(start, end);
       code.scrollTop = scrollTop;
       code.scrollLeft = scrollLeft;
@@ -603,8 +684,139 @@ export class ProjectPreviewPanelComponent {
     this.editor()?.leave(() => this.showDocument());
   }
 
-  protected editText(element: HTMLTextAreaElement): void {
-    this.editor()?.change(element.value);
+  private foldSource = '';
+
+  private setFolds(next: CodeFold[]): void {
+    this.foldSource = next.length ? this.source() : '';
+    this.folded.set(next);
+  }
+
+  private enclosingBlock(line: number): number | undefined {
+    const blocks = this.blocks();
+    for (let start = line; start > 0; start--) {
+      if ((blocks.get(start) ?? 0) >= line && !this.folded().some(fold => fold.start === start))
+        return start;
+    }
+    return undefined;
+  }
+
+  protected toggleFold(line: number): void {
+    const code = this.code()?.nativeElement;
+    const end = this.blocks().get(line);
+    if (!code || !end) return;
+    const next = this.folded().filter(fold => fold.start !== line);
+    if (next.length === this.folded().length) next.push({ start: line, end });
+    const previous = this.view();
+    const start = previous.original(code.selectionStart);
+    const finish = previous.original(code.selectionEnd);
+    const { scrollTop, scrollLeft, selectionDirection } = code;
+    this.history.project();
+    this.setFolds(next);
+    const view = this.view();
+    code.value = view.text;
+    code.setSelectionRange(view.displayed(start), view.displayed(finish), selectionDirection);
+    this.updateSelection(code);
+    const header = view.visible.indexOf(line);
+    code.scrollTop = Math.min(scrollTop, this.codePaddingTop + header * CODE_LINE_HEIGHT);
+    code.scrollLeft = scrollLeft;
+    this.scrollCode(code);
+    code.focus({ preventScroll: true });
+  }
+
+  private sourceSelection(code: HTMLTextAreaElement) {
+    const view = this.view();
+    // Select-all includes a folded tail. A partial selection ending at the
+    // last visible character should not silently include the rest of the file.
+    const all = !code.selectionStart && code.selectionEnd > 0 && code.selectionEnd === view.text.length;
+    return {
+      start: view.original(code.selectionStart),
+      end: all ? this.source().length : view.original(code.selectionEnd),
+    };
+  }
+
+  protected copyFolded(event: ClipboardEvent, code: HTMLTextAreaElement): void {
+    if (!this.folded().length || code.selectionStart === code.selectionEnd) return;
+    const { start, end } = this.sourceSelection(code);
+    if (end - start === code.selectionEnd - code.selectionStart) return;
+    // Native cut copies only the projected text, then deletes the expanded
+    // selection. Handle both halves here so the clipboard and undo agree.
+    event.preventDefault();
+    if (!event.clipboardData) return;
+    const removed = this.source().slice(start, end);
+    event.clipboardData.setData('text/plain', removed);
+    if (event.type === 'cut' && !code.readOnly) {
+      const edit = { at: start, removed, inserted: '' };
+      this.history.record(edit, 'deleteByCut');
+      this.applyEdit(code, edit);
+    }
+  }
+
+  protected prepareFoldedEdit(event: Event, code: HTMLTextAreaElement): void {
+    const type = (event as InputEvent).inputType;
+    if (this.history.detached && !code.readOnly && event.cancelable &&
+        (type === 'historyUndo' || type === 'historyRedo')) {
+      event.preventDefault();
+      this.restoreEdit(code, type === 'historyRedo');
+      return;
+    }
+    if (!this.folded().length || code.selectionStart === code.selectionEnd) return;
+    const { start, end } = this.sourceSelection(code);
+    if (end - start !== code.selectionEnd - code.selectionStart) this.selectOffset(start, end);
+  }
+
+  protected editText(event: Event, element: HTMLTextAreaElement): void {
+    const view = this.view();
+    const edit = sourceEdit(view.text, element.value, element.selectionStart);
+    const start = view.original(edit.at);
+    const end = view.original(edit.at + edit.removed.length);
+    if (end - start !== edit.removed.length) {
+      // Deleting a newline beside a fold should reveal the hidden lines first.
+      const line = codePosition(this.source(), start).line;
+      this.setFolds(this.folded().filter(fold => fold.start !== line));
+      this.selectOffset(start, start);
+      return;
+    }
+    edit.at = start;
+    this.history.record(edit, (event as InputEvent).inputType);
+    this.applyEdit(element, edit);
+  }
+
+  private restoreEdit(element: HTMLTextAreaElement, redo: boolean): void {
+    const step = this.history.take(redo);
+    if (!step) return;
+    this.applyEdit(element, step);
+    const at = step.at + step.inserted.length;
+    this.selectOffset(at, at);
+  }
+
+  private applyEdit(element: HTMLTextAreaElement, edit: SourceEdit): void {
+    const { at, removed, inserted } = edit;
+    const before = this.source();
+    const source = before.slice(0, at) + inserted + before.slice(at + removed.length);
+    const folds = this.folded();
+    const oldCount = this.lineCount();
+    this.historySource = source;
+    this.editor()?.change(source);
+    if (folds.length) {
+      // Folded rows never enter the textarea. Shift unrelated blocks and
+      // reveal any block whose contents or boundaries were changed by undo.
+      const first = codePosition(before, at).line;
+      const last = codePosition(before, at + removed.length).line;
+      const shift = this.lineCount() - oldCount;
+      const blocks = this.blocks();
+      this.setFolds(folds.flatMap(fold => {
+        if (fold.start < last && fold.end >= first) return [];
+        const start = fold.start > first ? fold.start + shift : fold.start;
+        const end = fold.end >= first ? fold.end + shift : fold.end;
+        return blocks.get(start) === end ? [{ start, end }] : [];
+      }));
+    }
+    const updated = this.view();
+    if (updated.text !== element.value) {
+      element.value = updated.text;
+      const caret = updated.displayed(at + inserted.length);
+      element.setSelectionRange(caret, caret);
+    }
     this.updateSelection(element);
     this.message.set('');
   }
@@ -617,7 +829,7 @@ export class ProjectPreviewPanelComponent {
   }
 
   protected updateSelection(element: HTMLTextAreaElement): void {
-    this.selection.set({ start: element.selectionStart, end: element.selectionEnd });
+    this.selection.set(this.sourceSelection(element));
   }
 
   protected showActions(event: MouseEvent, code?: HTMLTextAreaElement): void {
@@ -627,7 +839,7 @@ export class ProjectPreviewPanelComponent {
     const menu = fileMenu(event, file, this.target());
     const source = code ?? this.code()?.nativeElement;
     if (source && file.lines)
-      menu.selection = source.value.slice(source.selectionStart, source.selectionEnd);
+      menu.selection = this.source().slice(this.selection().start, this.selection().end);
     this.menu.set(menu);
   }
 
@@ -648,11 +860,13 @@ export class ProjectPreviewPanelComponent {
     // Only the textarea owns scrollbars. A separate scrolling gutter would clamp
     // earlier at the bottom when the textarea has a horizontal scrollbar.
     const style = this.codeBody()?.nativeElement.style;
+    this.firstRow.set(Math.max(0, Math.floor(element.scrollTop / CODE_LINE_HEIGHT) - 8));
     style?.setProperty('--code-scroll-x', -element.scrollLeft + 'px');
     style?.setProperty('--code-scroll-y', -element.scrollTop + 'px');
   }
 
   protected async copy(kind: 'path' | 'all' | 'location' | 'quote'): Promise<void> {
+    this.copyOpen.set(false);
     const file = this.preview.file();
     if (!file) return;
     const content = this.source();

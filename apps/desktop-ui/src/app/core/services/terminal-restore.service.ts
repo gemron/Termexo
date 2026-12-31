@@ -41,6 +41,18 @@ export class TerminalRestoreService {
   private candidates: TerminalSession[] = [];
   private nextAutomaticStart = 0;
   private timer?: number;
+  private lastGrid?: { cols: number; rows: number };
+
+  // A hidden desktop tab intentionally has no renderer. Give a newly started
+  // CLI the last measured pane size before it formats its scrollback at 80x24.
+  rememberGrid({ cols, rows }: { cols: number; rows: number }): void {
+    if (Number.isInteger(cols) && Number.isInteger(rows) && cols >= 20 && rows >= 5)
+      this.lastGrid = { cols, rows };
+  }
+
+  startupGrid(): { cols: number; rows: number } | undefined {
+    return this.lastGrid;
+  }
 
   constructor() {
     this.destroyRef.onDestroy(() => {

@@ -8,6 +8,8 @@ describe('code highlighting', () => {
     ['main.rs', 'fn main() { let value = 42; }'],
     ['config.json', '{\n  "enabled": true\n}'],
     ['index.html', '<main class="content">text</main>'],
+    ['D:/docs/index.html?ver=5', '<main class="content">text</main>'],
+    ['D:/docs/index.html:5:3', '<p>Hello</p>'],
     ['setup.ps1', '$value = "hello"\nWrite-Output $value'],
     ['src/Order.PHP', '<?php\nfunction submit($id) { return $id; }'],
     ['config.toml', '[env]\nport = 8080'],
@@ -20,6 +22,17 @@ describe('code highlighting', () => {
     const element = document.createElement('pre');
     element.innerHTML = html;
     expect(element.textContent).toBe(content);
+  });
+
+  it('colors the start of a long generated report without truncating or interpreting its tail', () => {
+    const report = '<main>report</main>\n' + 'x'.repeat(210_000) + '<script>no()</script>';
+    const html = highlightCode('report.html', report);
+    expect(html).toContain('hljs-name');
+    expect(html).toContain('&lt;script&gt;');
+    const element = document.createElement('pre');
+    element.innerHTML = html;
+    expect(element.textContent).toBe(report);
+    expect(highlightCode('report.html', report + '\n<footer>End</footer>', 2)).toContain('hljs-name">footer');
   });
 
   it('escapes unknown text formats and falls back for very large files', () => {

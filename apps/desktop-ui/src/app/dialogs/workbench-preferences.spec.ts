@@ -22,6 +22,25 @@ describe('workbench preferences', () => {
     localStorage.removeItem(keysKey);
   });
 
+  it('protects native editor actions from new and persisted folding shortcuts', () => {
+    localStorage.setItem(keysKey, JSON.stringify({ foldCode: 'Ctrl+S', unfoldCode: 'Meta+V', toggleLeft: 'F8' }));
+    const fixture = TestBed.createComponent(ShortcutsPanelComponent);
+    const keys = TestBed.inject(WorkbenchShortcutsService);
+    fixture.detectChanges();
+    expect(keys.bindings()).toMatchObject({ foldCode: 'Ctrl+Shift+[', unfoldCode: 'Ctrl+Shift+]', toggleLeft: 'F8' });
+    const row = fixture.nativeElement.querySelector('[data-shortcut=foldCode]') as HTMLElement;
+    expect(row.closest('section')?.querySelector('h4')?.textContent).toContain('源码编辑器');
+    const capture = row.querySelector<HTMLButtonElement>('.capture')!;
+    capture.click();
+    capture.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
+    fixture.detectChanges();
+    expect(row.querySelector('[role=alert]')?.textContent).toContain('编辑操作');
+    for (const shortcut of ['Ctrl+S', 'Ctrl+F', 'Ctrl+G', 'Ctrl+C', 'Meta+V', 'Ctrl+Shift+Z', 'Shift+Insert']) {
+      expect(keys.assign('unfoldCode', shortcut)).toBe('editorReserved');
+    }
+    expect(keys.assign('foldCode', 'F7')).toBeNull();
+  });
+
   it('records, detects conflicts, cancels, unbinds and restores a shortcut', () => {
     const fixture = TestBed.createComponent(ShortcutsPanelComponent);
     const prefs = TestBed.inject(WorkbenchShortcutsService);
@@ -133,14 +152,15 @@ describe('workbench preferences', () => {
     expect(new Set(Object.values(DEFAULT_BINDINGS)).size).toBe(SHORTCUTS.length);
   });
 
-  it('keeps all default workbench shortcuts usable from a focused terminal', () => {
+  it('keeps global shortcuts usable in a terminal and leaves editor shortcuts to the PTY', () => {
     for (const { keys, command } of SHORTCUTS) {
       const parts = keys.split('+');
       const event = new KeyboardEvent('keydown', {
         key: parts.at(-1) === 'Space' ? ' ' : parts.at(-1),
         ctrlKey: parts.includes('Ctrl'), altKey: parts.includes('Alt'), shiftKey: parts.includes('Shift'),
       });
-      expect(workbenchShortcut(event, DEFAULT_BINDINGS, true), keys).toEqual(command);
+      const local = command.action === 'foldCode' || command.action === 'unfoldCode';
+      expect(workbenchShortcut(event, DEFAULT_BINDINGS, true), keys).toEqual(local ? null : command);
     }
   });
 
@@ -157,6 +177,13 @@ describe('workbench preferences', () => {
     expect(service.storageFailed()).toBe(true);
   });
 
+  it('keeps customized bindings that predate the folding shortcuts', () => {
+    localStorage.setItem(keysKey, JSON.stringify({ toggleLeft: 'Ctrl+Shift+[', nextTab: 'F6' }));
+    expect(TestBed.inject(WorkbenchShortcutsService).bindings()).toMatchObject({
+      toggleLeft: 'Ctrl+Shift+[', nextTab: 'F6', foldCode: '', unfoldCode: 'Ctrl+Shift+]',
+    });
+  });
+
   it('stores valid second counts and independent switches, preserving a valid value on bad input', () => {
     const fixture = TestBed.createComponent(WorkbenchPreferencesPanelComponent);
     const service = TestBed.inject(WorkbenchPreferencesService);
@@ -164,8 +191,15 @@ describe('workbench preferences', () => {
     const root = fixture.nativeElement as HTMLElement;
     const seconds = root.querySelector<HTMLInputElement>('[data-testid=refresh-seconds]')!;
     expect(service.settings()).toEqual({
-      refreshOnFocus: true, refreshOnWorkspace: true, refreshSeconds: 0, claudeRenderer: 'default',
+      refreshOnFocus: true, refreshOnWorkspace: true, refreshSeconds: 0, autoSaveSeconds: 3, claudeRenderer: 'default',
     });
+    const delay = root.querySelector<HTMLInputElement>('[data-testid=auto-save-seconds]')!;
+    for (const value of ['5', '-1', '0']) {
+      delay.value = value;
+      delay.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(service.settings().autoSaveSeconds).toBe(value === '0' ? 0 : 5);
+    }
     root.querySelector<HTMLInputElement>('[data-testid=refresh-focus]')!.click();
     const set = (value: string) => {
       seconds.value = value;

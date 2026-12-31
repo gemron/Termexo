@@ -262,7 +262,7 @@
         [appVersion]="appVersion()"
         [canOpenDirectory]="canOpenDirectory"
         (directoryOpenRequested)="openProjectDirectory($event)"
-        (workspaceSelected)="selectWorkspace($event)"
+        (workspaceSelected)="selectSidebarWorkspace($event)"
         (terminalSelected)="selectSidebarTerminal($event)"
         (favoriteToggled)="state.toggleFavorite($event)"
         (editRequested)="openWorkspaceEditor($event)"
@@ -628,12 +628,14 @@
                 (switchRequested)="switchWorkProject($event)"
                 [overview]="workCenter.overview()"
                 [viewed]="workCenter.viewed()"
+                [markedCount]="markedRead()"
                 [noticeCount]="globalTerminalNotices().length"
                 [returnName]="workOrigin()?.name ?? ''"
                 [loading]="(!workspacesLoaded() && !workProblem()) || workRetrying()"
                 [problem]="workProblem()"
                 (dismissed)="globalNoticeOpen.set(false)"
                 (selected)="openWorkItem($event)"
+                (markRead)="markWorkRead($event)"
                 (returned)="returnFromWorkCenter()"
                 (noticesRequested)="showNoticeList.set(true)"
                 (retry)="retryWorkCenter()"
@@ -641,6 +643,8 @@
             }
           } @else if (globalNoticeOpen()) {
             <section
+              #noticePanel
+              tabindex="-1"
               id="global-notice-panel"
               class="global-notice-panel"
               role="dialog"
@@ -653,7 +657,9 @@
               <header>
                 <div>
                   <strong>{{ 'notice.global' | t }}</strong>
-                  <small>{{ 'notice.allWorkspaces' | t }}</small>
+                  <small role="status">{{ markedRead()
+                    ? ('workCenter.markedRead' | t: { count: markedRead() })
+                    : ('notice.allWorkspaces' | t) }}</small>
                 </div>
                 <div class="global-notice-actions">
                   @if (workCenterEnabled) {
@@ -661,6 +667,15 @@
                       [title]="'workCenter.title' | t" [attr.aria-label]="'workCenter.title' | t"
                       (click)="showNoticeList.set(false)">
                       <app-icon name="arrow-left" [size]="13" />
+                    </button>
+                    @let keys = noticeUnreadKeys();
+                    @let markHint = ('workCenter.markAllRead' | t) + ' · ' + ('workCenter.unreadCount' | t: { count: keys.length });
+                    <button type="button" class="btn btn-ghost btn-xs mark-notices-read"
+                      data-testid="notice-mark-read" [disabled]="!keys.length"
+                      [title]="markHint" [attr.aria-label]="markHint"
+                      (click)="markWorkRead(keys); noticePanel.focus({ preventScroll: true })">
+                      <app-icon name="check-check" [size]="15" />
+                      <span>{{ 'workCenter.markAllRead' | t }}</span>
                     </button>
                   }
                   <button
@@ -1117,6 +1132,7 @@
                 [attr.aria-labelledby]="'content-preview-tab-' + tab.id"
               >
                 <app-project-preview-panel [session]="tab" (revealRequested)="revealProjectFile(tab)"
+                  (preferencesRequested)="openSettings('workbench')"
                   [inWorkspace]="tab.workspaceId() === activeWorkspace.id"
                   [focused]="dock.layout().focus === workbenchTabId('preview', tab.id) && dock.insets().has(workbenchTabId('preview', tab.id))"
                   [projectTreeAvailable]="!paneWindow && !terminalFocusMode()"

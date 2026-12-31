@@ -1,4 +1,4 @@
-import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 
 import { createId } from '../models/identifiers';
 import { isDevelopmentAddress, previewWebAddress } from '../models/preview-address';
@@ -7,6 +7,7 @@ import { AppStateService } from './app-state.service';
 import { invoke } from './backend-bridge';
 import { hasBackend, isTauriRuntime, runtimeMode, workbenchWindowId } from './tauri-runtime';
 import { PreviewEditor } from './preview-editor';
+import { WorkbenchPreferencesService } from './workbench-preferences.service';
 
 export interface ProjectEntry {
   name: string;
@@ -143,6 +144,7 @@ export class ProjectPreviewSession {
   }
 
   dispose(): void {
+    this.editor.setAutoSave(0);
     this.open.set(false);
     this.loading.set(false);
     this.listing.set(false);
@@ -230,6 +232,7 @@ export class ProjectPreviewSession {
         this.directory.set(null);
       }
       this.file.set(file as ProjectPreview);
+      this.editor.begin();
       this.failedPath.set('');
     } catch (error) {
       if (generation === this.generation) {
@@ -247,7 +250,7 @@ export class ProjectPreviewSession {
     const generation = this.generation;
     if (!file || file.kind === 'unsupported' || !hasBackend() || this.refreshing === generation) return;
     const current = () => this.open() && generation === this.generation && this.file() === file &&
-      !this.loading() && !this.listing() && !this.editor.editing() && !this.editor.saving() &&
+      !this.loading() && !this.listing() && !this.editor.dirty() && !this.editor.saving() &&
       !this.editor.pending() && stillVisible();
     if (!current()) return;
     const workspaceId = this.workspaceId();
@@ -267,7 +270,10 @@ export class ProjectPreviewSession {
       this.refreshError.set('');
       if (next && (next.stamp !== file.stamp || next.revision !== file.revision ||
           next.content !== file.content || next.mime !== file.mime)) {
+        const editing = this.editor.editing();
+        this.editor.reset();
         this.file.set(next);
+        if (editing) this.editor.begin();
       }
     } catch (error) {
       if (current()) this.refreshError.set(error instanceof Error ? error.message : String(error));
@@ -321,7 +327,6 @@ export class ProjectPreviewService {
   readonly activeTabId = signal<string | null>(null);
   readonly activation = signal(0);
   readonly revealInTree = signal<{ workspaceId: string; path: string } | null>(null);
-  private readonly treePaths = new WeakMap<ProjectPreviewSession, string>();
   private nextNumber = 1;
   readonly liveTabs = computed(() => {
     const workspaceIds = new Set(this.state.workspaces().map((workspace) => workspace.id));
@@ -353,6 +358,13 @@ export class ProjectPreviewService {
   readonly location = computed(() => this.activeTab()?.location() ?? { line: 1, column: 1 });
 
   constructor() {
+    const preferences = inject(WorkbenchPreferencesService);
+    inject(DestroyRef).onDestroy(() => this.tabs().forEach(tab => tab.editor.setAutoSave(0)));
+    effect(() => {
+      const seconds = preferences.settings().autoSaveSeconds;
+      const tabs = this.liveTabs();
+      untracked(() => tabs.forEach(tab => tab.editor.setAutoSave(seconds)));
+    });
     if (isTauriRuntime() && !workbenchWindowId()) {
       // The native close button and tray can bypass the frontend entirely. Share
       // only transitions in the aggregate flag, never file names or draft text.
@@ -473,6 +485,10 @@ export class ProjectPreviewService {
 
   /** A tree click never replaces an independently opened preview or a tab navigated elsewhere. */
   async openFromTree(workspaceId: string, path: string, newTab = false): Promise<void> {
+    return this.openFromDirectory(workspaceId, path, newTab, 'project');
+  }
+
+  async openFromDirectory(workspaceId: string, path: string, newTab = false, access: PreviewAccess = 'user'): Promise<void> {
     const tabs = this.liveTabs().filter(tab => tab.workspaceId() === workspaceId);
     const active = this.activeTab();
     const showing = active?.workspaceId() === workspaceId && active.file()?.path === path
@@ -482,16 +498,9 @@ export class ProjectPreviewService {
       this.activate(showing.id);
       return;
     }
-    const reusable = !newTab && tabs.find(tab => {
-      const previous = this.treePaths.get(tab);
-      return previous && !tab.editor.editing() && !tab.url() && !tab.directory() &&
-        (tab.file()?.path === previous || tab.failedPath() === previous);
-    });
-    const tab = reusable || this.createTab(workspaceId);
-    if (reusable) this.activate(tab.id);
-    if (!newTab) this.treePaths.set(tab, path);
+    const tab = this.createTab(workspaceId);
     // The preview panel owns file errors, retry and external-open actions.
-    await tab.openFile(workspaceId, path).catch(error => {
+    await tab.openFile(workspaceId, path, undefined, 1, 1, undefined, access).catch(error => {
       if (!tab.error()) throw error;
     });
   }

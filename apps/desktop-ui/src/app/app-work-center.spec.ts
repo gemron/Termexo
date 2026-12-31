@@ -65,6 +65,23 @@ describe('desktop work center integration', () => {
     localStorage.clear();
   });
 
+  it('reads only the prompt visited from the sidebar and retires it when Claude resumes', () => {
+    const center = app['workCenter'];
+    state.updateTerminalStatus('three', 'WAITING_APPROVAL');
+    state.updateTerminalStatus('four', 'WAITING_INPUT');
+    app['selectSidebarTerminal']({ workspaceId: target, terminalId: 'three' });
+    expect(center.unreadTerminalIds()).toEqual(new Set(['four']));
+    expect(center.count()).toBe(2);
+    app['handleTerminalStatus']({ terminalId: 'three', status: 'THINKING' });
+    expect(entry('three').group).toBe('running');
+    expect(center.count()).toBe(1);
+    app['selectWorkspace'](origin);
+    state.updateTerminalStatus('three', 'WAITING_APPROVAL');
+    expect(center.unreadCount()).toBe(2);
+    app['selectSidebarWorkspace'](target);
+    expect(center.unreadTerminalIds()).toEqual(new Set(['four']));
+  });
+
   it('registers desktop restores before the boards load and leaves adopted terminals alone', async () => {
     vi.stubGlobal('__TAURI_INTERNALS__', {});
     vi.spyOn(state, 'initialize').mockResolvedValue(undefined);
@@ -170,6 +187,49 @@ describe('desktop work center integration', () => {
     expect(state.activeTerminal()?.id).toBe('two');
     expect(app['dock'].layout()).toEqual(original);
     expect(app['workCenter'].count()).toBe(1);
+  });
+
+  it('shares bulk read state with the bell without changing terminals, tasks, focus or awaiting work', () => {
+    const center = app['workCenter'];
+    state.updateTerminalStatus('three', 'WAITING_APPROVAL');
+    state.updateTerminalStatus('four', 'COMPLETED');
+    const task = createTask();
+    todos.markCompleted(task.id);
+    const board = todos.task(task.id);
+    const notices = app['globalTerminalNotices']();
+    app['globalNoticeOpen'].set(true);
+    expect(center.unreadCount()).toBe(3);
+    expect(center.count()).toBe(2);
+    app['markWorkRead'](app['noticeUnreadKeys']());
+    expect(app['markedRead']()).toBe(2);
+    expect(app['noticeUnreadKeys']()).toEqual([]);
+    expect(center.unreadTerminalIds().size).toBe(0);
+    expect(center.unreadCount()).toBe(1);
+    center.markRead([entry(task.id).key]);
+    expect(center.unreadCount()).toBe(0);
+    expect(center.count()).toBe(2);
+    expect(todos.task(task.id)).toEqual(board);
+    expect(app['globalTerminalNotices']()).toEqual(notices);
+    expect(entry('three').status).toBe('WAITING_APPROVAL');
+    expect(state.activeWorkspace()?.id).toBe(origin);
+    expect(app['globalNoticeOpen']()).toBe(true);
+  });
+
+  it('never marks a newer occurrence read when a rendered batch is stale', () => {
+    const center = app['workCenter'];
+    state.updateTerminalStatus('three', 'WAITING_INPUT');
+    state.updateTerminalStatus('four', 'COMPLETED');
+    const batch = app['noticeUnreadKeys']();
+    expect(batch).toHaveLength(2);
+    state.updateTerminalStatus('three', 'RUNNING');
+    state.updateTerminalStatus('three', 'WAITING_INPUT');
+    app['markWorkRead'](batch);
+    expect(app['markedRead']()).toBe(1);
+    expect(center.unreadTerminalIds()).toEqual(new Set(['three']));
+    expect(center.viewed()).toEqual(new Set([entry('four').key]));
+    expect(center.markRead(batch)).toBe(0);
+    expect(center.unreadCount()).toBe(1);
+    expect(app['noticeUnreadKeys']()).toEqual([entry('three').key]);
   });
 
   it('reads only the selected occurrence from the bell or work center and never clears a waiting status', () => {

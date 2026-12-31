@@ -1,7 +1,11 @@
 import { DestroyRef, Injectable, signal } from '@angular/core';
-import { DEFAULT_BINDINGS, SHORTCUTS, validShortcut, type ShortcutBindings } from '../models/workbench-shortcuts';
+import { DEFAULT_BINDINGS, EDITOR_SHORTCUTS, SHORTCUTS, editingShortcut, validShortcut, type ShortcutBindings } from '../models/workbench-shortcuts';
 
 const STORAGE_KEY = 'termexo.workbenchShortcuts.v1';
+
+function reservedInEditor(id: string, keys: string): boolean {
+  return EDITOR_SHORTCUTS.some(def => def.id === id) && editingShortcut(keys);
+}
 
 function loadBindings(): ShortcutBindings {
   try {
@@ -9,7 +13,13 @@ function loadBindings(): ShortcutBindings {
     const bindings = { ...DEFAULT_BINDINGS };
     for (const { id } of SHORTCUTS) {
       const keys = saved?.[id];
-      if (typeof keys === 'string' && (!keys || validShortcut(keys))) bindings[id] = keys;
+      if (typeof keys === 'string' && (!keys || validShortcut(keys)) && !reservedInEditor(id, keys))
+        bindings[id] = keys;
+    }
+    // Existing shortcuts take priority over newly introduced editor defaults.
+    for (const { id } of EDITOR_SHORTCUTS) {
+      if (bindings[id] === DEFAULT_BINDINGS[id] &&
+          SHORTCUTS.some(def => def.id !== id && bindings[def.id] === bindings[id])) bindings[id] = '';
     }
     const active = Object.values(bindings).filter(Boolean);
     return active.length === new Set(active).size ? bindings : DEFAULT_BINDINGS;
@@ -43,6 +53,7 @@ export class WorkbenchShortcutsService {
 
   assign(id: string, keys: string): string | null {
     if (!Object.hasOwn(DEFAULT_BINDINGS, id) || (keys && !validShortcut(keys))) return 'invalid';
+    if (reservedInEditor(id, keys)) return 'editorReserved';
     const conflict = keys && SHORTCUTS.find(def => def.id !== id && this.bindings()[def.id] === keys);
     if (conflict) return conflict.id;
     this.save({ ...this.bindings(), [id]: keys });

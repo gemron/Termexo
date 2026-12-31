@@ -1,7 +1,7 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { I18nService } from '../core/i18n/i18n.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
-import { DIRECT_SHORTCUTS, SHORTCUTS, TAB_SHORTCUTS, TOOL_SHORTCUTS, editingShortcut, shortcutKeys,
+import { DIRECT_SHORTCUTS, EDITOR_SHORTCUTS, SHORTCUTS, TAB_SHORTCUTS, TOOL_SHORTCUTS, editingShortcut, shortcutKeys,
   type ShortcutDefinition } from '../core/models/workbench-shortcuts';
 import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import { IconComponent } from '../shared/icon/icon';
@@ -44,10 +44,10 @@ import { IconComponent } from '../shared/icon/icon';
                 [attr.aria-label]="('keys.reset' | t) + ' · ' + name" [title]="('keys.reset' | t) + ' · ' + def.keys"
                 (click)="assign(def, def.keys)"><app-icon name="refresh" [size]="13" /></button>
               @if (error()?.id === def.id) {
-                <small role="alert">{{ error()?.text }}</small>
+                <small #bindingError role="alert">{{ error()?.text }}</small>
               } @else if (!active && editingShortcut(keys)) {
                 <small class="key-scope" role="status">{{ 'keys.editScope' | t }}</small>
-              } @else if (!active && terminalShortcut(keys)) {
+              } @else if (!active && group.title !== 'keys.editor' && terminalShortcut(keys)) {
                 <small class="key-scope" role="status">{{ 'keys.terminalScope' | t }}</small>
               }
             </div>
@@ -64,7 +64,7 @@ import { IconComponent } from '../shared/icon/icon';
     h4 { font-size: var(--ui-text-12); margin: 17px 0 7px; }
     p, small { font-size: var(--ui-text-12); line-height: 1.6; color: var(--text-secondary); }
     p { margin-top: 5px; }
-    [role=alert] { color: var(--color-warning); grid-column: 1 / -1; }
+    [role=alert] { color: var(--color-warning); grid-column: 1 / -1; scroll-margin-block: 10px; }
     .key-list { border: 1px solid var(--border); border-radius: var(--radius-field); background: var(--surface-inset); }
     .shortcut { display: grid; grid-template-columns: minmax(0, 1fr) auto 30px 30px; gap: 4px;
       align-items: center; padding: 6px 10px; font-size: var(--ui-text-12); overflow-wrap: anywhere; }
@@ -98,12 +98,20 @@ export class ShortcutsPanelComponent {
   private readonly i18n = inject(I18nService);
   protected readonly groups = [
     { title: 'keys.tools', items: TOOL_SHORTCUTS },
+    { title: 'keys.editor', items: EDITOR_SHORTCUTS },
     { title: 'keys.tabs', items: TAB_SHORTCUTS },
     { title: 'keys.direct', items: DIRECT_SHORTCUTS },
   ];
   protected readonly changed = computed(() => SHORTCUTS.some(def => this.bindings.bindings()[def.id] !== def.keys));
   protected readonly recording = signal('');
   protected readonly error = signal<{ id: string; text: string } | null>(null);
+  private readonly bindingError = viewChild<ElementRef<HTMLElement>>('bindingError');
+
+  constructor() {
+    effect(() => {
+      if (this.error()) this.bindingError()?.nativeElement.scrollIntoView?.({ block: 'nearest' });
+    });
+  }
 
   protected label(def: ShortcutDefinition): string {
     return this.i18n.t(def.label, def.command.action === 'selectTab' ? { number: def.command.index + 1 } : {});
@@ -139,6 +147,6 @@ export class ShortcutsPanelComponent {
     const other = SHORTCUTS.find(item => item.id === conflict);
     this.error.set({ id: def.id, text: other
       ? this.i18n.t('keys.taken', { name: this.label(other) })
-      : this.i18n.t('keys.invalid') });
+      : this.i18n.t(conflict === 'editorReserved' ? 'keys.editorReserved' : 'keys.invalid') });
   }
 }

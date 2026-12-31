@@ -341,7 +341,8 @@ button[aria-pressed='true'],
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
+  overflow: hidden auto;
+  scrollbar-width: thin;
 }
 .file-heading {
   container: file-heading / inline-size;
@@ -362,9 +363,8 @@ app-preview-path {
 .copy-file-path app-icon {
   display: none;
 }
-// Keep the path readable before asking it to collapse any folders. On small
-// panels the tools already have their own row, so they can keep their labels.
-@container file-heading (min-width: 475px) and (max-width: 970px) {
+// Give the path the remaining width instead of wrapping the entire toolbar.
+@container file-heading (max-width: 970px) {
   .file-tools .text-button {
     min-width: 28px;
     padding-inline: 5px;
@@ -398,6 +398,45 @@ app-preview-path {
   gap: 2px;
   align-items: center;
 }
+.copy-toggle {
+  display: none;
+  width: 38px;
+  gap: 2px;
+}
+.copy-menu {
+  position: fixed;
+  z-index: var(--z-popover);
+  inset: auto;
+  display: grid;
+  margin: 0;
+  padding: 5px;
+  gap: 2px;
+  overflow: auto;
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-box);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 32%);
+  .text-button {
+    min-height: 32px;
+    justify-content: flex-start;
+    gap: 9px;
+    font-size: var(--ui-text-12);
+  }
+}
+@container reading-area (max-width: 840px) {
+  .content-tools:has(.document-modes) {
+    .copy-tools { display: none; }
+    .copy-toggle { display: inline-flex; }
+  }
+}
+@container reading-area (max-width: 550px) {
+  .copy-tools { display: none; }
+  .copy-toggle { display: inline-flex; }
+  .file-heading:has(+ .content-tools) .copy-file-path { display: none; }
+  .file-heading { gap: 4px; padding: 5px 8px; }
+  .content-tools { padding: 0 8px 5px; gap: 4px; }
+}
 .source-tools {
   margin-left: auto;
 }
@@ -424,7 +463,7 @@ app-preview-path {
   display: flex;
   flex: 1;
   min-width: 0;
-  min-height: 0;
+  min-height: 84px;
   .code-body[hidden] { display: none; }
 }
 .document-panes.split {
@@ -443,11 +482,12 @@ app-preview-path {
     grid-template-rows: var(--source-size) minmax(0, 1fr);
     app-pane-resizer[data-edge='columns'] { display: none; }
     app-pane-resizer[data-edge='rows'] { display: block; }
-    min-height: 190px;
+    min-height: 128px;
   }
 }
-@container reading-area (max-width: 425px) {
-  .document-modes app-icon { display: none; }
+@container reading-area (max-width: 480px) {
+  .document-modes .mode-button { min-width: 32px; padding-inline: 6px; }
+  .document-modes .mode-button span { display: none; }
 }
 .mode-button {
   border-color: var(--border);
@@ -560,13 +600,38 @@ app-preview-path {
 .content-status {
   display: flex;
   flex-shrink: 0;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 7px 12px;
+  min-height: 28px;
+  gap: 6px;
+  padding: 1px 12px;
   border-top: 1px solid var(--border);
   background: var(--surface-1);
   color: var(--text-muted);
   font: var(--ui-text-10) var(--mono);
+  > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.save-preferences {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  min-height: 24px;
+  min-width: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: var(--ui-text-11) var(--font-sans, sans-serif);
+  border-radius: 5px;
+  app-icon { flex: none; }
+}
+@container reading-area (max-width: 420px) {
+  .content-status { gap: 3px; padding-inline: 7px; }
+  .save-preferences { flex-shrink: 0; max-width: 58%; }
+  .content-status:has(.save-preferences) > span:last-child { display: none; }
 }
 .document,
 .image-body,
@@ -716,12 +781,6 @@ iframe.document {
   .editor-begin span { display: none; }
   .editor-begin { width: 30px; padding-inline: 0; }
   .editor-save { padding-inline: 6px; }
-  app-preview-path {
-    flex-basis: 100%;
-  }
-  .file-heading {
-    row-gap: 4px;
-  }
   .readonly-badge:not(.outside),
   .readonly-badge.outside span,
   .file-tools .copy-file-path {
@@ -794,6 +853,7 @@ iframe.document {
   .content-tools {
     padding-bottom: 4px;
   }
+  .find-bar, .line-bar { padding-block: 4px; }
   .preview-layout,
   .preview-content {
     overflow-y: auto;
@@ -802,8 +862,8 @@ iframe.document {
   .preview-content {
     min-height: 168px;
   }
-  .code-body,
-  .document,
+  .document-panes:not(.split) .code-body,
+  .document-panes:not(.split) .document,
   app-development-preview {
     min-height: 84px;
   }
@@ -835,6 +895,7 @@ iframe.document {
 .code,
 .syntax-layer,
 .search-layer,
+.fold-hint,
 .gutter {
   font-family: Consolas, 'Courier New', monospace;
   font-size: var(--ui-text-12);
@@ -852,6 +913,8 @@ iframe.document {
 }
 .gutter {
   overflow: hidden;
+  position: relative;
+  padding-right: 22px;
   color: var(--text-secondary);
   text-align: right;
   user-select: none;
@@ -862,11 +925,66 @@ iframe.document {
   display: block;
   transform: translateY(var(--code-scroll-y));
 }
+.fold-button {
+  position: absolute;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: var(--code-line-height);
+  transform: translateY(var(--code-scroll-y));
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 4px;
+  &:hover, &[aria-expanded='false'] {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent);
+  }
+}
+@media (pointer: coarse) {
+  .gutter { padding-right: 30px; }
+  .fold-button { width: 28px; }
+}
 .code-editor {
   position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
+}
+.fold-hints {
+  position: absolute;
+  inset: 0 16px 0 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.fold-hint {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  height: var(--code-line-height);
+  padding-block: 0;
+  transform: translate(var(--code-scroll-x), var(--code-scroll-y));
+  // Measure the heading with the same font, tabs and spacing as the textarea.
+  &::before { content: attr(data-header); visibility: hidden; }
+  button {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: calc(var(--code-line-height) - 2px);
+    margin-left: 8px;
+    padding: 0 6px;
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+    border-radius: 5px;
+    color: var(--accent);
+    background: var(--primary-soft);
+    font-size: var(--ui-text-10);
+    pointer-events: auto;
+    cursor: pointer;
+  }
 }
 .syntax-layer,
 .search-layer,

@@ -161,6 +161,63 @@ describe('work center flyout', () => {
     expect(root.querySelector('.work-item.unread')).toBeNull();
   });
 
+  it('marks unread occurrences in collapsed groups without opening items or dismissing the panel', () => {
+    const done: WorkItem = { ...active, key: 'done', status: 'COMPLETED', group: 'done' };
+    update('overview', overview(prompt, review, active, done));
+    update('viewed', new Set([review.key]));
+    groupButton('done').click();
+    fixture.detectChanges();
+    const opened = vi.fn();
+    const dismissed = vi.fn();
+    const marked = vi.fn();
+    fixture.componentInstance.selected.subscribe(opened);
+    fixture.componentInstance.dismissed.subscribe(dismissed);
+    fixture.componentInstance.markRead.subscribe(marked);
+    const button = root.querySelector<HTMLButtonElement>('[data-testid=work-mark-read]')!;
+    expect(button.title).toBe('Mark all as read · 2 unread');
+    button.click();
+    expect(marked).toHaveBeenCalledExactlyOnceWith([prompt.key, done.key]);
+    update('viewed', new Set([review.key, prompt.key, done.key]));
+    expect(button.disabled).toBe(true);
+    update('markedCount', 2);
+    expect(button.textContent).toContain('Marked as read · 2');
+    expect(document.activeElement).toBe(root);
+    expect(groupButton('done').getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelector('.group-unread, .item-unread')).toBeNull();
+    expect(root.querySelector('[data-testid=work-view-todo] b')?.textContent).toBe('2');
+    expect(opened).not.toHaveBeenCalled();
+    expect(dismissed).not.toHaveBeenCalled();
+  });
+
+  it('limits bulk reading to the rendered workspace, agent, status and search filters', () => {
+    const done: WorkItem = { ...prompt, key: 'done', status: 'COMPLETED', group: 'done' };
+    const other = { ...prompt, key: 'another', title: 'Other prompt' };
+    update('overview', overview(prompt, review, active, done, other));
+    const marked = vi.fn();
+    fixture.componentInstance.markRead.subscribe(marked);
+    const button = root.querySelector<HTMLButtonElement>('[data-testid=work-mark-read]')!;
+    select('status', 'active');
+    expect(button.disabled).toBe(true);
+    select('status', 'todo');
+    select('workspace', 'one');
+    select('agent', 'claude');
+    expect(button.disabled).toBe(true);
+    select('agent', 'codex');
+    expect(button.title).toBe('Mark results as read · 2 unread');
+    root.querySelector<HTMLButtonElement>('[data-testid=work-search-toggle]')!.click();
+    fixture.detectChanges();
+    const input = root.querySelector<HTMLInputElement>('[data-testid=work-search]')!;
+    input.value = 'navigation';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(button.title).toBe('Mark results as read · 1 unread');
+    button.click();
+    expect(marked).toHaveBeenCalledExactlyOnceWith([prompt.key]);
+    select('status', 'COMPLETED');
+    button.click();
+    expect(marked).toHaveBeenLastCalledWith([done.key]);
+  });
+
   it('filters unread occurrences across projects without expanding the saved default view', () => {
     const done: WorkItem = { ...active, key: 'done', status: 'COMPLETED', group: 'done' };
     update('overview', overview(prompt, review, active, done));
@@ -183,6 +240,9 @@ describe('work center flyout', () => {
     expect(unread.getAttribute('aria-pressed')).toBe('true');
     expect(total()).toBe('0');
     expect(root.querySelector('.empty')?.textContent).toContain(i18n.t('workCenter.emptyUnread'));
+    select('workspace', 'one');
+    expect(root.querySelector('.empty')?.textContent).toContain(i18n.t('workCenter.emptyUnread'));
+    select('workspace', '');
     expect(root.querySelector('[data-testid=work-view-todo] b')?.textContent).toBe('2');
     update('overview', overview(prompt, review, active, { ...done, key: 'next' }));
     expect(total()).toBe('1');

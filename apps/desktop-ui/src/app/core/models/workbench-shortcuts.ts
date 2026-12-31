@@ -1,6 +1,6 @@
 /** Kept independent of Angular so both xterm and the window handler use the same rules. */
 type SimpleCommand = 'openTabSwitcher' | 'openSessionCenter' | 'openPromptLibrary' | 'openWorkCenter' |
-  'closeTab' | 'toggleLeft' | 'toggleRight';
+  'closeTab' | 'toggleLeft' | 'toggleRight' | 'foldCode' | 'unfoldCode';
 
 export type WorkbenchShortcut =
   | { [K in SimpleCommand]: { action: K } }[SimpleCommand]
@@ -24,6 +24,11 @@ export const TAB_SHORTCUTS: ShortcutDefinition[] = [
   { id: 'moveRight', label: 'keys.right', keys: 'Ctrl+Shift+PageDown', command: { action: 'moveTab', delta: 1 } },
 ];
 
+export const EDITOR_SHORTCUTS: ShortcutDefinition[] = [
+  { id: 'foldCode', label: 'keys.foldCode', keys: 'Ctrl+Shift+[', command: { action: 'foldCode' } },
+  { id: 'unfoldCode', label: 'keys.unfoldCode', keys: 'Ctrl+Shift+]', command: { action: 'unfoldCode' } },
+];
+
 export const TOOL_SHORTCUTS: ShortcutDefinition[] = [
   { id: 'toggleLeft', label: 'keys.toggleLeft', keys: 'Ctrl+Shift+B', command: { action: 'toggleLeft' } },
   { id: 'toggleRight', label: 'keys.toggleRight', keys: 'Ctrl+Shift+E', command: { action: 'toggleRight' } },
@@ -37,7 +42,7 @@ export const DIRECT_SHORTCUTS = Array.from({ length: 9 }, (_, index): ShortcutDe
   id: 'tab' + (index + 1), label: 'keys.select', keys: 'Alt+' + (index + 1), command: { action: 'selectTab', index },
 }));
 
-export const SHORTCUTS = [...TOOL_SHORTCUTS, ...TAB_SHORTCUTS, ...DIRECT_SHORTCUTS];
+export const SHORTCUTS = [...TOOL_SHORTCUTS, ...EDITOR_SHORTCUTS, ...TAB_SHORTCUTS, ...DIRECT_SHORTCUTS];
 export type ShortcutBindings = Readonly<Record<string, string>>;
 export const DEFAULT_BINDINGS: ShortcutBindings = Object.fromEntries(SHORTCUTS.map(def => [def.id, def.keys]));
 
@@ -103,11 +108,12 @@ export function shortcutKeys(event: ShortcutEvent): string | null {
 
 export function workbenchShortcut(
   event: ShortcutEvent, bindings = DEFAULT_BINDINGS, inTerminal = false,
-): WorkbenchShortcut | null {
+): Exclude<WorkbenchShortcut, { action: 'foldCode' | 'unfoldCode' }> | null {
   const keys = shortcutKeys(event);
   if (!keys) return null;
   const command = SHORTCUTS.find(def => bindings[def.id] === keys)?.command;
-  if (!command) return null;
+  // These bindings are local to the source editor. Never intercept PTY input.
+  if (!command || command.action === 'foldCode' || command.action === 'unfoldCode') return null;
   if (editingShortcut(keys)) {
     const target = event.target;
     if (inTerminal || (target instanceof Element && target.closest(

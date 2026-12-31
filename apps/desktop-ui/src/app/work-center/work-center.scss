@@ -218,8 +218,8 @@ header button,
     font-size: var(--ui-text-11);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    color: var(--color-error-content);
-    background: var(--color-error);
+    color: var(--color-info-content);
+    background: var(--color-info);
   }
 
   &[aria-expanded='false'] app-icon {
@@ -275,14 +275,14 @@ header button,
     flex: none;
     font-size: var(--ui-text-11);
     font-weight: 700;
-    color: color-mix(in srgb, var(--color-error) 68%, var(--text));
+    color: color-mix(in srgb, var(--color-info) 75%, var(--text));
   }
 
   &.unread {
-    background: color-mix(in srgb, var(--color-error) 6%, transparent);
+    background: color-mix(in srgb, var(--color-info) 6%, transparent);
     &:hover,
     &:focus-visible {
-      background: color-mix(in srgb, var(--color-error) 10%, var(--surface-2));
+      background: color-mix(in srgb, var(--color-info) 10%, var(--surface-2));
     }
   }
 
@@ -342,7 +342,7 @@ header button,
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--color-error);
+  background: var(--color-info);
   box-shadow: 0 0 0 2px var(--surface-raised);
 }
 
@@ -425,12 +425,6 @@ footer {
   }
 }
 @container (max-width: 365px) {
-  header h2 {
-    margin-inline-end: auto;
-  }
-  header .local {
-    display: none;
-  }
   .work-item {
     grid-template-columns: 26px minmax(0, 1fr) fit-content(32%);
     gap: 7px;
@@ -522,6 +516,7 @@ footer {
 .heading-icon {
   color: var(--accent);
 }
+header .mark-read,
 header .guide-toggle {
   display: flex;
   width: auto;
@@ -534,11 +529,42 @@ header .guide-toggle {
     background: color-mix(in srgb, currentColor 10%, transparent);
   }
 }
-@container (max-width: 28em) {
-  header .heading-icon,
-  header .guide-toggle span {
-    display: none;
+header .mark-read {
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--color-info) 80%, var(--text));
+  &:not(:disabled):hover,
+  &:focus-visible {
+    background: color-mix(in srgb, var(--color-info) 12%, transparent);
   }
+  &:disabled {
+    color: var(--text-muted);
+    background: transparent;
+    opacity: 0.6;
+    cursor: default;
+  }
+  &:disabled.acknowledged {
+    color: var(--accent);
+    opacity: 1;
+  }
+}
+// Keep the panel name and host readable when the translated actions are long.
+header:is(:lang(fr), :lang(es), :lang(de)) .mark-read span,
+header:not(:lang(zh)) .guide-toggle span {
+  display: none;
+}
+@container (max-width: 38em) or (max-width: 365px) {
+  header .guide-toggle span, header .local { display: none; }
+  header h2 { margin-inline-end: auto; }
+}
+@container (max-width: 31em) {
+  header .heading-icon, header .mark-read span { display: none; }
+  header { gap: 3px; padding-inline: 8px; }
+}
+@container (min-width: 320px) {
+  header:lang(zh) .mark-read span { display: inline; }
+}
+@media (pointer: coarse) {
+  header .mark-read, header .guide-toggle { min-width: 36px; }
 }
 .guide {
   display: grid;
@@ -592,8 +618,8 @@ header .guide-toggle {
     min-width: 18px;
     padding: 2px 5px;
     border-radius: 999px;
-    color: var(--color-error-content);
-    background: var(--color-error);
+    color: var(--color-info-content);
+    background: var(--color-info);
   }
   .has-todo:not([aria-pressed='true']) b {
     color: color-mix(in srgb, var(--color-warning) 82%, var(--text));

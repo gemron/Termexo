@@ -7,6 +7,9 @@ type SaveOutcome = { status: 'saved'; revision: string } | { status: 'conflict' 
 
 /** Drafts belong to the tab, never to a component, workspace snapshot or MCP response. */
 export class PreviewEditor {
+  readonly autoSaveSeconds = signal(0);
+  private timer?: number;
+  private composing = false;
   readonly draft = signal<string | null>(null);
   readonly editing = computed(() => this.draft() !== null);
   readonly dirty = computed(() => this.editing() && this.draft() !== this.file()?.content);
@@ -30,20 +33,48 @@ export class PreviewEditor {
     if (this.available() && !this.editing()) this.draft.set(this.file()!.content);
   }
 
+  setAutoSave(seconds: number): void {
+    if (this.autoSaveSeconds() === seconds) return;
+    this.autoSaveSeconds.set(seconds);
+    this.saved.set(false);
+    this.schedule();
+  }
+
+  composition(active: boolean): void {
+    this.composing = active;
+    this.schedule();
+  }
+
+  private canAutoSave(): boolean {
+    return this.autoSaveSeconds() > 0 && !this.composing && this.dirty() && !this.pending() &&
+      !this.saving() && !this.error() && !this.conflict();
+  }
+
+  private schedule(): void {
+    window.clearTimeout(this.timer);
+    if (this.canAutoSave()) {
+      this.timer = window.setTimeout(() => {
+        if (this.canAutoSave()) void this.save();
+      }, this.autoSaveSeconds() * 1000);
+    }
+  }
+
   change(text: string): void {
     if (!this.editing()) return;
     this.draft.set(text);
     this.saved.set(false);
     this.error.set('');
+    this.schedule();
   }
 
   async save(): Promise<boolean> {
     const file = this.file();
     const content = this.draft();
-    if (!this.available() || !isTauriRuntime() || !file?.revision || content === null || this.saving()) {
+    if (!this.available() || !isTauriRuntime() || !file?.revision || content === null || this.saving() || this.conflict()) {
       return false;
     }
     if (!this.dirty()) return true;
+    window.clearTimeout(this.timer);
     this.saving.set(true);
     this.error.set('');
     try {
@@ -65,6 +96,7 @@ export class PreviewEditor {
       return false;
     } finally {
       this.saving.set(false);
+      this.schedule();
     }
   }
 
@@ -83,6 +115,7 @@ export class PreviewEditor {
     if (!action || this.saving()) return;
     if (choice === 'cancel') {
       this.pending.set(null);
+      this.schedule();
       return;
     }
     if (choice === 'save' && !(await this.save())) {
@@ -101,6 +134,8 @@ export class PreviewEditor {
   }
 
   private clear(): void {
+    window.clearTimeout(this.timer);
+    this.composing = false;
     this.pending.set(null);
     this.draft.set(null);
     this.error.set('');

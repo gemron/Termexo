@@ -5,6 +5,7 @@ export interface WorkbenchPreferences {
   refreshOnFocus: boolean;
   refreshOnWorkspace: boolean;
   refreshSeconds: number;
+  autoSaveSeconds: number;
   claudeRenderer: 'default' | 'fullscreen' | 'classic';
 }
 
@@ -13,11 +14,13 @@ export const MAX_REFRESH_SECONDS = Math.floor(0x7fffffff / 1000);
 
 function normalize(input: Partial<WorkbenchPreferences>): WorkbenchPreferences {
   const seconds = input.refreshSeconds ?? 0;
+  const delay = input.autoSaveSeconds ?? 3;
   const renderer = input.claudeRenderer;
   return {
     refreshOnFocus: input.refreshOnFocus !== false,
     refreshOnWorkspace: input.refreshOnWorkspace !== false,
     refreshSeconds: Number.isInteger(seconds) && seconds >= 0 && seconds <= MAX_REFRESH_SECONDS ? seconds : 0,
+    autoSaveSeconds: Number.isInteger(delay) && delay >= 0 && delay <= MAX_REFRESH_SECONDS ? delay : 3,
     claudeRenderer: renderer === 'fullscreen' || renderer === 'classic' ? renderer : 'default',
   };
 }

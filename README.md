@@ -210,7 +210,7 @@ Trying it for the first time? [Tell us what worked or where you got stuck](https
 
 In a build from the current source, you can check an order page, its implementation and the agent’s explanation without losing the running terminal.
 
-1. **Open the file.** Ctrl-click a file link in the terminal or open the folder button in the tab bar. Pin the project tree on either side or let it close when you pick a file.
+1. **Open the file.** Ctrl-click a file link in the terminal or use the folder button in the tab bar. Pin the tree on either side or let it close when you pick a file. Each file opens in its own tab. In the main desktop window, writable text files are ready to edit and save automatically after three seconds without typing. Set the auto-save delay to 0 in Settings → Workbench to turn it off.
 2. **Compare views.** Terminals, file and web previews, Common Actions, Tasks, Git and Session Center share a fixed-width tab strip. Drag a tab to an edge to split, or to the center to group it with another view. Drag a divider to resize or double-click to equalize. The tab menu also lets you open a separate window connected to the same session.
 3. **Copy or interrupt.** Select terminal text and press `Ctrl+C` to copy. With no selection, the keystroke goes to the running program.
 4. **Continue on your phone.** Tap **Links** below the terminal to pick a file location or URL on screen. Narrow screens show one pane at a time. The × on a remote terminal hides it on that device. Reopen it from the tab switcher. To stop the process everywhere, choose **End terminal on host…** from the tab menu and confirm. Desktop tabs keep their usual close behavior.

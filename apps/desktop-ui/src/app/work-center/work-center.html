@@ -17,6 +17,22 @@
     <app-icon class="heading-icon" name="activity" [size]="17" />
     <h2>{{ 'workCenter.title' | t }}</h2>
     <span class="local">{{ server() ? 'Termexo Server' : ('workCenter.machine' | t) }}</span>
+    @let unreadKeys = matchingUnreadKeys();
+    @let markLabel = readLabel() | t;
+    @let receipt = !unreadKeys.length && markedCount() ? ('workCenter.markedRead' | t: { count: markedCount() }) : '';
+    @let markHint = receipt || markLabel + ' · ' + ('workCenter.unreadCount' | t: { count: unreadKeys.length });
+    <button
+      type="button"
+      class="mark-read"
+      [class.acknowledged]="!!receipt"
+      data-testid="work-mark-read"
+      [title]="markHint"
+      [attr.aria-label]="markHint"
+      [disabled]="!unreadKeys.length"
+      (click)="markRead.emit(unreadKeys); dialog.focus({ preventScroll: true })"
+    >
+      <app-icon name="check-check" [size]="15" /><span aria-live="polite">{{ receipt || markLabel }}</span>
+    </button>
     <button
       #searchButton
       type="button"
@@ -211,7 +227,8 @@
         >
         <button type="button" (click)="retry.emit()">{{ 'common.retry' | t }}</button>
       </div>
-    } @else if ((status() === 'todo' || status() === 'unread') && !count() && !workspace() && !agent() && !query().trim()) {
+    } @else if (!count() && ((status() === 'unread' && viewItems()[''].length) ||
+      ((status() === 'todo' || status() === 'unread') && !workspace() && !agent() && !query().trim()))) {
       <div class="empty" role="status">
         <app-icon name="check" [size]="21" />
         <strong>{{ (status() === 'unread' ? 'workCenter.emptyUnread' : 'workCenter.empty') | t }}</strong>

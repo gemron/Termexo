@@ -453,7 +453,7 @@ app-inspector-panel {
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: var(--color-error);
+      background: var(--color-info);
       box-shadow: 0 0 0 2px var(--surface-raised);
     }
 
@@ -531,8 +531,8 @@ app-inspector-panel {
     flex: none;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    padding: 8px 9px 8px 12px;
+    gap: 6px;
+    padding: 8px;
     border-bottom: 1px solid var(--border);
     background: color-mix(in srgb, var(--surface-2) 72%, transparent);
 
@@ -585,6 +585,18 @@ app-inspector-panel {
   flex-shrink: 0;
   align-items: center;
   gap: 2px;
+
+  .mark-notices-read {
+    min-width: 25px;
+    padding-inline: 4px;
+    gap: 4px;
+    &:not(:disabled) { color: var(--color-info); }
+    &:disabled { color: var(--text-muted); opacity: 0.6; }
+    span { display: none; }
+    @media (min-width: 350px) {
+      &:lang(zh) span { display: inline; font-size: var(--ui-text-11); }
+    }
+  }
 
   // The label is short but must never wrap onto a second line beside the close button.
   > .btn {
@@ -665,7 +677,7 @@ app-inspector-panel {
   .notice-unread {
     margin-inline-end: 5px;
     font-weight: 700;
-    color: color-mix(in srgb, var(--color-error) 68%, var(--text));
+    color: color-mix(in srgb, var(--color-info) 75%, var(--text));
   }
 
   small {
@@ -732,7 +744,7 @@ app-inspector-panel {
   &[data-unread] > i {
     animation: none;
     box-shadow: none;
-    background: var(--color-error);
+    background: var(--color-info);
   }
 
   &[data-unread='false'] > i {

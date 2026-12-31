@@ -74,7 +74,7 @@ export class WorkCenterState {
       new Set(items.filter((item) => previous?.value.has(item.key)).map((item) => item.key)),
   });
 
-  private readonly unread = computed(() => {
+  readonly unread = computed(() => {
     const viewed = this.viewed();
     return this.overview().items.filter((item) => isUnreadWorkItem(item, viewed));
   });
@@ -82,6 +82,19 @@ export class WorkCenterState {
   readonly unreadTerminalIds = computed(() => new Set(
     this.unread().filter((row) => row.destination.kind === 'terminal').map((row) => row.destination.id),
   ));
+
+  /** Only mark occurrences from the rendered list. A newer prompt in the same terminal stays unread. */
+  markRead(keys: readonly string[]): number {
+    if (!keys.length) return 0;
+    const requested = new Set(keys);
+    const current = this.unread().filter((item) => requested.has(item.key));
+    if (current.length) {
+      const next = new Set(this.viewed());
+      for (const item of current) next.add(item.key);
+      this.viewed.set(next);
+    }
+    return current.length;
+  }
 
   /** An event may have arrived after the DOM was painted, including another
    * wait in the same process. Use the live destination, never the old row. */

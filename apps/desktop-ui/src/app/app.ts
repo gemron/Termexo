@@ -1263,6 +1263,12 @@ export class App {
     })),
   );
   protected readonly noticeKey = globalNoticeKey;
+  protected readonly noticeUnreadKeys = computed(() => {
+    const terminals = new Set(this.globalTerminalNotices().map((notice) => notice.terminalId));
+    return this.workCenter.unread()
+      .filter(({ destination }) => destination.kind === 'terminal' && terminals.has(destination.id))
+      .map((item) => item.key);
+  });
   protected readonly globalNoticeOpen = linkedSignal({
     source: computed(() => (this.workCenterEnabled || this.globalTerminalNotices().length > 0) && !this.terminalFocusMode()),
     computation: () => false,
@@ -1270,6 +1276,10 @@ export class App {
   protected readonly showNoticeList = linkedSignal({
     source: computed(() => this.globalNoticeOpen() && this.globalTerminalNotices().length > 0),
     computation: () => false,
+  });
+  protected readonly markedRead = linkedSignal({
+    source: () => this.globalNoticeOpen() ? (this.showNoticeList() ? 'bell' : 'center') : '',
+    computation: () => 0,
   });
   protected readonly hasAttentionNotices = computed(() =>
     this.globalTerminalNotices().some(isAttentionNotice),
@@ -1307,6 +1317,11 @@ export class App {
   protected readonly visibleTerminalIds = computed(() => this.dock.terminalIds());
 
   constructor() {
+    effect((onCleanup) => {
+      if (!this.markedRead()) return;
+      const timer = window.setTimeout(() => this.markedRead.set(0), 3000);
+      onCleanup(() => window.clearTimeout(timer));
+    });
     effect((onCleanup) => {
       const main = this.workspaceMain()?.nativeElement;
       if (!main || typeof ResizeObserver === 'undefined') return;
@@ -5157,6 +5172,23 @@ export class App {
     }
   }
 
+  protected selectSidebarWorkspace(workspaceId: string): void {
+    this.selectWorkspace(workspaceId);
+    const id = this.activeTerminalId();
+    if (id && this.workspaceView() === 'terminal') this.readSidebarTerminal(workspaceId, id);
+  }
+
+  protected markWorkRead(keys: readonly string[]): void {
+    this.markedRead.set(this.workCenter.markRead(keys));
+  }
+
+  private readSidebarTerminal(workspaceId: string, terminalId: string): void {
+    if (!this.workCenterEnabled || this.state.activeWorkspace()?.id !== workspaceId) return;
+    const item = this.workCenter.unread().find(row =>
+      row.workspaceId === workspaceId && row.destination.kind === 'terminal' && row.destination.id === terminalId);
+    if (item) this.workCenter.markRead([item.key]);
+  }
+
   protected selectSidebarTerminal(
     target: { workspaceId: string; terminalId: string },
     fromNotice = false,
@@ -5166,6 +5198,7 @@ export class App {
       this.state.activeWorkspace()?.id === workspaceId && this.activeTerminalId() === terminalId;
     if (this.state.activeWorkspace()?.id !== workspaceId) this.selectWorkspace(workspaceId);
     this.selectTerminal(terminalId);
+    if (!fromNotice) this.readSidebarTerminal(workspaceId, terminalId);
     if (this.phoneLayout()) this.closeOverlayPanels();
 
     // A disappearing popover otherwise leaves keyboard input on the document

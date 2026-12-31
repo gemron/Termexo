@@ -7,7 +7,10 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.guide': 'Guide',
     'workCenter.pendingHint': 'To do includes questions, approvals, issues and tasks awaiting review.',
     'workCenter.unreadHint':
-      'Unread shows new alerts, including completed terminals. Open an item to mark it as viewed. Pending work stays in To do.',
+      'Unread includes completed terminals. Open an item or mark the list as read. Filters limit this to matching alerts, including collapsed groups. Pending work stays in To do.',
+    'workCenter.markAllRead': 'Mark all as read',
+    'workCenter.markResultsRead': 'Mark results as read',
+    'workCenter.markedRead': 'Marked as read · {count}',
     'workCenter.emptyUnread': 'No unread alerts',
     'workCenter.openHint':
       'Open an item to check the terminal or task. You decide whether to reply, approve or retry.',
@@ -54,7 +57,10 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.guide': '使用指南',
     'workCenter.pendingHint': '「待办」集中显示提问、审批、异常和待验收任务。',
     'workCenter.unreadHint':
-      '点「未读」只看新提醒，包括已完成的终端。打开具体条目会消除未读标记，待办仍会保留。',
+      '「未读」包括已完成的终端。打开条目或批量标为已读都不会移除待办。筛选后只标记匹配的提醒，包括折叠分组中的条目。',
+    'workCenter.markAllRead': '全部标为已读',
+    'workCenter.markResultsRead': '将结果标为已读',
+    'workCenter.markedRead': '{count} 项已标为已读',
     'workCenter.emptyUnread': '暂无未读提醒',
     'workCenter.openHint': '点一条记录，回到原终端或任务核对详情。回复、批准和重试都由你决定。',
     'workCenter.returnHint':
@@ -100,7 +106,10 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.guide': 'Guía',
     'workCenter.pendingHint': 'Pendiente reúne preguntas, permisos, incidencias y tareas por revisar.',
     'workCenter.unreadHint':
-      'Sin leer muestra avisos nuevos, incluidos los de terminales que terminaron. Abrir un aviso lo marca como visto y conserva las tareas pendientes.',
+      'Sin leer incluye terminales finalizadas. Abre un aviso o marca la lista como leída. Los filtros limitan la acción a los avisos coincidentes, incluso en grupos contraídos. Se conservan las tareas pendientes.',
+    'workCenter.markAllRead': 'Marcar todo como leído',
+    'workCenter.markResultsRead': 'Marcar resultados como leídos',
+    'workCenter.markedRead': 'Leídos · {count}',
     'workCenter.emptyUnread': 'No hay avisos sin leer',
     'workCenter.openHint':
       'Abre la terminal o tarea para comprobarla. Tú decides si responder, aprobar o reintentar.',
@@ -147,7 +156,10 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.guide': 'Guide',
     'workCenter.pendingHint': 'À faire regroupe les questions, autorisations, incidents et tâches à valider.',
     'workCenter.unreadHint':
-      'Non lus affiche les nouvelles alertes, y compris les fins de session. Ouvrir une alerte la marque comme lue. Les tâches restent dans À faire.',
+      'Les alertes non lues incluent les fins de session. Ouvrez une alerte ou marquez la liste comme lue. Les filtres limitent cette action aux résultats, même dans les groupes repliés. Les tâches restent dans À faire.',
+    'workCenter.markAllRead': 'Tout marquer comme lu',
+    'workCenter.markResultsRead': 'Marquer les résultats comme lus',
+    'workCenter.markedRead': 'Marqués comme lus · {count}',
     'workCenter.emptyUnread': 'Aucun avis non lu',
     'workCenter.openHint':
       'Ouvrez le terminal ou la tâche pour vérifier. À vous de répondre, d’approuver ou de réessayer.',
@@ -194,7 +206,10 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.guide': 'Hilfe',
     'workCenter.pendingHint': 'Offen enthält Fragen, Freigaben, Probleme und zu prüfende Aufgaben.',
     'workCenter.unreadHint':
-      'Ungelesen zeigt neue Hinweise, auch von fertigen Terminals. Öffnen markiert sie als gelesen. Offene Aufgaben bleiben bestehen.',
+      'Ungelesen umfasst auch beendete Terminals. Öffnen Sie einen Hinweis oder markieren Sie die Liste als gelesen. Filter beschränken die Aktion auf Treffer, auch in eingeklappten Gruppen. Aufgaben bleiben offen.',
+    'workCenter.markAllRead': 'Alle als gelesen markieren',
+    'workCenter.markResultsRead': 'Treffer als gelesen markieren',
+    'workCenter.markedRead': 'Als gelesen markiert · {count}',
     'workCenter.emptyUnread': 'Keine ungelesenen Hinweise',
     'workCenter.openHint':
       'Öffnen Sie das Terminal oder die Aufgabe zur Prüfung. Sie entscheiden über Antwort, Freigabe und Wiederholung.',
@@ -241,7 +256,10 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.guide': '使い方',
     'workCenter.pendingHint': '「要対応」に質問、承認依頼、問題、レビュー待ちのタスクが集まります。',
     'workCenter.unreadHint':
-      '「未読」には完了した端末を含む新しい通知が表示されます。項目を開くと既読になりますが、対応が必要なものは「要対応」に残ります。',
+      '「未読」には完了した端末も含まれます。項目を開くか一括で既読にしても「要対応」に残ります。絞り込み中は、折りたたんだグループも含め、条件に合う通知だけが対象です。',
+    'workCenter.markAllRead': 'すべて既読にする',
+    'workCenter.markResultsRead': '検索結果を既読にする',
+    'workCenter.markedRead': '{count} 件を既読にしました',
     'workCenter.emptyUnread': '未読の通知はありません',
     'workCenter.openHint':
       '項目を開いて元のターミナルやタスクを確認し、返信、承認、再試行を判断します。',
@@ -288,7 +306,10 @@ export const WORK_CENTER_TRANSLATIONS: TranslationBundle = {
     'workCenter.guide': '사용법',
     'workCenter.pendingHint': '할 일에는 질문, 승인 요청, 문제, 검토할 작업이 표시됩니다.',
     'workCenter.unreadHint':
-      '안 읽음에는 완료된 터미널을 포함한 새 알림이 표시됩니다. 항목을 열면 읽음으로 표시되며 할 일은 그대로 유지됩니다.',
+      '안 읽음에는 완료된 터미널도 포함됩니다. 항목을 열거나 한 번에 읽음으로 표시해도 할 일은 유지됩니다. 필터를 적용하면 접힌 그룹을 포함해 조건에 맞는 알림만 읽음으로 표시됩니다.',
+    'workCenter.markAllRead': '모두 읽음으로 표시',
+    'workCenter.markResultsRead': '검색 결과 읽음으로 표시',
+    'workCenter.markedRead': '{count}개 읽음 처리',
     'workCenter.emptyUnread': '읽지 않은 알림이 없습니다',
     'workCenter.openHint':
       '항목을 열어 터미널이나 작업을 확인하세요. 답변, 승인, 재시도는 직접 결정합니다.',

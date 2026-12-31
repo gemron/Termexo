@@ -60,6 +60,7 @@ export class WorkCenterComponent implements OnDestroy {
   readonly anchor = input.required<HTMLElement>();
   readonly overview = input.required<WorkOverview>();
   readonly viewed = input.required<ReadonlySet<string>>();
+  readonly markedCount = input(0);
   readonly noticeCount = input(0);
   readonly server = input(false);
   readonly currentProject = input<{ id: string; name: string } | null>(null);
@@ -70,6 +71,7 @@ export class WorkCenterComponent implements OnDestroy {
   readonly problem = input<'workspaces' | 'tasks' | 'save' | null>(null);
   readonly dismissed = output<void>();
   readonly selected = output<WorkItem>();
+  readonly markRead = output<readonly string[]>();
   readonly returned = output<void>();
   readonly noticesRequested = output<void>();
   readonly retry = output<void>();
@@ -170,12 +172,22 @@ export class WorkCenterComponent implements OnDestroy {
       active: items.filter((i) => i.group === 'running'),
     };
   });
-  protected readonly matches = computed(() => {
+  private readonly matchingItems = computed(() => {
     const status = this.status();
-    const items =
-      status === '' || status === 'unread' || status === 'todo' || status === 'active'
-        ? this.viewItems()[status]
-        : this.scopedItems().filter((item) => item.status === status);
+    return status === '' || status === 'unread' || status === 'todo' || status === 'active'
+      ? this.viewItems()[status]
+      : this.scopedItems().filter((item) => item.status === status);
+  });
+  protected readonly matchingUnreadKeys = computed(() =>
+    this.matchingItems().filter((item) => this.isUnread(item)).map((item) => item.key),
+  );
+  protected readonly readLabel = computed(() => {
+    const status = this.status();
+    const scoped = this.workspace() || this.agent() || this.terms().length || (status && status !== 'unread');
+    return scoped ? 'workCenter.markResultsRead' : 'workCenter.markAllRead';
+  });
+  protected readonly matches = computed(() => {
+    const items = this.matchingItems();
     return new Map(
       this.groups.map((group) => [group, items.filter((item) => item.group === group)]),
     );
@@ -190,9 +202,7 @@ export class WorkCenterComponent implements OnDestroy {
     }
     return counts;
   });
-  protected readonly count = computed(() =>
-    this.groups.reduce((sum, g) => sum + this.matches().get(g)!.length, 0),
-  );
+  protected readonly count = computed(() => this.matchingItems().length);
   // Each filter starts with all matches visible. Only the unfiltered view is saved.
   private savedCollapsed = readCollapsedGroups();
   protected readonly collapsed = linkedSignal(() => {

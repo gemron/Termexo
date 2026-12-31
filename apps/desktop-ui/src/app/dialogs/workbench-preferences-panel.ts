@@ -34,6 +34,18 @@ import { IconComponent } from '../shared/icon/icon';
           </span>
         </label>
         @if (invalid()) { <p role="alert">{{ 'workPrefs.integer' | t: { max: maximum } }}</p> }
+        <label>
+          <span>{{ 'workPrefs.autoSave' | t }}<small id="auto-save-hint">{{ 'workPrefs.autoSaveHint' | t }}</small></span>
+          <span class="interval">
+            <input #delay class="input input-sm" type="number" min="0" step="1" [max]="maximum" required
+              data-testid="auto-save-seconds" [value]="prefs.autoSaveSeconds" aria-describedby="auto-save-hint"
+              [attr.aria-label]="'workPrefs.autoSave' | t" [attr.aria-invalid]="invalidSave()"
+              (change)="setIntervalValue(delay, 'autoSaveSeconds')" (input)="invalidSave.set(false)"
+              (keydown.enter)="delay.blur()" />
+            {{ 'workPrefs.seconds' | t }}
+          </span>
+        </label>
+        @if (invalidSave()) { <p role="alert">{{ 'workPrefs.integer' | t: { max: maximum } }}</p> }
       </div>
     </section>
     <section aria-labelledby="claude-renderer-title">
@@ -89,13 +101,15 @@ export class WorkbenchPreferencesPanelComponent {
   protected readonly preferences = inject(WorkbenchPreferencesService);
   protected readonly maximum = MAX_REFRESH_SECONDS;
   protected readonly invalid = signal(false);
+  protected readonly invalidSave = signal(false);
 
-  protected setIntervalValue(input: HTMLInputElement): void {
-    this.invalid.set(!input.validity.valid);
-    if (this.invalid()) {
-      input.value = String(this.preferences.settings().refreshSeconds);
+  protected setIntervalValue(input: HTMLInputElement, key: 'refreshSeconds' | 'autoSaveSeconds' = 'refreshSeconds'): void {
+    const invalid = key === 'refreshSeconds' ? this.invalid : this.invalidSave;
+    invalid.set(!input.validity.valid);
+    if (invalid()) {
+      input.value = String(this.preferences.settings()[key]);
       return;
     }
-    this.preferences.update({ refreshSeconds: input.valueAsNumber });
+    this.preferences.update({ [key]: input.valueAsNumber });
   }
 }

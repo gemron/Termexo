@@ -12,7 +12,7 @@ desktop = [
     "dep:russh",
     "dep:arboard",
     "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-clipboard-manager",
-    "dep:tauri-plugin-dialog", "dep:tauri-plugin-notification",
+    "dep:tauri-plugin-dialog", "dep:tauri-plugin-notification", "dep:tauri-plugin-window-state",
     "dep:tauri-plugin-single-instance", "dep:tauri-winrt-notification",
     "dep:gio", "dep:notify-rust", "dep:keyring", "dep:clipboard-win", "dep:image",
 ]
@@ -74,6 +74,7 @@ tauri = { optional = true, version = "2.11.5", features = ["macos-private-api", 
 tauri-plugin-clipboard-manager = { optional = true, version = "=2.3.3" }
 tauri-plugin-dialog = { optional = true, version = "2.7.2" }
 tauri-plugin-notification = { optional = true, version = "2.3.3" }
+tauri-plugin-window-state = { optional = true, version = "2" }
 termexo-command = { path = "../crates/termexo-command" }
 termexo-relay-protocol = { path = "../crates/termexo-relay-protocol" }
 thiserror = "2.0"

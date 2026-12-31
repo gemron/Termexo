@@ -327,16 +327,37 @@ describe('ProjectPreviewService', () => {
     await service.openFromTree('w', 'D:/项目/b.ts');
     const tree = service.activeTab()!;
     await service.openFromTree('w', 'D:/项目/c.ts');
+    expect(service.activeTab()).not.toBe(tree);
+    expect(tree.file()?.path).toBe('D:/项目/b.ts');
+    await service.openFromTree('w', 'D:/项目/b.ts');
     expect(service.activeTab()).toBe(tree);
     expect(pinned.file()?.path).toBe('D:/项目/a.ts');
     expect(web.url()).toBe('https://example.com/');
     await service.openFromTree('w', 'D:/项目/c.ts', true);
-    expect(service.tabs()).toHaveLength(4);
+    expect(service.tabs()).toHaveLength(5);
     expect(service.activeTab()).not.toBe(tree);
     tree.openUrl('https://example.org/', 'w');
     await service.openFromTree('w', 'D:/项目/d.ts');
     expect(tree.url()).toBe('https://example.org/');
-    expect(service.tabs()).toHaveLength(5);
+    expect(service.tabs()).toHaveLength(6);
+  });
+
+  it('keeps outside-directory files in separate editable tabs without weakening tree access', async () => {
+    invoke.mockImplementation((_command, { path }) => Promise.resolve({
+      path, kind: 'text', content: 'sample', outsideProject: true, revision: 'r1',
+    }));
+    await service.openFromDirectory('w', 'C:/other/first.txt');
+    const first = service.activeTab()!;
+    expect(first.editor.editing()).toBe(true);
+    first.editor.change('keep');
+    await service.openFromDirectory('w', 'C:/other/second.txt');
+    expect(service.tabs()).toHaveLength(2);
+    expect(invoke.mock.calls[1][0]).toBe('read_local_preview');
+    await service.openFromDirectory('w', 'C:/other/first.txt');
+    expect(service.activeTab()).toBe(first);
+    expect(first.editor.draft()).toBe('keep');
+    await service.openFromTree('w', 'C:/other/third.txt');
+    expect(invoke.mock.calls[2][0]).toBe('read_project_preview');
   });
 
   it('reads relative terminal paths against their working directory, preserving requested line/column', async () => {

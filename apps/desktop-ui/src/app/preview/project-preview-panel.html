@@ -65,9 +65,9 @@
   <div class="header-actions">
     @if (edit && edit.available()) {
       @if (edit.editing()) {
-        <button type="button" class="mode-button editor-save" [disabled]="!edit.dirty() || edit.saving()"
+        <button type="button" class="mode-button editor-save" [disabled]="!edit.dirty() || edit.saving() || edit.conflict()"
           data-testid="preview-save" aria-keyshortcuts="Control+S Meta+S"
-          [title]="('preview.save' | t) + ' · Ctrl+S'" (click)="edit.save()">
+          [title]="edit.conflict() ? ('preview.conflict' | t) : ('preview.save' | t) + ' · Ctrl+S'" (click)="edit.save()">
           @if (edit.dirty()) { <i aria-hidden="true"></i> }
           {{ (edit.saving() ? 'preview.saving' : 'preview.save') | t }}
         </button>
@@ -151,7 +151,7 @@
 @if (session()?.refreshError(); as reason) {
   <div class="notice error" role="status" [title]="reason">
     <app-icon name="triangle-alert" [size]="15" /><span>{{ 'preview.stale' | t }}</span>
-    <button type="button" [disabled]="edit?.editing()" (click)="session()?.refreshFile()">{{ 'preview.retry' | t }}</button>
+    <button type="button" [disabled]="edit?.dirty() || edit?.saving()" (click)="session()?.refreshFile()">{{ 'preview.retry' | t }}</button>
   </div>
 }
 @if (message()) {
@@ -372,16 +372,19 @@
           @if (file.kind === 'markdown' && edit?.available()) {
             <div class="document-modes" role="group" [attr.aria-label]="'preview.documentMode' | t">
               <button type="button" class="mode-button" data-testid="preview-read"
+                [attr.aria-label]="'preview.rendered' | t" [title]="'preview.rendered' | t"
                 [attr.aria-pressed]="!sourceMode()" (click)="showDocument()">
-                <app-icon name="file-text" [size]="13" />{{ 'preview.rendered' | t }}
+                <app-icon name="file-text" [size]="14" /><span>{{ 'preview.rendered' | t }}</span>
               </button>
               <button type="button" class="mode-button" data-testid="preview-edit"
+                [attr.aria-label]="'preview.edit' | t" [title]="'preview.edit' | t"
                 [attr.aria-pressed]="documentMode() === 'source' && edit?.editing()" (click)="beginEdit()">
-                <app-icon name="edit" [size]="13" />{{ 'preview.edit' | t }}
+                <app-icon name="edit" [size]="14" /><span>{{ 'preview.edit' | t }}</span>
               </button>
               <button type="button" class="mode-button" data-testid="preview-split"
+                [attr.aria-label]="'preview.split' | t" [title]="'preview.split' | t"
                 [attr.aria-pressed]="documentMode() === 'split'" (click)="beginEdit(true)">
-                <app-icon name="columns" [size]="13" />{{ 'preview.split' | t }}
+                <app-icon name="columns" [size]="14" /><span>{{ 'preview.split' | t }}</span>
               </button>
             </div>
           }
@@ -395,34 +398,33 @@
             </button>
           }
           <div class="copy-tools">
-            <button
-              type="button"
-              class="text-button"
-              (mousedown)="$event.preventDefault()"
-              (click)="copy('all')"
-            >
-              {{
-                (file.kind === 'markdown' ? 'preview.copyAllSource' : 'preview.copyAllCode') | t
-              }}
-            </button>
-            @if (file.kind !== 'markdown' || sourceMode()) {
-              <button
-                type="button"
-                class="text-button"
-                (mousedown)="$event.preventDefault()"
-                (click)="copy('location')"
-              >
-                {{ 'preview.copyLocation' | t }}</button
-              ><button
-                type="button"
-                class="text-button"
-                (mousedown)="$event.preventDefault()"
-                (click)="copy('quote')"
-              >
-                {{ 'preview.copyQuote' | t }}
-              </button>
+            @for (action of copyActions(); track action.kind) {
+              <button type="button" class="text-button" (mousedown)="$event.preventDefault()"
+                (click)="copy(action.kind)">{{ action.label | t }}</button>
             }
           </div>
+          <button #copyToggle type="button" class="icon-button copy-toggle"
+            aria-haspopup="menu" [attr.aria-expanded]="copyOpen()"
+            [attr.aria-label]="'common.copy' | t" [title]="'common.copy' | t"
+            (mousedown)="$event.preventDefault()" (click)="copyOpen.set(!copyOpen())">
+            <app-icon name="copy" [size]="14" /><app-icon name="chevron-down" [size]="11" />
+          </button>
+          @if (copyOpen()) {
+            <div class="copy-menu" role="menu" [attr.aria-label]="'common.copy' | t"
+              [appAnchoredMenu]="copyToggle" (dismissed)="copyOpen.set(false)"
+              (keydown.escape)="$event.stopPropagation(); copyOpen.set(false); copyToggle.focus()">
+              @for (action of copyActions(); track action.kind) {
+                <button type="button" class="text-button" role="menuitem"
+                  (click)="copy(action.kind); copyToggle.focus()">
+                  <app-icon [name]="action.icon" [size]="14" />{{ action.label | t }}
+                </button>
+              }
+              <button type="button" class="text-button" role="menuitem"
+                (click)="copy('path'); copyToggle.focus()">
+                <app-icon name="folder-tree" [size]="14" />{{ 'preview.copyPath' | t }}
+              </button>
+            </div>
+          }
           <div class="source-tools">
             <button
               type="button"
@@ -430,7 +432,7 @@
               [attr.aria-label]="'preview.findButton' | t"
               [title]="'preview.findTitle' | t"
               [attr.aria-pressed]="findOpen()"
-              (click)="toggleFind()"
+              (click)="showNavigation(findOpen() ? null : 'find')"
             >
               <app-icon name="search" [size]="14" /></button
             ><button
@@ -438,7 +440,7 @@
               class="text-button"
               [title]="'preview.goToLineTitle' | t"
               [attr.aria-expanded]="lineOpen()"
-              (click)="showSource(); lineOpen.set(!lineOpen())"
+              (click)="showNavigation(lineOpen() ? null : 'line')"
             >
               {{ 'preview.goToLine' | t }}
             </button>
@@ -486,7 +488,7 @@
               type="button"
               class="icon-button"
               [attr.aria-label]="'preview.closeFind' | t"
-              (click)="findOpen.set(false)"
+              (click)="showNavigation(null)"
             >
               <app-icon name="x" [size]="14" />
             </button>
@@ -511,7 +513,7 @@
               type="button"
               class="icon-button"
               [attr.aria-label]="'preview.closeLine' | t"
-              (click)="lineOpen.set(false)"
+              (click)="showNavigation(null)"
             >
               <app-icon name="x" [size]="14" />
             </button>
@@ -527,9 +529,23 @@
             #codeBody
             [style.--code-line-height]="codeLineHeight + 'px'"
             [style.--code-padding-top]="codePaddingTop + 'px'"
-            [style.--active-line]="cursor().line - 1"
+            [style.--active-line]="activeRow()"
           >
-            <pre class="gutter" aria-hidden="true"><span>{{ lineNumbers() }}</span></pre>
+            <div class="gutter">
+              <span aria-hidden="true">{{ lineNumbers() }}</span>
+              @for (block of foldButtons(); track block.line) {
+                @let action = block.collapsed ? 'unfoldCode' : 'foldCode';
+                @let label = (('keys.' + action) | t) + ' · ' + block.line;
+                <button type="button" class="fold-button" tabindex="-1"
+                  [style.top.px]="codePaddingTop + block.row * codeLineHeight"
+                  [attr.aria-expanded]="!block.collapsed" [attr.aria-label]="label"
+                  [attr.aria-keyshortcuts]="shortcuts.aria(action)"
+                  [title]="label + shortcuts.hint(action)"
+                  (mousedown)="$event.preventDefault()" (click)="toggleFold(block.line)">
+                  <app-icon [name]="block.collapsed ? 'chevron-right' : 'chevron-down'" [size]="13" />
+                </button>
+              }
+            </div>
             <div class="code-editor">
               <pre
                 class="syntax-layer"
@@ -549,14 +565,35 @@
                 wrap="off"
                 spellcheck="false"
                 [attr.aria-label]="(edit?.editing() ? 'preview.editText' : 'preview.readOnlyCode') | t"
-                [value]="source()"
-                (input)="editText(codeText)"
+                [value]="view().text"
+                (beforeinput)="prepareFoldedEdit($event, codeText)"
+                (copy)="copyFolded($event, codeText)"
+                (cut)="copyFolded($event, codeText)"
+                (input)="editText($event, codeText)"
+                (compositionstart)="edit?.composition(true)"
+                (compositionend)="edit?.composition(false)"
                 (select)="updateSelection(codeText)"
                 (contextmenu)="edit?.editing() ? true : showActions($event, codeText)"
                 (click)="updateSelection(codeText)"
                 (keyup)="updateSelection(codeText)"
                 (scroll)="scrollCode(codeText)"
               ></textarea>
+              @if (foldLabels().length) {
+                <div class="fold-hints">
+                  @for (block of foldLabels(); track block.line) {
+                    @let count = 'preview.lineCount' | t: { count: block.count };
+                    @let label = ('keys.unfoldCode' | t) + ' · ' + count;
+                    <span class="fold-hint" [attr.data-header]="block.header"
+                      [style.top.px]="codePaddingTop + block.row * codeLineHeight">
+                      <button type="button" [attr.aria-label]="label"
+                        [title]="label + shortcuts.hint('unfoldCode')"
+                        (mousedown)="$event.preventDefault()" (click)="toggleFold(block.line)">
+                        <app-icon name="more" [size]="14" />{{ count }}
+                      </button>
+                    </span>
+                  }
+                </div>
+              }
             </div>
           </div>
         }
@@ -587,10 +624,19 @@
             }}</span>
           }
           @if (edit && edit.editing()) {
-            <span class="edit-status" [class.dirty]="edit.dirty()" role="status">{{
-              (edit.saving() ? 'preview.saving' : edit.dirty() ? 'preview.unsaved'
-                : edit.saved() ? 'preview.saved' : 'preview.editText') | t
-            }}</span>
+            @let seconds = edit.autoSaveSeconds();
+            @let mode = (seconds ? 'preview.autoSaveOn' : 'preview.manualSave') | t: { seconds };
+            @let status = edit.saving() ? ('preview.saving' | t)
+              : edit.dirty() ? ((seconds && !edit.error() && !edit.conflict() && !edit.pending()
+                ? 'preview.autoSavePending' : 'preview.unsaved') | t: { seconds })
+              : edit.saved() ? ('preview.saved' | t) : mode;
+            <button type="button" class="save-preferences" data-testid="preview-save-settings"
+              [attr.aria-label]="status + ' · ' + ('workPrefs.autoSave' | t)"
+              [title]="mode + ' · ' + ('workPrefs.autoSaveHint' | t)"
+              (click)="preferencesRequested.emit()">
+              <span class="edit-status" [class.dirty]="edit.dirty()" role="status">{{ status }}</span>
+              <app-icon name="settings" [size]="12" />
+            </button>
           }
           <span
             >{{ language() || ('preview.plainText' | t) }} ·

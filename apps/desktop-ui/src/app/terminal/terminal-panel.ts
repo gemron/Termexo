@@ -1213,11 +1213,16 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.startupVisible.set(true);
         this.startupTimer = window.setTimeout(() => this.startupVisible.set(false), 8_000);
       }
+      // Layout may have changed since ngAfterViewInit (window restore, dock,
+      // font load). Sample it immediately before spawning, not after replay.
+      if (this.desktop && !attaching) this.fitTerminal();
+      const initial = this.desktop && !attaching && !this.visible()
+        ? this.restore.startupGrid() : undefined;
       startingProcess = true;
       const { cols, rows, runtimeRevision } = await this.gateway.start(
         this.session(),
-        Math.max(this.terminal.cols, 20),
-        Math.max(this.terminal.rows, 5),
+        Math.max(initial?.cols ?? this.terminal.cols, 20),
+        Math.max(initial?.rows ?? this.terminal.rows, 5),
         this.workspaceId() || undefined,
       );
       startingProcess = false;
@@ -1309,6 +1314,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       if (this.keepMobileGridForKeyboard()) return;
       const proposed = this.proposeTerminalDimensions();
       if (!proposed) return;
+      if (this.desktop) this.restore.rememberGrid(proposed);
       if (!this.runtimeReady) {
         // Nothing has been negotiated yet, so this client's own size is the best first guess.
         this.applyDimensions(proposed.cols, proposed.rows);

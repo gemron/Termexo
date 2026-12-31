@@ -39,7 +39,7 @@ export function installPreviewRefresh(
 
   const enabled = computed(() => {
     const tab = session();
-    return active() && !!tab?.file() && !tab.editor.editing() && !tab.editor.saving();
+    return active() && !!tab?.file() && !tab.editor.dirty() && !tab.editor.saving();
   });
   effect(onCleanup => {
     if (!enabled()) return;

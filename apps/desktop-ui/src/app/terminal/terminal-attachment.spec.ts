@@ -6,6 +6,7 @@ import { AgentPermissionsService } from '../core/services/agent-permissions.serv
 import type { TerminalSession } from '../core/models/workspace.models';
 import { PtyBackendService } from '../core/services/pty-backend.service';
 import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
+import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { splitReplayChunks, TerminalPanelComponent } from './terminal-panel';
 
 interface AttachmentHandlers {
@@ -143,6 +144,17 @@ describe('terminal view attachment', () => {
       expect(permissions.approvalState(session), mode).toMatchObject({ mode, source: 'screen' });
       expect(permissions.claudeDetails(session)?.mode).toBeUndefined();
     }
+  });
+
+  it('starts hidden desktop CLIs at the measured grid but honors the grid returned by the host', async () => {
+    const restore = TestBed.inject(TerminalRestoreService);
+    restore.rememberGrid({ cols: 198, rows: 58 });
+    restore.rememberGrid({ cols: 2, rows: 1 });
+    fixture.componentRef.setInput('visible', false);
+    await handlers.initializeRuntime();
+    expect(gateway.start.mock.calls[0].slice(1, 3)).toEqual([198, 58]);
+    expect(handlers.terminal.cols).toBe(80);
+    expect(handlers.terminal.rows).toBe(24);
   });
 
   it('reports the actual running revision so the desktop accepts output again', async () => {
