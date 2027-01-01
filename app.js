@@ -242,6 +242,7 @@ const translations = {
     "betaCard6Title": "Fleet Multi-Node Acceptance",
     "betaCard6Body": "Verify clean-commit receipts across Windows, macOS, and Linux nodes, compare historical agent pass rates and spend, and switch Fleet between English and Chinese.",
     "betaWatchCta": "Open QuickMark interactive tour",
+    "betaWorkflowStory": "Watch the 36s workflow demo",
     "betaNotesLink": "Read v0.31.1 release notes",
     "betaRepoLink": "Run QuickMark locally on GitHub",
     "betaTryHint": "Install v0.31.1 with npx termexo@latest or choose a desktop installer below."
@@ -489,6 +490,7 @@ const translations = {
     "betaCard6Title": "Fleet 多机同提交验收",
     "betaCard6Body": "核对多台节点同一干净提交的验收回执，对照不同 Agent 的历史通过率与耗时实付，并支持 Fleet 界面一键中英切换。",
     "betaWatchCta": "打开 QuickMark 全功能交互导览",
+    "betaWorkflowStory": "看 36 秒多 Agent 协作演示",
     "betaNotesLink": "查看 v0.31.1 正式版发布说明",
     "betaRepoLink": "在 GitHub 获取 QuickMark 示例仓库",
     "betaTryHint": "运行 npx termexo@latest 或在下方下载安装包，即可使用 v0.31.1 正式版。"
@@ -515,6 +517,9 @@ function setLanguage(language) {
   });
   document.querySelectorAll("[data-order-lab]").forEach((link) => {
     link.href = "order-audit.html?lang=" + activeLanguage;
+  });
+  document.querySelectorAll("[data-workflow-story]").forEach((link) => {
+    link.href = activeLanguage === "zh" ? "updates/0.31.1/" : "updates/0.31.1/en.html";
   });
   document.querySelectorAll("[data-quickmark-tour]").forEach((link) => {
     link.href = "quickmark.html?lang=" + activeLanguage;

@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>多开 Agent，少翻终端 · Termexo v0.31.1</title><meta name="description" content="按 Ctrl + Shift + K，跨项目查看提问、审批和待验收任务。看 36 秒演示，了解怎么拆分任务、单独重试和从手机接手。"><meta name="theme-color" content="#060b10">
+<link rel="canonical" href="https://www.termexo.com/updates/0.31.1/"><link rel="alternate" hreflang="zh-CN" href="https://www.termexo.com/updates/0.31.1/"><link rel="alternate" hreflang="en" href="https://www.termexo.com/updates/0.31.1/en.html">
+<link rel="icon" type="image/svg+xml" href="/assets/termexo-mark.svg"><link rel="stylesheet" href="story.css">
+<meta property="og:title" content="多开 Agent，少翻终端 · Termexo v0.31.1"><meta property="og:site_name" content="Termexo"><meta property="og:type" content="article"><meta property="og:description" content="按 Ctrl + Shift + K，跨项目查看提问、审批和待验收任务。看 36 秒演示，了解怎么拆分任务、单独重试和从手机接手。"><meta property="og:url" content="https://www.termexo.com/updates/0.31.1/"><meta property="og:image" content="https://www.termexo.com/updates/0.31.1/covers/01-workflow-36s.jpg">
+<meta property="og:image:width" content="1920"><meta property="og:image:height" content="1080"><meta name="twitter:card" content="summary_large_image"><script src="story.js" defer></script></head><body>
+<header><div class="wrap bar"><a class="brand" href="/?lang=zh"><img width="40" height="40" src="/assets/termexo-mark.svg" alt="">Termexo</a>
+<nav><a href="#steps">使用方法</a><a href="#videos">短片</a><a class="lang" lang="en" href="en.html">English</a></nav></div></header>
+<main class="wrap"><div class="lead"><div><div class="kicker"><i></i> TERMEXO　/　V0.31.1</div>
+<h1>多开 Agent，<br><span>少翻终端。</span></h1>
+<p>让 Codex 查问题，让 Claude Code 看改动。谁在等你补参数，谁需要你确认？打开工作中心，先看需要你处理的事。</p>
+<div class="shortcut"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>K</kbd><b>工作中心</b></div>
+<div class="row"><a class="btn primary" href="/demo/">在线体验 ↗</a><a class="btn" href="https://github.com/gemron/Termexo/releases/tag/v0.31.1">下载正式版 ↓</a></div></div>
+<figure><video id="wide" controls playsinline preload="none" poster="covers/01-workflow-36s.jpg" aria-label="Termexo 多项目协作演示" width="1920" height="1080">
+<source src="video/01-workflow-36s.mp4" type="video/mp4">
+<track label="English" srclang="en" src="tracks/wide.en.vtt" kind="subtitles">
+<track label="简体中文" srclang="zh" src="tracks/wide.zh.vtt" kind="captions">
+<a href="video/01-workflow-36s.mp4">Termexo 多项目协作演示</a></video><figcaption><b>00:36</b>从发现待办到分派任务、手机接手<a href="video/01-workflow-36s.mp4">MP4 ↗</a></figcaption></figure></div>
+<section id="steps"><div class="eyebrow">01　/　协作流程</div><h2>一次移动端验收，两个项目怎么分工？</h2>
+<div class="pics"><article><a class="imglink" href="images/02-work-center.webp" data-slide="1"><img src="images/02-work-center-sm.webp" alt="在工作中心筛选未读、提问和审批，点「在这里看」只读查看其他项目的终端。" width="600" height="800" loading="lazy"></a><h3>找出待办</h3><p>在工作中心筛选提问、审批和待验收任务。点「在这里看」只读查看另一个项目的终端，当前分屏保持原样。</p></article><article><a class="imglink" href="images/03-split-retry.webp" data-slide="2"><img src="images/03-split-retry-sm.webp" alt="移动端验收拆给 Atlas 和 Ion。Atlas 继续运行，Ion 启动失败后单独重试。" width="600" height="800" loading="lazy"></a><h3>分给两个项目</h3><p>让 Atlas 核对断线后草稿还在不在，让 Ion 检查只读连接能否阻止输入。逐项预览后派发，哪一项启动失败就单独重试。</p></article><article><a class="imglink" href="images/04-memory.webp" data-slide="3"><img src="images/04-memory-sm.webp" alt="在新建 Codex 会话时勾选个人记忆，预览通用偏好和当前项目约定，默认关闭。" width="600" height="800" loading="lazy"></a><h3>少说一遍约定</h3><p>比如「先跑相关测试，提交前给我看改动」。新建 Codex 会话时可勾选「带上个人记忆」，预览全文。默认关闭。</p></article><article><a class="imglink" href="images/05-mobile.webp" data-slide="4"><img src="images/05-mobile-sm.webp" alt="已配置远程访问的手机打开「待我处理」，查看待核对任务的原终端，再决定是否手动重发。" width="600" height="800" loading="lazy"></a><h3>先核对再重发</h3><p>配置远程访问后，手机默认打开「待我处理」。标有「待核对」的指令可能已经发出。查看原终端，确认没发出才手动重发。</p></article></div>
+</section>
+<section id="videos"><div class="eyebrow">02　/　短片</div><h2>选一个场景看看</h2>
+<div class="movies"><article><div class="frame"><video id="reel" controls playsinline preload="none" poster="covers/04-multi-agent-24s.jpg" aria-label="8 个终端，谁在等你？" width="1080" height="1920">
+<source src="video/04-multi-agent-24s.mp4" type="video/mp4">
+<track label="English" srclang="en" src="tracks/reel.en.vtt" kind="subtitles">
+<track label="简体中文" srclang="zh" src="tracks/reel.zh.vtt" kind="captions">
+<a href="video/04-multi-agent-24s.mp4">8 个终端，谁在等你？</a></video></div><h3>8 个终端，谁在等你？</h3><div class="meta"><b>00:24</b><a href="video/04-multi-agent-24s.mp4">MP4 ↗</a></div></article><article><div class="frame"><video id="phone" controls playsinline preload="none" poster="covers/02-reconnect-18s.jpg" aria-label="断线后，指令发出去了吗？" width="1080" height="1920">
+<source src="video/02-reconnect-18s.mp4" type="video/mp4">
+<track label="English" srclang="en" src="tracks/phone.en.vtt" kind="subtitles">
+<track label="简体中文" srclang="zh" src="tracks/phone.zh.vtt" kind="captions">
+<a href="video/02-reconnect-18s.mp4">断线后，指令发出去了吗？</a></video></div><h3>断线后，指令发出去了吗？</h3><div class="meta"><b>00:18</b><a href="video/02-reconnect-18s.mp4">MP4 ↗</a></div></article><article><div class="frame"><video id="bench" controls playsinline preload="none" poster="covers/03-benchmark-12s.jpg" aria-label="1,000 条任务，多久能点开？" width="1440" height="1440">
+<source src="video/03-benchmark-12s.mp4" type="video/mp4">
+<track label="English" srclang="en" src="tracks/bench.en.vtt" kind="subtitles">
+<track label="简体中文" srclang="zh" src="tracks/bench.zh.vtt" kind="captions">
+<a href="video/03-benchmark-12s.mp4">1,000 条任务，多久能点开？</a></video></div><h3>1,000 条任务，多久能点开？</h3><div class="meta"><b>00:12</b><a href="video/03-benchmark-12s.mp4">MP4 ↗</a></div></article></div>
+<div class="proof"><strong>385.6 → <span>60.2 ms</span></strong><div><h3>工作中心打开耗时 P95</h3><p>从点击到首批待办可操作。对比优化前和最终构建的本机复测，固定 10 个工作区、50 个终端、1,000 条任务，每轮采样 100 次。仅衡量界面响应，结果随设备和负载变化。</p><a href="https://github.com/gemron/Termexo/blob/v0.31.1/docs/architecture/workbench-validation.md">复测方法与结果 ↗</a></div></div>
+</section>
+<section class="outro"><div><div class="eyebrow">03　/　开始使用</div><h2>下次开终端，试试这三个键</h2>
+<p>Termexo 是开源的多 Agent 工作台，支持 Windows、macOS 和 Linux。可以安装桌面版，也可以在安装 Node.js 18.18+ 后运行以下命令。</p>
+<pre><code>npx termexo@latest</code></pre>
+<div class="row"><a class="btn primary" href="/?lang=zh">获取桌面版 ↗</a><a class="btn" href="/guide.html">使用指南 ↗</a></div>
+<p class="small">请先检查会话审批设置。个人记忆默认关闭，Claude Code、Codex、Pi 和 Grok 支持作为本次启动说明带入。</p></div>
+<div class="extra"><a class="imglink" href="images/01-cover.webp" data-slide="0"><img src="images/01-cover-sm.webp" alt="Ctrl、Shift、K 三枚发光键帽连到 Termexo 标志，按下组合键打开工作中心。" width="600" height="800" loading="lazy"></a><a class="imglink" href="images/06-performance.webp" data-slide="5"><img src="images/06-performance-sm.webp" alt="10 个工作区、50 个终端、1,000 条任务的本机测试，工作中心首批待办可操作耗时 P95 降至 60.2 毫秒。" width="600" height="800" loading="lazy"></a><a class="imglink" href="images/07-start.webp" data-slide="6"><img src="images/07-start-sm.webp" alt="Termexo 支持八款编程助手。可从 termexo.com 下载桌面版，或安装 Node.js 后运行 npx termexo@latest。" width="600" height="800" loading="lazy"></a></div></section></main>
+<footer class="wrap"><div>Termexo 项目组 · 2027-01-01<p>界面使用演示数据和流程动画。封面、文案与配乐由 AI 辅助创作。</p></div><a href="https://github.com/gemron/Termexo">GitHub ↗</a></footer>
+<dialog aria-label="轮播图" id="viewer"><img alt="" id="full"><div class="tools viewerbar"><button aria-label="上一张" id="prev">←</button><output id="counter" aria-live="polite"></output><button id="next" aria-label="下一张">→</button><button id="close" autofocus aria-label="关闭">×</button></div></dialog>
+</body></html>

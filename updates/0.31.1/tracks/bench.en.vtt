@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.000
+10 workspaces. 50 terminals. 1,000 tasks.
+
+00:00:03.000 --> 00:00:05.850
+Work Center p95 time to first interaction fell from 385.6 ms to 60.2 ms.
+
+00:00:05.850 --> 00:00:08.000
+Local UI test, 100 samples per run.
+
+00:00:08.000 --> 00:00:10.000
+Ctrl + Shift + K opens Work Center.
+
+00:00:10.000 --> 00:00:12.000
+Termexo — an open-source multi-agent workspace.
