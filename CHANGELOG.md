@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.1-beta.4
+
+- **Read the daily briefing in the app.** The new newspaper button in the top bar opens a right-side drawer with today's AI Agent Daily: lead activity, usage and resets, products and competitors, major news, and inference and outlook. A red dot marks an unread issue, dates switch to past issues, and source links open in your system browser. [Release notes](docs/releases/v0.31.1-beta.4.md)
+- **Loaded from the website, cached locally.** Briefing content comes from the public pages at termexo.com/daily, not from GitHub. The latest issue is cached for offline reading. The briefing is published in Chinese.
+- **Website gains a briefing module and comparison.** The homepage adds a Daily briefing card, a Daily nav entry and a bilingual comparison against herdr, T3 Code, Orca and Conductor.
+
 ## V0.31.1-beta.3
 
 - **Check delivery before resending.** Work Center shows the source of the approval mode and flags stale or unknown quota readings. Check the original terminal when delivery is uncertain. Reconnecting never resends the prompt.
