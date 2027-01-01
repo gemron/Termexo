@@ -42,7 +42,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-Run `npx termexo@latest` for the stable release or `npx termexo@0.31.0` for this exact version.
+Run `npx termexo@latest` for the stable release or `npx termexo@0.31.1` for this exact version.
 
 ### GitHub Packages
 
@@ -96,6 +96,13 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.31.1
+
+- **Lighter, steadier desktop and remote sessions.** On-demand terminal restore by default, off-thread PTY/Git cleanup, automatic WebView2 crash recovery, faster remote delivery with gzip caching, compact mobile controls, and automatic desktop terminal width reclaim after a phone connects.
+- **Refreshed Work Center, launcher cards and daily briefing.** Workspace tool switches (Common Actions, Tasks, Git, Session Center) now live in Work Center (`Ctrl+Shift+K`), **+ New** and **Choose an Agent** use two-column cards with official-style brand marks, and the top bar adds an in-app AI Agent Daily Briefing drawer backed by `termexo.com/daily`.
+- **Faster Work Center & cross-project workflows.** Blue unread badges with filtered bulk mark-read, delivery checks without reconnect replay, read-only cross-project **View here**, **Split and dispatch** with single-item retry, opt-in `~/TermexoMemory` sharing with preview, mobile **Needs attention** home, and Work Center P95 cut from 385.6 to 60.2 ms.
+- **Search, direct editing and code folding.** Fuzzy/whole-word/regex/exclusion search in Project files, draggable tree and Markdown split dividers, direct desktop file editing with 3-second auto-save, code folding, Ctrl+right-click open in default app, and main window geometry restore.
 
 ## Version 0.31.0
 
@@ -297,7 +304,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.31.0)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.31.1)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

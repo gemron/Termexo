@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="文档导航">
           <a href="./">返回官网</a>
-          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.0.pdf">下载 PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.1.pdf">下载 PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="文档语言">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　数据与安全</a>
           <a href="#versions">功能版本速查</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.31.0 · 简体中文</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.31.1 · 简体中文</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="zh-CN">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>使用说明</h1>
           <p class="guide-lead">从第一个工作空间开始，把终端、Agent 和项目进度放在一起。</p>
-          <p class="guide-meta">适用版本 V0.31.0 · 更新日期 2026-12-31 · Windows x64 / macOS Apple Silicon、Intel / Linux x64、ARM64</p>
+          <p class="guide-meta">适用版本 V0.31.1 · 更新日期 2027-01-01 · Windows x64 / macOS Apple Silicon、Intel / Linux x64、ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.0.pdf">下载使用说明 · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.1.pdf">下载使用说明 · PDF</a>
             <a class="button secondary" href="#quick-start">开始阅读 ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>PDF 与本页内容同步，可离线阅读。本文以中文界面为例；其他版本的按钮位置可能略有不同。</p>
@@ -125,7 +125,7 @@
             <li>打开多个标签后，选择要显示的终端，再调整网格行列；支持 1 至 6 行/列以及最大化查看。拖动标签可以调整顺序。</li>
             <li>每个终端运行独立的真实进程。多个 Agent 在同一目录中修改文件会相互影响；需要隔离改动时，请使用不同目录或 Git worktree。</li>
           </ul>
-          <p><strong>紧凑标签栏（v0.13.0+）。</strong>「新建」可打开常用操作、任务、Git 和会话中心。设置与远程工具位于「…」菜单。终端标题栏的「最大化终端」隐藏侧栏与标签栏，「占满布局」保留工作台栏位，按 <code>Shift+Esc</code> 恢复。</p>
+          <p><strong>紧凑标签栏（v0.13.0+）。</strong>「新建」以双列卡片快速启动 8 款 Agent、普通终端与内容预览；常用操作、任务、Git、会话中心和项目记忆集中收在「工作中心」（<code>Ctrl+Shift+K</code>）。设置与远程工具位于「…」菜单，顶栏报纸图标可打开 AI Agent 每日简报。终端标题栏的「最大化终端」隐藏侧栏与标签栏，「占满布局」保留工作台栏位，按 <code>Shift+Esc</code> 恢复。</p>
           <h3>预览与切换终端</h3>
           <p>按 <code>Ctrl+Shift+Space</code> 打开终端切换器。选「全部工作区」可按终端、项目或模型搜索，选「待处理」可定位需要响应的终端。悬停或按方向键预览，回车或点击切换，Esc 取消。层叠和分栏预览沿用上次选择。</p>
           <p>拖动标签排序，也可按 <code>Ctrl+↑</code> 或 <code>Ctrl+↓</code>。按 <code>Alt+P</code> 置顶或取消置顶。还可以点击左侧工作区的 Agent 图标，直接进入对应终端。</p>
@@ -152,7 +152,7 @@
             <li>展开视图提供「活动 / 全部 / 通知」三个标签；默认「活动」同屏展示活跃终端与当前消耗的供应商余量卡片，支持行内余量胶囊与双向悬停联动高亮（v0.18.2+）。</li>
             <li>通过每个终端的用量曲线比较 Token 速率和总量。将悬浮窗拖向屏幕边缘可收起为侧边标签，跨屏拖动时会按目标显示器的缩放比例调整。</li>
             <li>选择「保留后台运行」后，主窗口隐藏，已开启的悬浮窗仍然可用。需要修改默认行为时，打开「设置 → 窗口行为」（v0.21.3）。</li>
-            <li>桌面启动时先恢复可见终端，再逐个恢复当前工作区的其他标签。在「设置 → 窗口行为 → 启动时恢复终端」选择「按需恢复」，只在标签显示时启动。</li>
+            <li>桌面端默认按需恢复历史终端，只在标签显示时启动以降低内存占用；也可在「设置 → 窗口行为 → 启动时恢复终端」切换为后台逐个恢复。</li>
           </ul>
         </section>
 
@@ -283,7 +283,7 @@
             <li>重新连接或重启该 AI 应用，发送上面的测试消息。复制内容已包含访问令牌，请妥善保管；修改端口或重新生成令牌后，手动配置需重新复制并更新。</li>
           </ol>
           <p>「AI 操控（MCP）」让 AI 操作 Termexo；「MCP Profile」给 AI 接入其他外部工具，两者独立。Grok 和 Antigravity 的自动连接会添加用户级配置条目，关闭自动连接或服务并应用后会移除 Termexo 自己添加的条目。</p>
-          <p class="guide-callout">桌面远程访问与 MCP 使用不同的连接方式。MCP 默认只监听本机，需要时可显式开启局域网访问。完整工具列表与技术参考见 <a href="https://github.com/gemron/Termexo/blob/v0.31.0/docs/mcp-server.md">MCP 使用指南</a>。</p>
+          <p class="guide-callout">桌面远程访问与 MCP 使用不同的连接方式。MCP 默认只监听本机，需要时可显式开启局域网访问。完整工具列表与技术参考见 <a href="https://github.com/gemron/Termexo/blob/v0.31.1/docs/mcp-server.md">MCP 使用指南</a>。</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -316,7 +316,7 @@
           <h3 id="headless">在无界面服务器上运行 Termexo</h3>
           <ol>
             <li>从<a href="https://www.termexo.com/#download">官网下载区</a>选择目标主机的独立服务包。解压后进入 <code>artifacts/server</code>，用普通账号运行 <code>./termexo-server serve</code>。Windows 下使用 <code>.\termexo-server.exe</code>。</li>
-            <li>默认仅本机可访问。同一账号另开终端执行 <code>./termexo-server token</code>，核对证书后在 <code>https://127.0.0.1:7420/</code> 登录。局域网绑定、中继和开机启动见<a href="https://github.com/gemron/Termexo/blob/v0.31.0/docs/headless.md">部署指南</a>。</li>
+            <li>默认仅本机可访问。同一账号另开终端执行 <code>./termexo-server token</code>，核对证书后在 <code>https://127.0.0.1:7420/</code> 登录。局域网绑定、中继和开机启动见<a href="https://github.com/gemron/Termexo/blob/v0.31.1/docs/headless.md">部署指南</a>。</li>
             <li>关闭浏览器后终端继续运行。重启服务会结束它管理的终端，升级前请先保存进度。</li>
           </ol>
           <p>在手机上打开 Termexo Server 主机队列，选一个已保存的非交互操作。提交前检查命令和 Git 版本。断线后操作会继续，重新连接可查看退出码和日志末尾。服务重启后，先核对中断的操作再决定是否重新运行。</p>
@@ -599,11 +599,18 @@
             <li>在手机上将检查加入 Server 主机队列，断线后可查看结果</li>
             <li>按会话选择审批模式，自定义快捷键，粘贴截图并实时预览 Markdown</li>
           </ul>
+          <h3>v0.31.1</h3>
+          <ul>
+            <li>桌面端默认按需恢复终端、后台回收进程并支持 WebView2 崩溃恢复，优化远程缓存、手机紧凑布局与宽屏自动恢复</li>
+            <li>工作中心整合工作区工具开关、加速打开与跨项目只读查看/拆分派发，启动器与选助手升级为双列卡片和官方风格图标</li>
+            <li>顶栏新增应用内 AI Agent 每日简报抽屉（含往期、刷新与离线缓存）以及按需预览的个人记忆</li>
+            <li>项目文件模糊/正则/排除搜索、拖动调宽、直接编辑 3 秒自动保存、代码折叠与主窗口尺寸恢复</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.31.0</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.0.pdf">下载 PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.31.1</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.1.pdf">下载 PDF</a></div>
       <div class="shell site-counter">
         <p><span>官网累计访问量（PV）：</span> <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>第三方统计仅记录官网访问；“-”表示暂不可用。</p>

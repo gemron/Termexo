@@ -1,7 +1,6 @@
 {
   "name": "termexo",
-  "version": "0.31.1-beta.4",
-  "stableVersion": "0.31.0",
+  "version": "0.31.1",
   "description": "Your private AI engineering team — local-first terminal workbench for AI coding agents with Global Work Center, cross-agent project memory, MCP control, Issue delivery, mobile host queue, and portable workflows",
   "private": true,
   "license": "MIT",

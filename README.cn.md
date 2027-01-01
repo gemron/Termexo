@@ -42,7 +42,7 @@ npx termexo@latest
 
 *16 秒工作台实录展示了如何在分屏中切换 Claude Code 和 Codex。官网还可以单独播放会话交接的近景和桌面悬浮窗的操作。*
 
-**v0.31.0 正式版实景演示。** [打开 QuickMark 交互式导览与双语 1080p 演示视频](https://www.termexo.com/quickmark.html)，或[在本地运行零依赖 QuickMark 示例仓库](./examples/quickmark/README.cn.md)，完整体验工作中心、项目记忆、手机主机队列、Issue 交付与可分享工作流。
+**v0.31.1 正式版实景演示。** [打开 QuickMark 交互式导览与双语 1080p 演示视频](https://www.termexo.com/quickmark.html)，或[在本地运行零依赖 QuickMark 示例仓库](./examples/quickmark/README.cn.md)，完整体验工作中心、项目记忆、手机主机队列、Issue 交付与可分享工作流。
 
 **两份报表都是 37 笔，哪一份敢交给财务？** [直接在网页找出漏掉的两单](https://www.termexo.com/order-audit.html?lang=zh)，也可以[开两个终端跑一遍](./examples/order-audit/README.cn.md)。再用 [44 秒看看怎样从手机接回原终端](https://www.termexo.com/#orders)。
 
@@ -182,12 +182,12 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包（v0.31.0）](https://github.com/gemron/Termexo/releases/latest)** · [查看 v0.31.0 发布说明](docs/releases/v0.31.0.md)
+**[最新稳定版和安装包（v0.31.1）](https://github.com/gemron/Termexo/releases/latest)** · [查看 v0.31.1 发布说明](docs/releases/v0.31.1.md)
 
-- **跨工作区处理提醒。** 按 `Ctrl+Shift+K` 筛选未读消息、提问、审批和待验收任务。排队的终端显示为「等待恢复」，归入「其他终端」，不再误计入「进行中」。遇到「恢复失败」可跳到对应终端重试。
-- **在不同 Agent 之间交接决定。** 将项目决定和会话摘录存入本机的项目记忆，发送前预览所选内容。保存工作现场后可恢复分屏布局。
-- **核对 GitHub Issue 和提交。** 逐条检查追加评论，对照当前 HEAD 核验检查结果，生成本地报告和回复草稿。可与 Fleet 共享工作流模板，或从手机向 Termexo Server 提交检查。
-- **边编辑边检查。** 实时预览 Markdown，自定义工作台快捷键，在 8 种桌面 Agent 终端粘贴截图。启动前请检查审批级别，新会话默认「免审批」，会跳过工具确认并关闭 Codex 沙箱。
+- **更轻、更稳的桌面端与手机远程体验。** 默认按需恢复历史终端，后台清理 PTY 与 Git 监听并支持 WebView2 崩溃自动恢复；远程访问启用微批合并、事件预过滤与静态资源 gzip 缓存，收紧手机界面布局并在手机缩窄终端后自动恢复桌面宽屏列数。
+- **工作中心整合、启动器改版与应用内每日简报。** 将常用操作、任务、Git 与会话中心开关整合进工作中心（`Ctrl+Shift+K`），「+ 新建」与空工作区「选择助手」采用双列卡片与官方风格大图标；顶栏新增来自 `termexo.com/daily` 的每日简报抽屉，支持往期切换、刷新与离线缓存。
+- **工作中心提速与跨项目协作。** 未读提醒改为蓝色并支持按筛选批量标已读，投递核对且断线不自动重放，新增跨项目只读「在这里看」、任务「拆分并派发」单失败项重试、可预览全文的个人记忆（`~/TermexoMemory`），手机默认进入「待我处理」，工作中心打开 P95 从 385.6 ms 降至 60.2 ms。
+- **项目文件搜索、直接编辑与代码折叠。** 支持模糊/全词/正则/排除搜索与树中定位，拖动调整文件树和 Markdown 分栏宽度；桌面主窗口单击文件直接编辑并默认 3 秒自动保存，支持代码折叠、Ctrl+右键默认应用打开终端路径及主窗口位置尺寸恢复。
 
 [完整更新记录](CHANGELOG.cn.md)。
 
@@ -564,6 +564,7 @@ flowchart LR
 | V0.24.1 | 桌面端 Codex 终端支持 Ctrl+V 粘贴图片 | [发布说明](docs/releases/v0.24.1.md) |
 | V0.25.0 | Git 仓库切换与 AI 操作、常用操作排序、手机终端按需加载、PixPin 截图粘贴 | [发布说明](docs/releases/v0.25.0.md) |
 | V0.25.2 | 手机终端恢复时修正文字错位，支持手动刷新，可滚动到终端列表末尾 | [发布说明](docs/releases/v0.25.2.md) |
+| V0.31.1 | 内存/崩溃/远程优化、手机布局与宽屏恢复、工作中心与双列启动器改版、每日简报、直接编辑与代码折叠 | [发布说明](docs/releases/v0.31.1.md) |
 | V0.31.0 | 全局工作中心、项目记忆、手机主机队列、Issue 交付、实时预览与会话审批 | [发布说明](docs/releases/v0.31.0.md) |
 | V0.31.0-beta.1 | 全局 AI 工作中心（`Ctrl+Shift+K`）、跨 Agent 项目记忆与工作现场、Server 手机主机队列、Issue 交付草稿与可分享工作流模板 | [测试版发布说明](docs/releases/v0.31.0-beta.1.md) |
 | V0.30.0 | 统一标签与分屏、文件引用、远程只读预览、输入和权限改进、双更新渠道 | [发布说明](docs/releases/v0.30.0.md) |

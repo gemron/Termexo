@@ -2,6 +2,14 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.1
+
+- **Lower startup memory, smoother close and crash recovery.** Desktop defaults to on-demand terminal restore, moves PTY and Git watcher cleanup off the UI thread (fixing Windows `git.exe (0xc0000142)` shutdown popups), adds WebView2 renderer crash recovery, and cuts hidden-terminal and idle background work without sacrificing floating-widget animation smoothness. [Release notes](docs/releases/v0.31.1.md)
+- **Faster remote sessions, compact mobile UI and desktop width reclaim.** Added PTY micro-chunk coalescing, remote event pre-filtering and gzip/immutable static asset caching. Tightened mobile controls for more screen space and automatically reclaim desktop terminal width on focus or keypress after a phone narrows it.
+- **Launcher & Work Center redesign + in-app daily briefing.** Moved workspace tool toggles (Common Actions, Tasks, Git, Session Center) into Work Center (`Ctrl+Shift+K`), upgraded all eight agent marks to larger official-style two-column cards, and added the top-bar AI Agent Daily Briefing drawer backed by `termexo.com/daily` with offline caching and manual refresh.
+- **Faster Work Center, cross-project collaboration and opt-in personal memory.** Blue unread alerts with filtered bulk mark-read, delivery checks without reconnect replay, read-only cross-project **View here**, **Split and dispatch** with single-item retry, opt-in `~/TermexoMemory` sharing with preview, mobile **Needs attention** home, and Work Center open P95 cut from 385.6 to 60.2 ms.
+- **File search, direct auto-save editing, code folding and window restore.** Fuzzy/whole-word/regex/exclusion search in Project files, draggable tree and Markdown split dividers, direct desktop file editing with 3-second auto-save, code folding, Ctrl+right-click open in default app, localized Claude `Shift+Tab` labels, and main window geometry restore.
+
 ## V0.31.1-beta.4
 
 - **Read the daily briefing in the app.** The new newspaper button in the top bar opens a right-side drawer with today's AI Agent Daily: lead activity, usage and resets, products and competitors, major news, and inference and outlook. A red dot marks an unread issue, dates switch to past issues, and source links open in your system browser. [Release notes](docs/releases/v0.31.1-beta.4.md)
