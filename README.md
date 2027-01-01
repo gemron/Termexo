@@ -322,6 +322,26 @@ grows, developers have to remember:
 Termexo uses the **Workspace** as its organizing unit and turns this scattered state into
 a local control plane that is observable, recoverable, and extensible.
 
+### How Termexo differs from similar tools
+
+Most tools in this category are terminal multiplexers: they help **you** run many agent
+terminals at once, and you stay the operator. Termexo's bet is different — **one AI
+operates the other coding agents through local MCP**, and you approve from your phone.
+
+|  | Termexo | herdr | T3 Code | Orca | Conductor | tmux + worktrees |
+| --- | --- | --- | --- | --- | --- | --- |
+| Who operates whom | An AI drives other agents via MCP; you approve | You manage agent terminals | You manage agents | You orchestrate agents | You manage agents | You script it yourself |
+| Platforms | Windows, macOS, Linux (native) | Cross-platform | Cross-platform | Cross-platform + iOS/Android apps | macOS only | Depends on your setup |
+| Agents | Claude Code, Codex, OpenCode, Pi, Grok, Antigravity, Kimi, Amp | Terminal-based, agent-agnostic | Mainly Codex / Claude | 30+ agents | Mainly Claude Code | Any |
+| Phone approval | Yes, through your own relay | — | Yes | Mobile apps | — | No |
+| Open source | MIT | Apache-2.0 | MIT | MIT | Closed source | — |
+| Account / telemetry | No account, no cloud workspace; data stays on your machine (default update check and models.dev fetch, see privacy notes) | Local | Telemetry on by default | Local | Free local tier + paid cloud | Local |
+
+Honest limits: Termexo's community and ecosystem are much smaller than herdr's or
+T3 Code's — there is no plugin marketplace yet — and it is built by one developer,
+so some platform details (for example Windows IME behavior) are still being polished
+in the open with early users.
+
 ## Pi Agent
 
 Termexo supports detecting, installing and launching [Pi Coding Agent](https://github.com/earendil-works/pi), status tracking, native session resume, task-board execution and remote terminal operation.

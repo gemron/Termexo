@@ -300,6 +300,24 @@ AI 编程工具通常以独立终端或独立会话运行。项目一多，开�
 Termexo 以 **Workspace** 为组织单位，把这些信息集中到一个可观察、可恢复、
 可扩展的本地控制面中。
 
+### 与同类工具的区别
+
+同类工具大多是终端复用器：帮**你**同时开很多个 Agent 终端，你来操作。
+Termexo 的路线不同——**一个 AI 通过本地 MCP 操作其他 coding agent**，
+你在手机上审批。
+
+|  | Termexo | herdr | T3 Code | Orca | Conductor | tmux + worktree |
+| --- | --- | --- | --- | --- | --- | --- |
+| 谁操作谁 | AI 通过 MCP 驱动其他 Agent，你审批 | 你管理 Agent 终端 | 你管理 Agent | 你编排 Agent | 你管理 Agent | 自己拼脚本 |
+| 平台 | Windows、macOS、Linux 原生 | 跨平台 | 跨平台 | 跨平台 + iOS/Android 双端 | 仅 macOS | 看自己配置 |
+| Agent | Claude Code、Codex、OpenCode、Pi、Grok、Antigravity、Kimi、Amp | 以终端为单位，不限 Agent | 以 Codex / Claude 为主 | 30+ 个 Agent | 以 Claude Code 为主 | 任意 |
+| 手机审批 | 有，通过自建中继 | — | 有 | 有双端 App | — | 无 |
+| 开源 | MIT | Apache-2.0 | MIT | MIT | 闭源 | — |
+| 账号 / 遥测 | 无账号、无云工作区，数据留在本机（默认有更新检查与 models.dev 拉取，见隐私说明） | 本地 | 默认开启遥测 | 本地 | 免费本地版 + 云端收费 | 本地 |
+
+诚实短板：Termexo 的社区和生态远小于 herdr 与 T3 Code，还没有插件市场；
+项目由一名开发者维护，Windows 输入法等平台细节还在和早期用户一起公开打磨。
+
 ## Pi Agent
 
 Termexo 可检测、安装及启动 [Pi Coding Agent](https://github.com/earendil-works/pi)，并支持状态追踪、历史会话恢复、任务看板与远程终端操作。
