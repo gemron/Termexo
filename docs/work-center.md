@@ -10,9 +10,9 @@
 
 独立 Server 还可打开[主机队列](./headless.md#queue)。
 
-## 开发版新增流程
+## 工作中心新增流程
 
-以下功能对应[工作中心四阶段](./architecture/workbench-four-stages-v2.md)，尚未发布。已安装版本的入口可能不同。
+从 [v0.31.1-beta.3 测试版](./releases/v0.31.1-beta.3.md) 起，可以一起试用[工作中心四阶段](./architecture/workbench-four-stages-v2.md)的功能。使用独立 Server 时建议主机和客户端一起升级。
 
 ### 先判断要不要重发
 

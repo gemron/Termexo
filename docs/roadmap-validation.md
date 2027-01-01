@@ -158,7 +158,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib --locked mcp::server::flee
 <a id="workbench-four-stages"></a>
 ## 工作中心四阶段开发版 · 2027 年 1 月 1 日
 
-本节记录尚未发布的本地构建。见[操作说明](./work-center.md#开发版新增流程)、[验收范围与复现步骤](./architecture/workbench-validation.md)及[0.34 发布说明草稿](./architecture/workbench-0.34-release-draft.md)。
+本节记录 [v0.31.1-beta.3 测试版](./releases/v0.31.1-beta.3.md)发布前的本地构建。见[操作说明](./work-center.md#工作中心新增流程)与[验收范围及复现步骤](./architecture/workbench-validation.md)。
 
 Windows 10.0.26300 x64，Intel Core Ultra 9 285H，16 个逻辑处理器，32 GiB 内存。Node 24.14.0，Chrome 158，视口 2048 × 962，设备像素比 1.25。两轮都使用生产构建、固定数据和本地模拟终端，各指标每轮采样 100 次。按耗时升序取第 50、95 个样本。
 

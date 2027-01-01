@@ -1,6 +1,6 @@
 # 工作中心 0.34 发布说明草稿
 
-**尚未发布。** 这是从 0.31.1-beta.2 基线到第四阶段的累计变化，供分批发布时取用。当前工作区未改版本号。
+**原分期草稿。** 四阶段功能已合并到 [v0.31.1-beta.3 测试版](../releases/v0.31.1-beta.3.md)，本文保留规划阶段的版本名与性能记录。
 
 ## 先看需要你处理的事
 
@@ -37,4 +37,4 @@ Windows 10.0.26300 x64，Intel Core Ultra 9 285H，16 个逻辑处理器，32 Gi
 
 随后在相同机器和视口复测最终前端构建。工作中心打开的 P50、P95、最大值依次为 50.6、60.2、92.1 毫秒，按键回显依次为 17.6、19.5、22.5 毫秒。每项重新采样 100 次，每个后台终端实测 49.9 行/秒。
 
-[使用流程](../work-center.md#开发版新增流程) · [本地验收范围与复现步骤](./workbench-validation.md) · [性能记录](../roadmap-validation.md#workbench-four-stages)
+[使用流程](../work-center.md#工作中心新增流程) · [本地验收范围与复现步骤](./workbench-validation.md) · [性能记录](../roadmap-validation.md#workbench-four-stages)

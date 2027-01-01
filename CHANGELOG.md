@@ -2,6 +2,14 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.1-beta.3
+
+- **Check delivery before resending.** Work Center shows the source of the approval mode and flags stale or unknown quota readings. Check the original terminal when delivery is uncertain. Reconnecting never resends the prompt.
+- **Work across projects.** View another workspace’s terminal in read-only mode. Split a task, review each prompt, retry a single failure and check the results together.
+- **Include personal memory when needed.** Keep general preferences and project notes separate. Record lessons from reviewed tasks. Sharing is off by default and includes a full preview.
+- **Resume on your phone.** Start with pending work and reviews. Drafts stay local while disconnected. Termexo checks the original process before resuming output and lets you rerun only failed diagnostics.
+- **Open Work Center faster.** P95 time to first interaction fell from 385.6 to 60.2 ms in a local test with 1,000 tasks. [Test conditions and release notes](docs/releases/v0.31.1-beta.3.md)
+
 ## V0.31.1-beta.2
 
 🎉 Happy New Year! Thank you to everyone who tried Termexo, shared feedback and helped us reproduce issues.

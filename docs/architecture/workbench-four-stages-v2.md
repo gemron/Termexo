@@ -2,7 +2,7 @@
 
 2026-12-31 起草，2027-01-01 修订 · 实施方案 · 基线 [v0.31.1-beta.2](../releases/v0.31.1-beta.2.md)（下文的现状指实施前）。本版在[第一版](./workbench-four-stages.md)的原则上做减法：每阶段只保留一个能独立发布、能被用户感知的最小闭环，其余明确推迟。与[跨工作区终端与个人记忆库草案](./personal-memory-and-terminal-access.md)的排期冲突以本文为准。
 
-四阶段代码已在本地开发版实现，版本号仍为基线版本。参见[使用流程](../work-center.md#开发版新增流程)、[本地验收记录](./workbench-validation.md)与[发布说明草稿](./workbench-0.34-release-draft.md)。下表为分批发布计划。
+四阶段功能已一起纳入 [v0.31.1-beta.3 测试版](../releases/v0.31.1-beta.3.md)。参见[使用流程](../work-center.md#工作中心新增流程)与[本地验收记录](./workbench-validation.md)。下表和各阶段计划中的建议版本保留原排期，实际发布以更新记录为准。
 
 ## 一页概要
 
