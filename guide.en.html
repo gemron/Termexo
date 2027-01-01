@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="Guide navigation">
           <a href="./">Home</a>
-          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.0-en.pdf">Download PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.1-en.pdf">Download PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="Guide language">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English" aria-current="page" class="active">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　Data &amp; security</a>
           <a href="#versions">Feature version reference</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.31.0 · English</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.31.1 · English</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="en">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>User guide</h1>
           <p class="guide-lead">Start with your first workspace. Keep your terminals, Agents and project progress together.</p>
-          <p class="guide-meta">For V0.31.0 · Updated 2026-12-31 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
+          <p class="guide-meta">For V0.31.1 · Updated 2027-01-01 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.0-en.pdf">Download English guide · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.1-en.pdf">Download English guide · PDF</a>
             <a class="button secondary" href="#quick-start">Start reading ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>The English PDF matches this page and works offline. Labels and button locations may vary by app language or version. The workbench screenshot shows the Chinese interface.</p>
@@ -125,7 +125,7 @@
             <li>Open several tabs, select the terminals to display, and adjust the grid. Choose 1 to 6 rows/columns or maximize a terminal. Drag tabs to reorder them.</li>
             <li>Each terminal runs a separate real process. Agents editing the same folder can affect each other's work. Use separate directories or Git worktrees when changes need isolation.</li>
           </ul>
-          <p><strong>Compact tab bar (v0.13.0+).</strong> Use New to open Common Actions, Tasks, Git and Session Center. Settings and remote tools are under More. Maximize terminal hides the sidebars and tabs. Fill layout keeps the workbench controls visible. Press <code>Shift+Esc</code> to restore the layout.</p>
+          <p><strong>Compact tab bar (v0.13.0+).</strong> New opens a two-column launcher for all eight Agents, plain shells and content previews; Common Actions, Tasks, Git, Session Center and Project Memory are grouped in Work Center (<code>Ctrl+Shift+K</code>). Settings and remote tools live under More, and the top-bar newspaper button opens the AI Agent Daily Briefing. Maximize terminal hides the sidebars and tabs. Fill layout keeps the workbench controls visible. Press <code>Shift+Esc</code> to restore the layout.</p>
           <h3>Preview and switch terminals</h3>
           <p>Press <code>Ctrl+Shift+Space</code> for the terminal switcher. Choose All workspaces to search by tab, project or model, or Needs you to find terminals awaiting attention. Hover or use the arrows to preview, click or press Enter to switch, and press Esc to cancel. The switcher remembers your stacked or split view.</p>
           <p>Drag rows to reorder them or use <code>Ctrl+Up</code> and <code>Ctrl+Down</code>. Press <code>Alt+P</code> to pin or unpin a tab. Click an Agent icon in the workspace sidebar to open its terminal directly.</p>
@@ -152,7 +152,7 @@
             <li>Use Activity, All and Notifications. The default Activity view shows active terminals next to their provider quotas. Hover to highlight the associated terminal or quota card (v0.18.2+).</li>
             <li>Compare token rates and totals with per-terminal charts. Drag the widget to a screen edge to collapse it into an edge tab. Its size adjusts to the display when you drag it between monitors.</li>
             <li>Choose Keep running in background when closing the main window to keep the enabled widget visible. Change the default in Settings → Window behavior (v0.21.3).</li>
-            <li>Desktop startup restores visible panes first, then other tabs in this workspace. Choose Settings → Window behavior → Restore terminals on startup → On demand to start saved tabs only when shown.</li>
+            <li>Desktop defaults to on-demand terminal restoration so saved tabs start only when shown, cutting startup memory; switch back to gradual background startup under Settings → Window behavior → Restore terminals on startup.</li>
           </ul>
         </section>
 
@@ -283,7 +283,7 @@
             <li>Reconnect or restart that AI app, then send the example above. Copied configuration includes your access token; keep it private. After changing the port or regenerating the token, copy again and update manual configuration.</li>
           </ol>
           <p>AI control (MCP) lets AI operate Termexo; MCP profiles connect AI to other external tools. They are separate. Automatic connection for Grok and Antigravity adds a user-level entry; disabling automatic connection or the server and applying removes Termexo-owned entries.</p>
-          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.0/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
+          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.1/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -316,7 +316,7 @@
           <h3 id="headless">Run Termexo on a headless server</h3>
           <ol>
             <li>Choose the standalone archive for your host in <a href="https://www.termexo.com/#download">Downloads</a>. Extract it, open <code>artifacts/server</code> and run <code>./termexo-server serve</code> as an unprivileged user. On Windows use <code>.\termexo-server.exe</code>.</li>
-            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.0/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
+            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.1/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
             <li>Closing the browser leaves terminals running. Restarting the service stops them, so save your work before upgrading.</li>
           </ol>
           <p>On your phone, open the Termexo Server host queue and choose a saved non-interactive action. Check the command and Git revision before queuing it. If you disconnect, the job continues. Reconnect to see its exit code and recent output. After a server restart, review interrupted jobs before rerunning them.</p>
@@ -599,11 +599,18 @@
             <li>Queue checks on Termexo Server from a phone and review results after reconnecting</li>
             <li>Per-session approvals, custom shortcuts, image paste and live Markdown previews</li>
           </ul>
+          <h3>v0.31.1</h3>
+          <ul>
+            <li>On-demand startup restore by default, off-thread teardown, WebView2 crash recovery, faster remote caching, compact mobile controls and desktop width reclaim</li>
+            <li>Workspace tool switches integrated into Work Center, faster open and cross-project peek/split-dispatch, plus two-column agent cards with official-style brand marks</li>
+            <li>Top-bar AI Agent Daily Briefing drawer (archive, refresh and offline cache) and opt-in Personal memory with full preview</li>
+            <li>Fuzzy/regex/exclusion file search, resizable panes, direct desktop editing with 3-second auto-save, code folding and window geometry restore</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.31.0</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.0-en.pdf">Download PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.31.1</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.1-en.pdf">Download PDF</a></div>
       <div class="shell site-counter">
         <p>Website visits (PV): <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>Third-party website statistics only; “-” means unavailable.</p>
