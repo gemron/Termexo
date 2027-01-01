@@ -4,7 +4,7 @@
 
 <h1 align="center">Termexo</h1>
 
-<p align="center"><strong>你的私人 AI 研发团队</strong></p>
+<p align="center"><strong>让一个 AI 指挥你其他的 coding agent。</strong></p>
 
 <p align="center">
   <a href="./README.md">English</a> · <strong>简体中文</strong>
@@ -17,8 +17,6 @@
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows">
   <img alt="macOS" src="https://img.shields.io/badge/platform-macOS-222222?logo=apple">
   <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&logoColor=black">
-  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white">
-  <img alt="Angular 22" src="https://img.shields.io/badge/Angular-22-DD0031?logo=angular">
 </p>
 
 <p align="center">
@@ -30,15 +28,23 @@
   <a href="./CONTRIBUTING.cn.md">参与贡献</a>
 </p>
 
-一个人，多个 AI，随时随地，持续开发。让 Claude Code 改功能，让 Codex 在旁边审查改动。Termexo 把每个 Agent 放在项目自己的终端里。你可以按 **`Ctrl+Shift+K` 打开全局 AI 工作中心**一眼看清谁在等你回复，沉淀跨 Agent 项目记忆，或通过本地 MCP 让一个 Agent 给另一个派活。支持 Claude Code、Codex CLI、OpenCode、Pi Agent、Grok Build、Antigravity、Kimi Code CLI 和 Amp CLI。
+Termexo 是本地优先的 AI 编程智能体工作台，支持 Claude Code、Codex、OpenCode、Pi Agent、Grok Build、Antigravity、Kimi Code CLI 和 Amp CLI，运行在 Windows、macOS 和 Linux 上。每个 agent 在你的项目里有自己的终端；你能一眼看清谁在等你、从手机上回复审批，还能通过本地 MCP 让一个 agent 给另一个派活。
 
-**v0.31.0 正式版实景演示。** [打开 QuickMark 交互式导览与双语 1080p 演示视频](https://www.termexo.com/quickmark.html)，或[在本地运行零依赖 QuickMark 示例仓库](./examples/quickmark/README.cn.md)，完整体验工作中心、项目记忆、手机主机队列、Issue 交付与可分享工作流。
+```sh
+npx termexo@latest
+```
 
-**两份报表都是 37 笔，哪一份敢交给财务？** [直接在网页找出漏掉的两单](https://www.termexo.com/order-audit.html?lang=zh)，也可以[开两个终端跑一遍](./examples/order-audit/README.cn.md)。再用 [44 秒看看怎样从手机接回原终端](https://www.termexo.com/#orders)。
+无 Termexo 账号，无云工作区。你的项目、终端和会话历史都留在本机——[Termexo 如何处理你的数据](./docs/privacy.md)。
+
+一个人，多个 AI，随时随地，持续开发。让 Claude Code 改功能，让 Codex 在旁边审查改动。按 **`Ctrl+Shift+K` 打开全局 AI 工作中心**一眼看清谁在等你回复，沉淀跨 Agent 项目记忆，或通过本地 MCP 让一个 Agent 给另一个派活。
 
 [![在 Termexo 工作区中切换编程 Agent 终端，点击观看演示](website/assets/workspace-tour.webp)](https://www.termexo.com/#workbench-demo)
 
 *16 秒工作台实录展示了如何在分屏中切换 Claude Code 和 Codex。官网还可以单独播放会话交接的近景和桌面悬浮窗的操作。*
+
+**v0.31.0 正式版实景演示。** [打开 QuickMark 交互式导览与双语 1080p 演示视频](https://www.termexo.com/quickmark.html)，或[在本地运行零依赖 QuickMark 示例仓库](./examples/quickmark/README.cn.md)，完整体验工作中心、项目记忆、手机主机队列、Issue 交付与可分享工作流。
+
+**两份报表都是 37 笔，哪一份敢交给财务？** [直接在网页找出漏掉的两单](https://www.termexo.com/order-audit.html?lang=zh)，也可以[开两个终端跑一遍](./examples/order-audit/README.cn.md)。再用 [44 秒看看怎样从手机接回原终端](https://www.termexo.com/#orders)。
 
 - [体验一次跨设备修复](https://www.termexo.com/#capabilities)。点开 Codex 提醒，核对 Git 差异，再用画面里的手机运行测试。整个示例都在浏览器内模拟。
 - [打开在线工作台](https://www.termexo.com/demo/)。点进示例终端，输入 `git status` 查看模拟输出，再切换到另一个标签。

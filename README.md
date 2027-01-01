@@ -4,7 +4,7 @@
 
 <h1 align="center">Termexo</h1>
 
-<p align="center"><strong>Your private AI engineering team.</strong></p>
+<p align="center"><strong>One AI operates your other coding agents.</strong></p>
 
 <p align="center">
   <strong>English</strong> · <a href="./README.cn.md">简体中文</a>
@@ -17,8 +17,6 @@
   <img alt="Windows" src="https://img.shields.io/badge/platform-Windows-0078D4?logo=windows">
   <img alt="macOS" src="https://img.shields.io/badge/platform-macOS-222222?logo=apple">
   <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&logoColor=black">
-  <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white">
-  <img alt="Angular 22" src="https://img.shields.io/badge/Angular-22-DD0031?logo=angular">
 </p>
 
 <p align="center">
@@ -30,15 +28,23 @@
   <a href="./CONTRIBUTING.md">Contribute</a>
 </p>
 
-One developer, multiple AI agents, shipping continuously from anywhere. Let Claude Code implement a change while Codex reviews the diff beside it. Termexo gives each agent a terminal in your project. Read its output, answer a question, open the **Global AI Work Center (`Ctrl+Shift+K`)** to jump straight to whichever agent needs you, capture cross-agent project memory, or use local MCP to ask one agent to give another a task. The workbench supports Claude Code, Codex CLI, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI, and Amp CLI.
+Termexo is a local-first workbench for Claude Code, Codex, OpenCode, Pi Agent, Grok Build, Antigravity, Kimi Code CLI, and Amp CLI on Windows, macOS, and Linux. Each agent gets a terminal in your project; you see who is waiting for you, answer from your phone, and let one agent hand work to another through a local MCP server.
 
-**Explore v0.31.0 with QuickMark.** [Watch the QuickMark interactive tour & 1080p walkthrough](https://www.termexo.com/quickmark.html) or [run the zero-dependency QuickMark repo locally](./examples/quickmark/) to see Global Work Center, Project Memory, Mobile Host Queue, GitHub Issue Delivery, and Portable Workflows working together.
+```sh
+npx termexo@latest
+```
 
-**Would you trust two reports that both say 37?** [Find the two missing orders in your browser](https://www.termexo.com/order-audit.html?lang=en) or [run the checks in two terminals](./examples/order-audit/). See how to answer the agent from your phone in this [44-second walkthrough](https://www.termexo.com/#orders).
+No Termexo account. No cloud workspace. Your projects, terminals, and session history stay on your machine — [how Termexo handles your data](./docs/privacy.md).
+
+One developer, multiple AI agents, shipping continuously from anywhere. Let Claude Code implement a change while Codex reviews the diff beside it. Read its output, answer a question, open the **Global AI Work Center (`Ctrl+Shift+K`)** to jump straight to whichever agent needs you, capture cross-agent project memory, or use local MCP to ask one agent to give another a task.
 
 [![Switch between coding agent terminals in a Termexo workspace. Select to watch the tour.](website/assets/workspace-tour.webp)](https://www.termexo.com/#workbench-demo)
 
 *The 16-second workbench tour follows Claude Code and Codex in a split workspace. On the homepage you can also select a close-up of the handoff or watch the floating HUD in action.*
+
+**Explore v0.31.0 with QuickMark.** [Watch the QuickMark interactive tour & 1080p walkthrough](https://www.termexo.com/quickmark.html) or [run the zero-dependency QuickMark repo locally](./examples/quickmark/) to see Global Work Center, Project Memory, Mobile Host Queue, GitHub Issue Delivery, and Portable Workflows working together.
+
+**Would you trust two reports that both say 37?** [Find the two missing orders in your browser](https://www.termexo.com/order-audit.html?lang=en) or [run the checks in two terminals](./examples/order-audit/). See how to answer the agent from your phone in this [44-second walkthrough](https://www.termexo.com/#orders).
 
 - [Try a fix across devices](https://www.termexo.com/#capabilities). Open the Codex alert, check the Git diff and run the tests from the on-screen phone. The example runs entirely in your browser.
 - [Open the browser demo](https://www.termexo.com/demo/). Click a sample terminal, run `git status` to see simulated output, then switch tabs.
