@@ -51,6 +51,9 @@ describe('Daily briefing parsing', () => {
 
   it('rejects a page that is not a briefing issue', () => {
     expect(parseBriefingIssue('<html><body><h1>404</h1></body></html>', '2027-01-01')).toBeNull();
+    expect(
+      parseBriefingIssue('<section class="brief-section"><h2>空标题</h2></section>', '2027-01-01'),
+    ).toBeNull();
     expect(parseBriefingArchive('<html><body></body></html>')).toEqual([]);
   });
 });

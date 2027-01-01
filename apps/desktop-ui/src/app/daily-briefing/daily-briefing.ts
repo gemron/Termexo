@@ -168,6 +168,6 @@ export function parseBriefingIssue(html: string, date: string): BriefingIssue | 
     const items = [...section.querySelectorAll('li')].map(parseItem).filter((item) => item.length);
     sections.push({ title, prediction: section.classList.contains('predict'), items });
   }
-  if (!sections.length) return null;
+  if (!sections.some((section) => section.items.length)) return null;
   return { date, lead: cleanText(document.querySelector('main .lead')?.textContent), sections };
 }

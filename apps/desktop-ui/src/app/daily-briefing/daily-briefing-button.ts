@@ -22,6 +22,7 @@ registerDailyBriefingTranslations();
       type="button"
       class="briefing-trigger"
       data-testid="daily-briefing-open"
+      aria-haspopup="dialog"
       [class.unread]="briefing.unread()"
       [title]="(briefing.unread() ? 'dailyBriefing.openUnread' : 'dailyBriefing.open') | t"
       [attr.aria-label]="

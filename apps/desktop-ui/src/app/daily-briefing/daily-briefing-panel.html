@@ -1,0 +1,161 @@
+<div class="briefing-scrim" aria-hidden="true" (click)="closed.emit()"></div>
+<aside
+  appModal
+  class="briefing-drawer"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="briefing-title"
+  (dismissModal)="closed.emit()"
+>
+  <header class="briefing-header">
+    <h2 id="briefing-title">
+      <app-icon name="newspaper" [size]="18" />
+      {{ 'dailyBriefing.title' | t }}
+    </h2>
+
+    @if (selectedDate(); as date) {
+      <div class="briefing-date" [class.selectable]="entries().length > 1">
+        <time [attr.datetime]="date">{{ date }}</time>
+        @if (article() && date === briefing.archive()[0]?.date && !briefing.showingCache()) {
+          <span class="latest">{{ 'dailyBriefing.latest' | t }}</span>
+        }
+        @if (entries().length > 1) {
+          <app-icon name="chevron-down" [size]="14" />
+          <select
+            #datePicker
+            data-testid="daily-briefing-date"
+            [attr.aria-label]="'dailyBriefing.archive' | t"
+            [title]="'dailyBriefing.archive' | t"
+            (change)="chooseDate(datePicker)"
+          >
+            @for (entry of entries(); track entry.date; let first = $first) {
+              <option [value]="entry.date" [selected]="entry.date === date">
+                {{ entry.date }}{{ first ? ' · ' + ('dailyBriefing.latest' | t) : '' }}
+                {{ entry.headline ? ' — ' + entry.headline : '' }}
+              </option>
+            }
+          </select>
+        }
+      </div>
+    }
+
+    <div class="briefing-actions">
+      <button
+        type="button"
+        class="briefing-refresh"
+        [attr.aria-disabled]="briefing.loading()"
+        [title]="'dailyBriefing.refresh' | t"
+        [attr.aria-label]="'dailyBriefing.refresh' | t"
+        (click)="refresh()"
+      >
+        <app-icon name="refresh" [size]="15" />
+      </button>
+      <button
+        type="button"
+        class="briefing-close"
+        data-testid="daily-briefing-close"
+        [title]="'dailyBriefing.close' | t"
+        [attr.aria-label]="'dailyBriefing.close' | t"
+        (click)="closed.emit()"
+      >
+        <app-icon name="x" [size]="18" />
+      </button>
+    </div>
+  </header>
+
+  <div
+    #body
+    class="briefing-body"
+    role="region"
+    aria-labelledby="briefing-title"
+    tabindex="0"
+    autofocus
+  >
+    @if (briefing.loading()) {
+      <div class="briefing-note" [class.empty]="!article()" role="status">
+        {{ 'dailyBriefing.loading' | t }}
+      </div>
+    } @else if (briefing.loadFailed() || briefing.showingCache()) {
+      <div class="briefing-note" [class.empty]="!article()" role="alert">
+        <span>
+          @if (briefing.showingCache()) {
+            {{ 'dailyBriefing.cached' | t: { time: fetchedAtLabel() } }}
+          } @else if (briefing.requestedDate(); as date) {
+            {{ 'dailyBriefing.issueFailed' | t: { date } }}
+          } @else {
+            {{ 'dailyBriefing.loadFailed' | t }}
+          }
+        </span>
+        <button type="button" class="briefing-retry" (click)="retry()">
+          {{ 'dailyBriefing.retry' | t }}
+        </button>
+      </div>
+    }
+
+    @if (article(); as issue) {
+      <article lang="zh-CN" [attr.aria-busy]="briefing.loading()">
+        @if (issue.headline || issue.lead) {
+          <header class="briefing-intro">
+            @if (issue.headline) {
+              <h3>{{ issue.headline }}</h3>
+            }
+            @if (issue.lead) {
+              <p class="briefing-lead">{{ issue.lead }}</p>
+            }
+          </header>
+        }
+        @for (section of issue.sections; track $index) {
+          <section class="briefing-section" [class.prediction]="section.prediction">
+            <h3>{{ section.title }}</h3>
+            <ul role="list">
+              @for (item of section.items; track $index) {
+                <li>
+                  @for (line of item; track $index) {
+                    <p [class.secondary]="line.secondary" [class.sources]="line.sources">
+                      @for (segment of line.segments; track $index) {
+                        @if (segment.href) {
+                          <a
+                            appExternalLink
+                            [href]="segment.href"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            (openFailed)="linkFailed.set(!!$event)"
+                            >{{ segment.text }}<app-icon name="external" [size]="11"
+                          /></a>
+                        } @else if (segment.strong) {
+                          <strong>{{ segment.text }}</strong>
+                        } @else {
+                          <span>{{ segment.text }}</span>
+                        }
+                      }
+                    </p>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      </article>
+    }
+  </div>
+
+  @if (article(); as issue) {
+    <footer class="briefing-footer">
+      @if (linkFailed()) {
+        <span role="alert">{{ 'projectLinks.openFailed' | t }}</span>
+      }
+      @if (i18n.activeLanguage() !== 'zh-CN') {
+        <span>{{ 'dailyBriefing.publishedInChinese' | t }}</span>
+      }
+      <a
+        appExternalLink
+        [href]="issue.url"
+        target="_blank"
+        rel="noopener noreferrer"
+        (openFailed)="linkFailed.set(!!$event)"
+        >{{ 'dailyBriefing.original' | t }}<app-icon name="external" [size]="12"
+      /></a>
+      <span>{{ 'dailyBriefing.updated' | t: { time: fetchedAtLabel() } }}</span>
+    </footer>
+  }
+</aside>

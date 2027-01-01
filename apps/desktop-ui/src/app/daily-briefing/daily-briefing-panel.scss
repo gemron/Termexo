@@ -1,0 +1,358 @@
+:host {
+  position: fixed;
+  inset: 0;
+  // The workbench resize handles sit above panels, at the popover layer.
+  z-index: var(--z-dialog);
+}
+
+.briefing-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 38%);
+}
+
+.briefing-drawer {
+  --gutter: clamp(16px, 4vw, 24px);
+  container: daily-briefing / inline-size;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, clamp(500px, 43vw, 600px));
+  overflow: hidden;
+  border-inline-start: 1px solid var(--border-strong);
+  color: var(--text);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-dialog);
+  font-size: var(--ui-text-14);
+  overflow-wrap: anywhere;
+}
+
+.briefing-header,
+.briefing-footer,
+.briefing-note {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  padding-inline: var(--gutter);
+  background: var(--surface-raised);
+}
+
+.briefing-header {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding-block: 10px;
+  padding-inline-end: calc(var(--gutter) - 8px);
+  border-bottom: 1px solid var(--border);
+}
+
+h2,
+h3,
+p,
+ul {
+  margin: 0;
+}
+
+h2,
+h3,
+strong {
+  font-weight: 650;
+  color: var(--text);
+}
+
+h2,
+.briefing-date,
+.briefing-actions {
+  display: flex;
+  align-items: center;
+}
+
+h2 {
+  flex: 0 1 auto;
+  gap: 9px;
+  font-size: var(--ui-text-15);
+}
+
+h2 app-icon {
+  color: var(--accent);
+}
+
+.briefing-date {
+  position: relative;
+  gap: 8px;
+  min-height: 32px;
+  padding-inline: 8px;
+  color: var(--text-secondary);
+  font-size: var(--ui-text-13);
+  font-variant-numeric: tabular-nums;
+  border-radius: var(--radius-md);
+}
+
+.briefing-date time {
+  white-space: nowrap;
+}
+
+.latest {
+  padding: 2px 7px;
+  border-radius: var(--radius-md);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font-size: var(--ui-text-11);
+  font-weight: 600;
+}
+
+.briefing-date select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  color: var(--text);
+  background: var(--surface-raised);
+  font: inherit;
+}
+
+.briefing-actions {
+  gap: 4px;
+  margin-inline-start: auto;
+}
+
+button {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+button[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: progress;
+}
+
+button:not([aria-disabled='true']):hover,
+.selectable:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+:is(button, a, .briefing-body):focus-visible,
+.briefing-date:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.briefing-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+  user-select: text;
+  cursor: text;
+}
+
+.briefing-body:focus-visible {
+  outline-offset: -2px;
+}
+
+article {
+  padding: 22px var(--gutter) 28px;
+  line-height: 1.8;
+}
+
+.briefing-intro {
+  padding-bottom: 18px;
+}
+
+.briefing-intro h3 {
+  font-size: var(--ui-text-20);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.briefing-lead {
+  margin-top: 6px;
+  color: var(--text-secondary);
+}
+
+.briefing-section {
+  padding-block: 18px;
+}
+
+.briefing-section + .briefing-section,
+.briefing-intro + .briefing-section {
+  border-top: 1px solid var(--border);
+}
+
+.briefing-section h3 {
+  margin-bottom: 9px;
+  font-size: var(--ui-text-16);
+  line-height: 1.5;
+}
+
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+li + li {
+  margin-top: 16px;
+}
+
+p + p {
+  margin-top: 7px;
+}
+
+.secondary {
+  color: var(--text-secondary);
+  font-size: var(--ui-text-13);
+  line-height: 1.7;
+}
+
+.sources {
+  color: var(--text-muted);
+  font-size: var(--ui-text-12);
+  line-height: 2;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+a:is(:hover, :focus-visible) {
+  text-decoration-color: currentColor;
+}
+
+a app-icon {
+  margin-inline-start: 4px;
+  vertical-align: -1px;
+}
+
+.briefing-section.prediction {
+  padding: 16px;
+  margin-top: 2px;
+  border: 1px solid color-mix(in oklab, var(--accent) 30%, var(--border));
+  border-radius: var(--radius-lg);
+  background: color-mix(in oklab, var(--accent) 6%, var(--surface-1));
+}
+
+.prediction h3 {
+  color: var(--accent);
+}
+
+.briefing-note {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  justify-content: space-between;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: var(--ui-text-13);
+  line-height: 1.6;
+}
+
+.briefing-note.empty {
+  min-height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  border: 0;
+  background: transparent;
+}
+
+.briefing-retry {
+  flex: none;
+  padding-inline: 12px;
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.briefing-footer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-block: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--ui-text-12);
+  line-height: 1.6;
+}
+
+.briefing-footer span:not(:last-child) {
+  flex-basis: 100%;
+}
+
+// The second row also gives the issue picker room when a larger UI font is selected.
+@container daily-briefing (max-width: 34em) {
+  .briefing-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding-block: 6px;
+  }
+
+  .briefing-date {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: start;
+    max-width: 100%;
+    padding-inline-start: 0;
+  }
+
+  .briefing-date.selectable {
+    margin-inline-start: -8px;
+    padding-inline-start: 8px;
+  }
+
+  article {
+    padding-block: 16px;
+  }
+
+  .briefing-section {
+    padding-block: 15px;
+  }
+}
+
+@media (pointer: coarse) {
+  button,
+  .briefing-date.selectable {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .briefing-drawer {
+    animation: briefing-enter 160ms ease-out;
+  }
+
+  .briefing-refresh[aria-disabled='true'] app-icon {
+    animation: briefing-spin 1s linear infinite;
+  }
+}
+
+@keyframes briefing-enter {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+
+@keyframes briefing-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

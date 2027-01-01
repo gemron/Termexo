@@ -20,6 +20,41 @@ interface BriefingCache {
   readonly fetchedAt: number;
 }
 
+/** Only restore a complete, renderable issue from local storage. A bad copy can be fetched again. */
+function isBriefingCache(cache: Partial<BriefingCache>): cache is BriefingCache {
+  const { archive, issue, fetchedAt } = cache;
+  if (
+    typeof fetchedAt !== 'number' ||
+    !Number.isFinite(new Date(fetchedAt).getTime()) ||
+    !Array.isArray(archive) ||
+    !archive.length ||
+    !archive.every(
+      (entry) => /^\d{4}-\d{2}-\d{2}$/.test(entry?.date) && typeof entry.headline === 'string',
+    ) ||
+    !issue ||
+    issue.date !== archive[0].date ||
+    typeof issue.lead !== 'string' ||
+    !Array.isArray(issue.sections) ||
+    !issue.sections.length
+  )
+    return false;
+  for (const section of issue.sections) {
+    if (typeof section?.title !== 'string' || !Array.isArray(section.items)) return false;
+    for (const item of section.items) {
+      if (!Array.isArray(item) || !item.length) return false;
+      for (const segment of item) {
+        if (typeof segment?.text !== 'string') return false;
+        if (
+          segment.href !== null &&
+          (typeof segment.href !== 'string' || !/^https?:\/\//i.test(segment.href))
+        )
+          return false;
+      }
+    }
+  }
+  return true;
+}
+
 function readCache(): BriefingCache | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
@@ -27,10 +62,7 @@ function readCache(): BriefingCache | null {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
     const cache = parsed as Partial<BriefingCache>;
-    if (!Array.isArray(cache.archive) || !cache.issue || typeof cache.fetchedAt !== 'number') {
-      return null;
-    }
-    return cache as BriefingCache;
+    return isBriefingCache(cache) ? cache : null;
   } catch {
     return null;
   }
@@ -44,8 +76,14 @@ function readLastReadDate(): string {
   }
 }
 
-async function fetchText(url: string): Promise<string> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+async function fetchText(url: string, request?: AbortSignal): Promise<string> {
+  const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  const response = await fetch(url, {
+    signal:
+      request && typeof AbortSignal.any === 'function'
+        ? AbortSignal.any([request, timeout])
+        : timeout,
+  });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.text();
 }
@@ -64,6 +102,8 @@ export class DailyBriefingService {
   readonly archive = signal<readonly BriefingArchiveEntry[]>([]);
   readonly issue = signal<BriefingIssue | null>(null);
   readonly loading = signal(false);
+  /** An explicit selection stays available for retry even when the previous issue is still visible. */
+  readonly requestedDate = signal<string | undefined>(undefined);
   /** True when the shown issue is the cached copy because loading the latest failed. */
   readonly showingCache = signal(false);
   readonly loadFailed = signal(false);
@@ -73,6 +113,8 @@ export class DailyBriefingService {
 
   private cache: BriefingCache | null = readCache();
   private archiveCheck: Promise<void> | null = null;
+  private pendingArchive: Promise<void> | null = null;
+  private request?: AbortController;
 
   constructor() {
     if (this.cache) {
@@ -85,52 +127,76 @@ export class DailyBriefingService {
 
   /** Refreshes the archive list once and lights the unread dot for an unread latest issue. */
   checkForNewIssue(): Promise<void> {
-    this.archiveCheck ??= (async () => {
-      try {
-        const archive = parseBriefingArchive(await fetchText(DAILY_BRIEFING_BASE_URL));
-        if (archive.length) {
-          this.archive.set(archive);
-          this.unread.set(archive[0].date > readLastReadDate());
-        }
-      } catch {
-        // Offline or the site is unreachable: the dot simply stays as it was.
-      }
-    })();
+    this.archiveCheck ??= this.refreshArchive().catch(() => {
+      // A background check must not interrupt the workbench when offline.
+    });
     return this.archiveCheck;
   }
 
-  /**
-   * Loads one issue (the latest when no date is given) for the drawer.
-   *
-   * A failed load keeps whatever is already shown — the cached latest issue — and flags it,
-   * so the drawer can say it is showing an older copy instead of going blank offline.
-   */
+  /** A quick open can share the topbar's in-flight check. A later open checks again. */
+  private refreshArchive(): Promise<void> {
+    this.pendingArchive ??= fetchText(DAILY_BRIEFING_BASE_URL)
+      .then((html) => {
+        const archive = parseBriefingArchive(html);
+        if (!archive.length) throw new Error('Empty briefing archive');
+        this.archive.set(archive);
+        this.unread.set(archive[0].date > readLastReadDate());
+      })
+      .finally(() => {
+        this.pendingArchive = null;
+      });
+    return this.pendingArchive;
+  }
+
+  cancelLoad(): void {
+    this.request?.abort();
+    this.request = undefined;
+    this.loading.set(false);
+  }
+
+  /** Only the active drawer selection can replace the article or mark it as read. */
   async openIssue(date?: string): Promise<void> {
+    this.request?.abort();
+    const request = new AbortController();
+    this.request = request;
+    this.requestedDate.set(date);
     this.loading.set(true);
     this.loadFailed.set(false);
+    this.showingCache.set(false);
+    // Reopening after reading an older issue should immediately show the cached latest copy.
+    if (!date && this.cache) {
+      this.issue.set(this.cache.issue);
+      this.fetchedAt.set(this.cache.fetchedAt);
+    }
     try {
-      const archive = parseBriefingArchive(await fetchText(DAILY_BRIEFING_BASE_URL));
-      if (archive.length) this.archive.set(archive);
+      if (!date || !this.archive().length) await this.refreshArchive();
+      if (request.signal.aborted) return;
       const target = date ?? this.archive()[0]?.date;
-      if (!target) throw new Error('Empty briefing archive');
-      const issue = parseBriefingIssue(await fetchText(briefingIssueUrl(target)), target);
+      if (!this.archive().some((entry) => entry.date === target)) throw new Error('Unknown issue');
+      const html = await fetchText(briefingIssueUrl(target), request.signal);
+      if (request.signal.aborted) return;
+      const issue = parseBriefingIssue(html, target);
       if (!issue) throw new Error('Unrecognized briefing page');
+      const fetchedAt = Date.now();
       this.issue.set(issue);
-      this.showingCache.set(false);
-      this.fetchedAt.set(Date.now());
+      this.fetchedAt.set(fetchedAt);
       if (target === this.archive()[0]?.date) {
-        this.cache = { archive: this.archive(), issue, fetchedAt: this.fetchedAt()! };
+        this.cache = { archive: this.archive(), issue, fetchedAt };
         this.persistCache();
         this.markRead(target);
       }
     } catch {
-      if (this.issue()) {
+      if (request.signal.aborted) return;
+      if (!date && this.cache) {
         this.showingCache.set(true);
       } else {
         this.loadFailed.set(true);
       }
     } finally {
-      this.loading.set(false);
+      if (!request.signal.aborted) {
+        this.request = undefined;
+        this.loading.set(false);
+      }
     }
   }
 
