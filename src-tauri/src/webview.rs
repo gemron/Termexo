@@ -3,6 +3,9 @@
 //! On Windows the Chromium version determines CSS support, and an old WebView2 needs an upgrade.
 //! Unix uses the platform's WebKit runtime; its version must never be compared to Chromium's.
 
+use std::collections::VecDeque;
+use std::time::{Duration, Instant};
+
 use serde::Serialize;
 
 /// Lowest Chromium major the interface renders correctly on.
@@ -117,6 +120,203 @@ pub fn warn_runtime_missing() {
 #[cfg(not(windows))]
 pub fn warn_runtime_missing() {}
 
+const CRASH_RECOVERY_WINDOW: Duration = Duration::from_secs(60);
+const CRASH_RECOVERY_MAX_ATTEMPTS: usize = 3;
+const CRASH_RECOVERY_BACKOFF_MS: [u64; CRASH_RECOVERY_MAX_ATTEMPTS] = [700, 1_500, 3_000];
+
+/// Bounds automatic WebView reloads after renderer crashes (such as Out-of-Memory) so transient
+/// crashes self-heal cleanly without turning a persistent failure into an infinite reload loop.
+#[derive(Default)]
+struct CrashRecoveryBudget {
+    recent_reloads: VecDeque<Instant>,
+    reload_pending: bool,
+}
+
+impl CrashRecoveryBudget {
+    fn try_schedule(&mut self, now: Instant) -> Option<Duration> {
+        if self.reload_pending {
+            return None;
+        }
+        while self
+            .recent_reloads
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) >= CRASH_RECOVERY_WINDOW)
+        {
+            self.recent_reloads.pop_front();
+        }
+        let attempt = self.recent_reloads.len();
+        if attempt >= CRASH_RECOVERY_MAX_ATTEMPTS {
+            return None;
+        }
+        self.recent_reloads.push_back(now);
+        self.reload_pending = true;
+        Some(Duration::from_millis(CRASH_RECOVERY_BACKOFF_MS[attempt]))
+    }
+
+    fn finish(&mut self) {
+        self.reload_pending = false;
+    }
+}
+
+#[cfg(windows)]
+fn process_failed_kind_name(
+    kind: webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PROCESS_FAILED_KIND,
+) -> &'static str {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_PPAPI_BROKER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_PPAPI_PLUGIN_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_SANDBOX_HELPER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_UTILITY_PROCESS_EXITED,
+    };
+
+    match kind {
+        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED => "browser_process_exited",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED => "render_process_exited",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => {
+            "render_process_unresponsive"
+        }
+        COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED => {
+            "frame_render_process_exited"
+        }
+        COREWEBVIEW2_PROCESS_FAILED_KIND_UTILITY_PROCESS_EXITED => "utility_process_exited",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_SANDBOX_HELPER_PROCESS_EXITED => {
+            "sandbox_helper_process_exited"
+        }
+        COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED => "gpu_process_exited",
+        COREWEBVIEW2_PROCESS_FAILED_KIND_PPAPI_PLUGIN_PROCESS_EXITED => {
+            "ppapi_plugin_process_exited"
+        }
+        COREWEBVIEW2_PROCESS_FAILED_KIND_PPAPI_BROKER_PROCESS_EXITED => {
+            "ppapi_broker_process_exited"
+        }
+        _ => "unknown_process_exited",
+    }
+}
+
+#[cfg(windows)]
+fn should_reload_on_process_failed(
+    kind: webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PROCESS_FAILED_KIND,
+) -> bool {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+    };
+
+    matches!(
+        kind,
+        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+            | COREWEBVIEW2_PROCESS_FAILED_KIND_FRAME_RENDER_PROCESS_EXITED
+    )
+}
+
+/// Hooks WebView2's `ProcessFailed` event on Windows so a renderer crash (such as Out-of-Memory)
+/// automatically reloads the affected window after a short backoff instead of leaving main or
+/// chrome-less windows (like the floating widget) stuck on an error icon.
+#[cfg(windows)]
+pub fn install_crash_recovery(window: &tauri::WebviewWindow) {
+    use std::sync::{Arc, Mutex};
+
+    use tauri::Manager;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_UNKNOWN_PROCESS_EXITED,
+    };
+    use webview2_com::ProcessFailedEventHandler;
+
+    let app = window.app_handle().clone();
+    let label = window.label().to_string();
+    let budget = Arc::new(Mutex::new(CrashRecoveryBudget::default()));
+
+    if let Err(error) = window.with_webview(move |platform_webview| {
+        let controller = platform_webview.controller();
+        // SAFETY: `CoreWebView2()` and `add_ProcessFailed()` are standard COM calls on the UI
+        // thread owning the WebView2 controller.
+        unsafe {
+            let Ok(core) = controller.CoreWebView2() else {
+                return;
+            };
+            let handler = ProcessFailedEventHandler::create(Box::new(move |_webview, args| {
+                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND_UNKNOWN_PROCESS_EXITED;
+                if let Some(args) = args {
+                    let _ = args.ProcessFailedKind(&mut kind as *mut COREWEBVIEW2_PROCESS_FAILED_KIND);
+                }
+                let kind_name = process_failed_kind_name(kind);
+                if !should_reload_on_process_failed(kind) {
+                    tracing::warn!(
+                        window = %label,
+                        kind = kind_name,
+                        "WebView2 辅助进程异常退出"
+                    );
+                    return Ok(());
+                }
+
+                let delay = budget
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .try_schedule(Instant::now());
+                let Some(delay) = delay else {
+                    tracing::error!(
+                        window = %label,
+                        kind = kind_name,
+                        "WebView2 渲染进程重复崩溃，已暂停自动刷新以避免循环"
+                    );
+                    return Ok(());
+                };
+
+                tracing::warn!(
+                    window = %label,
+                    kind = kind_name,
+                    delay_ms = delay.as_millis(),
+                    "WebView2 渲染进程崩溃（可能因内存不足），将在短延迟后自动恢复"
+                );
+                let app_handle = app.clone();
+                let window_label = label.clone();
+                let budget_clone = Arc::clone(&budget);
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(delay).await;
+                    let ui_app = app_handle.clone();
+                    let finish_budget = Arc::clone(&budget_clone);
+                    let dispatched = app_handle.run_on_main_thread(move || {
+                        finish_budget
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .finish();
+                        if let Some(target) = ui_app.get_webview_window(&window_label) {
+                            if let Err(error) = target.reload() {
+                                tracing::warn!(
+                                    window = %window_label,
+                                    %error,
+                                    "WebView2 渲染进程崩溃后自动刷新失败"
+                                );
+                            }
+                        }
+                    });
+                    if dispatched.is_err() {
+                        budget_clone
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .finish();
+                    }
+                });
+                Ok(())
+            }));
+            let mut token = 0i64;
+            if let Err(error) = core.add_ProcessFailed(&handler, &mut token) {
+                tracing::warn!(%error, "无法注册 WebView2 崩溃自动恢复监听器");
+            }
+        }
+    }) {
+        tracing::warn!(%error, "无法访问 WebView2 实例以注册崩溃恢复");
+    }
+}
+
+#[cfg(not(windows))]
+pub fn install_crash_recovery(_window: &tauri::WebviewWindow) {}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +343,37 @@ mod tests {
         } else {
             assert!(supports_runtime(Some("2.52.6")));
         }
+    }
+
+    #[test]
+    fn crash_recovery_budget_coalesces_backoffs_and_caps_within_window() {
+        let mut budget = CrashRecoveryBudget::default();
+        let t0 = Instant::now();
+
+        assert_eq!(budget.try_schedule(t0), Some(Duration::from_millis(700)));
+        // A second event arriving before the pending reload fires is coalesced.
+        assert_eq!(budget.try_schedule(t0 + Duration::from_millis(50)), None);
+        budget.finish();
+
+        assert_eq!(
+            budget.try_schedule(t0 + Duration::from_secs(5)),
+            Some(Duration::from_millis(1_500))
+        );
+        budget.finish();
+
+        assert_eq!(
+            budget.try_schedule(t0 + Duration::from_secs(10)),
+            Some(Duration::from_millis(3_000))
+        );
+        budget.finish();
+
+        // Fourth crash inside the 60s window stops auto-reloading to avoid a loop.
+        assert_eq!(budget.try_schedule(t0 + Duration::from_secs(15)), None);
+
+        // Once the oldest crash ages past the 60s window, recovery is allowed again.
+        assert_eq!(
+            budget.try_schedule(t0 + CRASH_RECOVERY_WINDOW + Duration::from_secs(1)),
+            Some(Duration::from_millis(3_000))
+        );
     }
 }

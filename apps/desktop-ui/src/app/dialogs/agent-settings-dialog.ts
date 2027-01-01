@@ -262,8 +262,8 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                   <select class="select" [value]="restore.mode()"
                     aria-describedby="terminal-restore-hint"
                     (change)="setRestoreMode($any($event.target))">
-                    <option value="batch">{{ 'windowClose.batch' | t }}</option>
                     <option value="on-demand">{{ 'windowClose.onDemand' | t }}</option>
+                    <option value="batch">{{ 'windowClose.batch' | t }}</option>
                   </select>
                 </label>
                 <p id="terminal-restore-hint" class="field-hint">

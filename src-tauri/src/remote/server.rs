@@ -1,6 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::runtime::AppHandle;
@@ -11,7 +12,10 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use bytes::Bytes;
 use data_encoding::BASE64URL_NOPAD;
+use flate2::write::GzEncoder;
+use flate2::Compression;
 use futures_util::future::BoxFuture;
 use futures_util::stream::{SplitSink, SplitStream, StreamExt};
 use futures_util::SinkExt;
@@ -38,6 +42,9 @@ pub const WEBSOCKET_PATH: &str = "/ws";
 const INDEX_ASSET: &str = "index.html";
 const HTML_MIME_PREFIX: &str = "text/html";
 const HTML_EXTENSIONS: [&str; 2] = ["html", "htm"];
+const MIN_GZIP_BYTES: usize = 1024;
+const MAX_GZIP_CACHE_ENTRIES: usize = 128;
+const IMMUTABLE_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 
 /// What `<base href>` is when the workbench is served from the root, which is every LAN request.
 const DEFAULT_BASE_HREF: &str = "/";
@@ -136,7 +143,8 @@ pub fn router(context: Arc<ServerContext>) -> Router {
 async fn attach_no_cache(mut response: Response) -> Response {
     response
         .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-cache"));
     response
 }
 
@@ -256,23 +264,197 @@ fn workbench_asset(app: &AppHandle, version: &str, headers: &HeaderMap, request_
     }
 
     let etag = asset_etag(version, &target, &page.base);
+    let compressible = is_compressible_mime(&asset.mime_type);
+    let immutable = is_immutable_hashed_asset(&target, crate::runtime::is_dev());
     if matches_if_none_match(headers, &etag) {
-        return (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+        let mut response = (StatusCode::NOT_MODIFIED, [(header::ETAG, etag)]).into_response();
+        apply_asset_cache_headers(response.headers_mut(), compressible, immutable);
+        return response;
     }
 
-    let response_headers = [
-        (header::CONTENT_TYPE, asset.mime_type.clone()),
-        (header::ETAG, etag),
-    ];
-    if target == INDEX_ASSET {
+    let wants_gzip = compressible && accepts_gzip(headers);
+    let mut response = if target == INDEX_ASSET {
         let document = render_shell_document(
             &String::from_utf8_lossy(&asset.bytes),
             version,
             &page,
         );
-        return (response_headers, document).into_response();
+        if wants_gzip && document.len() >= MIN_GZIP_BYTES {
+            if let Some(compressed) = gzip_bytes(document.as_bytes()) {
+                let mut res = (
+                    [
+                        (header::CONTENT_TYPE, asset.mime_type.clone()),
+                        (header::ETAG, etag),
+                    ],
+                    compressed,
+                )
+                    .into_response();
+                res.headers_mut()
+                    .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+                res
+            } else {
+                (
+                    [
+                        (header::CONTENT_TYPE, asset.mime_type.clone()),
+                        (header::ETAG, etag),
+                    ],
+                    document,
+                )
+                    .into_response()
+            }
+        } else {
+            (
+                [
+                    (header::CONTENT_TYPE, asset.mime_type.clone()),
+                    (header::ETAG, etag),
+                ],
+                document,
+            )
+                .into_response()
+        }
+    } else if wants_gzip && asset.bytes.len() >= MIN_GZIP_BYTES {
+        let compressed = if crate::runtime::is_dev() {
+            gzip_bytes(&asset.bytes).map(Bytes::from)
+        } else {
+            cached_gzip_asset(version, &target, &asset.bytes)
+        };
+        if let Some(compressed) = compressed {
+            let mut res = (
+                [
+                    (header::CONTENT_TYPE, asset.mime_type.clone()),
+                    (header::ETAG, etag),
+                ],
+                compressed,
+            )
+                .into_response();
+            res.headers_mut()
+                .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+            res
+        } else {
+            (
+                [
+                    (header::CONTENT_TYPE, asset.mime_type.clone()),
+                    (header::ETAG, etag),
+                ],
+                asset.bytes,
+            )
+                .into_response()
+        }
+    } else {
+        (
+            [
+                (header::CONTENT_TYPE, asset.mime_type.clone()),
+                (header::ETAG, etag),
+            ],
+            asset.bytes,
+        )
+            .into_response()
+    };
+    apply_asset_cache_headers(response.headers_mut(), compressible, immutable);
+    response
+}
+
+fn apply_asset_cache_headers(headers: &mut HeaderMap, compressible: bool, immutable: bool) {
+    if compressible {
+        headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
     }
-    (response_headers, asset.bytes).into_response()
+    if immutable {
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static(IMMUTABLE_CACHE_CONTROL),
+        );
+    }
+}
+
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::ACCEPT_ENCODING)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|directive| {
+            let mut parts = directive.split(';').map(str::trim);
+            let Some(encoding) = parts.next() else {
+                return false;
+            };
+            if !encoding.eq_ignore_ascii_case("gzip") {
+                return false;
+            }
+            for param in parts {
+                if let Some((key, raw_q)) = param.split_once('=') {
+                    if key.trim().eq_ignore_ascii_case("q") {
+                        return raw_q.trim().parse::<f32>().map(|q| q > 0.0).unwrap_or(false);
+                    }
+                }
+            }
+            true
+        })
+}
+
+fn is_compressible_mime(mime: &str) -> bool {
+    let media_type = mime.split(';').next().unwrap_or("").trim();
+    media_type.len() >= 5 && media_type[..5].eq_ignore_ascii_case("text/")
+        || media_type.eq_ignore_ascii_case("application/javascript")
+        || media_type.eq_ignore_ascii_case("application/json")
+        || media_type.eq_ignore_ascii_case("application/manifest+json")
+        || media_type.eq_ignore_ascii_case("image/svg+xml")
+        || media_type.eq_ignore_ascii_case("application/wasm")
+}
+
+/// Angular's production build emits content-hashed root bundles (`main-XXXX.js`, `chunk-XXXX.js`,
+/// `styles-XXXX.css`, `polyfills-XXXX.js`). Letting browsers cache them immutably avoids 15-25
+/// conditional 304 round trips through the relay on every reload, while `index.html` and unhashed
+/// files continue to revalidate via `no-cache` + `ETag`.
+fn is_immutable_hashed_asset(target: &str, is_dev: bool) -> bool {
+    if is_dev || target == INDEX_ASSET || target.contains('/') {
+        return false;
+    }
+    let Some((stem, extension)) = target.rsplit_once('.') else {
+        return false;
+    };
+    if !extension.eq_ignore_ascii_case("js") && !extension.eq_ignore_ascii_case("css") {
+        return false;
+    }
+    ["chunk-", "main-", "styles-", "polyfills-"]
+        .iter()
+        .find_map(|prefix| stem.strip_prefix(prefix))
+        .is_some_and(|hash| {
+            hash.len() >= 8
+                && hash
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        })
+}
+
+fn gzip_bytes(raw: &[u8]) -> Option<Vec<u8>> {
+    let mut encoder = GzEncoder::new(Vec::new(), Compression::fast());
+    encoder.write_all(raw).ok()?;
+    let encoded = encoder.finish().ok()?;
+    (encoded.len() < raw.len()).then_some(encoded)
+}
+
+fn cached_gzip_asset(version: &str, target: &str, raw: &[u8]) -> Option<Bytes> {
+    static CACHE: OnceLock<Mutex<(String, HashMap<String, Option<Bytes>>)>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new((String::new(), HashMap::new())));
+    {
+        let guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.0 == version {
+            if let Some(hit) = guard.1.get(target) {
+                return hit.clone();
+            }
+        }
+    }
+    let encoded = gzip_bytes(raw).map(Bytes::from);
+    let mut guard = cache.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.0 != version {
+        guard.0.clear();
+        guard.0.push_str(version);
+        guard.1.clear();
+    }
+    if guard.1.len() < MAX_GZIP_CACHE_ENTRIES {
+        guard.1.insert(target.to_owned(), encoded.clone());
+    }
+    encoded
 }
 
 /// The validator a conditional request is answered against.
@@ -680,6 +862,37 @@ impl Drop for DeliveryGuard {
     }
 }
 
+enum ViewerEvents {
+    Filtered(bridge::RemoteEventSubscription),
+    Unfiltered {
+        receiver: broadcast::Receiver<Arc<bridge::RemoteEvent>>,
+        subscriptions: Option<HashSet<String>>,
+    },
+}
+
+impl ViewerEvents {
+    async fn recv(&mut self) -> Result<Arc<bridge::RemoteEvent>, broadcast::error::RecvError> {
+        match self {
+            Self::Filtered(sub) => sub.recv().await,
+            Self::Unfiltered { receiver, .. } => receiver.recv().await,
+        }
+    }
+
+    fn subscriptions(&self) -> Option<&HashSet<String>> {
+        match self {
+            Self::Filtered(sub) => Some(sub.subscriptions()),
+            Self::Unfiltered { subscriptions, .. } => subscriptions.as_ref(),
+        }
+    }
+
+    fn set_subscriptions(&mut self, terminal_ids: HashSet<String>) {
+        match self {
+            Self::Filtered(sub) => sub.set_subscriptions(terminal_ids),
+            Self::Unfiltered { subscriptions, .. } => *subscriptions = Some(terminal_ids),
+        }
+    }
+}
+
 /// What one handshake produced: who the viewer is, and — on a v2 session — the envelope layer
 /// every later frame passes through.
 struct Session {
@@ -775,9 +988,16 @@ async fn handle_connection(
         .state::<crate::storage::DataDirectories>()
         .active
         .join("agents");
-    let mut events = context.hub.subscribe();
-    // Older workbenches expect all output. An opted-in viewer starts with no visible panes.
-    let mut subscriptions = terminal_subscriptions.then(HashSet::new);
+    // Older workbenches expect all output. An opted-in viewer starts with no visible panes and
+    // registers with the hub so unsubscribed host terminals never serialize or lag its channel.
+    let mut events = if terminal_subscriptions {
+        ViewerEvents::Filtered(context.hub.subscribe_filtered())
+    } else {
+        ViewerEvents::Unfiltered {
+            receiver: context.hub.subscribe(),
+            subscriptions: None,
+        }
+    };
     let mut commands = context.commands.clone();
     let mut idle_deadline = Instant::now() + IDLE_TIMEOUT;
 
@@ -805,7 +1025,7 @@ async fn handle_connection(
             }
             event = events.recv() => match event {
                 Ok(frame) => {
-                    let Some(encoded) = frame.for_viewer(subscriptions.as_ref()) else { continue };
+                    let Some(encoded) = frame.for_viewer(events.subscriptions()) else { continue };
                     if outbound.send(Message::text(encoded)).await.is_err() {
                         break;
                     }
@@ -864,7 +1084,7 @@ async fn handle_connection(
                         if outbound.send(frame.into_message()).await.is_err() { break; }
                     }
                     Incoming::Frame(frame) => {
-                        if !handle_client_frame(frame, &deliveries, &outbound, &inputs, peer, read_only, &mut subscriptions).await {
+                        if !handle_client_frame(frame, &deliveries, &outbound, &inputs, peer, read_only, &mut events).await {
                             break;
                         }
                     }
@@ -1041,12 +1261,12 @@ async fn handle_client_frame(
     inputs: &InputQueue,
     peer: IpAddr,
     read_only: bool,
-    subscriptions: &mut Option<HashSet<String>>,
+    events: &mut ViewerEvents,
 ) -> bool {
     match frame {
         // Apply inline, before the following screen read can be dispatched.
         ClientFrame::TerminalSubscriptions { terminal_ids } => {
-            *subscriptions = Some(terminal_ids);
+            events.set_subscriptions(terminal_ids);
             true
         }
         ClientFrame::Ping => outbound
@@ -1924,6 +2144,47 @@ mod tests {
             seal_message(close, &mut sealer),
             Message::Close(Some(frame)) if frame.code == CLOSE_GOING_AWAY
         ));
+    }
+
+    #[test]
+    fn gzip_negotiation_and_asset_caching_rules_match_remote_bundle_shapes() {
+        assert!(accepts_gzip(&headers_of(&[(
+            header::ACCEPT_ENCODING.as_str(),
+            "gzip, deflate, br"
+        )])));
+        assert!(accepts_gzip(&headers_of(&[(
+            header::ACCEPT_ENCODING.as_str(),
+            "br, GZIP;q=0.8"
+        )])));
+        assert!(!accepts_gzip(&headers_of(&[(
+            header::ACCEPT_ENCODING.as_str(),
+            "gzip;q=0, br"
+        )])));
+        assert!(!accepts_gzip(&HeaderMap::new()));
+
+        assert!(is_compressible_mime("text/javascript; charset=utf-8"));
+        assert!(is_compressible_mime("application/javascript"));
+        assert!(is_compressible_mime("text/css"));
+        assert!(is_compressible_mime("image/svg+xml"));
+        assert!(!is_compressible_mime("image/png"));
+        assert!(!is_compressible_mime("font/woff2"));
+
+        assert!(is_immutable_hashed_asset("main-EOMO6CLC.js", false));
+        assert!(is_immutable_hashed_asset("styles-MMSNJKWZ.css", false));
+        assert!(is_immutable_hashed_asset("chunk-C-HnX-1c.js", false));
+        assert!(is_immutable_hashed_asset("chunk-B2aCD6_E.js", false));
+        assert!(!is_immutable_hashed_asset("main-EOMO6CLC.js", true));
+        assert!(!is_immutable_hashed_asset("index.html", false));
+        assert!(!is_immutable_hashed_asset("termexo-mark.svg", false));
+        assert!(!is_immutable_hashed_asset("assets/chunk-12345678.js", false));
+
+        let raw = "const termexo = 'remote workbench bundle';\n".repeat(120);
+        let compressed = gzip_bytes(raw.as_bytes()).expect("repetitive js should compress");
+        assert!(compressed.len() < raw.len() / 5);
+        let mut decoder = flate2::read::GzDecoder::new(compressed.as_slice());
+        let mut restored = String::new();
+        std::io::Read::read_to_string(&mut decoder, &mut restored).unwrap();
+        assert_eq!(restored, raw);
     }
 
     #[test]

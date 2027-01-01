@@ -345,21 +345,60 @@
       }
     }
   </div>
-  @if (currentProject(); as current) {
-    <button
-      type="button"
-      data-testid="project-open"
-      class="project-link"
-      [title]="'workCenter.projectHint' | t: { name: current.name }"
-      [attr.aria-label]="('project.title' | t) + ' · ' + current.name"
-      (click)="openProject()"
+  @if (workspaceTools().length || currentProject()) {
+    <section
+      class="workspace-tools-section"
+      role="group"
+      [attr.aria-labelledby]="workspaceTools().length ? 'work-center-workspace-heading' : null"
     >
-      <app-icon name="bookmark" [size]="14" />
-      <span>{{ 'project.title' | t }}</span>
-      <strong>{{ current.name }}</strong>
-      <small>{{ 'workCenter.memoryHint' | t }}</small>
-      <app-icon name="arrow-right" [size]="14" />
-    </button>
+      @if (workspaceTools().length) {
+        <div class="workspace-tools-head">
+          <p id="work-center-workspace-heading">{{ 'workspace.section' | t }}</p>
+          @if (currentProject(); as current) {
+            <span [title]="current.name">{{ current.name }}</span>
+          }
+        </div>
+        <div class="workspace-tools-grid">
+          @for (tool of workspaceTools(); track tool.id) {
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              class="workspace-tool-tile"
+              [attr.data-testid]="tool.testId"
+              [attr.aria-checked]="tool.open"
+              [attr.aria-current]="tool.active ? 'page' : null"
+              [attr.aria-keyshortcuts]="tool.keyshortcuts || null"
+              [title]="tool.title || tool.label"
+              [disabled]="tool.disabled"
+              (click)="toggleWorkspaceTool(tool.id)"
+            >
+              <span class="tool-icon"><app-icon [name]="tool.icon" [size]="15" /></span>
+              <strong>{{ tool.label }}</strong>
+              @if (tool.badge) {
+                <small>{{ tool.badge }}</small>
+              }
+              <span class="workspace-tool-switch" aria-hidden="true"></span>
+            </button>
+          }
+        </div>
+      }
+      @if (currentProject(); as current) {
+        <button
+          type="button"
+          data-testid="project-open"
+          class="project-link"
+          [title]="'workCenter.projectHint' | t: { name: current.name }"
+          [attr.aria-label]="('project.title' | t) + ' · ' + current.name"
+          (click)="openProject()"
+        >
+          <app-icon name="bookmark" [size]="14" />
+          <span>{{ 'project.title' | t }}</span>
+          <strong>{{ current.name }}</strong>
+          <small>{{ 'workCenter.memoryHint' | t }}</small>
+          <app-icon name="arrow-right" [size]="14" />
+        </button>
+      }
+    </section>
   }
   <footer aria-hidden="true">
     <kbd>↑</kbd><kbd>↓</kbd>{{ 'workCenter.move' | t }} <kbd>↵</kbd>{{ 'workCenter.open' | t }}

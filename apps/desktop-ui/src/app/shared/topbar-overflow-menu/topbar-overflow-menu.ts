@@ -1,5 +1,6 @@
 import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
 
+import { registerDailyBriefingTranslations } from '../../core/i18n/daily-briefing.i18n';
 import { registerFullscreenTranslations } from '../../core/i18n/fullscreen.i18n';
 import { I18nService } from '../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../core/i18n/translate.pipe';
@@ -18,6 +19,7 @@ import { RemoteAccessButtonComponent } from '../remote-access-button';
 import { RemoteHostsButtonComponent } from '../remote-hosts-button';
 import { ThirdPartyNotificationsToggleComponent } from '../third-party-notifications-toggle';
 
+registerDailyBriefingTranslations();
 registerFullscreenTranslations();
 
 @Component({
@@ -65,6 +67,12 @@ registerFullscreenTranslations();
             <app-icon name="settings" [size]="15" />
             {{ 'workspace.settings' | t }}
           </button>
+          @if (phoneLayout()) {
+            <button type="button" data-testid="daily-briefing-open" (click)="close(trigger); dailyBriefingOpened.emit()">
+              <app-icon name="newspaper" [size]="15" />
+              {{ 'dailyBriefing.open' | t }}
+            </button>
+          }
           @if (appUpdateAvailable()) {
             <button type="button" class="app-update-link" data-testid="app-update-open" (click)="close(trigger); appUpdateOpened.emit()">
               <app-icon name="download" [size]="15" />
@@ -227,6 +235,7 @@ export class TopbarOverflowMenuComponent {
   readonly phoneLayout = input(false);
   readonly upgradeCount = input(0);
   readonly appUpdateAvailable = input(false);
+  readonly dailyBriefingOpened = output<void>();
   readonly appUpdateOpened = output<void>();
   readonly inspectorToggled = output<void>();
   readonly settingsOpened = output<void>();

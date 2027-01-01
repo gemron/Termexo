@@ -1,5 +1,6 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use crate::runtime::AppHandle;
 use serde::Serialize;
@@ -495,6 +496,10 @@ pub struct RemoteEventHub {
     pub(crate) email: crate::email::Observer,
     sender: broadcast::Sender<Arc<RemoteEvent>>,
     connected_clients: AtomicU32,
+    /// Receivers registered via [`Self::subscribe_filtered`]; when every active receiver is
+    /// filtered, terminal output for unsubscribed terminals is dropped before serialization.
+    filtered_receivers: AtomicU32,
+    subscribed_terminals: Mutex<HashMap<String, u32>>,
 }
 
 impl RemoteEventHub {
@@ -505,11 +510,27 @@ impl RemoteEventHub {
             agent_network: Default::default(),
             email: Default::default(),
             connected_clients: AtomicU32::new(0),
+            filtered_receivers: AtomicU32::new(0),
+            subscribed_terminals: Mutex::new(HashMap::new()),
         }
     }
 
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<Arc<RemoteEvent>> {
         self.sender.subscribe()
+    }
+
+    /// Subscribes a remote viewer that declares the terminal ids it is currently displaying.
+    ///
+    /// Starting with an empty set prevents background PTY output from serializing or saturating
+    /// the shared broadcast ring while the viewer is idle or only watching one terminal.
+    pub(crate) fn subscribe_filtered(self: &Arc<Self>) -> RemoteEventSubscription {
+        let receiver = self.sender.subscribe();
+        self.filtered_receivers.fetch_add(1, Ordering::AcqRel);
+        RemoteEventSubscription {
+            hub: self.clone(),
+            receiver,
+            terminals: HashSet::new(),
+        }
     }
 
     pub fn connected_clients(&self) -> u32 {
@@ -536,8 +557,23 @@ impl RemoteEventHub {
             return;
         }
         // Serializing a PTY chunk for nobody is pure overhead on the reader thread.
-        if self.sender.receiver_count() == 0 {
+        let receivers = self.sender.receiver_count();
+        if receivers == 0 {
             return;
+        }
+        if let Some(id) = terminal_id {
+            let filtered = self.filtered_receivers.load(Ordering::Acquire) as usize;
+            // When every live receiver opted into terminal subscriptions, drop output for
+            // terminals nobody is watching before JSON encoding or filling the broadcast ring.
+            if receivers <= filtered {
+                let subscribed = self
+                    .subscribed_terminals
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                if !subscribed.contains_key(id) {
+                    return;
+                }
+            }
         }
         let frame = EventFrame {
             frame_type: EVENT_FRAME_TYPE,
@@ -553,6 +589,65 @@ impl RemoteEventHub {
             }
             Err(error) => tracing::warn!(%name, %error, "无法序列化远程事件"),
         }
+    }
+}
+
+pub(crate) struct RemoteEventSubscription {
+    hub: Arc<RemoteEventHub>,
+    receiver: broadcast::Receiver<Arc<RemoteEvent>>,
+    terminals: HashSet<String>,
+}
+
+impl RemoteEventSubscription {
+    pub(crate) async fn recv(&mut self) -> Result<Arc<RemoteEvent>, broadcast::error::RecvError> {
+        self.receiver.recv().await
+    }
+
+    pub(crate) fn subscriptions(&self) -> &HashSet<String> {
+        &self.terminals
+    }
+
+    pub(crate) fn set_subscriptions(&mut self, next: HashSet<String>) {
+        let mut subscribed = self
+            .hub
+            .subscribed_terminals
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        for removed in self.terminals.difference(&next) {
+            if let Some(count) = subscribed.get_mut(removed) {
+                if *count <= 1 {
+                    subscribed.remove(removed);
+                } else {
+                    *count -= 1;
+                }
+            }
+        }
+        for added in next.difference(&self.terminals) {
+            *subscribed.entry(added.clone()).or_insert(0) += 1;
+        }
+        self.terminals = next;
+    }
+}
+
+impl Drop for RemoteEventSubscription {
+    fn drop(&mut self) {
+        if !self.terminals.is_empty() {
+            let mut subscribed = self
+                .hub
+                .subscribed_terminals
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            for id in self.terminals.drain() {
+                if let Some(count) = subscribed.get_mut(&id) {
+                    if *count <= 1 {
+                        subscribed.remove(&id);
+                    } else {
+                        *count -= 1;
+                    }
+                }
+            }
+        }
+        self.hub.filtered_receivers.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -791,6 +886,48 @@ mod tests {
                 .unwrap()
                 .contains(name));
         }
+    }
+
+    #[test]
+    fn filtered_subscribers_skip_unsubscribed_output_without_lagging_broadcast() {
+        let hub = Arc::new(RemoteEventHub::new());
+        let mut viewer = hub.subscribe_filtered();
+        viewer.set_subscriptions(["watched".to_owned()].into_iter().collect());
+
+        // Far more chunks than EVENT_CHANNEL_CAPACITY from an unsubscribed terminal must not
+        // overflow the broadcast channel or lag the watched terminal.
+        for _ in 0..(EVENT_CHANNEL_CAPACITY + 256) {
+            hub.publish_output("noisy", &serde_json::json!({"terminalId": "noisy", "data": "x"}));
+        }
+        hub.publish_output(
+            "watched",
+            &serde_json::json!({"terminalId": "watched", "data": "ok"}),
+        );
+        let frame = viewer
+            .receiver
+            .try_recv()
+            .expect("watched output should arrive without lag");
+        assert!(frame
+            .for_viewer(Some(viewer.subscriptions()))
+            .unwrap()
+            .contains("\"ok\""));
+        assert!(viewer.receiver.try_recv().is_err());
+
+        // Adding a legacy unfiltered receiver resumes publishing all terminals so legacy clients
+        // stay unaffected while filtered viewers still drop unsubscribed chunks locally.
+        let mut legacy = hub.subscribe();
+        hub.publish_output("noisy", &serde_json::json!({"terminalId": "noisy", "data": "legacy"}));
+        assert!(legacy.try_recv().unwrap().for_viewer(None).unwrap().contains("\"legacy\""));
+        assert!(viewer
+            .receiver
+            .try_recv()
+            .unwrap()
+            .for_viewer(Some(viewer.subscriptions()))
+            .is_none());
+
+        drop(viewer);
+        assert!(hub.subscribed_terminals.lock().unwrap().is_empty());
+        assert_eq!(hub.filtered_receivers.load(Ordering::Relaxed), 0);
     }
 
     #[test]

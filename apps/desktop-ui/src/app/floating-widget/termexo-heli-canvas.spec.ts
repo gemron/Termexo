@@ -89,4 +89,54 @@ describe('TermexoHeliCanvasComponent', () => {
       { op: 'clearRect', args: [82, 0, 1, 83] },
     ]);
   });
+
+  it('keeps continuous smooth 60fps animation in docked idle mode while pacing >120Hz frames and caching feather gradients', async () => {
+    const { ctx } = createStubContext();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx);
+    let nextRafId = 1;
+    const queued: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      if (cb.name === 'tick') {
+        queued.push(cb);
+      }
+      return nextRafId++;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+
+    await TestBed.configureTestingModule({
+      imports: [TermexoHeliCanvasComponent],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(TermexoHeliCanvasComponent);
+    fixture.componentRef.setInput('size', 44);
+    fixture.componentRef.setInput('mood', 'idle');
+    fixture.componentRef.setInput('activeCount', 0);
+    fixture.componentRef.setInput('tokensPerSec', 0);
+    fixture.detectChanges();
+
+    // First frame renders and keeps scheduling rAF so docked idle breathing/sway stays alive.
+    expect(queued).toHaveLength(1);
+    queued.shift()!(100);
+    const clearCallsAfterFirst = (ctx.clearRect as ReturnType<typeof vi.fn>).mock.calls.length;
+    expect(clearCallsAfterFirst).toBeGreaterThan(0);
+    expect(queued).toHaveLength(1);
+
+    // Sub-11.5ms tick on high-refresh (>120Hz) displays is skipped cleanly without stalling.
+    queued.shift()!(106);
+    expect((ctx.clearRect as ReturnType<typeof vi.fn>).mock.calls.length).toBe(clearCallsAfterFirst);
+    expect(queued).toHaveLength(1);
+
+    // Standard 60Hz interval (~16.7ms) renders every frame smoothly.
+    queued.shift()!(116.7);
+    const clearCallsAfterSecond = (ctx.clearRect as ReturnType<typeof vi.fn>).mock.calls.length;
+    expect(clearCallsAfterSecond).toBeGreaterThan(clearCallsAfterFirst);
+    expect(queued).toHaveLength(1);
+
+    // Feather edge gradients are cached across frames at the same canvas size.
+    const linearGradientsAfterSecond = (ctx.createLinearGradient as ReturnType<typeof vi.fn>).mock.calls.length;
+    queued.shift()!(133.4);
+    const linearGradientsAfterThird = (ctx.createLinearGradient as ReturnType<typeof vi.fn>).mock.calls.length;
+    // Only non-feather gradients may be created on subsequent frames; the 2 cached feather gradients are reused.
+    expect(linearGradientsAfterThird - linearGradientsAfterSecond).toBeLessThan(linearGradientsAfterSecond);
+  });
 });

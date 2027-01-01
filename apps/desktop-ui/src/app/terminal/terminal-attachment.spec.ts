@@ -289,6 +289,50 @@ describe('terminal view attachment', () => {
     expect(gateway.resize).not.toHaveBeenCalled();
   });
 
+  it('reclaims desktop width when a hidden desktop tab was shrunk by a phone while off-screen', async () => {
+    let resizedHandler!: (event: { terminalId: string; cols: number; rows: number }) => void;
+    gateway.onResized.mockImplementation(async (cb) => {
+      resizedHandler = cb;
+      return stopResize;
+    });
+    gateway.start.mockResolvedValueOnce({ attached: true, runtimeRevision: 1, cols: 140, rows: 40 });
+    const panel = fixture.componentInstance as unknown as AttachmentHandlers & {
+      fitAddon: { proposeDimensions(): { cols: number; rows: number } | undefined };
+      claimTerminalSize(): Promise<void>;
+      redrawForOwnGrid(): Promise<void>;
+    };
+    vi.spyOn(panel.fitAddon, 'proposeDimensions').mockReturnValue({ cols: 140, rows: 40 });
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('active', true);
+    fixture.detectChanges();
+    await panel.initializeRuntime();
+    expect(panel.terminal.cols).toBe(140);
+
+    // Hide the desktop tab, then simulate a phone claiming 48x28 on the shared PTY.
+    fixture.componentRef.setInput('visible', false);
+    fixture.detectChanges();
+    gateway.resize.mockClear();
+    gateway.redraw.mockClear();
+
+    resizedHandler({ terminalId: session.id, cols: 48, rows: 28 });
+    // Hidden desktop view defers xterm resize (stays 140), while tracking backend ptyGrid = 48x28.
+    expect(panel.terminal.cols).toBe(140);
+
+    // Returning to the desktop tab must still claim 140x40 against the backend instead of
+    // short-circuiting because local terminal.cols already equals 140.
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    await panel.redrawForOwnGrid();
+    expect(gateway.resize).toHaveBeenCalledWith(session.id, 140, 40, true);
+
+    // When the backend emits the restored 140x40 width, the visible desktop tab redraws cleanly.
+    gateway.redraw.mockClear();
+    resizedHandler({ terminalId: session.id, cols: 140, rows: 40 });
+    expect(gateway.redraw).toHaveBeenCalledExactlyOnceWith(session.id);
+  });
+
   it('does not re-initialize when adopting a live revision, but re-attaches on a genuine restart', async () => {
     handlers.viewReady.set(true);
     gateway.start.mockResolvedValueOnce({ attached: true, runtimeRevision: 2, cols: 80, rows: 24 });
@@ -950,5 +994,43 @@ describe('terminal view attachment', () => {
     expect(dispatched[1].deltaY).toBe(-1);
     expect(dispatched[1].clientX).toBe(489);
     expect(dispatched[1].clientY).toBeLessThan(180);
+  });
+
+  it('skips hidden DomRenderer writes to avoid display:none WidthCache reflows and disposes lost WebGL only once visible', () => {
+    const write = vi.spyOn(handlers.terminal, 'write').mockImplementation(() => undefined);
+    const disposeLost = vi.fn();
+    const captured = vi.fn();
+    fixture.componentInstance.outputCaptured.subscribe(captured);
+
+    const panel = fixture.componentInstance as unknown as {
+      viewReady: { set(v: boolean): void };
+      rendererPending: boolean;
+      webglAddon?: { dispose: () => void };
+      lostWebglAddon?: { dispose: () => void };
+      wroteWhileHidden: boolean;
+    };
+    panel.viewReady.set(true);
+    panel.rendererPending = false;
+    panel.webglAddon = undefined;
+    panel.lostWebglAddon = { dispose: disposeLost };
+
+    fixture.componentRef.setInput('visible', false);
+    fixture.detectChanges();
+
+    handlers.handleOutput('streaming hidden output');
+    // Output observers still receive the chunk, but xterm DomRenderer is not driven while hidden.
+    expect(captured).toHaveBeenCalledExactlyOnceWith({
+      terminalId: session.id,
+      data: 'streaming hidden output',
+    });
+    expect(write).not.toHaveBeenCalled();
+    expect(panel.wroteWhileHidden).toBe(true);
+    expect(disposeLost).not.toHaveBeenCalled();
+
+    // Revealing the tab disposes any deferred lost WebGL addon and triggers a clean redraw.
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    expect(disposeLost).toHaveBeenCalledOnce();
+    expect(panel.lostWebglAddon).toBeUndefined();
   });
 });

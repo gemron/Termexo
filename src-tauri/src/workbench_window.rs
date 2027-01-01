@@ -28,6 +28,7 @@ pub async fn open_workbench_window(window: WebviewWindow, id: String) -> Result<
         .disable_drag_drop_handler()
         .build()
         .map_err(|error| error.to_string())?;
+    crate::webview::install_crash_recovery(&pane);
     pane.on_window_event(move |event| {
         if matches!(event, tauri::WindowEvent::Destroyed) {
             app.state::<crate::pty::PtyManager>()

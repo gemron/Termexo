@@ -30,7 +30,7 @@ export interface DismissNoticePayload {
  */
 @Injectable({ providedIn: 'root' })
 export class FloatingWidgetService {
-  readonly enabled = signal(true);
+  readonly enabled = signal(runtimeMode() === 'desktop');
   readonly initialized = signal(false);
   readonly saving = signal(false);
   readonly tokenTelemetry = signal<LiveTokenTelemetry | null>(null);

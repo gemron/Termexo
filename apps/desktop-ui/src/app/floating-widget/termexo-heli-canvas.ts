@@ -99,6 +99,12 @@ const THERMAL_FIRE_PRIMARY: [number, number, number] = [246, 132, 68];
 const THERMAL_FIRE_SECONDARY: [number, number, number] = [252, 214, 148];
 const THERMAL_FIRE_RIM: [number, number, number] = [238, 86, 52];
 
+/**
+ * Floor between rendered frames to prevent 120–240Hz displays from double-rendering the small HUD
+ * canvas while preserving full 60–82 FPS smoothness across all refresh rates (60Hz never skips).
+ */
+const MIN_FRAME_INTERVAL_MS = 11.5;
+
 function computeRotorThermal(absOmega: number, sustainedFire: number): RotorThermal {
   if (absOmega <= 12.5) {
     const k = Math.max(0, Math.min(1, absOmega / 12.5));
@@ -303,6 +309,13 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
   private rafId = 0;
   private lastTimestamp = 0;
   private elapsed = 0;
+  private featherCache?: {
+    ctx: CanvasRenderingContext2D;
+    w: number;
+    h: number;
+    horiz: CanvasGradient;
+    vert: CanvasGradient;
+  };
   private rotorAngle = 0;
   private angularVelocity = 0;
   private manualSpinImpulse = 0;
@@ -399,6 +412,7 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     this.schedule();
 
     this.destroyRef.onDestroy(() => {
+      this.featherCache = undefined;
       this.stop();
       media?.removeEventListener('change', onMotionChange);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -482,7 +496,12 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     const tick = (now: number) => {
       this.rafId = 0;
       if (document.hidden || this.reducedMotion) return;
-      const dt = this.lastTimestamp ? Math.min(0.05, (now - this.lastTimestamp) / 1000) : 0.016;
+      const elapsedMs = this.lastTimestamp ? now - this.lastTimestamp : Infinity;
+      if (elapsedMs < MIN_FRAME_INTERVAL_MS) {
+        this.rafId = requestAnimationFrame(tick);
+        return;
+      }
+      const dt = this.lastTimestamp ? Math.min(0.05, elapsedMs / 1000) : 0.016;
       this.lastTimestamp = now;
       this.renderFrame(dt);
       this.rafId = requestAnimationFrame(tick);
@@ -579,6 +598,9 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     // Smoothly fade downwash thrust rings in/out with rotor speed.
     const targetDownwash = absOmega > 1.2 ? Math.min(1, absOmega / 14) : 0;
     this.downwashAlpha += (targetDownwash - this.downwashAlpha) * Math.min(1, dt * 4.5);
+    if (targetDownwash === 0 && this.downwashAlpha < 0.005) {
+      this.downwashAlpha = 0;
+    }
 
     // ── Spring-Damper Attitude & Cursor Tracking ──────────────────────────
     const tiltX = stepSpring(this.tiltXSpring, this.pointerTiltX(), 110, 11, dt);
@@ -729,27 +751,33 @@ export class TermexoHeliCanvasComponent implements AfterViewInit {
     pixelW: number,
     pixelH: number,
   ): void {
-    const feather = Math.min(6, Math.max(3, w * 0.08));
-    const stopLow = Math.min(0.25, feather / w);
-    const stopHigh = 1 - stopLow;
+    let cache = this.featherCache;
+    if (!cache || cache.ctx !== ctx || cache.w !== w || cache.h !== h) {
+      const feather = Math.min(6, Math.max(3, w * 0.08));
+      const stopLow = Math.min(0.25, feather / w);
+      const stopHigh = 1 - stopLow;
+
+      const horiz = ctx.createLinearGradient(0, 0, w, 0);
+      horiz.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      horiz.addColorStop(stopLow, 'rgba(0, 0, 0, 1)');
+      horiz.addColorStop(stopHigh, 'rgba(0, 0, 0, 1)');
+      horiz.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+      const vert = ctx.createLinearGradient(0, 0, 0, h);
+      vert.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      vert.addColorStop(stopLow, 'rgba(0, 0, 0, 1)');
+      vert.addColorStop(stopHigh, 'rgba(0, 0, 0, 1)');
+      vert.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+      cache = { ctx, w, h, horiz, vert };
+      this.featherCache = cache;
+    }
 
     ctx.save();
     ctx.globalCompositeOperation = 'destination-in';
-
-    const horiz = ctx.createLinearGradient(0, 0, w, 0);
-    horiz.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    horiz.addColorStop(stopLow, 'rgba(0, 0, 0, 1)');
-    horiz.addColorStop(stopHigh, 'rgba(0, 0, 0, 1)');
-    horiz.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = horiz;
+    ctx.fillStyle = cache.horiz;
     ctx.fillRect(0, 0, w, h);
-
-    const vert = ctx.createLinearGradient(0, 0, 0, h);
-    vert.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vert.addColorStop(stopLow, 'rgba(0, 0, 0, 1)');
-    vert.addColorStop(stopHigh, 'rgba(0, 0, 0, 1)');
-    vert.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = vert;
+    ctx.fillStyle = cache.vert;
     ctx.fillRect(0, 0, w, h);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);

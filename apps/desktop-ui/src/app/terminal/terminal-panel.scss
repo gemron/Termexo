@@ -835,18 +835,25 @@ footer {
   }
 }
 
-// Reserve the same space before the screen arrives so showing History never resizes the PTY.
+// Reserve consistent compact space so showing History never resizes the PTY, without wasting
+// vertical room on narrow phones.
 footer.touch-remote {
-  flex-basis: 45px;
+  flex-basis: 30px;
   gap: 6px;
-  padding-inline: 6px;
-  button { min-width: 44px; min-height: 44px; }
+  padding-inline: 8px;
+  button { min-width: 32px; min-height: 28px; }
   .terminal-path { flex: 1; }
   .images-toggle, .links-toggle, .history-toggle, .screen-refresh {
-    min-height: 44px;
-    min-width: 44px;
+    min-height: 28px;
+    min-width: 32px;
+    padding: 0 7px;
   }
-  .screen-refresh { min-width: 44px; }
+}
+
+@media (max-width: 640px) {
+  footer.touch-remote .terminal-path:disabled {
+    display: none;
+  }
 }
 
 @container terminal-panel (max-width: 480px) {

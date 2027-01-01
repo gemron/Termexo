@@ -773,24 +773,29 @@ app-inspector-panel {
   inset: auto;
   display: grid;
   align-items: start;
-  gap: 5px;
+  gap: 8px;
   width: 208px;
   margin: 0;
-  padding: 5px;
+  padding: 8px;
   overflow: auto;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-box);
+  border-radius: 13px;
   color: var(--text);
   background: var(--surface-raised);
-  box-shadow: 0 14px 35px rgb(0 0 0 / 40%);
+  box-shadow: 0 18px 42px rgb(0 0 0 / 44%);
 }
 
 .agent-menu.with-launch-options {
-  width: 420px;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  width: min(468px, calc(100vw - 16px));
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.agent-menu.with-launch-options.with-workspace-tools {
+  width: min(640px, calc(100vw - 16px));
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
 
   .workspace-menu {
-    padding-inline-start: 5px;
+    padding-inline-start: 8px;
     border-inline-start: 1px solid var(--border);
   }
 }
@@ -881,7 +886,9 @@ app-inspector-panel {
 }
 
 @media (max-width: 640px) {
-  .agent-menu.with-launch-options {
+  .agent-menu.with-launch-options,
+  .agent-menu.with-launch-options.with-workspace-tools {
+    width: min(440px, calc(100vw - 16px));
     grid-template-columns: minmax(0, 1fr);
 
     .workspace-menu {
@@ -1271,7 +1278,7 @@ app-inspector-panel {
     0 22px 54px rgb(0 0 0 / 54%),
     0 0 0 1px color-mix(in srgb, white 4%, transparent),
     inset 0 1px 0 color-mix(in srgb, white 9%, transparent);
-  backdrop-filter: blur(22px) saturate(145%);
+  backdrop-filter: blur(12px) saturate(130%);
   transform-origin: top right;
   animation: tab-deck-unfold 210ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -1833,8 +1840,8 @@ app-inspector-panel {
     border: 1px solid color-mix(in oklab, var(--accent) 22%, var(--border-strong));
     border-radius: 16px;
     background: color-mix(in oklab, var(--surface-1) 88%, transparent);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
     box-shadow: 0 26px 68px rgb(0 0 0 / 42%), 0 2px 8px rgb(0 0 0 / 22%);
     transform-origin: right top;
     animation: recents-stack-dialog-enter 300ms var(--recents-out) both;
@@ -3195,6 +3202,13 @@ app-inspector-panel {
 @media (max-width: 640px) {
   .app-shell {
     position: relative;
+    --statusbar-height: 0px;
+  }
+
+  // Connection state and git branch already appear in the header and terminal footer; hide the
+  // desktop status strip on phones to reclaim vertical space for the terminal.
+  .statusbar {
+    display: none;
   }
 
   .tab-row-brand .app-brand strong {
@@ -3328,6 +3342,8 @@ app-inspector-panel {
     padding-bottom: var(--tab-row-height);
   }
   .tab-bar {
+    // Let a long workspace name give way before the tab controls cover the briefing and menu.
+    flex: 1 0 auto;
     justify-content: flex-end;
   }
   .tab-bar > app-dock-tabs {
@@ -3337,9 +3353,24 @@ app-inspector-panel {
   }
   .tab-row-brand { min-width: 0; flex-shrink: 1; }
   .workspace-reveal {
+    flex-shrink: 1;
     min-width: 30px;
     max-width: 136px;
     > span { display: block; }
+  }
+}
+
+// With native window controls the top row can no longer fit the switcher beside the app tools.
+// Use the ends of the existing tab row and keep the strip clear of both targets.
+@media (max-width: 480px) {
+  .app-shell.stacked-tabs .terminal-tabs:has(.window-controls) .tab-bar {
+    &:has(.tab-overflow) { --tabs-right: 64px; }
+    > .tab-overflow { position: absolute; inset: auto 5px 4px auto; }
+
+    @media (max-width: 375px) {
+      &:has(.files-button) { --tabs-left: 42px; }
+      > .files-button { position: absolute; inset: auto auto 3px 5px; }
+    }
   }
 }
 
@@ -3387,7 +3418,7 @@ app-inspector-panel {
 .app-shell[hidden], app-remote-read-only-view[hidden] {display:none !important;}
 :host:has(app-remote-access-gate.connection-lost) app-mobile-attention-home {flex:1;min-height:0;}
 .phone-inbox {
-  position:relative;display:grid;place-items:center;min-height:44px;min-width:44px;
+  position:relative;display:grid;place-items:center;min-height:36px;min-width:36px;
   border:0;background:transparent;color:var(--text);cursor:pointer;
   b {position:absolute;top:2px;right:2px;background:var(--accent);color:var(--color-primary-content);
     min-width:16px;line-height:16px;font-size:10px;border-radius:10px;}

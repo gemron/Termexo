@@ -16,10 +16,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::runtime::State;
+use crate::runtime::AppHandle;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[cfg(feature = "desktop")]
+use tauri::Manager;
 
 use crate::database::WorkspaceDatabase;
 use crate::platform::paths_equal;
@@ -31,6 +33,8 @@ const BURN_RATE_WINDOW_MS: u64 = 16_000;
 const BURN_RATE_STALE_MS: u64 = 12_000;
 /// Tail read window for Codex rollout JSONL so large multi-megabyte rollouts parse in < 1 ms.
 const CODEX_TAIL_BYTES: u64 = 512 * 1024;
+/// Cooldown before re-walking agent session trees when a terminal's transcript file is not on disk yet.
+const PATH_MISS_COOLDOWN_MS: u64 = 15_000;
 /// Prefix matching `hooks::mod` for Antigravity live token snapshots.
 pub const ANTIGRAVITY_TOKENS_PREFIX: &str = "antigravity-tokens-";
 
@@ -91,6 +95,18 @@ struct CachedFileReading {
     reading: RawTokenCount,
 }
 
+#[derive(Debug, Clone)]
+enum CachedPathState {
+    Found(PathBuf),
+    Missing { checked_at_ms: u64 },
+}
+
+#[derive(Debug, Clone)]
+struct CachedPathLookup {
+    lookup_key: String,
+    state: CachedPathState,
+}
+
 #[derive(Debug, Default)]
 struct TerminalRateHistory {
     samples: VecDeque<(u64, u64)>,
@@ -101,6 +117,7 @@ struct TerminalRateHistory {
 #[derive(Default)]
 pub struct TokenUsageTracker {
     file_cache: Mutex<HashMap<String, CachedFileReading>>,
+    path_cache: Mutex<HashMap<String, CachedPathLookup>>,
     rate_history: Mutex<HashMap<String, TerminalRateHistory>>,
 }
 
@@ -117,13 +134,14 @@ impl TokenUsageTracker {
         let mut total_tps = 0.0f64;
 
         let mut cache = self.file_cache.lock().unwrap_or_else(|e| e.into_inner());
+        let mut path_cache = self.path_cache.lock().unwrap_or_else(|e| e.into_inner());
         let mut history_map = self.rate_history.lock().unwrap_or_else(|e| e.into_inner());
 
         for query in queries {
             if query.agent_type == "shell" {
                 continue;
             }
-            let raw = read_agent_tokens(query, data_dir, account_dirs, &mut cache);
+            let raw = read_agent_tokens(query, data_dir, account_dirs, &mut cache, &mut path_cache, now_ms);
             let is_working = is_working_status(&query.status);
 
             let usage = match raw {
@@ -159,6 +177,7 @@ impl TokenUsageTracker {
             queries.iter().map(|q| q.terminal_id.as_str()).collect();
         history_map.retain(|id, _| active_ids.contains(id.as_str()));
         cache.retain(|id, _| active_ids.contains(id.as_str()));
+        path_cache.retain(|id, _| active_ids.contains(id.as_str()));
 
         LiveTokenTelemetry {
             updated_at: now_ms,
@@ -247,19 +266,74 @@ fn is_working_status(status: &str) -> bool {
     matches!(status, "RUNNING" | "THINKING")
 }
 
+fn resolve_cached_path<V, F>(
+    path_cache: &mut HashMap<String, CachedPathLookup>,
+    terminal_id: &str,
+    lookup_key: String,
+    now_ms: u64,
+    is_still_valid: V,
+    find: F,
+) -> Option<PathBuf>
+where
+    V: Fn(&Path) -> bool,
+    F: FnOnce() -> Option<PathBuf>,
+{
+    if let Some(entry) = path_cache.get(terminal_id) {
+        if entry.lookup_key == lookup_key {
+            match &entry.state {
+                CachedPathState::Found(path) if is_still_valid(path) => {
+                    return Some(path.clone());
+                }
+                CachedPathState::Missing { checked_at_ms }
+                    if now_ms.saturating_sub(*checked_at_ms) < PATH_MISS_COOLDOWN_MS =>
+                {
+                    return None;
+                }
+                _ => {}
+            }
+        }
+    }
+    match find() {
+        Some(path) => {
+            path_cache.insert(
+                terminal_id.to_owned(),
+                CachedPathLookup {
+                    lookup_key,
+                    state: CachedPathState::Found(path.clone()),
+                },
+            );
+            Some(path)
+        }
+        None => {
+            path_cache.insert(
+                terminal_id.to_owned(),
+                CachedPathLookup {
+                    lookup_key,
+                    state: CachedPathState::Missing {
+                        checked_at_ms: now_ms,
+                    },
+                },
+            );
+            None
+        }
+    }
+}
+
 fn read_agent_tokens(
     query: &LiveTerminalQuery,
     data_dir: &Path,
     account_dirs: &HashMap<String, PathBuf>,
     cache: &mut HashMap<String, CachedFileReading>,
+    path_cache: &mut HashMap<String, CachedPathLookup>,
+    now_ms: u64,
 ) -> Option<RawTokenCount> {
     match query.agent_type.as_str() {
         "antigravity" => read_antigravity_tokens(data_dir, &query.terminal_id, cache),
-        "claude" => read_claude_tokens(query, cache),
-        "codex" => read_codex_tokens(query, cache),
+        "claude" => read_claude_tokens(query, cache, path_cache, now_ms),
+        "codex" => read_codex_tokens(query, cache, path_cache, now_ms),
         "opencode" => read_opencode_tokens(query, account_dirs),
-        "pi" => read_pi_tokens(query, cache),
-        "grok" => read_grok_tokens(query, account_dirs, cache),
+        "pi" => read_pi_tokens(query, cache, path_cache, now_ms),
+        "grok" => read_grok_tokens(query, account_dirs, cache, path_cache, now_ms),
         _ => None,
     }
 }
@@ -389,22 +463,26 @@ fn find_claude_session_file(session_id: &str) -> Option<PathBuf> {
 fn read_claude_tokens(
     query: &LiveTerminalQuery,
     cache: &mut HashMap<String, CachedFileReading>,
+    path_cache: &mut HashMap<String, CachedPathLookup>,
+    now_ms: u64,
 ) -> Option<RawTokenCount> {
     let session_id = query.native_session_id.as_deref()?.trim();
     if session_id.is_empty() {
         return None;
     }
-    // Reuse previously resolved path if it still exists on disk.
-    let path = cache
-        .get(&query.terminal_id)
-        .map(|entry| entry.path.clone())
-        .filter(|p| {
+    let path = resolve_cached_path(
+        path_cache,
+        &query.terminal_id,
+        format!("claude:{session_id}"),
+        now_ms,
+        |p| {
             p.file_stem()
                 .and_then(|s| s.to_str())
                 .is_some_and(|s| s == session_id)
                 && p.is_file()
-        })
-        .or_else(|| find_claude_session_file(session_id))?;
+        },
+        || find_claude_session_file(session_id),
+    )?;
 
     read_cached_file(cache, &query.terminal_id, path, parse_claude_jsonl_tokens)
 }
@@ -528,21 +606,27 @@ fn find_codex_rollout(session_id: &str) -> Option<PathBuf> {
 fn read_codex_tokens(
     query: &LiveTerminalQuery,
     cache: &mut HashMap<String, CachedFileReading>,
+    path_cache: &mut HashMap<String, CachedPathLookup>,
+    now_ms: u64,
 ) -> Option<RawTokenCount> {
     let session_id = query.native_session_id.as_deref()?.trim();
     if session_id.is_empty() {
         return None;
     }
-    let path = cache
-        .get(&query.terminal_id)
-        .map(|entry| entry.path.clone())
-        .filter(|p| {
+    let suffix = format!("{session_id}.jsonl");
+    let path = resolve_cached_path(
+        path_cache,
+        &query.terminal_id,
+        format!("codex:{session_id}"),
+        now_ms,
+        |p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.ends_with(&format!("{session_id}.jsonl")))
+                .is_some_and(|n| n.ends_with(&suffix))
                 && p.is_file()
-        })
-        .or_else(|| find_codex_rollout(session_id))?;
+        },
+        || find_codex_rollout(session_id),
+    )?;
 
     read_cached_file(cache, &query.terminal_id, path, parse_codex_rollout_tokens)
 }
@@ -862,21 +946,26 @@ fn find_pi_session_file(session_id: &str) -> Option<PathBuf> {
 fn read_pi_tokens(
     query: &LiveTerminalQuery,
     cache: &mut HashMap<String, CachedFileReading>,
+    path_cache: &mut HashMap<String, CachedPathLookup>,
+    now_ms: u64,
 ) -> Option<RawTokenCount> {
     let session_id = query.native_session_id.as_deref()?.trim();
     if session_id.is_empty() {
         return None;
     }
-    let path = cache
-        .get(&query.terminal_id)
-        .map(|entry| entry.path.clone())
-        .filter(|p| {
+    let path = resolve_cached_path(
+        path_cache,
+        &query.terminal_id,
+        format!("pi:{session_id}"),
+        now_ms,
+        |p| {
             p.file_name()
                 .and_then(|n| n.to_str())
                 .is_some_and(|n| n.contains(session_id))
                 && p.is_file()
-        })
-        .or_else(|| find_pi_session_file(session_id))?;
+        },
+        || find_pi_session_file(session_id),
+    )?;
 
     read_cached_file(cache, &query.terminal_id, path, parse_pi_jsonl_tokens)
 }
@@ -1058,26 +1147,37 @@ fn read_grok_tokens(
     query: &LiveTerminalQuery,
     account_dirs: &HashMap<String, PathBuf>,
     cache: &mut HashMap<String, CachedFileReading>,
+    path_cache: &mut HashMap<String, CachedPathLookup>,
+    now_ms: u64,
 ) -> Option<RawTokenCount> {
-    let session_dir = cache
-        .get(&query.terminal_id)
-        .map(|entry| entry.path.clone())
-        .filter(|dir| {
+    let lookup_key = format!(
+        "grok:{}:{}:{}",
+        query.native_session_id.as_deref().unwrap_or(""),
+        query.working_directory,
+        query.account_profile_id.as_deref().unwrap_or("")
+    );
+    let session_dir = resolve_cached_path(
+        path_cache,
+        &query.terminal_id,
+        lookup_key,
+        now_ms,
+        |dir| {
             query
                 .native_session_id
                 .as_deref()
                 .is_none_or(|id| dir.file_name().and_then(|n| n.to_str()) == Some(id))
                 && dir.is_dir()
                 && has_grok_telemetry_file(dir)
-        })
-        .or_else(|| {
+        },
+        || {
             let roots = grok_sessions_dirs(query.account_profile_id.as_deref(), account_dirs);
             find_grok_session_dir_in_roots(
                 &roots,
                 query.native_session_id.as_deref(),
                 &query.working_directory,
             )
-        })?;
+        },
+    )?;
 
     let stamp = grok_session_stamp(&session_dir)?;
     // Bypass metadata caching while Grok is actively streaming: Windows NTFS can defer
@@ -1299,28 +1399,33 @@ fn now_millis() -> u64 {
         .unwrap_or(0)
 }
 
-#[crate::runtime::command(async)]
-pub fn read_live_token_usage(
+#[crate::runtime::command]
+pub async fn read_live_token_usage(
     terminals: Vec<LiveTerminalQuery>,
-    database: State<'_, WorkspaceDatabase>,
-    directories: State<'_, DataDirectories>,
-    tracker: State<'_, TokenUsageTracker>,
+    app: AppHandle,
 ) -> Result<LiveTokenTelemetry, String> {
-    let mut account_dirs = HashMap::new();
-    if terminals.iter().any(|t| {
-        matches!(t.agent_type.as_str(), "opencode" | "grok") && t.account_profile_id.is_some()
-    }) {
-        if let Ok(accounts) = database.list_account_profiles() {
-            for account in accounts {
-                if matches!(account.agent_type.as_str(), "opencode" | "grok") {
-                    if let Some(dir) = account.config_dir {
-                        account_dirs.insert(account.id, PathBuf::from(dir));
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        let database = app.state::<WorkspaceDatabase>();
+        let directories = app.state::<DataDirectories>();
+        let tracker = app.state::<TokenUsageTracker>();
+        let mut account_dirs = HashMap::new();
+        if terminals.iter().any(|t| {
+            matches!(t.agent_type.as_str(), "opencode" | "grok") && t.account_profile_id.is_some()
+        }) {
+            if let Ok(accounts) = database.list_account_profiles() {
+                for account in accounts {
+                    if matches!(account.agent_type.as_str(), "opencode" | "grok") {
+                        if let Some(dir) = account.config_dir {
+                            account_dirs.insert(account.id, PathBuf::from(dir));
+                        }
                     }
                 }
             }
         }
-    }
-    Ok(tracker.sample(&directories.active, &terminals, &account_dirs, now_millis()))
+        Ok(tracker.sample(&directories.active, &terminals, &account_dirs, now_millis()))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]
@@ -1407,6 +1512,98 @@ mod tests {
         assert_eq!(a.total_tokens, 535419);
         assert_eq!(a.context_used_percent, Some(27.9));
         let _ = fs::remove_file(agy);
+    }
+
+    #[test]
+    fn path_lookup_cache_throttles_misses_and_invalidates_when_key_changes() {
+        let mut cache = HashMap::new();
+        let mut scans = 0usize;
+
+        assert!(resolve_cached_path(
+            &mut cache,
+            "term-1",
+            "codex:s1".to_owned(),
+            1_000,
+            |_| true,
+            || {
+                scans += 1;
+                None
+            }
+        )
+        .is_none());
+        assert_eq!(scans, 1);
+
+        // Within cooldown: does not re-scan the filesystem.
+        assert!(resolve_cached_path(
+            &mut cache,
+            "term-1",
+            "codex:s1".to_owned(),
+            5_000,
+            |_| true,
+            || {
+                scans += 1;
+                Some(PathBuf::from("late.jsonl"))
+            }
+        )
+        .is_none());
+        assert_eq!(scans, 1);
+
+        // Key changes (new native_session_id): immediately bypasses miss cooldown.
+        let found = resolve_cached_path(
+            &mut cache,
+            "term-1",
+            "codex:s2".to_owned(),
+            5_500,
+            |_| true,
+            || {
+                scans += 1;
+                Some(PathBuf::from("s2.jsonl"))
+            },
+        );
+        assert_eq!(found, Some(PathBuf::from("s2.jsonl")));
+        assert_eq!(scans, 2);
+
+        // Valid cached hit skips scanning.
+        let cached = resolve_cached_path(
+            &mut cache,
+            "term-1",
+            "codex:s2".to_owned(),
+            6_000,
+            |_| true,
+            || {
+                scans += 1;
+                None
+            },
+        );
+        assert_eq!(cached, Some(PathBuf::from("s2.jsonl")));
+        assert_eq!(scans, 2);
+
+        // After miss cooldown expires, re-scans and discovers newly written file.
+        let _ = resolve_cached_path(
+            &mut cache,
+            "term-2",
+            "claude:s3".to_owned(),
+            1_000,
+            |_| true,
+            || {
+                scans += 1;
+                None
+            },
+        );
+        assert_eq!(scans, 3);
+        let rediscovered = resolve_cached_path(
+            &mut cache,
+            "term-2",
+            "claude:s3".to_owned(),
+            1_000 + PATH_MISS_COOLDOWN_MS,
+            |_| true,
+            || {
+                scans += 1;
+                Some(PathBuf::from("s3.jsonl"))
+            },
+        );
+        assert_eq!(rediscovered, Some(PathBuf::from("s3.jsonl")));
+        assert_eq!(scans, 4);
     }
 
     #[test]

@@ -83,15 +83,19 @@ impl RepositoryWatcher {
     /// `false` means the UI has to keep polling: the watch could not be started, which happens
     /// on network shares and a few other file systems the platform cannot notify for.
     pub fn watch(&self, root: &Path, terminal_id: &str) -> bool {
-        let Ok(mut roots) = self.roots.lock() else {
-            return false;
+        let detached = {
+            let Ok(mut roots) = self.roots.lock() else {
+                return false;
+            };
+            if let Some(watched) = roots.get_mut(root) {
+                watched.terminals.insert(terminal_id.to_owned());
+                return true;
+            }
+            // A terminal shows one repository at a time; it stops counting towards any other.
+            release_terminal(&mut roots, terminal_id)
         };
-        if let Some(watched) = roots.get_mut(root) {
-            watched.terminals.insert(terminal_id.to_owned());
-            return true;
-        }
-        // A terminal shows one repository at a time; it stops counting towards any other.
-        release_terminal(&mut roots, terminal_id);
+        drop_watchers_in_background(detached);
+
         let watcher = match self.start_watcher(root) {
             Ok(watcher) => watcher,
             Err(error) => {
@@ -99,21 +103,46 @@ impl RepositoryWatcher {
                 return false;
             }
         };
-        roots.insert(
-            root.to_path_buf(),
-            WatchedRoot {
-                _watcher: watcher,
-                terminals: HashSet::from([terminal_id.to_owned()]),
-            },
-        );
+        let unused = {
+            let Ok(mut roots) = self.roots.lock() else {
+                drop_watchers_in_background(vec![WatchedRoot {
+                    _watcher: watcher,
+                    terminals: HashSet::new(),
+                }]);
+                return false;
+            };
+            if let Some(watched) = roots.get_mut(root) {
+                watched.terminals.insert(terminal_id.to_owned());
+                Some(WatchedRoot {
+                    _watcher: watcher,
+                    terminals: HashSet::new(),
+                })
+            } else {
+                roots.insert(
+                    root.to_path_buf(),
+                    WatchedRoot {
+                        _watcher: watcher,
+                        terminals: HashSet::from([terminal_id.to_owned()]),
+                    },
+                );
+                None
+            }
+        };
+        if let Some(unused) = unused {
+            drop_watchers_in_background(vec![unused]);
+        }
         true
     }
 
     /// Stops counting a closed terminal; a root nobody shows any more stops being watched.
     pub fn release(&self, terminal_id: &str) {
-        if let Ok(mut roots) = self.roots.lock() {
-            release_terminal(&mut roots, terminal_id);
-        }
+        let removed = {
+            let Ok(mut roots) = self.roots.lock() else {
+                return;
+            };
+            release_terminal(&mut roots, terminal_id)
+        };
+        drop_watchers_in_background(removed);
     }
 
     fn start_watcher(&self, root: &Path) -> notify::Result<RecommendedWatcher> {
@@ -139,11 +168,33 @@ impl RepositoryWatcher {
     }
 }
 
-fn release_terminal(roots: &mut HashMap<PathBuf, WatchedRoot>, terminal_id: &str) {
-    roots.retain(|_, watched| {
+fn release_terminal(
+    roots: &mut HashMap<PathBuf, WatchedRoot>,
+    terminal_id: &str,
+) -> Vec<WatchedRoot> {
+    let mut empty = Vec::new();
+    for (path, watched) in roots.iter_mut() {
         watched.terminals.remove(terminal_id);
-        !watched.terminals.is_empty()
-    });
+        if watched.terminals.is_empty() {
+            empty.push(path.clone());
+        }
+    }
+    empty
+        .into_iter()
+        .filter_map(|path| roots.remove(&path))
+        .collect()
+}
+
+fn drop_watchers_in_background(removed: Vec<WatchedRoot>) {
+    if removed.is_empty() {
+        return;
+    }
+    if let Err(error) = thread::Builder::new()
+        .name("git-watch-drop".into())
+        .spawn(move || drop(removed))
+    {
+        tracing::warn!(%error, "could not spawn git watcher cleanup thread; dropping synchronously");
+    }
 }
 
 /// Announces the root once it has been quiet for [`SETTLE_DELAY`].

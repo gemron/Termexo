@@ -109,6 +109,41 @@ describe('work center flyout', () => {
     expect(document.activeElement).toBe(anchor);
   });
 
+  it('renders workspace tool switches inside work center and emits toggled tool ids', () => {
+    update('currentProject', { id: 'one', name: 'Project One' });
+    update('workspaceTools', [
+      {
+        id: 'common-actions',
+        label: 'Common Actions',
+        icon: 'command',
+        open: true,
+        active: false,
+        testId: 'common-actions-open',
+      },
+      {
+        id: 'git',
+        label: 'Git',
+        icon: 'git-branch',
+        open: false,
+        active: false,
+        badge: '56',
+        testId: 'git-view-toggle',
+      },
+    ]);
+
+    const actions = root.querySelector<HTMLButtonElement>('[data-testid="common-actions-open"]')!;
+    const git = root.querySelector<HTMLButtonElement>('[data-testid="git-view-toggle"]')!;
+    expect(actions.getAttribute('aria-checked')).toBe('true');
+    expect(git.getAttribute('aria-checked')).toBe('false');
+    expect(git.textContent).toContain('56');
+
+    const toggled: string[] = [];
+    fixture.componentInstance.workspaceToolToggled.subscribe((tool) => toggled.push(tool));
+    git.click();
+    expect(toggled).toEqual(['git']);
+    expect(document.activeElement).toBe(anchor);
+  });
+
   it('only offers the alternate project when selected, still present and locally available', () => {
     const requested = vi.fn();
     fixture.componentInstance.switchRequested.subscribe(requested);

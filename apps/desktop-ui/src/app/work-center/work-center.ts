@@ -41,8 +41,22 @@ import { workStatusLabel, peekTarget, workTerminal, type PeekTarget } from './wo
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import { visibleRange, workWindow, WINDOW_THRESHOLD, type RowRange } from './work-window';
 import { IconComponent } from '../shared/icon/icon';
+import type { WorkspaceTool } from '../workbench/workspace-tools';
 
 registerTranslations(WORK_CENTER_TRANSLATIONS);
+
+export interface WorkCenterWorkspaceTool {
+  readonly id: WorkspaceTool;
+  readonly label: string;
+  readonly icon: string;
+  readonly open: boolean;
+  readonly active: boolean;
+  readonly disabled?: boolean;
+  readonly badge?: string;
+  readonly title?: string;
+  readonly keyshortcuts?: string | null;
+  readonly testId: string;
+}
 
 const COLLAPSED_GROUPS_KEY = 'termexo.workCenter.collapsedGroups';
 
@@ -72,7 +86,9 @@ export class WorkCenterComponent implements OnDestroy {
   readonly noticeCount = input(0);
   readonly server = input(false);
   readonly currentProject = input<{ id: string; name: string } | null>(null);
+  readonly workspaceTools = input<readonly WorkCenterWorkspaceTool[]>([]);
   readonly projectRequested = output<void>();
+  readonly workspaceToolToggled = output<WorkspaceTool>();
   readonly switchRequested = output<{ id: string; name: string }>();
   readonly returnName = input('');
   readonly loading = input(false);
@@ -409,6 +425,11 @@ export class WorkCenterComponent implements OnDestroy {
     // The flyout is destroyed as the project dialog mounts. Keep a live return target.
     this.anchor().focus({ preventScroll: true });
     this.projectRequested.emit();
+  }
+
+  protected toggleWorkspaceTool(tool: WorkspaceTool): void {
+    this.anchor().focus({ preventScroll: true });
+    this.workspaceToolToggled.emit(tool);
   }
 
   protected switchProject(): void {

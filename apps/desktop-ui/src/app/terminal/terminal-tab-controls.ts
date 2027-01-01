@@ -33,6 +33,8 @@ export type TerminalPaneLayoutAction = 'split' | 'fill' | 'restore';
 export class TerminalTabControlsComponent {
   readonly remote = input(false);
   readonly inPane = input(false);
+  /** Suppresses the duplicate terminal title when a stacked phone tab strip sits directly above. */
+  readonly hideName = input(false);
   readonly approvalDisabled = input(false);
   protected readonly menuId = computed(() =>
     this.inPane() ? 'terminal-session-actions-' + this.terminal().id : 'terminal-session-actions',

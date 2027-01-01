@@ -242,7 +242,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     fontFamily: terminalFontFamily(DEFAULT_TERMINAL_FONT_NAME),
     fontSize: 12,
     lineHeight: TERMINAL_LINE_HEIGHT,
-    scrollback: 10_000,
+    scrollback: 4_000,
     scrollOnUserInput: true,
     smoothScrollDuration: 0,
     minimumContrastRatio: 4.5,
@@ -292,6 +292,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   private activationFrame?: number;
   private gpuRendererTimer?: number;
   private gpuRendererScheduled = false;
+  /** WebGL addon whose context was lost while hidden; disposed once visible to avoid DomRenderer reflows under display:none. */
+  private lostWebglAddon?: WebglAddon;
   private replayChunkFrame?: number;
   private activeReplayChunks?: string[];
   private pendingAfterReplay: Array<{ data: string; replayed: boolean }> = [];
@@ -334,6 +336,11 @@ export class TerminalPanelComponent implements AfterViewInit {
   private startupTimer?: number;
   private readonly viewReady = signal(false);
   private attachedRevision: number | null = null;
+  /** Last negotiated PTY grid reported by the backend, even when a hidden desktop view deferred xterm resize. */
+  private ptyGrid: { cols: number; rows: number } | null = null;
+  /** False once another viewer (e.g. a phone) resizes the shared PTY away from our last claimed grid. */
+  private claimedByThisView = false;
+  private lastClaimedGrid: { cols: number; rows: number } | null = null;
   private runtimeCleanup?: () => void;
   /** Set when output reaches this view while it is off screen and cannot draw it properly. */
   private wroteWhileHidden = false;
@@ -619,11 +626,25 @@ export class TerminalPanelComponent implements AfterViewInit {
       if (this.remoteOutput) {
         untracked(() => this.gateway.setVisible(this.session().id, visible));
         if (!visible) this.historyOpen.set(false);
+      } else if (this.desktop) {
+        untracked(() => this.gateway.setDesktopVisible?.(this.session().id, visible));
       }
-      if (!visible) return;
+      if (!visible) {
+        if (this.gpuRendererTimer !== undefined) {
+          window.clearTimeout(this.gpuRendererTimer);
+          this.gpuRendererTimer = undefined;
+          this.gpuRendererScheduled = false;
+        }
+        return;
+      }
       if (this.rendererPending) untracked(() => this.openRenderer());
       // Retry when an unattached tab is revealed. An attachment failure alone should never loop.
       untracked(() => {
+        if (this.lostWebglAddon) {
+          const lost = this.lostWebglAddon;
+          this.lostWebglAddon = undefined;
+          lost.dispose();
+        }
         if (this.remoteOutput && !this.runtimeReady &&
             (!this.runtimeInitialized || !isFinishedCommonAction(this.session()))) {
           void this.initializeRuntime();
@@ -659,6 +680,9 @@ export class TerminalPanelComponent implements AfterViewInit {
       ) {
         this.runtimeReady = false;
         this.attachedRevision = null;
+        this.ptyGrid = null;
+        this.claimedByThisView = false;
+        this.lastClaimedGrid = null;
         this.updateDetector = undefined;
         this.permissionPrefix = 0;
         this.runtimeCleanup?.();
@@ -731,11 +755,14 @@ export class TerminalPanelComponent implements AfterViewInit {
       }
       if (this.gpuRendererTimer !== undefined) {
         window.clearTimeout(this.gpuRendererTimer);
+        this.gpuRendererTimer = undefined;
       }
       this.cancelPendingReplayChunks();
       this.compositionAnchor?.end();
       // Released before the terminal so the GPU context goes back to the pool right away; a
       // workspace can hold many terminals and the browser caps how many contexts exist at once.
+      this.lostWebglAddon?.dispose();
+      this.lostWebglAddon = undefined;
       this.webglAddon?.dispose();
       this.webglAddon = undefined;
       this.pastedImages.reset();
@@ -787,6 +814,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     window.addEventListener('keydown', this.trackModifier);
     window.addEventListener('keyup', this.trackModifier);
     window.addEventListener('blur', this.releaseModifier);
+    window.addEventListener('focus', this.claimOnWindowFocus);
     terminalContainer.addEventListener('mousedown', this.suppressRightButtonReport, true);
     terminalContainer.addEventListener('contextmenu', this.handleContextMenu);
     terminalContainer.addEventListener('compositionstart', this.prepareComposition, true);
@@ -826,6 +854,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       window.removeEventListener('keydown', this.trackModifier);
       window.removeEventListener('keyup', this.trackModifier);
       window.removeEventListener('blur', this.releaseModifier);
+      window.removeEventListener('focus', this.claimOnWindowFocus);
       terminalContainer.removeEventListener('contextmenu', this.handleContextMenu);
       terminalContainer.removeEventListener('compositionstart', this.prepareComposition, true);
       terminalContainer.removeEventListener('compositionstart', this.beginComposition);
@@ -863,6 +892,9 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (this.readOnly()) return;
     const session = this.session();
     if (isFinishedCommonAction(session)) return;
+    if (!this.touchInput && this.active() && this.visible() && !this.claimedByThisView) {
+      void this.claimTerminalSize();
+    }
     this.replayPosition = undefined;
     this.inputCaptured.emit({ terminalId: session.id, data });
     // Read before the key reaches the agent, while the screen still shows what it answers.
@@ -930,18 +962,31 @@ export class TerminalPanelComponent implements AfterViewInit {
   private async enableGpuRenderer(): Promise<void> {
     try {
       const { WebglAddon } = await import('@xterm/addon-webgl');
-      if (this.destroyRef.destroyed) {
+      if (this.destroyRef.destroyed || !this.visible() || this.webglAddon) {
+        this.gpuRendererScheduled = false;
         return;
       }
       const addon = new WebglAddon();
       addon.onContextLoss(() => {
-        addon.dispose();
-        this.webglAddon = undefined;
+        if (this.webglAddon === addon) {
+          this.webglAddon = undefined;
+        }
+        this.gpuRendererScheduled = false;
+        if (this.destroyRef.destroyed || this.visible()) {
+          addon.dispose();
+        } else {
+          // Disposing WebglAddon while hidden installs xterm's DomRenderer under `display: none`,
+          // where WidthCache.offsetWidth returns 0 and never caches — causing O(rows*cols) forced
+          // synchronous style/layout passes per frame. Defer disposal until revealed or destroyed.
+          this.lostWebglAddon = addon;
+          this.wroteWhileHidden = true;
+        }
       });
       this.terminal.loadAddon(addon);
       this.webglAddon = addon;
     } catch {
       // Keeps the DOM renderer; nothing about the terminal's behaviour changes.
+      this.gpuRendererScheduled = false;
     }
   }
 
@@ -950,6 +995,11 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   captureScreenSnapshot(maxRows = 28, maxCols = 110): TerminalScreenSnapshot | null {
+    // Hidden desktop tabs defer xterm writes while off-screen; return null so callers read the
+    // authoritative Rust screen snapshot instead of displaying a stale buffer.
+    if (this.wroteWhileHidden) {
+      return null;
+    }
     return captureTerminalScreenSnapshot(this.terminal, maxRows, maxCols);
   }
 
@@ -967,6 +1017,9 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (notice.kind !== 'ended' || (this.readOnly() && notice.liveRevision == null)) return;
     this.runtimeReady = false;
     this.attachedRevision = null;
+    this.ptyGrid = null;
+    this.claimedByThisView = false;
+    this.lastClaimedGrid = null;
     this.runtimeCleanup?.();
     this.runtimeCleanup = undefined;
     this.outputBuffer.reset();
@@ -1136,6 +1189,9 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (this.connectingRuntime() || this.destroyRef.destroyed || this.remoteInputBlocked()) return;
     this.runtimeInitialized = true;
     this.initialReplayCompleted = false;
+    this.ptyGrid = null;
+    this.claimedByThisView = false;
+    this.lastClaimedGrid = null;
     this.lastMobileHostHeight = null;
     this.mobileFitColumns = null;
     this.connectingRuntime.set(true);
@@ -1176,6 +1232,7 @@ export class TerminalPanelComponent implements AfterViewInit {
               this.resetScrollbackHydration();
             }
             if (grid) {
+              this.ptyGrid = { cols: grid.cols, rows: grid.rows };
               this.applyDimensions(grid.cols, grid.rows);
               if (this.terminal.cols !== grid.cols || this.terminal.rows !== grid.rows) {
                 throw new Error('Unable to match terminal screen dimensions');
@@ -1188,6 +1245,9 @@ export class TerminalPanelComponent implements AfterViewInit {
         unlisten();
         unlisten = undefined;
         return;
+      }
+      if (this.desktop) {
+        this.gateway.setDesktopVisible?.(session.id, this.visible());
       }
       this.runtimeCleanup = () => {
         unlisten?.();
@@ -1215,12 +1275,23 @@ export class TerminalPanelComponent implements AfterViewInit {
         if (event.terminalId !== this.session().id) {
           return;
         }
+        // Track the authoritative backend PTY grid even when a hidden desktop view defers xterm
+        // resizing, so revealing or focusing the tab knows it still needs to reclaim desktop width.
+        const previousCols = this.ptyGrid?.cols ?? this.terminal.cols;
+        this.ptyGrid = { cols: event.cols, rows: event.rows };
+        if (
+          !this.lastClaimedGrid ||
+          this.lastClaimedGrid.cols !== event.cols ||
+          this.lastClaimedGrid.rows !== event.rows
+        ) {
+          this.claimedByThisView = false;
+        }
         // Only a column width change invalidates wrapped frames and requires a full backend
         // redraw. Rows-only resizes (such as a phone soft keyboard opening/closing) resize the
         // viewport cleanly without clearing and replaying the screen.
-        const previousCols = this.terminal.cols;
+        const resized = this.applyDimensions(event.cols, event.rows);
         if (
-          this.applyDimensions(event.cols, event.rows) &&
+          (resized || (this.visible() && previousCols !== event.cols)) &&
           this.runtimeReady &&
           this.initialReplayCompleted &&
           previousCols !== event.cols
@@ -1261,6 +1332,11 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.attachedRevision = runtimeRevision;
       this.runtimeAttached.emit({ terminalId: this.session().id, runtimeRevision });
       this.runtimeReady = true;
+      this.ptyGrid = { cols, rows };
+      if (!attaching) {
+        this.claimedByThisView = true;
+        this.lastClaimedGrid = { cols, rows };
+      }
       // The PTY runs at one grid, set by the desktop window. A client whose own window differs —
       // a phone, or the desktop joining a terminal a phone started — has to draw that grid rather
       // than its own, or the agent's redraws would land on the wrong columns.
@@ -1298,6 +1374,9 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.runtimeCleanup = undefined;
       this.runtimeReady = false;
       this.attachedRevision = null;
+      this.ptyGrid = null;
+      this.claimedByThisView = false;
+      this.lastClaimedGrid = null;
       if (this.destroyRef.destroyed) return;
       if (this.desktop && !attaching && startingProcess) {
         // Only the desktop owns process startup. A phone's failed attachment says nothing
@@ -1429,10 +1508,42 @@ export class TerminalPanelComponent implements AfterViewInit {
    * Reports whether the grid actually moved, because what is already on screen was drawn for the
    * grid this replaces and does not survive being rewrapped into the new one.
    */
+  private isHiddenDesktopRenderer(): boolean {
+    return this.desktop && !this.visible() && !this.rendererPending;
+  }
+
+  private shouldDeferHiddenDesktopWrite(data: string, replayed: boolean): boolean {
+    if (!this.isHiddenDesktopRenderer()) {
+      return false;
+    }
+    // Never feed xterm's DomRenderer while hidden under `display: none`: its WidthCache reads
+    // `offsetWidth` (always 0 while hidden), skips caching, and forces a full-document reflow per
+    // cell.
+    if (!this.webglAddon) {
+      return true;
+    }
+    // Replays and routine output on a hidden desktop WebGL tab would otherwise upload glyphs and
+    // render off-screen only to be discarded by `redrawForOwnGrid()` on reveal.
+    if (replayed) {
+      return true;
+    }
+    if (
+      this.session().agentType === 'claude' &&
+      this.permissions.pendingModeSwitch(this.session())
+    ) {
+      return false;
+    }
+    return !/\x1b\[(?:[0?]?[cn]|>c)/.test(data);
+  }
+
   private applyDimensions(cols: number, rows: number): boolean {
     const safeCols = Math.max(Math.trunc(cols), 1);
     const safeRows = Math.max(Math.trunc(rows), 1);
     if (this.terminal.cols === safeCols && this.terminal.rows === safeRows) {
+      return false;
+    }
+    if (this.isHiddenDesktopRenderer()) {
+      this.wroteWhileHidden = true;
       return false;
     }
     let readingPosition: IMarker | undefined;
@@ -2465,8 +2576,13 @@ export class TerminalPanelComponent implements AfterViewInit {
       this.fitTerminal();
       // Never grab focus (and trigger a viewport claim) when another app or remote viewer is
       // active and this desktop window is in the background.
-      if (document.hasFocus() && this.autoFocusEnabled() && !this.pastedImages.selected()) {
-        this.terminal.focus();
+      if (document.hasFocus()) {
+        if (this.desktop) {
+          void this.claimTerminalSize();
+        }
+        if (this.autoFocusEnabled() && !this.pastedImages.selected()) {
+          this.terminal.focus();
+        }
       }
     });
   }
@@ -2487,16 +2603,39 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (!proposed) return;
     const cols = Math.max(proposed.cols, 1);
     const rows = Math.max(proposed.rows, 1);
-    if (cols === this.terminal.cols && rows === this.terminal.rows) return;
+    const currentCols = this.ptyGrid?.cols ?? this.terminal.cols;
+    const currentRows = this.ptyGrid?.rows ?? this.terminal.rows;
+    const matchesPty = cols === currentCols && rows === currentRows;
+    if (matchesPty && cols === this.terminal.cols && rows === this.terminal.rows) {
+      this.claimedByThisView = true;
+      this.lastClaimedGrid = { cols, rows };
+      return;
+    }
+    if (matchesPty) {
+      this.claimedByThisView = true;
+      this.lastClaimedGrid = { cols, rows };
+      this.applyDimensions(cols, rows);
+      return;
+    }
     try {
+      this.lastClaimedGrid = { cols, rows };
       await this.gateway.resize(this.session().id, cols, rows, true);
+      this.claimedByThisView = true;
     } catch (error) {
+      this.claimedByThisView = false;
       console.warn('Terminal claim failed', this.errorMessage(error));
     }
   }
 
   /** Any sign the user started working in this view hands it the terminal's size. */
   private readonly claimOnFocus = (): void => void this.claimTerminalSize();
+
+  /** Returning to the desktop window reclaims desktop width even when xterm kept DOM focus. */
+  private readonly claimOnWindowFocus = (): void => {
+    if (this.desktop && this.active() && this.visible()) {
+      void this.claimTerminalSize();
+    }
+  };
 
   /**
    * Lets the PTY answer the program's colour queries with the colours this terminal is drawn in.
@@ -2527,6 +2666,9 @@ export class TerminalPanelComponent implements AfterViewInit {
   private async redrawForOwnGrid(): Promise<void> {
     if (this.active()) {
       await this.claimTerminalSize();
+    }
+    if (!this.claimedByThisView && this.ptyGrid) {
+      this.applyDimensions(this.ptyGrid.cols, this.ptyGrid.rows);
     }
     await this.gateway.redraw(this.session().id);
   }
@@ -2569,8 +2711,12 @@ export class TerminalPanelComponent implements AfterViewInit {
     if (replayed && this.hydrateAwaitingOutput) {
       this.hydrateEnqueued = true;
     }
-    if (this.remoteOutput) this.outputBuffer.enqueue(data, replayed);
-    else this.writeOutput(data, replayed);
+    // Defer xterm parsing and off-screen WebGL/DOM rendering on hidden desktop tabs; `wroteWhileHidden`
+    // guarantees a clean backend redraw when the tab is revealed, while remote mode stays untouched.
+    if (!this.shouldDeferHiddenDesktopWrite(data, replayed)) {
+      if (this.remoteOutput) this.outputBuffer.enqueue(data, replayed);
+      else this.writeOutput(data, replayed);
+    }
     // Replayed scrollback was already analysed when it first arrived. Feeding a whole terminal's
     // history back through the task, handoff and startup readers on every reconnect is what made
     // restoring terminals stall, and it would count the same output twice.

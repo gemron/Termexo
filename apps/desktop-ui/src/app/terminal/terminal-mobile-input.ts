@@ -30,6 +30,15 @@ const INLINE_QUICK_KEYS: readonly InlineQuickKey[] = [
 ];
 
 const MAX_HISTORY_ENTRIES = 30;
+const QUICK_BAR_STORAGE_KEY = 'termexo.mobileQuickBarOpen';
+
+function readQuickBarOpen(): boolean {
+  try {
+    return localStorage.getItem(QUICK_BAR_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
 
 registerTranslations({
   en: {
@@ -44,6 +53,8 @@ registerTranslations({
     'terminal.mobileHistoryPrev': 'Previous message',
     'terminal.mobileHistoryLabel': 'Prev',
     'terminal.mobileQuickBar': 'Terminal shortcut keys',
+    'terminal.mobileQuickBarShow': 'Show shortcut keys',
+    'terminal.mobileQuickBarHide': 'Hide shortcut keys',
     'terminal.mobileBackspace': 'Backspace',
     'terminal.mobileChooseImage': 'Choose an image',
     'terminal.mobileImageLabel': 'Image',
@@ -62,6 +73,8 @@ registerTranslations({
     'terminal.mobileHistoryPrev': '填入上一条已发送消息',
     'terminal.mobileHistoryLabel': '上一条',
     'terminal.mobileQuickBar': '终端常用快捷键',
+    'terminal.mobileQuickBarShow': '展开快捷键栏',
+    'terminal.mobileQuickBarHide': '收起快捷键栏',
     'terminal.mobileBackspace': '退格',
     'terminal.mobileChooseImage': '选择要粘贴的图片',
     'terminal.mobileImageLabel': '图片',
@@ -80,6 +93,8 @@ registerTranslations({
     'terminal.mobileHistoryPrev': 'Vorherige Nachricht',
     'terminal.mobileHistoryLabel': 'Zurück',
     'terminal.mobileQuickBar': 'Terminal-Kurztasten',
+    'terminal.mobileQuickBarShow': 'Kurztasten einblenden',
+    'terminal.mobileQuickBarHide': 'Kurztasten ausblenden',
     'terminal.mobileChooseImage': 'Bild auswählen',
     'terminal.mobileImageLabel': 'Bild',
     'terminal.mobileImageReady': 'Bild eingefügt. Zum Abschicken auf Senden tippen.',
@@ -144,6 +159,7 @@ registerTranslations({
         </div>
       </div>
     }
+    @if (quickBarOpen()) {
     <div
       class="quick-bar"
       role="toolbar"
@@ -197,7 +213,21 @@ registerTranslations({
         </button>
       }
     </div>
+    }
     <form (submit)="$event.preventDefault(); send()" (mousedown)="$event.stopPropagation()">
+      <button
+        type="button"
+        class="quick-bar-toggle"
+        data-testid="mobile-quickbar-toggle"
+        [class.active]="quickBarOpen()"
+        [attr.aria-expanded]="quickBarOpen()"
+        [attr.aria-label]="(quickBarOpen() ? 'terminal.mobileQuickBarHide' : 'terminal.mobileQuickBarShow') | t"
+        [title]="(quickBarOpen() ? 'terminal.mobileQuickBarHide' : 'terminal.mobileQuickBarShow') | t"
+        (mousedown)="$event.preventDefault()"
+        (click)="toggleQuickBar()"
+      >
+        {{ quickBarOpen() ? '⌄' : '⌃' }}
+      </button>
       @if (supportsSlashCommands()) {
         <button
           type="button"
@@ -353,10 +383,10 @@ registerTranslations({
     .quick-bar {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       overflow-x: auto;
       scrollbar-width: none;
-      padding: 6px 10px 0;
+      padding: 4px 8px 0;
       -webkit-overflow-scrolling: touch;
     }
     .quick-bar::-webkit-scrollbar {
@@ -364,14 +394,14 @@ registerTranslations({
     }
     .quick-chip {
       flex: 0 0 auto;
-      min-width: 44px;
-      height: 44px;
-      padding: 0 9px;
+      min-width: 32px;
+      height: 30px;
+      padding: 0 7px;
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: 5px;
       background: var(--surface-0);
       color: var(--text-secondary, var(--text));
-      font: 600 var(--ui-text-12)/1 var(--mono);
+      font: 600 var(--ui-text-11)/1 var(--mono);
       touch-action: manipulation;
       user-select: none;
     }
@@ -390,23 +420,32 @@ registerTranslations({
     }
     form {
       display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      gap: 6px 8px;
-      padding: 6px 10px max(8px, env(safe-area-inset-bottom));
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      gap: 4px 6px;
+      padding: 5px 8px max(6px, env(safe-area-inset-bottom));
     }
     form:not(:has(.slash-toggle)) {
-      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-columns: auto minmax(0, 1fr) auto;
     }
+    .quick-bar-toggle,
     .slash-toggle {
       align-self: stretch;
-      min-width: 44px;
-      padding: 0 10px;
+      min-width: 34px;
+      min-height: 36px;
+      padding: 0 8px;
       border: 1px solid var(--border);
       border-radius: 6px;
       background: var(--surface-0);
+      color: var(--text-secondary, var(--text));
+      font: 700 max(15px, var(--ui-text-15))/1 var(--mono);
+      touch-action: manipulation;
+    }
+    .slash-toggle {
       color: var(--accent, var(--text));
       font: 700 max(16px, var(--ui-text-16))/1 var(--mono);
-      touch-action: manipulation;
+    }
+    .quick-bar-toggle.active {
+      color: var(--text);
     }
     .slash-toggle.active {
       border-color: var(--accent, #58c7a0);
@@ -415,28 +454,29 @@ registerTranslations({
     textarea {
       min-width: 0;
       width: 100%;
-      min-height: 44px;
-      max-height: 110px;
+      min-height: 36px;
+      max-height: 96px;
       resize: none;
       overflow-y: auto;
       scrollbar-width: thin;
-      font: max(16px, var(--ui-text-16))/1.4 var(--mono);
+      font: max(16px, var(--ui-text-16))/1.35 var(--mono);
       color: var(--text);
       background: var(--surface-0);
-      padding: 8px 9px;
+      padding: 6px 8px;
       border: 1px solid var(--border);
       border-radius: 6px;
     }
     .send-btn {
       min-width: 44px;
-      min-height: 44px;
+      min-height: 36px;
       align-self: stretch;
-      padding: 0 14px;
+      padding: 0 12px;
       border: 1px solid color-mix(in srgb, var(--accent, #58c7a0) 35%, var(--border));
       border-radius: 6px;
       color: var(--text);
       background: color-mix(in srgb, var(--accent, #58c7a0) 18%, var(--surface-2));
       font-weight: 600;
+      font-size: var(--ui-text-13);
       touch-action: manipulation;
     }
     .send-btn:active:enabled {
@@ -470,6 +510,7 @@ export class TerminalMobileInputComponent {
   readonly quickKey = output<QuickKey>();
 
   protected readonly inlineQuickKeys = INLINE_QUICK_KEYS;
+  protected readonly quickBarOpen = signal(readQuickBarOpen());
   protected readonly text = signal('');
   protected readonly sending = signal(false);
   protected readonly failed = signal(false);
@@ -510,6 +551,16 @@ export class TerminalMobileInputComponent {
         this.resizeTextarea(input);
       }
     });
+  }
+
+  protected toggleQuickBar(): void {
+    const next = !this.quickBarOpen();
+    this.quickBarOpen.set(next);
+    try {
+      localStorage.setItem(QUICK_BAR_STORAGE_KEY, String(next));
+    } catch {
+      // Optional UI preference; keep working in-memory if storage is unavailable.
+    }
   }
 
   protected onInput(event: Event): void {

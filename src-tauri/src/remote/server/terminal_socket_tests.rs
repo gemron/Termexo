@@ -88,7 +88,9 @@ async fn sealed_viewer_receives_the_selected_output_and_all_exits() {
             let reply = decode(socket.next().await.unwrap().unwrap());
             assert_eq!(reply["ok"], true);
             let noisy = json!({"terminalId":"hidden", "data":"x".repeat(8192)});
-            for _ in 0..512 { hub.publish_output("hidden", &noisy); }
+            // Exceed EVENT_CHANNEL_CAPACITY (2048) to verify unsubscribed host terminals never
+            // lag a remote viewer into a Resync loop.
+            for _ in 0..2500 { hub.publish_output("hidden", &noisy); }
             for id in ["a", "b"] {
                 hub.publish_output(id, &json!({"terminalId":id, "data":"shown"}));
             }

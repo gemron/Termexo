@@ -13,7 +13,7 @@ desktop = [
     "dep:arboard",
     "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-clipboard-manager",
     "dep:tauri-plugin-dialog", "dep:tauri-plugin-notification", "dep:tauri-plugin-window-state",
-    "dep:tauri-plugin-single-instance", "dep:tauri-winrt-notification",
+    "dep:tauri-plugin-single-instance", "dep:tauri-winrt-notification", "dep:webview2-com",
     "dep:gio", "dep:notify-rust", "dep:keyring", "dep:clipboard-win", "dep:image",
 ]
 
@@ -99,6 +99,7 @@ clipboard-win = { optional = true, version = "5.4.3" }
 image = { optional = true, version = "0.25.10", default-features = false, features = ["bmp", "png"] }
 keyring = { optional = true, version = "3.6.3", features = ["windows-native"] }
 tauri-winrt-notification = { optional = true, version = "0.7.3" }
+webview2-com = { optional = true, version = "0.38.2" }
 windows = { version = "0.61.3", features = [
     "Win32_Foundation",
     "Win32_Globalization",
@@ -106,6 +107,7 @@ windows = { version = "0.61.3", features = [
     "Win32_Graphics_Dwm",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_Debug",
     "Win32_System_JobObjects",
     "Win32_System_Registry",
     "Win32_System_Threading",

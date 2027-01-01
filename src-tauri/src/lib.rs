@@ -122,6 +122,22 @@ pub fn run() {
     // inherit this process's environment, so it is repaired before anything reads it.
     platform::inherit_login_environment();
 
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Diagnostics::Debug::{
+            GetErrorMode, SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX,
+            THREAD_ERROR_MODE,
+        };
+        // Inherited by child processes: prevents Windows from popping up blocking modal dialogs
+        // (such as git.exe 0xc0000142) when a descendant is killed mid-initialization during
+        // terminal shutdown or heavy startup load.
+        // SAFETY: process-wide error mode bitmask query and update.
+        unsafe {
+            let current = THREAD_ERROR_MODE(GetErrorMode());
+            SetErrorMode(current | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        }
+    }
+
     // Nothing below can report this: without a runtime Tauri cannot build the webview, and the
     // process dies behind a panic message no user sees. An install from npm never ran an
     // installer that could deploy WebView2, so this is the only notice such a user ever gets.
@@ -250,6 +266,9 @@ pub fn run() {
             let mcp = mcp::McpManager::new(app.handle().clone())?;
             app.manage(mcp.clone());
             tauri::async_runtime::spawn(async move { mcp.start_if_enabled().await });
+            if let Some(main) = app.get_webview_window("main") {
+                webview::install_crash_recovery(&main);
+            }
             floating_widget::init_on_startup(app.handle());
             Ok(())
         })

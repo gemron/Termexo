@@ -1254,9 +1254,9 @@ export class TodoService {
   captureTerminalOutput(terminalId: string, data: string): void {
     const located = this.findTaskByTerminal(terminalId);
     if (!located) return;
-    const outputTail = stripTerminalControl(`${located.task.outputTail ?? ''}${data}`).slice(
-      -OUTPUT_TAIL_LIMIT,
-    );
+    const previous = located.task.outputTail ?? '';
+    const outputTail = stripTerminalControl(`${previous}${data}`).slice(-OUTPUT_TAIL_LIMIT);
+    if (outputTail === previous) return;
     this.replaceTask(
       located.snapshot,
       { ...located.task, outputTail, updatedAt: Date.now() },

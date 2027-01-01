@@ -46,4 +46,36 @@ describe('IconComponent', () => {
     expect(svg.getAttribute('stroke-width')).toBe('2.25');
     expect((fixture.nativeElement as HTMLElement).style.width).toBe('18px');
   });
+
+  it('renders official multi-tone and gradient brand marks when colored is enabled', () => {
+    fixture.componentRef.setInput('name', 'brand-kimi');
+    fixture.componentRef.setInput('size', 24);
+    fixture.componentRef.setInput('colored', true);
+    fixture.detectChanges();
+
+    const svg = (fixture.nativeElement as HTMLElement).querySelector('svg')!;
+    const kimiPaths = Array.from(svg.querySelectorAll('path'));
+    expect(kimiPaths).toHaveLength(2);
+    expect(kimiPaths.map((p) => p.getAttribute('fill'))).toEqual(['#FFFFFF', '#1783FF']);
+
+    fixture.componentRef.setInput('name', 'brand-antigravity');
+    fixture.detectChanges();
+    const gradient = svg.querySelector('defs linearGradient')!;
+    expect(gradient).not.toBeNull();
+    const stops = Array.from(gradient.children).filter((node) => node.tagName.toLowerCase() === 'stop');
+    expect(stops.map((node) => node.getAttribute('stop-color'))).toEqual([
+      '#4285F4',
+      '#EA4335',
+      '#FBBC04',
+      '#34A853',
+    ]);
+    expect(svg.querySelector('path')?.getAttribute('fill')).toBe(`url(#${gradient.id})`);
+
+    fixture.componentRef.setInput('name', 'brand-opencode');
+    fixture.detectChanges();
+    expect(Array.from(svg.querySelectorAll('path')).map((p) => p.getAttribute('fill'))).toEqual([
+      '#4B4646',
+      '#F1ECEC',
+    ]);
+  });
 });

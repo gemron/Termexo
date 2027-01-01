@@ -80,6 +80,7 @@ where
     .center()
     .build()
     .map_err(|error| format!("无法打开远程主机窗口：{error}"))?;
+    crate::webview::install_crash_recovery(&window);
 
     let close_callback = Mutex::new(Some(on_closed));
     window.on_window_event(move |event| {

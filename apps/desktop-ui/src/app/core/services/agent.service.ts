@@ -1,5 +1,5 @@
 import { requestedClaudeMode } from '../models/approval.models';
-import { computed, effect, inject, Injectable, signal, untracked, type WritableSignal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked, type WritableSignal } from '@angular/core';
 import { open as openDialog, save } from '@tauri-apps/plugin-dialog';
 
 import { AgentPermissionsService } from './agent-permissions.service';
@@ -48,7 +48,7 @@ import {
 } from '../models/agent.models';
 import { AGENT_LABELS } from '../models/workspace.models';
 import { invoke, listen } from './backend-bridge';
-import { hasBackend, isTauriRuntime } from './tauri-runtime';
+import { hasBackend, isTauriRuntime, remoteRuntimeInfo, runtimeMode } from './tauri-runtime';
 import { previewShellSyntax, quoteShellArgument as shellQuote } from '../models/shell-command';
 
 /**
@@ -87,6 +87,10 @@ const CLI_PREVIEWS: Record<
 };
 
 const EVENT_POLL_INTERVAL_MS = 1_000;
+/** Headless remote hosts have no desktop poller, so the active remote tab drives spool sync. */
+const REMOTE_HEADLESS_EVENT_POLL_INTERVAL_MS = 1_500;
+/** Desktop hosts already drain and broadcast hook events every second; remote only keeps a light safety poll. */
+const REMOTE_DESKTOP_HOST_EVENT_POLL_INTERVAL_MS = 4_000;
 const MAX_RECENT_EVENTS = 250;
 
 export type AgentDetectionState =
@@ -114,6 +118,7 @@ const DETECTION_COMMANDS: Record<ManagedAgentType, string> = {
 export class AgentService {
   private readonly i18n = inject(I18nService);
   private readonly permissions = inject(AgentPermissionsService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly installationState = signal<AgentInstallation | null>(null);
   private readonly codexInstallationState = signal<AgentInstallation | null>(null);
   private readonly openCodeInstallationState = signal<AgentInstallation | null>(null);
@@ -142,6 +147,7 @@ export class AgentService {
   private initialized = false;
   private pendingOperations = 0;
   private pollingHandle: number | null = null;
+  private syncEventsInFlight = false;
 
   readonly installation = this.installationState.asReadonly();
   readonly codexInstallation = this.codexInstallationState.asReadonly();
@@ -229,9 +235,31 @@ export class AgentService {
     await this.watchEvents();
     await this.syncEvents();
     await this.loadEvents();
+    const isRemote = runtimeMode() === 'remote';
+    const pollInterval = !isRemote
+      ? EVENT_POLL_INTERVAL_MS
+      : remoteRuntimeInfo()?.headless
+        ? REMOTE_HEADLESS_EVENT_POLL_INTERVAL_MS
+        : REMOTE_DESKTOP_HOST_EVENT_POLL_INTERVAL_MS;
     this.pollingHandle = window.setInterval(() => {
+      if (isRemote && document.hidden) return;
       void this.syncEvents();
-    }, EVENT_POLL_INTERVAL_MS);
+    }, pollInterval);
+    if (isRemote) {
+      const onVisibilityChange = () => {
+        if (!document.hidden) void this.syncEvents();
+      };
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      this.destroyRef.onDestroy(() =>
+        document.removeEventListener('visibilitychange', onVisibilityChange),
+      );
+    }
+    this.destroyRef.onDestroy(() => {
+      if (this.pollingHandle !== null) {
+        window.clearInterval(this.pollingHandle);
+        this.pollingHandle = null;
+      }
+    });
   }
 
   detectClaude(): Promise<void> {
@@ -1126,13 +1154,16 @@ export class AgentService {
 
   /** Drives the backend to drain the hook spool; the batch it produces arrives as an event. */
   private async syncEvents(): Promise<void> {
-    if (!hasBackend()) {
+    if (!hasBackend() || this.syncEventsInFlight) {
       return;
     }
+    this.syncEventsInFlight = true;
     try {
       await invoke('sync_agent_events');
     } catch (error) {
       console.warn('Agent event synchronization failed', error);
+    } finally {
+      this.syncEventsInFlight = false;
     }
   }
 

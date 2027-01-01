@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 import { TerminalMobileInputComponent } from './terminal-mobile-input';
 
 describe('mobile terminal input', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
   function create(send = vi.fn().mockResolvedValue(undefined)) {
     const fixture = TestBed.createComponent(TerminalMobileInputComponent);
     fixture.componentRef.setInput('sendText', send);
@@ -245,5 +247,30 @@ describe('mobile terminal input', () => {
     fixture.detectChanges();
     expect(view.text()).toBe('deploy now');
     expect(fixture.nativeElement.querySelector('.send-error')).not.toBeNull();
+  });
+
+  it('collapses and restores the shortcut bar and remembers the preference', () => {
+    const { fixture } = create();
+    const toggle = fixture.nativeElement.querySelector(
+      '[data-testid="mobile-quickbar-toggle"]',
+    ) as HTMLButtonElement;
+    expect(fixture.nativeElement.querySelector('.quick-bar')).not.toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.quick-bar')).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    const restored = create();
+    expect(restored.fixture.nativeElement.querySelector('.quick-bar')).toBeNull();
+
+    (
+      restored.fixture.nativeElement.querySelector(
+        '[data-testid="mobile-quickbar-toggle"]',
+      ) as HTMLButtonElement
+    ).click();
+    restored.fixture.detectChanges();
+    expect(restored.fixture.nativeElement.querySelector('.quick-bar')).not.toBeNull();
   });
 });

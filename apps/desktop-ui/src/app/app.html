@@ -238,13 +238,16 @@
   </ng-template>
   <ng-template #appTools>
     @defer (on immediate) {
-      <app-daily-briefing-button (opened)="dailyBriefingOpen.set(true)" />
+      @if (!phoneLayout()) {
+        <app-daily-briefing-button (opened)="dailyBriefingOpen.set(true)" />
+      }
       <app-topbar-overflow-menu
         [phoneLayout]="phoneLayout()"
         [showInspector]="phoneLayout() && hasVisibleTerminal() && !terminalFocusMode()"
         [inspectorOpen]="inspectorVisible()"
         [upgradeCount]="modelCatalog.upgrades().length"
         [appUpdateAvailable]="updates.result()?.updateAvailable === true"
+        (dailyBriefingOpened)="dailyBriefingOpen.set(true)"
         (appUpdateOpened)="openUpdates()"
         (inspectorToggled)="toggleInspector()"
         (settingsOpened)="openSettings()"
@@ -435,6 +438,7 @@
           </button>
         }
         <div #newTabAnchor class="menu-anchor">
+          @let showWorkspaceToolsInNewMenu = !workCenterEnabled || (remoteMode && phoneLayout());
           <button
             #newTerminalButton
             type="button"
@@ -442,6 +446,7 @@
             data-testid="new-terminal-menu"
             [class.active]="agentMenuOpen()"
             [attr.aria-expanded]="agentMenuOpen()"
+            [disabled]="!state.activeWorkspace() && !showWorkspaceToolsInNewMenu"
             aria-haspopup="menu"
             [title]="'terminal.newMenuHint' | t"
             [attr.aria-label]="'terminal.newMenu' | t"
@@ -451,11 +456,12 @@
           >
             <app-icon name="plus" [size]="14" /><span>{{ 'terminal.newMenu' | t }}</span>
           </button>
-          @if (agentMenuOpen()) {
+          @if (agentMenuOpen() && (state.activeWorkspace() || showWorkspaceToolsInNewMenu)) {
             <div
               id="new-terminal-options"
               class="agent-menu"
               [class.with-launch-options]="!!state.activeWorkspace()"
+              [class.with-workspace-tools]="showWorkspaceToolsInNewMenu"
               role="menu"
               [attr.aria-label]="'terminal.newMenuHint' | t"
               [appAnchoredMenu]="newTerminalButton"
@@ -475,98 +481,87 @@
               @if (!phoneLayout()) {
                 <ng-container *ngTemplateOutlet="launchOptions" />
               }
-              <div class="workspace-menu" role="group" aria-labelledby="workspace-menu-heading">
-                <p id="workspace-menu-heading">{{ 'workspace.section' | t }}</p>
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  data-testid="common-actions-open"
-                  [attr.aria-checked]="isWorkspaceToolOpen('common-actions')"
-                  [attr.aria-current]="workspaceView() === 'common-actions' ? 'page' : null"
-                  [disabled]="!state.activeWorkspace()"
-                  (click)="newTerminalButton.focus(); toggleWorkspaceTool('common-actions')"
-                >
-                  <app-icon name="command" [size]="14" />
-                  <strong>{{ 'commonActions.title' | t }}</strong>
-                  @if (commonActions.reviews()[state.activeWorkspace()?.id ?? '']) {
-                    <small>{{ 'commonActions.reviewPending' | t }}</small>
-                  }
-                  <span class="workspace-tool-switch" aria-hidden="true"></span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  data-testid="task-board-toggle"
-                  [attr.aria-checked]="isWorkspaceToolOpen('tasks')"
-                  [attr.aria-current]="workspaceView() === 'tasks' ? 'page' : null"
-                  [disabled]="!state.activeWorkspace()"
-                  (click)="newTerminalButton.focus(); toggleWorkspaceTool('tasks')"
-                >
-                  <app-icon name="layout" [size]="14" />
-                  <strong>{{ 'workspace.viewTasks' | t }}</strong>
-                  @if (activeTodoCount() > 0) {
-                    <small>{{ activeTodoCount() }}</small>
-                  }
-                  <span class="workspace-tool-switch" aria-hidden="true"></span>
-                </button>
-                @let gitOpen = isWorkspaceToolOpen('git');
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  data-testid="git-view-toggle"
-                  [attr.aria-checked]="gitOpen"
-                  [attr.aria-current]="workspaceView() === 'git' ? 'page' : null"
-                  [disabled]="!state.activeWorkspace() || (!gitOpen && !git.overview()?.available && (previewMode || remoteConnection.readOnly()))"
-                  [title]="
-                    gitOpen
-                      ? ''
-                      : previewMode
-                        ? ('preview.desktopOnly' | t)
-                        : git.overview()?.available || !remoteConnection.readOnly()
-                          ? ('git.open' | t)
-                          : git.error()
-                            ? ('git.overviewFailed' | t) + ': ' + git.error()
-                            : git.loading() || !git.overview()
-                              ? ('git.detecting' | t)
-                              : ('git.unavailable' | t)
-                  "
-                  (click)="newTerminalButton.focus(); toggleWorkspaceTool('git')"
-                >
-                  <app-icon name="git-branch" [size]="14" />
-                  <strong>{{ 'git.button' | t }}</strong>
-                  @if (gitViewReader().overview()?.changes?.length; as changeCount) {
-                    <small>{{ changeCount }}</small>
-                  }
-                  <span class="workspace-tool-switch" aria-hidden="true"></span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitemcheckbox"
-                  data-testid="session-center-open"
-                  [attr.aria-keyshortcuts]="shortcuts.aria('openSessionCenter')"
-                  [title]="('terminal.sessionCenter' | t) + shortcuts.hint('openSessionCenter')"
-                  [attr.aria-checked]="isWorkspaceToolOpen('sessions')"
-                  [attr.aria-current]="workspaceView() === 'sessions' ? 'page' : null"
-                  (click)="newTerminalButton.focus(); toggleWorkspaceTool('sessions')"
-                >
-                  <app-icon name="history" [size]="14" />
-                  <strong>{{ 'terminal.sessionCenter' | t }}</strong>
-                  <span class="workspace-tool-switch" aria-hidden="true"></span>
-                </button>
-                @if (!remoteMode && workCenterEnabled && workspacesLoaded()) {
+              @if (showWorkspaceToolsInNewMenu) {
+                <div class="workspace-menu" role="group" aria-labelledby="workspace-menu-heading">
+                  <p id="workspace-menu-heading">{{ 'workspace.section' | t }}</p>
                   <button
                     type="button"
-                    role="menuitem"
-                    data-testid="workspace-project-open"
+                    role="menuitemcheckbox"
+                    data-testid="common-actions-open"
+                    [attr.aria-checked]="isWorkspaceToolOpen('common-actions')"
+                    [attr.aria-current]="workspaceView() === 'common-actions' ? 'page' : null"
                     [disabled]="!state.activeWorkspace()"
-                    [title]="state.activeWorkspace() ? ('workCenter.projectHint' | t: { name: state.activeWorkspace()!.name }) : ('project.title' | t)"
-                    (click)="agentMenuOpen.set(false); openProjectPanel()"
+                    (click)="newTerminalButton.focus(); toggleWorkspaceTool('common-actions')"
                   >
-                    <app-icon name="bookmark" [size]="14" />
-                    <strong>{{ 'project.title' | t }}</strong>
+                    <app-icon name="command" [size]="14" />
+                    <strong>{{ 'commonActions.title' | t }}</strong>
+                    @if (commonActions.reviews()[state.activeWorkspace()?.id ?? '']) {
+                      <small>{{ 'commonActions.reviewPending' | t }}</small>
+                    }
+                    <span class="workspace-tool-switch" aria-hidden="true"></span>
                   </button>
-                }
-              </div>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    data-testid="task-board-toggle"
+                    [attr.aria-checked]="isWorkspaceToolOpen('tasks')"
+                    [attr.aria-current]="workspaceView() === 'tasks' ? 'page' : null"
+                    [disabled]="!state.activeWorkspace()"
+                    (click)="newTerminalButton.focus(); toggleWorkspaceTool('tasks')"
+                  >
+                    <app-icon name="layout" [size]="14" />
+                    <strong>{{ 'workspace.viewTasks' | t }}</strong>
+                    @if (activeTodoCount() > 0) {
+                      <small>{{ activeTodoCount() }}</small>
+                    }
+                    <span class="workspace-tool-switch" aria-hidden="true"></span>
+                  </button>
+                  @let gitOpen = isWorkspaceToolOpen('git');
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    data-testid="git-view-toggle"
+                    [attr.aria-checked]="gitOpen"
+                    [attr.aria-current]="workspaceView() === 'git' ? 'page' : null"
+                    [disabled]="!state.activeWorkspace() || (!gitOpen && !git.overview()?.available && (previewMode || remoteConnection.readOnly()))"
+                    [title]="
+                      gitOpen
+                        ? ''
+                        : previewMode
+                          ? ('preview.desktopOnly' | t)
+                          : git.overview()?.available || !remoteConnection.readOnly()
+                            ? ('git.open' | t)
+                            : git.error()
+                              ? ('git.overviewFailed' | t) + ': ' + git.error()
+                              : git.loading() || !git.overview()
+                                ? ('git.detecting' | t)
+                                : ('git.unavailable' | t)
+                    "
+                    (click)="newTerminalButton.focus(); toggleWorkspaceTool('git')"
+                  >
+                    <app-icon name="git-branch" [size]="14" />
+                    <strong>{{ 'git.button' | t }}</strong>
+                    @if (gitViewReader().overview()?.changes?.length; as changeCount) {
+                      <small>{{ changeCount }}</small>
+                    }
+                    <span class="workspace-tool-switch" aria-hidden="true"></span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitemcheckbox"
+                    data-testid="session-center-open"
+                    [attr.aria-keyshortcuts]="shortcuts.aria('openSessionCenter')"
+                    [title]="('terminal.sessionCenter' | t) + shortcuts.hint('openSessionCenter')"
+                    [attr.aria-checked]="isWorkspaceToolOpen('sessions')"
+                    [attr.aria-current]="workspaceView() === 'sessions' ? 'page' : null"
+                    (click)="newTerminalButton.focus(); toggleWorkspaceTool('sessions')"
+                  >
+                    <app-icon name="history" [size]="14" />
+                    <strong>{{ 'terminal.sessionCenter' | t }}</strong>
+                    <span class="workspace-tool-switch" aria-hidden="true"></span>
+                  </button>
+                </div>
+              }
               @if (phoneLayout()) {
                 <ng-container *ngTemplateOutlet="launchOptions" />
               }
@@ -646,7 +641,9 @@
                 [anchor]="noticeTrigger"
                 [server]="standaloneServer"
                 [currentProject]="!remoteMode && workspacesLoaded() ? state.activeWorkspace() ?? null : null"
+                [workspaceTools]="workCenterWorkspaceTools()"
                 (projectRequested)="openProjectPanel()"
+                (workspaceToolToggled)="toggleWorkspaceTool($event)"
                 (switchRequested)="switchWorkProject($event)"
                 (diagnostics)="openDiagnostics($event)"
                 [overview]="workCenter.overview()"
@@ -991,6 +988,7 @@
         [approvalDisabled]="remoteConnection.readOnly() || switchingApprovalTerminalId() === terminal.id"
         (selected)="selectTerminalTab($event)"
         [inPane]="dock.split()"
+        [hideName]="phoneLayout() && !terminalFocusMode() && !dock.split() && dock.keys().length > 0"
         [menuOpen]="terminalMenuId() === terminal.id"
         (menuOpenChange)="setTerminalMenu(terminal.id, $event)"
         [accountProfiles]="agents.accountProfiles()"

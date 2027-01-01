@@ -1,4 +1,4 @@
-use crate::runtime::{AppHandle, State};
+use crate::runtime::AppHandle;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 #[cfg(feature = "desktop")]
@@ -72,19 +72,26 @@ pub struct TerminalStartResult {
     pub rows: u16,
 }
 
-// Tauri injects each managed state as its own argument, so the count follows what the command reads.
-#[allow(clippy::too_many_arguments)]
-#[crate::runtime::command(async)]
-pub fn create_terminal(
+#[crate::runtime::command]
+pub async fn create_terminal(
+    request: TerminalStartRequest,
+    app: AppHandle,
+) -> Result<TerminalStartResult, String> {
+    crate::runtime::async_runtime::spawn_blocking(move || create_terminal_blocking(request, app))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn create_terminal_blocking(
     mut request: TerminalStartRequest,
     app: AppHandle,
-    manager: State<'_, PtyManager>,
-    launch_environment: State<'_, LaunchEnvironmentStore>,
-    database: State<'_, WorkspaceDatabase>,
-    credentials: State<'_, CredentialStore>,
-    hooks: State<'_, HookEventStore>,
-    repositories: State<'_, RepositoryManager>,
 ) -> Result<TerminalStartResult, String> {
+    let manager = app.state::<PtyManager>();
+    let launch_environment = app.state::<LaunchEnvironmentStore>();
+    let database = app.state::<WorkspaceDatabase>();
+    let credentials = app.state::<CredentialStore>();
+    let hooks = app.state::<HookEventStore>();
+    let repositories = app.state::<RepositoryManager>();
     // Opening a viewer is never a request to replace a running process. A phone can hold an
     // older workspace row, and treating its revision as a relaunch kills the desktop's agent
     // and leaves its output subscription on the old revision. Explicit model/account switches
@@ -301,7 +308,7 @@ pub fn create_terminal(
         .agent_network
         .apply(request.agent_type.as_deref(), &mut environment);
     let started = manager
-        .start(request, app, environment)
+        .start(request, app.clone(), environment)
         .map_err(|error| error.to_string())?;
     // Another viewer can win the start race while this one is preparing its launch.
     if !started {
@@ -381,26 +388,34 @@ fn apply_terminal_environment(
 /// Returns everything a client needs to catch up with a terminal it was not connected to.
 /// Viewing does not start a process or change its size, palette or ownership.
 #[crate::runtime::command]
-pub fn attach_terminal(
+pub async fn attach_terminal(
     terminal_id: String,
-    manager: State<'_, PtyManager>,
+    app: AppHandle,
 ) -> Result<TerminalStartResult, String> {
-    manager
-        .attachment(&terminal_id)
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| "该终端当前未运行。".to_owned())
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        app.state::<PtyManager>()
+            .attachment(&terminal_id)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "该终端当前未运行。".to_owned())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Returns everything a client needs to catch up with a terminal it was not connected to.
-#[crate::runtime::command(async)]
-pub fn read_terminal_scrollback(
+#[crate::runtime::command]
+pub async fn read_terminal_scrollback(
     terminal_id: String,
     request: Option<ScrollbackRequest>,
-    manager: State<'_, PtyManager>,
+    app: AppHandle,
 ) -> Result<TerminalScrollback, String> {
-    manager
-        .read_scrollback_with(&terminal_id, request)
-        .map_err(|error| error.to_string())
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        app.state::<PtyManager>()
+            .read_scrollback_with(&terminal_id, request)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Reports which terminals still have a process running, and which launch of each.
@@ -409,8 +424,14 @@ pub fn read_terminal_scrollback(
 /// window and a second client both load into a backend whose terminals are still running, and
 /// relaunching those would kill the agents working in them.
 #[crate::runtime::command]
-pub fn list_live_terminals(manager: State<'_, PtyManager>) -> Result<Vec<LiveTerminal>, String> {
-    manager.live_terminals().map_err(|error| error.to_string())
+pub async fn list_live_terminals(app: AppHandle) -> Result<Vec<LiveTerminal>, String> {
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        app.state::<PtyManager>()
+            .live_terminals()
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Reports the pseudo console terminals run on, which decides what the frontend may leave to
@@ -421,15 +442,26 @@ pub fn get_pty_backend() -> PtyBackendInfo {
 }
 
 #[crate::runtime::command]
-pub fn write_terminal(
+pub async fn write_terminal(
     terminal_id: String,
     data: String,
     runtime_revision: Option<u64>,
-    manager: State<'_, PtyManager>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    manager
-        .write_for_launch(&terminal_id, runtime_revision, data.as_bytes())
-        .map_err(|error| error.to_string())
+    // Acquire this terminal's FIFO write gate before moving to the blocking pool so rapid
+    // keystrokes stay in order without ever blocking the WebView main thread.
+    let gate = app.state::<PtyManager>().write_gate(&terminal_id);
+    let _permit = match gate {
+        Some(gate) => Some(gate.lock_owned().await),
+        None => None,
+    };
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        app.state::<PtyManager>()
+            .write_for_launch(&terminal_id, runtime_revision, data.as_bytes())
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// ConPTY can block when its input pipe fills. Keep a large local paste off the WebView
@@ -442,6 +474,11 @@ pub async fn write_terminal_bulk(
     data: String,
     app: AppHandle,
 ) -> Result<(), String> {
+    let gate = app.state::<PtyManager>().write_gate(&terminal_id);
+    let _permit = match gate {
+        Some(gate) => Some(gate.lock_owned().await),
+        None => None,
+    };
     crate::runtime::async_runtime::spawn_blocking(move || {
         app.state::<PtyManager>()
             .write_for_launch(&terminal_id, Some(runtime_revision), data.as_bytes())
@@ -452,22 +489,26 @@ pub async fn write_terminal_bulk(
 }
 
 /// Stages a browser clipboard image on the host and pastes a path into the running terminal.
-#[crate::runtime::command(async)]
-pub fn paste_terminal_image(
+#[crate::runtime::command]
+pub async fn paste_terminal_image(
     terminal_id: String,
     runtime_revision: u64,
     image_base64: String,
     shell_argument: bool,
-    manager: State<'_, PtyManager>,
+    app: AppHandle,
 ) -> Result<Option<String>, String> {
-    manager
-        .paste_image(
-            &terminal_id,
-            runtime_revision,
-            &image_base64,
-            shell_argument,
-        )
-        .map_err(|error| error.to_string())
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        app.state::<PtyManager>()
+            .paste_image(
+                &terminal_id,
+                runtime_revision,
+                &image_base64,
+                shell_argument,
+            )
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(all(windows, feature = "desktop"))]
@@ -505,73 +546,88 @@ pub async fn paste_windows_clipboard_image(
 /// Records the foreground and background a terminal is drawn in (`#rrggbb`), so the PTY can answer
 /// a program's colour queries itself instead of leaving every viewer to answer them.
 #[crate::runtime::command]
-pub fn set_terminal_palette(
+pub async fn set_terminal_palette(
     terminal_id: String,
     foreground: String,
     background: String,
-    manager: State<'_, PtyManager>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    manager
-        .set_palette(&terminal_id, &foreground, &background)
-        .map_err(|error| error.to_string())
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        app.state::<PtyManager>()
+            .set_palette(&terminal_id, &foreground, &background)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// Reports a viewer's window size; `claim` marks the user working there, which hands that view
 /// the terminal's size. Everyone else renders whatever grid it settles on.
 #[crate::runtime::command]
-pub fn resize_terminal(
+pub async fn resize_terminal(
     terminal_id: String,
     viewer_id: String,
     cols: u16,
     rows: u16,
     claim: bool,
     app: AppHandle,
-    manager: State<'_, PtyManager>,
 ) -> Result<(), String> {
-    manager
-        .resize(&terminal_id, &viewer_id, cols, rows, claim, &app)
-        .map_err(|error| error.to_string())
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        app.state::<PtyManager>()
+            .resize(&terminal_id, &viewer_id, cols, rows, claim, &app)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 /// A successful CLI self-update leaves PowerShell running. Only retire that shell after
 /// verifying the original Codex launch has returned. Preserve the tab's Git baseline.
-#[crate::runtime::command(async)]
-pub fn finish_codex_update(
+#[crate::runtime::command]
+pub async fn finish_codex_update(
     terminal_id: String,
     runtime_revision: u64,
-    manager: State<'_, PtyManager>,
-    watcher: State<'_, RepositoryWatcher>,
+    app: AppHandle,
 ) -> Result<bool, String> {
-    let finished = manager
-        .finish_codex_update(&terminal_id, runtime_revision)
-        .map_err(|error| error.to_string())?;
-    if finished {
-        watcher.release(&terminal_id);
-    }
-    Ok(finished)
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        let finished = app
+            .state::<PtyManager>()
+            .finish_codex_update(&terminal_id, runtime_revision)
+            .map_err(|error| error.to_string())?;
+        if finished {
+            app.state::<RepositoryWatcher>().release(&terminal_id);
+        }
+        Ok(finished)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
-#[crate::runtime::command(async)]
-pub fn close_terminal(
+#[crate::runtime::command]
+pub async fn close_terminal(
     terminal_id: String,
     preserve_repository_baseline: bool,
-    manager: State<'_, PtyManager>,
-    repositories: State<'_, RepositoryManager>,
-    watcher: State<'_, RepositoryWatcher>,
-    hooks: State<'_, HookEventStore>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    manager
-        .close(&terminal_id)
-        .map_err(|error| error.to_string())?;
-    watcher.release(&terminal_id);
-    if !preserve_repository_baseline {
-        // Model and account switches prepare the replacement before closing the old PTY.
-        // prepare_codex_launch has already replaced or cleared this terminal's rollout watch.
-        hooks.forget_codex_rollout(&terminal_id);
-        repositories.remove_terminal(&terminal_id);
-        manager.forget_palette(&terminal_id);
-    }
-    Ok(())
+    crate::runtime::async_runtime::spawn_blocking(move || {
+        let manager = app.state::<PtyManager>();
+        manager
+            .close(&terminal_id)
+            .map_err(|error| error.to_string())?;
+        app.state::<RepositoryWatcher>().release(&terminal_id);
+        if !preserve_repository_baseline {
+            // Model and account switches prepare the replacement before closing the old PTY.
+            // prepare_codex_launch has already replaced or cleared this terminal's rollout watch.
+            app.state::<HookEventStore>()
+                .forget_codex_rollout(&terminal_id);
+            app.state::<RepositoryManager>()
+                .remove_terminal(&terminal_id);
+            manager.forget_palette(&terminal_id);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]

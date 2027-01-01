@@ -17,9 +17,9 @@ type PrepareTerminal = (terminal: TerminalSession) => Promise<boolean>;
 
 function readMode(): TerminalRestoreMode {
   try {
-    return localStorage.getItem(MODE_KEY) === 'on-demand' ? 'on-demand' : 'batch';
+    return localStorage.getItem(MODE_KEY) === 'batch' ? 'batch' : 'on-demand';
   } catch {
-    return 'batch';
+    return 'on-demand';
   }
 }
 

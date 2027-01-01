@@ -260,7 +260,7 @@ import { ProjectRecordsService, projectScope } from './core/services/project-rec
 import type { MemoryTransfer, ProjectOpen } from './project/project-memory';
 import type { WorkScene } from './project/work-scene';
 import { ServerQueueComponent } from './remote/server-queue';
-import { WorkCenterComponent } from './work-center/work-center';
+import { WorkCenterComponent, type WorkCenterWorkspaceTool } from './work-center/work-center';
 import { WorkCenterState } from './work-center/work-center-state';
 import { taskItem, type WorkItem } from './core/models/work-center';
 import { CLI_NATIVE_PROFILE_ID, explicitCliModel, matchesRunningModel } from './core/models/launch-model-choice';
@@ -1245,6 +1245,86 @@ export class App {
     const workspaceId = this.state.activeWorkspace()?.id;
     return workspaceId ? this.todos.tasksFor(workspaceId).length : 0;
   });
+  protected readonly workCenterWorkspaceTools = computed<WorkCenterWorkspaceTool[]>(() => {
+    const activeWorkspace = this.state.activeWorkspace();
+    const view = this.workspaceView();
+    const gitOpen = this.isWorkspaceToolOpen('git');
+    const gitOverview = this.git.overview();
+    const gitChanges = this.gitViewReader().overview()?.changes?.length ?? 0;
+    const gitDisabled =
+      !activeWorkspace ||
+      (!gitOpen && !gitOverview?.available && (this.previewMode || this.remoteConnection.readOnly()));
+    const gitTitle = gitOpen
+      ? ''
+      : this.previewMode
+        ? this.i18n.t('preview.desktopOnly')
+        : gitOverview?.available || !this.remoteConnection.readOnly()
+          ? this.i18n.t('git.open')
+          : this.git.error()
+            ? `${this.i18n.t('git.overviewFailed')}: ${this.git.error()}`
+            : this.git.loading() || !gitOverview
+              ? this.i18n.t('git.detecting')
+              : this.i18n.t('git.unavailable');
+
+    return [
+      {
+        id: 'common-actions',
+        label: this.i18n.t('commonActions.title'),
+        icon: 'command',
+        open: this.isWorkspaceToolOpen('common-actions'),
+        active: view === 'common-actions',
+        disabled: !activeWorkspace,
+        badge: this.commonActions.reviews()[activeWorkspace?.id ?? '']
+          ? this.i18n.t('commonActions.reviewPending')
+          : undefined,
+        testId: 'common-actions-open',
+      },
+      {
+        id: 'tasks',
+        label: this.i18n.t('workspace.viewTasks'),
+        icon: 'layout',
+        open: this.isWorkspaceToolOpen('tasks'),
+        active: view === 'tasks',
+        disabled: !activeWorkspace,
+        badge: this.activeTodoCount() > 0 ? String(this.activeTodoCount()) : undefined,
+        testId: 'task-board-toggle',
+      },
+      {
+        id: 'git',
+        label: this.i18n.t('git.button'),
+        icon: 'git-branch',
+        open: gitOpen,
+        active: view === 'git',
+        disabled: gitDisabled,
+        badge: gitChanges > 0 ? String(gitChanges) : undefined,
+        title: gitTitle || undefined,
+        testId: 'git-view-toggle',
+      },
+      {
+        id: 'sessions',
+        label: this.i18n.t('terminal.sessionCenter'),
+        icon: 'history',
+        open: this.isWorkspaceToolOpen('sessions'),
+        active: view === 'sessions',
+        title: this.i18n.t('terminal.sessionCenter') + this.shortcuts.hint('openSessionCenter'),
+        keyshortcuts: this.shortcuts.aria('openSessionCenter'),
+        testId: 'session-center-open',
+      },
+    ];
+  });
+  private readonly hasActiveTokenSamplingTarget = computed(
+    () =>
+      this.state
+        .workspaces()
+        .some((ws) =>
+          ws.terminals.some(
+            (t) =>
+              t.agentType !== 'shell' &&
+              !t.commonActionId &&
+              (t.status === 'RUNNING' || t.status === 'THINKING' || t.status === 'STARTING'),
+          ),
+        ) || (this.floatingWidget.tokenTelemetry()?.totalTokensPerSec ?? 0) > 0,
+  );
   protected readonly activePromptAssets = computed(() =>
     this.promptAssets.forWorkspace(this.state.activeWorkspace()?.id ?? ''),
   );
@@ -1637,7 +1717,10 @@ export class App {
         : view === 'tasks'
           ? GIT_IDLE_POLL_INTERVAL_MS
           : GIT_POLL_INTERVAL_MS;
-      const timer = window.setInterval(() => void this.git.refresh(), interval);
+      const timer = window.setInterval(() => {
+        if (runtimeMode() === 'remote' && document.hidden) return;
+        void this.git.refresh();
+      }, interval);
       onCleanup(() => window.clearInterval(timer));
     });
     if (this.paneWindow) {
@@ -1767,14 +1850,16 @@ export class App {
       );
       untracked(() => void this.floatingWidget.publishSnapshot(snapshot));
     });
-    // Samples real-time local token usage & burn rate every 2s while the floating HUD is active.
+    // Samples real-time local token usage & burn rate while the floating HUD is active:
+    // 2s while any agent is working or burning tokens, backing off to 8s when all agents are idle.
     effect((onCleanup) => {
       if (!this.floatingWidget.enabled()) return;
+      const intervalMs = this.hasActiveTokenSamplingTarget() ? 2_000 : 8_000;
       untracked(() => void this.floatingWidget.refreshTokenUsage(this.state.workspaces()));
       const timer = window.setInterval(() => {
         if (document.hidden) return;
         void this.floatingWidget.refreshTokenUsage(this.state.workspaces());
-      }, 2000);
+      }, intervalMs);
       onCleanup(() => window.clearInterval(timer));
     });
     // Reads allowances when the panel opens or the floating HUD is active, then keeps them
@@ -3119,7 +3204,10 @@ export class App {
       if (!this.remoteMode) void this.closeTerminal(terminalId);
       return;
     }
-    if (!this.remoteMode && this.isTerminalSettled(located.terminal.status)) {
+    if (
+      !this.remoteMode &&
+      (this.isTerminalSettled(located.terminal.status) || this.restore.inactive(located.terminal))
+    ) {
       void this.closeTerminal(terminalId);
       return;
     }
@@ -4649,6 +4737,7 @@ export class App {
 
   protected toggleWorkspaceTool(tool: WorkspaceTool): void {
     this.agentMenuOpen.set(false);
+    this.globalNoticeOpen.set(false);
     if (this.isWorkspaceToolOpen(tool)) {
       this.closeWorkspaceTool(tool);
     } else {

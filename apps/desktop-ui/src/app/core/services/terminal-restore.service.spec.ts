@@ -36,7 +36,19 @@ describe('desktop terminal restoration', () => {
     localStorage.clear();
   });
 
-  it('restores the selected tab first, then visible panes and spaces out every background start', async () => {
+  it('defaults to on-demand restoration so hidden saved tabs do not start on launch', async () => {
+    expect(restore.mode()).toBe('on-demand');
+    restore.update(workspaces, first, ['a2', 'a4'], 'a4');
+    await vi.advanceTimersByTimeAsync(30_000);
+    restore.settled('a2', 3);
+    restore.settled('a4', 3);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(admissions()).toEqual(['a4', 'a2']);
+    expect(restore.state(first.terminals[0])).toBe('waiting');
+  });
+
+  it('restores the selected tab first, then visible panes and spaces out every background start in batch mode', async () => {
+    restore.setMode('batch');
     restore.update(workspaces, first, ['a7', 'a12'], 'a12');
     expect(admissions()).toEqual(['a12']);
     await vi.advanceTimersByTimeAsync(RESTORE_INTERVAL_MS - 1);
@@ -59,6 +71,7 @@ describe('desktop terminal restoration', () => {
   });
 
   it('reserves at most two slots through the first PTY replay and promotes a tab selected mid-flight', async () => {
+    restore.setMode('batch');
     restore.update(workspaces, first, ['a0'], 'a0');
     restore.update(workspaces, first, ['a5'], 'a5');
     restore.update(workspaces, first, ['a9'], 'a9');
@@ -74,6 +87,7 @@ describe('desktop terminal restoration', () => {
   });
 
   it('switches the priority workspace and never queues new tabs or revives removed or replaced ones', async () => {
+    restore.setMode('batch');
     restore.update(workspaces, first, ['a1'], 'a1');
     restore.update(workspaces, second, ['b0'], 'b0');
     const fresh = { ...second.terminals[0], id: 'fresh' };
@@ -91,6 +105,7 @@ describe('desktop terminal restoration', () => {
   });
 
   it('does not loop on a failed preparation, unblocks the queue and accepts one retry', async () => {
+    restore.setMode('batch');
     prepare.mockRejectedValueOnce(new Error('missing configuration'));
     restore.update(workspaces, first, ['a3'], 'a3');
     await vi.advanceTimersByTimeAsync(RESTORE_INTERVAL_MS);
@@ -115,6 +130,7 @@ describe('desktop terminal restoration', () => {
     expect(admissions()).toEqual(['a4', 'a2']);
     expect(TestBed.runInInjectionContext(() => new TerminalRestoreService()).mode()).toBe('on-demand');
     restore.setMode('batch');
+    expect(TestBed.runInInjectionContext(() => new TerminalRestoreService()).mode()).toBe('batch');
     expect(admissions()).toEqual(['a4', 'a2', 'a0']);
     restore.setMode('on-demand');
     await vi.advanceTimersByTimeAsync(30_000);
@@ -133,8 +149,8 @@ describe('desktop terminal restoration', () => {
 
   it('keeps the current mode and exposes an error if the preference cannot be saved', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('quota'); });
-    restore.setMode('on-demand');
-    expect(restore.mode()).toBe('batch');
+    restore.setMode('batch');
+    expect(restore.mode()).toBe('on-demand');
     expect(restore.saveFailed()).toBe(true);
   });
 });

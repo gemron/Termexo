@@ -6,12 +6,15 @@ import { App } from './app';
 import { AppStateService } from './core/services/app-state.service';
 import { RemoteConnectionService } from './core/services/remote-connection.service';
 import { TerminalGatewayService } from './core/services/terminal-gateway.service';
+import { TerminalRestoreService } from './core/services/terminal-restore.service';
 import { WorkspaceRepository } from './core/services/workspace.repository';
 
 interface CloseFlow {
   closeTerminal(id: string): Promise<boolean>;
+  requestCloseTerminal(id: string, event?: MouseEvent): void;
   confirmCloseTerminal(id: string): void;
   closeTodoTerminal(id: string): Promise<void>;
+  pendingTerminalClose: WritableSignal<string | null>;
   closingTerminal: WritableSignal<boolean>;
   showToast(message: string, tone?: string): void;
 }
@@ -92,5 +95,16 @@ describe('confirmed terminal shutdown', () => {
     await flow.closeTerminal(terminal.id);
     expect(close).not.toHaveBeenCalled();
     expect(state.activeWorkspace()!.terminals.some((item) => item.id === terminal.id)).toBe(true);
+  });
+
+  it('closes queued restore tabs directly without a confirmation prompt', async () => {
+    const terminal = state.createTerminal({ agentType: 'codex' })!;
+    const restore = TestBed.inject(TerminalRestoreService);
+    restore.begin([terminal], async () => true);
+    const close = vi.spyOn(gateway, 'close').mockResolvedValue(undefined);
+    flow.requestCloseTerminal(terminal.id);
+    expect(flow.pendingTerminalClose()).toBeNull();
+    await vi.waitFor(() => expect(close).toHaveBeenCalledExactlyOnceWith(terminal.id));
+    expect(state.activeWorkspace()!.terminals).toHaveLength(0);
   });
 });

@@ -141,6 +141,8 @@ const REPLAY_TIMEOUT_MS = 5_000;
 const REMOTE_READ_TIMEOUTS = [8_000, 12_000, 18_000];
 const REMOTE_RETRY_DELAYS = [600, 1_800];
 const MAX_BUFFERED_CHARS = 512 * 1024;
+/** Background desktop tabs still update task/status signals, without waking change detection at 60 fps. */
+const HIDDEN_DESKTOP_UI_SYNC_DELAY_MS = 150;
 
 /** A terminal the backend still has a process for. */
 interface LiveTerminal {
@@ -198,6 +200,8 @@ interface TerminalConnection {
   buffered: TerminalOutputEvent[];
   replaying: boolean;
   lastSequence: number;
+  /** Desktop-only visibility hint used to throttle UI sync for hidden background tabs. */
+  desktopVisible: boolean;
   /** The redraw this terminal is already doing, so a second signal joins it rather than repeating it. */
   replayInFlight?: Promise<boolean>;
   remote?: {
@@ -243,6 +247,7 @@ export class TerminalGatewayService {
   private replayAllInFlight?: Promise<void>;
   private replayAllPending = false;
   private uiSyncHandle?: number;
+  private uiSyncTimer?: ReturnType<typeof setTimeout>;
   private pageHidden = this.remoteConnection.mode === 'remote' && document.hidden;
 
   constructor() {
@@ -265,6 +270,9 @@ export class TerminalGatewayService {
       this.updateSubscriptions();
       if (this.uiSyncHandle !== undefined) {
         cancelAnimationFrame(this.uiSyncHandle);
+      }
+      if (this.uiSyncTimer !== undefined) {
+        clearTimeout(this.uiSyncTimer);
       }
       // Nothing depends on the unsubscribe succeeding — the app is going away with it.
       void this.outputListener?.then((unlisten) => unlisten()).catch(() => undefined);
@@ -307,6 +315,7 @@ export class TerminalGatewayService {
       buffered: [],
       replaying: true,
       lastSequence: 0,
+      desktopVisible: true,
       remote: this.remoteConnection.mode === 'remote'
         ? { visible: true, initialized: false, bufferedChars: 0, onSync, view }
         : undefined,
@@ -357,6 +366,12 @@ export class TerminalGatewayService {
     } else {
       void this.revalidateRemote();
     }
+  }
+
+  setDesktopVisible(terminalId: string, visible: boolean): void {
+    const connection = this.connections.get(terminalId);
+    if (!connection || connection.remote) return;
+    connection.desktopVisible = visible;
   }
 
   setVisible(terminalId: string, visible: boolean): void {
@@ -561,20 +576,32 @@ export class TerminalGatewayService {
   }
 
   /**
-   * Runs one change detection per frame, however many output chunks arrived in it.
-   *
-   * Terminal state, task progress and the attention banner all follow the output stream, and they
-   * are read from signals written outside the zone. Coalescing per frame keeps them live without
-   * paying a full pass per chunk.
+   * Runs one change detection per frame for visible terminals, and coalesces hidden desktop
+   * background output so busy background agents never drive whole-workbench change detection at
+   * 60 fps.
    */
-  private scheduleUiSync(): void {
+  private scheduleUiSync(urgent = true): void {
     if (this.uiSyncHandle !== undefined) {
       return;
     }
-    this.uiSyncHandle = requestAnimationFrame(() => {
-      this.uiSyncHandle = undefined;
-      this.zone.run(() => undefined);
-    });
+    if (urgent) {
+      if (this.uiSyncTimer !== undefined) {
+        clearTimeout(this.uiSyncTimer);
+        this.uiSyncTimer = undefined;
+      }
+      this.uiSyncHandle = requestAnimationFrame(() => {
+        this.uiSyncHandle = undefined;
+        this.zone.run(() => undefined);
+      });
+      return;
+    }
+    if (this.uiSyncTimer !== undefined) {
+      return;
+    }
+    this.uiSyncTimer = setTimeout(() => {
+      this.uiSyncTimer = undefined;
+      this.scheduleUiSync(true);
+    }, HIDDEN_DESKTOP_UI_SYNC_DELAY_MS);
   }
 
   /**
@@ -1097,7 +1124,7 @@ export class TerminalGatewayService {
       connection.lastSequence = sequence;
     }
     connection.onOutput(payload.data, false);
-    this.scheduleUiSync();
+    this.scheduleUiSync(connection.desktopVisible);
   }
 
   private releaseBuffered(connection: TerminalConnection): void {
@@ -1115,7 +1142,7 @@ export class TerminalGatewayService {
       }
       this.deliver(connection, payload);
     }
-    this.scheduleUiSync();
+    this.scheduleUiSync(connection.desktopVisible);
   }
 
   private cancelReplay(connection: TerminalConnection): void {

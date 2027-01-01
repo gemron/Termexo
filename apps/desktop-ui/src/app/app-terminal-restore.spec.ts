@@ -66,6 +66,7 @@ describe('desktop restore preparation', () => {
   });
 
   it('asks once about busy sessions, checks an idle one again at admission and launches only requested tabs', async () => {
+    restore.setMode('batch');
     agents.inspectClaudeBackgroundSessions.mockResolvedValue([busy('one'), busy('two'), { ...busy('three'), busy: false }]);
     const first = app.prepareRestoredTerminal(terminals[0]);
     const second = app.prepareRestoredTerminal(terminals[1]);

@@ -70,7 +70,7 @@ registerQuickKeyTranslations();
         [attr.aria-label]="(open() ? 'quickKeys.hide' : 'quickKeys.show') | t"
         (click)="open.set(!open())"
       >
-        <app-icon [name]="open() ? 'x' : 'keyboard'" [size]="18" />
+        <app-icon [name]="open() ? 'x' : 'keyboard'" [size]="15" />
       </button>
     </div>
   `,
@@ -78,14 +78,14 @@ registerQuickKeyTranslations();
     .quick-keys {
       position: absolute;
       z-index: 8;
-      right: 12px;
-      bottom: 12px;
+      right: 8px;
+      bottom: 8px;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      gap: 8px;
-      max-width: calc(100% - 24px);
-      max-height: calc(100% - 24px);
+      gap: 6px;
+      max-width: calc(100% - 16px);
+      max-height: calc(100% - 16px);
     }
     .quick-key-pad {
       box-sizing: border-box;
@@ -182,13 +182,13 @@ registerQuickKeyTranslations();
     }
     .quick-keys-toggle {
       flex-shrink: 0;
-      width: 44px;
-      height: 44px;
+      width: 34px;
+      height: 34px;
       border-color: var(--border-strong);
-      border-radius: var(--radius-box);
+      border-radius: var(--radius-field);
       background: var(--surface-raised);
-      box-shadow: 0 4px 12px rgb(0 0 0 / 28%);
-      opacity: 0.6;
+      box-shadow: 0 3px 10px rgb(0 0 0 / 24%);
+      opacity: 0.45;
     }
     .quick-keys-toggle:hover,
     .quick-keys-toggle:focus-visible,

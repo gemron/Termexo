@@ -75,10 +75,18 @@
   </ng-template>
   <ng-template #agentRow let-agent>
     <li [attr.data-agent]="agent.type" [attr.data-status]="agent.status">
-      <span class="agent-icon"><app-icon [name]="agent.icon" [size]="18" /></span>
+      <span class="agent-icon" [attr.data-brand]="agent.type"
+        ><app-icon [name]="agent.icon" [size]="agent.type === 'amp' ? 30 : 25" [colored]="true"
+      /></span>
       <div class="agent-detail">
         <strong>{{ agent.name }}</strong>
-        <span class="agent-status">
+        <span
+          class="agent-status"
+          [title]="
+            ('onboarding.status.' + agent.status | t) +
+            (agent.status === 'ready' && agent.version ? ' · ' + agent.version : '')
+          "
+        >
           {{ 'onboarding.status.' + agent.status | t }}
           @if (agent.status === 'ready' && agent.version) {
             · {{ agent.version }}

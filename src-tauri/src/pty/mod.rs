@@ -13,11 +13,11 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};
 #[cfg(unix)]
 use std::path::{Path, PathBuf};
-#[cfg(unix)]
-use std::sync::atomic::AtomicU32;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex, Weak};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use crate::runtime::AppHandle;
 use avt::parser::{EdScope, Function, Parser};
@@ -709,6 +709,37 @@ fn lock_recovering<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     }
 }
 
+struct TerminalMaster {
+    master: Box<dyn MasterPty + Send>,
+    /// The viewer currently driving this terminal's size, and the grid it asked for.
+    ///
+    /// A PTY has one size and the agent draws for it, so the size has to belong to somebody. It
+    /// belongs to whoever last worked in the terminal: focusing it from a phone hands the grid to
+    /// the phone, focusing it back on the desktop hands it back. Every other viewer renders that
+    /// grid, scrolling if their window cannot hold it.
+    active_viewport: Option<(String, TerminalViewport)>,
+    /// The grid the PTY was last actually resized to. A viewer reporting the size it already has
+    /// must not be read as a change, or every report would re-lay out the screen kept for replay.
+    applied_viewport: Option<TerminalViewport>,
+}
+
+fn pack_viewport(viewport: TerminalViewport) -> u32 {
+    (u32::from(viewport.cols.max(1)) << 16) | u32::from(viewport.rows.max(1))
+}
+
+fn unpack_viewport(packed: u32) -> TerminalViewport {
+    if packed == 0 {
+        return TerminalViewport {
+            cols: DEFAULT_COLS,
+            rows: DEFAULT_ROWS,
+        };
+    }
+    TerminalViewport {
+        cols: ((packed >> 16) as u16).max(1),
+        rows: ((packed & 0xffff) as u16).max(1),
+    }
+}
+
 struct PtyProcess {
     // Close the job before the PTY master, whose cleanup may wait on child processes.
     #[cfg(windows)]
@@ -716,7 +747,12 @@ struct PtyProcess {
     #[cfg(unix)]
     session_leader: Option<Arc<AtomicU32>>,
     writer: SharedWriter,
-    master: Box<dyn MasterPty + Send>,
+    /// Serializes async input writes per terminal in FIFO order off the main thread.
+    write_gate: Arc<tokio::sync::Mutex<()>>,
+    /// Per-terminal PTY master and viewport state so resizing never holds the global session map.
+    viewport: Arc<Mutex<TerminalMaster>>,
+    /// Lock-free mirror of `applied_viewport` (`(cols << 16) | rows`) for `attachment()`.
+    applied_size: Arc<AtomicU32>,
     /// The child itself is owned by the exit watcher, which blocks on it; closing a terminal only
     /// ever needs to kill it.
     killer: Box<dyn ChildKiller + Send + Sync>,
@@ -729,16 +765,6 @@ struct PtyProcess {
     history: Arc<Mutex<OutputHistory>>,
     /// A unique handle per launch. Plain text pastes never create a directory.
     clipboard_images: Arc<Mutex<Option<tempfile::TempDir>>>,
-    /// The viewer currently driving this terminal's size, and the grid it asked for.
-    ///
-    /// A PTY has one size and the agent draws for it, so the size has to belong to somebody. It
-    /// belongs to whoever last worked in the terminal: focusing it from a phone hands the grid to
-    /// the phone, focusing it back on the desktop hands it back. Every other viewer renders that
-    /// grid, scrolling if their window cannot hold it.
-    active_viewport: Option<(String, TerminalViewport)>,
-    /// The grid the PTY was last actually resized to. A viewer reporting the size it already has
-    /// must not be read as a change, or every report would re-lay out the screen kept for replay.
-    applied_viewport: Option<TerminalViewport>,
 }
 
 impl PtyProcess {
@@ -801,6 +827,9 @@ fn should_resize_pty(applied: Option<TerminalViewport>, next: TerminalViewport) 
 
 pub struct PtyManager {
     sessions: Mutex<HashMap<String, PtyProcess>>,
+    /// Serializes `start` and `close` per terminal id so spawning or stopping one PTY never
+    /// holds `sessions` or blocks unrelated terminals.
+    lifecycle_locks: Mutex<HashMap<String, Weak<Mutex<()>>>>,
     /// Kept apart from the sessions: a terminal is drawn in its colours before its process starts,
     /// and still after a relaunch replaces the process under the same id.
     palettes: Palettes,
@@ -811,9 +840,31 @@ impl PtyManager {
     pub fn new(hub: Arc<RemoteEventHub>) -> Self {
         Self {
             sessions: Mutex::new(HashMap::new()),
+            lifecycle_locks: Mutex::new(HashMap::new()),
             palettes: Arc::default(),
             hub,
         }
+    }
+
+    fn lifecycle_lock(&self, terminal_id: &str) -> Arc<Mutex<()>> {
+        let mut locks = lock_recovering(&self.lifecycle_locks);
+        if let Some(existing) = locks.get(terminal_id).and_then(Weak::upgrade) {
+            return existing;
+        }
+        if locks.len() >= 64 {
+            locks.retain(|_, weak| weak.strong_count() > 0);
+        }
+        let lock = Arc::new(Mutex::new(()));
+        locks.insert(terminal_id.to_owned(), Arc::downgrade(&lock));
+        lock
+    }
+
+    /// Returns this terminal's FIFO write gate so async IPC writes preserve keystroke ordering
+    /// without executing on the WebView main thread.
+    pub(crate) fn write_gate(&self, terminal_id: &str) -> Option<Arc<tokio::sync::Mutex<()>>> {
+        lock_recovering(&self.sessions)
+            .get(terminal_id)
+            .map(|session| Arc::clone(&session.write_gate))
     }
 
     /// Records the colours a terminal is drawn in, which the PTY answers colour queries with.
@@ -837,10 +888,7 @@ impl PtyManager {
     pub fn attachment(&self, terminal_id: &str) -> Result<Option<TerminalStartResult>, PtyError> {
         let sessions = lock_recovering(&self.sessions);
         Ok(sessions.get(terminal_id).map(|session| {
-            let viewport = session.applied_viewport.unwrap_or(TerminalViewport {
-                cols: DEFAULT_COLS,
-                rows: DEFAULT_ROWS,
-            });
+            let viewport = unpack_viewport(session.applied_size.load(Ordering::Acquire));
             TerminalStartResult {
                 attached: true,
                 runtime_revision: session.runtime_revision,
@@ -911,8 +959,9 @@ impl PtyManager {
         app: AppHandle,
         environment: HashMap<String, String>,
     ) -> Result<bool, PtyError> {
-        let mut sessions = lock_recovering(&self.sessions);
-        if sessions.contains_key(&request.terminal_id) {
+        let lifecycle = self.lifecycle_lock(&request.terminal_id);
+        let _lifecycle_guard = lock_recovering(&lifecycle);
+        if lock_recovering(&self.sessions).contains_key(&request.terminal_id) {
             return Ok(false);
         }
 
@@ -1038,7 +1087,11 @@ impl PtyManager {
             session_leader.clone(),
         );
 
-        sessions.insert(
+        let initial_viewport = TerminalViewport {
+            cols: request.cols.max(1),
+            rows: request.rows.max(1),
+        };
+        lock_recovering(&self.sessions).insert(
             request.terminal_id,
             PtyProcess {
                 #[cfg(windows)]
@@ -1046,26 +1099,21 @@ impl PtyManager {
                 #[cfg(unix)]
                 session_leader,
                 writer,
-                master: pair.master,
+                write_gate: Arc::new(tokio::sync::Mutex::new(())),
+                viewport: Arc::new(Mutex::new(TerminalMaster {
+                    master: pair.master,
+                    // Whoever launched the terminal is working in it, so it starts out theirs.
+                    active_viewport: Some((request.viewer_id.clone(), initial_viewport)),
+                    // The PTY was opened at this grid, so nothing has moved yet.
+                    applied_viewport: Some(initial_viewport),
+                })),
+                applied_size: Arc::new(AtomicU32::new(pack_viewport(initial_viewport))),
                 killer,
                 stop_requested,
                 runtime_revision: request.runtime_revision,
                 instance_id: termexo_relay_protocol::secret::random_base64url(16).ok(),
                 history,
                 clipboard_images: Arc::default(),
-                // Whoever launched the terminal is working in it, so it starts out theirs.
-                active_viewport: Some((
-                    request.viewer_id.clone(),
-                    TerminalViewport {
-                        cols: request.cols.max(1),
-                        rows: request.rows.max(1),
-                    },
-                )),
-                // The PTY was opened at this grid, so nothing has moved yet.
-                applied_viewport: Some(TerminalViewport {
-                    cols: request.cols.max(1),
-                    rows: request.rows.max(1),
-                }),
             },
         );
         Ok(true)
@@ -1196,22 +1244,57 @@ impl PtyManager {
         claim: bool,
         app: &AppHandle,
     ) -> Result<(), PtyError> {
-        let mut sessions = lock_recovering(&self.sessions);
-        let session = sessions
-            .get_mut(terminal_id)
-            .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?;
-        let active = session.active_viewport.as_ref().map(|(id, _)| id.as_str());
-        if !should_apply_viewport(active, viewer_id, claim) {
-            return Ok(());
-        }
-        session.active_viewport = Some((
-            viewer_id.to_owned(),
-            TerminalViewport {
+        let (viewport, applied_size, history) = {
+            let sessions = lock_recovering(&self.sessions);
+            let session = sessions
+                .get(terminal_id)
+                .ok_or_else(|| PtyError::NotFound(terminal_id.into()))?;
+            (
+                Arc::clone(&session.viewport),
+                Arc::clone(&session.applied_size),
+                Arc::clone(&session.history),
+            )
+        };
+        let resized = {
+            let mut master = lock_recovering(&viewport);
+            let active = master.active_viewport.as_ref().map(|(id, _)| id.as_str());
+            if !should_apply_viewport(active, viewer_id, claim) {
+                return Ok(());
+            }
+            let next = TerminalViewport {
                 cols: cols.max(1),
                 rows: rows.max(1),
-            },
-        ));
-        self.apply_viewport(terminal_id, session, app)
+            };
+            master.active_viewport = Some((viewer_id.to_owned(), next));
+            // A viewer reporting the grid the PTY already has changes nothing: avoid redundant
+            // `master.resize` calls that make ConPTY emit full-screen redraws to remote viewers.
+            if !should_resize_pty(master.applied_viewport, next) {
+                return Ok(());
+            }
+            master
+                .master
+                .resize(PtySize {
+                    rows: next.rows,
+                    cols: next.cols,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                })
+                .map_err(|error| PtyError::Backend(error.to_string()))?;
+            master.applied_viewport = Some(next);
+            applied_size.store(pack_viewport(next), Ordering::Release);
+            if let Ok(mut history) = history.lock() {
+                history.resize(next.cols, next.rows);
+            }
+            next
+        };
+        let event = TerminalResizedEvent {
+            terminal_id: terminal_id.to_owned(),
+            cols: resized.cols,
+            rows: resized.rows,
+        };
+        self.hub.publish(EVENT_TERMINAL_RESIZED, &event);
+        crate::runtime::emit_local(app, EVENT_TERMINAL_RESIZED, &event);
+        Ok(())
     }
 
     /// Releases every terminal a departing viewer was driving.
@@ -1219,65 +1302,27 @@ impl PtyManager {
     /// The PTY keeps the grid it is on — resizing it with nobody to size it for would reshape what
     /// the remaining viewers are reading. The next view the user works in takes it over.
     pub fn remove_viewer(&self, viewer_id: &str, _app: &AppHandle) {
-        let Ok(mut sessions) = self.sessions.lock() else {
-            return;
+        let viewports: Vec<Arc<Mutex<TerminalMaster>>> = {
+            let Ok(sessions) = self.sessions.lock() else {
+                return;
+            };
+            sessions
+                .values()
+                .map(|session| Arc::clone(&session.viewport))
+                .collect()
         };
-        for session in sessions.values_mut() {
-            if session
+        for viewport in viewports {
+            let Ok(mut master) = viewport.lock() else {
+                continue;
+            };
+            if master
                 .active_viewport
                 .as_ref()
                 .is_some_and(|(id, _)| id == viewer_id)
             {
-                session.active_viewport = None;
+                master.active_viewport = None;
             }
         }
-    }
-
-    /// Sizes the PTY to the driving viewer's window, then tells every viewer what it settled on.
-    ///
-    /// Announcing the result is what keeps the other viewers honest: their emulators must match the
-    /// PTY, because the agent only ever redraws the columns it believes exist and would leave stale
-    /// output standing in any beyond them.
-    fn apply_viewport(
-        &self,
-        terminal_id: &str,
-        session: &mut PtyProcess,
-        app: &AppHandle,
-    ) -> Result<(), PtyError> {
-        let Some(viewport) = session
-            .active_viewport
-            .as_ref()
-            .map(|(_, viewport)| *viewport)
-        else {
-            return Ok(());
-        };
-        // A viewer reporting the grid the PTY already has changes nothing: avoid redundant
-        // `master.resize` calls that make ConPTY emit full-screen redraws to remote viewers.
-        if !should_resize_pty(session.applied_viewport, viewport) {
-            return Ok(());
-        }
-        session
-            .master
-            .resize(PtySize {
-                rows: viewport.rows,
-                cols: viewport.cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|error| PtyError::Backend(error.to_string()))?;
-        session.applied_viewport = Some(viewport);
-        if let Ok(mut history) = session.history.lock() {
-            history.resize(viewport.cols, viewport.rows);
-        }
-
-        let event = TerminalResizedEvent {
-            terminal_id: terminal_id.to_owned(),
-            cols: viewport.cols,
-            rows: viewport.rows,
-        };
-        self.hub.publish(EVENT_TERMINAL_RESIZED, &event);
-        crate::runtime::emit_local(app, EVENT_TERMINAL_RESIZED, &event);
-        Ok(())
     }
 
     pub fn close(&self, terminal_id: &str) -> Result<(), PtyError> {
@@ -1298,32 +1343,47 @@ impl PtyManager {
         terminal_id: &str,
         update_revision: Option<u64>,
     ) -> Result<bool, PtyError> {
-        let mut sessions = lock_recovering(&self.sessions);
-        let Some(session) = sessions.get_mut(terminal_id) else {
-            return Ok(false);
+        let lifecycle = self.lifecycle_lock(terminal_id);
+        let _lifecycle_guard = lock_recovering(&lifecycle);
+        let (mut closed, was_stopping) = {
+            let mut sessions = lock_recovering(&self.sessions);
+            let Some(session) = sessions.get(terminal_id) else {
+                return Ok(false);
+            };
+            if let Some(revision) = update_revision {
+                if session.runtime_revision != revision {
+                    return Ok(false);
+                }
+                #[cfg(windows)]
+                if !session.job.as_ref().is_some_and(|job| job.codex_returned()) {
+                    return Ok(false);
+                }
+                #[cfg(not(windows))]
+                return Ok(false);
+            }
+            let was_stopping = session.stop_requested.swap(true, Ordering::AcqRel);
+            let closed = sessions.remove(terminal_id).expect("checked above");
+            (closed, was_stopping)
         };
-        if let Some(revision) = update_revision {
-            if session.runtime_revision != revision {
-                return Ok(false);
-            }
-            #[cfg(windows)]
-            if !session.job.as_ref().is_some_and(|job| job.codex_returned()) {
-                return Ok(false);
-            }
-            #[cfg(not(windows))]
-            return Ok(false);
-        }
-        let was_stopping = session.stop_requested.swap(true, Ordering::AcqRel);
-        if let Err(error) = session.stop() {
-            session
+
+        if let Err(error) = closed.stop() {
+            closed
                 .stop_requested
                 .store(was_stopping, Ordering::Release);
+            lock_recovering(&self.sessions).insert(terminal_id.to_owned(), closed);
             return Err(error);
         }
-        let closed = sessions.remove(terminal_id);
-        // ConPTY cleanup can wait for its output reader; never hold the global map while it does.
-        drop(sessions);
-        drop(closed);
+
+        // Remove staged clipboard images immediately before releasing handles in the background.
+        let _ = lock_recovering(&closed.clipboard_images).take();
+        // ConPTY's ClosePseudoConsole can block waiting for OpenConsole / output pipe teardown.
+        // The process tree is already terminated above; drop the PTY handles off the IPC thread.
+        if let Err(error) = thread::Builder::new()
+            .name("pty-close".into())
+            .spawn(move || drop(closed))
+        {
+            tracing::warn!(%error, "could not spawn pty cleanup thread; dropping synchronously");
+        }
         Ok(true)
     }
 
@@ -1499,8 +1559,97 @@ impl TerminalReader {
     }
 }
 
+/// Adaptive coalescing window for PTY bursts: the first chunk after idle emits immediately
+/// (0 ms interactive typing latency), while rapid follow-up micro-chunks merge into larger
+/// frames to cut WebView IPC, remote WebSocket traffic, and ResumeWindow chunk churn.
+const OUTPUT_COALESCE_WINDOW: Duration = Duration::from_millis(8);
+const OUTPUT_COALESCE_MAX_BYTES: usize = 24 * 1024;
+const OUTPUT_COALESCE_CHANNEL_CAPACITY: usize = 64;
+
+fn coalesce_output_stream<F>(
+    receiver: mpsc::Receiver<Vec<u8>>,
+    window: Duration,
+    max_bytes: usize,
+    mut emit: F,
+) where
+    F: FnMut(&[u8]),
+{
+    let mut last_emit: Option<Instant> = None;
+    while let Ok(first) = receiver.recv() {
+        let now = Instant::now();
+        if first.len() >= max_bytes
+            || last_emit.is_none_or(|previous| now.saturating_duration_since(previous) >= window)
+        {
+            emit(&first);
+            last_emit = Some(now);
+            continue;
+        }
+        let mut batch = first;
+        let deadline = now + window;
+        while batch.len() < max_bytes {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            match receiver.recv_timeout(remaining) {
+                Ok(more) => batch.extend_from_slice(&more),
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => {
+                    emit(&batch);
+                    return;
+                }
+            }
+        }
+        emit(&batch);
+        last_emit = Some(Instant::now());
+    }
+}
+
 fn spawn_reader(terminal: TerminalReader, mut reader: Box<dyn Read + Send>) {
     thread::spawn(move || {
+        let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(OUTPUT_COALESCE_CHANNEL_CAPACITY);
+        let emit_terminal_id = terminal.terminal_id.clone();
+        let emit_runtime_revision = terminal.runtime_revision;
+        let emit_app = terminal.app.clone();
+        let emit_hub = terminal.hub.clone();
+        let emit_history = terminal.history.clone();
+        let emit_chunk = move |chunk: &[u8]| {
+            // Only drawing the chunk onto the screen needs the lock. Encoding and
+            // publishing used to sit inside it as well, to keep a replay and the live
+            // stream from interleaving, but the sequence number already settles that: a
+            // client drops anything the snapshot it just applied already covered, however
+            // the two arrive. Holding the lock for the rest starved the reads that take it
+            // — a screen is read out under the same lock — and a terminal producing output
+            // steadily could keep a redraw waiting indefinitely, which left that terminal
+            // buffering everything it produced and showing none of it.
+            let sequence = {
+                let mut history = match emit_history.lock() {
+                    Ok(history) => history,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                history.push(chunk)
+            };
+            let event = TerminalOutputEvent {
+                terminal_id: emit_terminal_id.clone(),
+                runtime_revision: emit_runtime_revision,
+                sequence,
+                data: String::from_utf8_lossy(chunk).into_owned(),
+            };
+            emit_hub.publish_output(&emit_terminal_id, &event);
+            crate::runtime::emit_local(&emit_app, EVENT_TERMINAL_OUTPUT, &event);
+        };
+        let emitter_started = thread::Builder::new()
+            .name(format!("pty-emit-{}", terminal.terminal_id))
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                coalesce_output_stream(
+                    rx,
+                    OUTPUT_COALESCE_WINDOW,
+                    OUTPUT_COALESCE_MAX_BYTES,
+                    emit_chunk,
+                );
+            })
+            .is_ok();
+
         let TerminalReader {
             terminal_id,
             runtime_revision,
@@ -1528,30 +1677,27 @@ fn spawn_reader(terminal: TerminalReader, mut reader: Box<dyn Read + Send>) {
                         // the next read completes, or only colour queries, which are answered.
                         continue;
                     }
-                    let chunk = chunk.as_slice();
-                    // Only drawing the chunk onto the screen needs the lock. Encoding and
-                    // publishing used to sit inside it as well, to keep a replay and the live
-                    // stream from interleaving, but the sequence number already settles that: a
-                    // client drops anything the snapshot it just applied already covered, however
-                    // the two arrive. Holding the lock for the rest starved the reads that take it
-                    // — a screen is read out under the same lock — and a terminal producing output
-                    // steadily could keep a redraw waiting indefinitely, which left that terminal
-                    // buffering everything it produced and showing none of it.
-                    let sequence = {
-                        let mut history = match history.lock() {
-                            Ok(history) => history,
-                            Err(poisoned) => poisoned.into_inner(),
+                    if emitter_started {
+                        if tx.send(chunk).is_err() {
+                            break;
+                        }
+                    } else {
+                        let sequence = {
+                            let mut history = match history.lock() {
+                                Ok(history) => history,
+                                Err(poisoned) => poisoned.into_inner(),
+                            };
+                            history.push(&chunk)
                         };
-                        history.push(chunk)
-                    };
-                    let event = TerminalOutputEvent {
-                        terminal_id: terminal_id.clone(),
-                        runtime_revision,
-                        sequence,
-                        data: String::from_utf8_lossy(chunk).into_owned(),
-                    };
-                    hub.publish_output(terminal_id, &event);
-                    crate::runtime::emit_local(&app, EVENT_TERMINAL_OUTPUT, &event);
+                        let event = TerminalOutputEvent {
+                            terminal_id: terminal_id.clone(),
+                            runtime_revision,
+                            sequence,
+                            data: String::from_utf8_lossy(&chunk).into_owned(),
+                        };
+                        hub.publish_output(terminal_id, &event);
+                        crate::runtime::emit_local(app, EVENT_TERMINAL_OUTPUT, &event);
+                    }
                 }
                 Err(error) => {
                     tracing::warn!(%terminal_id, %error, "terminal reader stopped");
@@ -1762,15 +1908,19 @@ mod tests {
             #[cfg(unix)]
             session_leader: None,
             writer: Arc::new(Mutex::new(pair.master.take_writer().unwrap())),
-            master: pair.master,
+            write_gate: Arc::new(tokio::sync::Mutex::new(())),
+            viewport: Arc::new(Mutex::new(TerminalMaster {
+                master: pair.master,
+                active_viewport: None,
+                applied_viewport: None,
+            })),
+            applied_size: Arc::new(AtomicU32::new(0)),
             killer: Box::new(killer),
             stop_requested: Arc::new(AtomicBool::new(false)),
             runtime_revision: 0,
             instance_id: Some("test-process".into()),
             history: Arc::new(Mutex::new(OutputHistory::new(80, 24))),
             clipboard_images: Arc::default(),
-            active_viewport: None,
-            applied_viewport: None,
         }
     }
 
@@ -2048,6 +2198,71 @@ mod tests {
         assert_eq!(calls.load(Ordering::Acquire), 2);
     }
 
+    #[test]
+    fn closing_a_terminal_releases_sessions_before_stop_and_drops_handles_off_thread() {
+        struct LockCheckingKiller {
+            manager: std::sync::Weak<PtyManager>,
+            drop_gate: Option<(Arc<std::sync::Barrier>, Arc<std::sync::Barrier>)>,
+        }
+
+        impl std::fmt::Debug for LockCheckingKiller {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("LockCheckingKiller")
+            }
+        }
+
+        impl Clone for LockCheckingKiller {
+            fn clone(&self) -> Self {
+                Self {
+                    manager: self.manager.clone(),
+                    drop_gate: None,
+                }
+            }
+        }
+
+        impl ChildKiller for LockCheckingKiller {
+            fn kill(&mut self) -> std::io::Result<()> {
+                assert!(
+                    self.manager.upgrade().unwrap().sessions.try_lock().is_ok(),
+                    "closing must not hold the global sessions lock during process termination"
+                );
+                Ok(())
+            }
+
+            fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
+                Box::new(self.clone())
+            }
+        }
+
+        impl Drop for LockCheckingKiller {
+            fn drop(&mut self) {
+                if let Some((entered, release)) = self.drop_gate.take() {
+                    entered.wait();
+                    release.wait();
+                }
+            }
+        }
+
+        let manager = Arc::new(PtyManager::new(Arc::new(RemoteEventHub::new())));
+        let entered = Arc::new(std::sync::Barrier::new(2));
+        let release = Arc::new(std::sync::Barrier::new(2));
+        let mut session = close_test_process(ClosingKiller {
+            calls: Arc::default(),
+            fail_once: Arc::default(),
+        });
+        session.killer = Box::new(LockCheckingKiller {
+            manager: Arc::downgrade(&manager),
+            drop_gate: Some((entered.clone(), release.clone())),
+        });
+        lock_recovering(&manager.sessions).insert("slow-close".into(), session);
+
+        // `close()` must return immediately without waiting for ConPTY / process handle drop.
+        manager.close("slow-close").unwrap();
+        assert!(manager.attachment("slow-close").unwrap().is_none());
+        entered.wait();
+        release.wait();
+    }
+
     impl ChildKiller for AttachmentKiller {
         fn kill(&mut self) -> std::io::Result<()> {
             panic!("attaching a viewer must not kill a running terminal");
@@ -2079,16 +2294,23 @@ mod tests {
                 #[cfg(unix)]
                 session_leader: None,
                 writer: Arc::new(Mutex::new(pair.master.take_writer().unwrap())),
-                master: pair.master,
+                write_gate: Arc::new(tokio::sync::Mutex::new(())),
+                viewport: Arc::new(Mutex::new(TerminalMaster {
+                    master: pair.master,
+                    // Disconnecting the driving viewer releases ownership, but does not resize the PTY.
+                    active_viewport: None,
+                    applied_viewport: Some(TerminalViewport { cols: 48, rows: 20 }),
+                })),
+                applied_size: Arc::new(AtomicU32::new(pack_viewport(TerminalViewport {
+                    cols: 48,
+                    rows: 20,
+                }))),
                 killer: Box::new(AttachmentKiller),
                 stop_requested: Arc::new(AtomicBool::new(false)),
                 runtime_revision: 0,
                 instance_id: Some("test-process".into()),
                 history: Arc::new(Mutex::new(history)),
                 clipboard_images: Arc::default(),
-                // Disconnecting the driving viewer releases ownership, but does not resize the PTY.
-                active_viewport: None,
-                applied_viewport: Some(TerminalViewport { cols: 48, rows: 20 }),
             },
         );
 
@@ -2884,6 +3106,30 @@ mod tests {
         history.push(&encoded[1..]);
 
         assert!(history.snapshot(1).data.contains('中'));
+    }
+
+    #[test]
+    fn adaptive_coalescing_emits_idle_first_chunk_immediately_and_batches_bursts() {
+        let (tx, rx) = mpsc::sync_channel::<Vec<u8>>(16);
+        let producer = thread::spawn(move || {
+            tx.send(b"first".to_vec()).unwrap();
+            tx.send(b"-a".to_vec()).unwrap();
+            tx.send(b"-b".to_vec()).unwrap();
+            tx.send(b"-c".to_vec()).unwrap();
+            drop(tx);
+        });
+        let mut emitted = Vec::new();
+        coalesce_output_stream(rx, Duration::from_millis(25), 1024, |chunk| {
+            emitted.push(String::from_utf8_lossy(chunk).into_owned());
+        });
+        producer.join().unwrap();
+
+        assert_eq!(emitted.concat(), "first-a-b-c");
+        assert_eq!(emitted.first().map(String::as_str), Some("first"));
+        assert!(
+            emitted.len() <= 2,
+            "burst chunks should merge into a single flush on EOF, got {emitted:?}"
+        );
     }
 
     #[test]

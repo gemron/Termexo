@@ -671,8 +671,8 @@
 
 @media (pointer: coarse) {
   .session-bar, .session-bar.in-pane {
-    height: 33px;
-    button:where(:not([role^='menuitem'])), button.terminal-status { height: 30px; }
-    .session-actions button, .model-slot button.terminal-model { min-width: 32px; }
+    height: 30px;
+    button:where(:not([role^='menuitem'])), button.terminal-status { height: 28px; }
+    .session-actions button, .model-slot button.terminal-model { min-width: 30px; }
   }
 }

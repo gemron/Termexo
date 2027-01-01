@@ -83,6 +83,16 @@ describe('Terminal session toolbar', () => {
     expect(root.querySelector('#terminal-session-actions-second .menu-summary')?.textContent).toContain('Review');
   });
 
+  it('hides the duplicate title on stacked phone layouts while keeping status and actions', () => {
+    const { fixture, root } = mount({ id: 'phone-1', name: 'Codex CLI 17' });
+    fixture.componentRef.setInput('hideName', true);
+    fixture.detectChanges();
+    expect(root.querySelector('.session-name')).toBeNull();
+    expect(root.querySelector('.terminal-status')).not.toBeNull();
+    expect(root.querySelector('.quick-focus-btn')).not.toBeNull();
+    expect(root.querySelector('.more-actions')).not.toBeNull();
+  });
+
   it('shows last observed Auto information in the session menu, without account paths or raw PTY text', () => {
     const { fixture, root, controls, update } = mount({ agentType: 'claude', accountProfileId: 'other', profileId: 'custom' });
     fixture.componentRef.setInput('accountProfiles', [

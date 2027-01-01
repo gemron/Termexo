@@ -4,7 +4,7 @@
 @let actionsLabel = ('terminal.sessionActions' | t) + ' · ' + current.name;
 
 <div class="session-bar" [class.in-pane]="inPane()" role="group" [attr.aria-label]="actionsLabel">
-  @if (!inPane()) {
+  @if (!inPane() && !hideName()) {
     <button type="button" class="session-name" [title]="current.name + ' · ' + current.workingDirectory"
       [attr.aria-label]="('terminal.activate' | t) + ' · ' + current.name"
       (click)="selected.emit(current.id)">

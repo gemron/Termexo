@@ -13,8 +13,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::window::Color;
 use tauri::{
-    AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, State, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, EventTarget, Manager, Monitor, PhysicalPosition, PhysicalSize, State,
+    WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
 use crate::database::WorkspaceDatabase;
@@ -427,7 +427,7 @@ fn positions_match(position: (i32, i32), target: (i32, i32)) -> bool {
 
 fn emit_mode(window: &WebviewWindow, mode: WidgetDisplayMode) {
     let payload = FloatingWidgetModePayload::from(mode);
-    let _ = window.emit(MODE_EVENT, payload);
+    let _ = window.emit_to(EventTarget::webview_window(WINDOW_LABEL), MODE_EVENT, payload);
 }
 
 /// Suppresses Windows 10/11 DWM border hairlines, forced corner rounding, and 3D window-edge
@@ -535,6 +535,7 @@ fn ensure_floating_window(
 
     // Avoid stealing focus or flashing at (0,0) before we position it cleanly.
     let window = builder.build().map_err(|error| error.to_string())?;
+    crate::webview::install_crash_recovery(&window);
     configure_transparent_overlay_window(&window);
 
     let saved_monitor = settings.x.zip(settings.y).and_then(|(x, y)| {
@@ -880,7 +881,7 @@ pub fn set_floating_widget_enabled(
         close_floating_window(&app);
     }
 
-    let _ = app.emit(SETTINGS_EVENT, &settings);
+    let _ = app.emit_to(EventTarget::webview_window("main"), SETTINGS_EVENT, &settings);
     Ok(settings)
 }
 
@@ -937,7 +938,11 @@ pub fn publish_floating_widget_snapshot(
 ) -> Result<(), String> {
     *state.snapshot.lock().unwrap_or_else(|e| e.into_inner()) = Some(snapshot.clone());
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
-        let _ = window.emit(SNAPSHOT_EVENT, &snapshot);
+        let _ = window.emit_to(
+            EventTarget::webview_window(WINDOW_LABEL),
+            SNAPSHOT_EVENT,
+            &snapshot,
+        );
     }
     Ok(())
 }
@@ -965,7 +970,8 @@ pub fn focus_main_terminal(
         let _ = main.unminimize();
         let _ = main.show();
         let _ = main.set_focus();
-        let _ = main.emit(
+        let _ = main.emit_to(
+            EventTarget::webview_window("main"),
             FOCUS_TERMINAL_EVENT,
             FocusTerminalPayload {
                 workspace_id,
@@ -986,7 +992,8 @@ pub fn dismiss_floating_widget_notice(
     app: AppHandle,
 ) -> Result<(), String> {
     if let Some(main) = app.get_webview_window("main") {
-        let _ = main.emit(
+        let _ = main.emit_to(
+            EventTarget::webview_window("main"),
             DISMISS_NOTICE_EVENT,
             DismissNoticePayload {
                 notice_id,
@@ -1001,7 +1008,7 @@ pub fn dismiss_floating_widget_notice(
 #[tauri::command(async)]
 pub fn request_floating_widget_quota_refresh(app: AppHandle) -> Result<(), String> {
     if let Some(main) = app.get_webview_window("main") {
-        let _ = main.emit(REFRESH_QUOTA_EVENT, ());
+        let _ = main.emit_to(EventTarget::webview_window("main"), REFRESH_QUOTA_EVENT, ());
     }
     Ok(())
 }

@@ -3,7 +3,7 @@ use super::{
     now, password, template, transport, Binding, Delivery, Preferences,
 };
 use crate::{
-    commands::hooks::sync_agent_events,
+    commands::hooks::sync_agent_events_blocking,
     database::WorkspaceDatabase,
     pty::{mail::MailTerminal, PtyManager},
     remote::{mail_links::Target, RemoteAccessManager, RemoteEventHub},
@@ -152,15 +152,8 @@ async fn pump(app: &AppHandle) {
     loop {
         tokio::time::sleep(Duration::from_millis(1600)).await;
         let handle = app.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            sync_agent_events(
-                handle.clone(),
-                handle.state(),
-                handle.state(),
-                handle.state(),
-            )
-        })
-        .await;
+        let result =
+            tokio::task::spawn_blocking(move || sync_agent_events_blocking(&handle)).await;
         if !matches!(result, Ok(Ok(_))) {
             app.state::<Arc<RemoteEventHub>>().email.record(
                 false,
