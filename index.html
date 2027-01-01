@@ -49,7 +49,7 @@
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
-    <link rel="stylesheet" href="home.css?v=82da3b7a3687" />
+    <link rel="stylesheet" href="home.css?v=fd88df067922" />
     <link rel="stylesheet" href="workshop.css?v=0d76ffe5fbe6" />
     <link rel="stylesheet" href="install.css?v=379112a033b9" />
     <noscript
@@ -79,7 +79,7 @@
         }
       </style></noscript
     >
-    <script src="app.js?v=3ba4487f3db8" defer></script>
+    <script src="app.js?v=792154d1b1e2" defer></script>
     <script src="signals.js?v=c7f80aba90ca" defer></script>
     <script src="workshop.js?v=da777f3b7999" defer></script>
     <script src="install.js?v=5936e467ac42" defer></script>
@@ -1108,6 +1108,91 @@
             </div>
           </details>
         </div>
+      </section>
+      <section class="section shell compare-section" id="compare" aria-labelledby="compare-title">
+        <div class="section-heading reveal">
+          <div>
+            <span class="section-index" data-i18n="cmpIndex">Compare</span>
+            <h2 id="compare-title" data-i18n="cmpTitle">One AI operates the others.</h2>
+          </div>
+          <p data-i18n="cmpLead">
+            Most tools in this category help you run many agent terminals at once — you stay the operator. Termexo's bet is different: one AI drives the other coding agents through local MCP, and you approve from your phone.
+          </p>
+        </div>
+        <div class="compare-table-wrap reveal">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col"><span class="sr-only">Dimension</span></th>
+                <th scope="col" class="cmp-termexo">Termexo</th>
+                <th scope="col">herdr</th>
+                <th scope="col">T3 Code</th>
+                <th scope="col">Orca</th>
+                <th scope="col">Conductor</th>
+                <th scope="col">tmux + worktrees</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row" data-i18n="cmpWho">Who operates whom</th>
+                <td class="cmp-termexo" data-i18n="cmpWhoTermexo">An AI drives other agents via MCP; you approve</td>
+                <td data-i18n="cmpWhoHerdr">You manage agent terminals</td>
+                <td data-i18n="cmpWhoManage">You manage agents</td>
+                <td data-i18n="cmpWhoOrca">You orchestrate agents</td>
+                <td data-i18n="cmpWhoManage">You manage agents</td>
+                <td data-i18n="cmpWhoTmux">You script it yourself</td>
+              </tr>
+              <tr>
+                <th scope="row" data-i18n="cmpPlatforms">Platforms</th>
+                <td class="cmp-termexo" data-i18n="cmpPlatTermexo">Windows, macOS, Linux (native)</td>
+                <td data-i18n="cmpPlatCross">Cross-platform</td>
+                <td data-i18n="cmpPlatCross">Cross-platform</td>
+                <td data-i18n="cmpPlatOrca">Cross-platform + iOS/Android apps</td>
+                <td data-i18n="cmpPlatConductor">macOS only</td>
+                <td data-i18n="cmpPlatTmux">Depends on your setup</td>
+              </tr>
+              <tr>
+                <th scope="row" data-i18n="cmpAgents">Agents</th>
+                <td class="cmp-termexo" data-i18n="cmpAgentsTermexo">Claude Code, Codex, OpenCode, Pi, Grok, Antigravity, Kimi, Amp</td>
+                <td data-i18n="cmpAgentsHerdr">Any terminal agent</td>
+                <td data-i18n="cmpAgentsT3">Mainly Codex / Claude</td>
+                <td data-i18n="cmpAgentsOrca">30+ agents</td>
+                <td data-i18n="cmpAgentsConductor">Mainly Claude Code</td>
+                <td data-i18n="cmpAgentsAny">Any</td>
+              </tr>
+              <tr>
+                <th scope="row" data-i18n="cmpPhone">Phone approval</th>
+                <td class="cmp-termexo" data-i18n="cmpPhoneTermexo">Yes, through your own relay</td>
+                <td>—</td>
+                <td data-i18n="cmpPhoneYes">Yes</td>
+                <td data-i18n="cmpPhoneOrca">Mobile apps</td>
+                <td>—</td>
+                <td data-i18n="cmpPhoneNo">No</td>
+              </tr>
+              <tr>
+                <th scope="row" data-i18n="cmpOpen">Open source</th>
+                <td class="cmp-termexo">MIT</td>
+                <td>Apache-2.0</td>
+                <td>MIT</td>
+                <td>MIT</td>
+                <td data-i18n="cmpOpenClosed">Closed source</td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <th scope="row" data-i18n="cmpAccount">Account / telemetry</th>
+                <td class="cmp-termexo" data-i18n="cmpAccountTermexo">No account, no cloud workspace; data stays on your machine</td>
+                <td data-i18n="cmpAccountLocal">Local</td>
+                <td data-i18n="cmpAccountT3">Telemetry on by default</td>
+                <td data-i18n="cmpAccountLocal">Local</td>
+                <td data-i18n="cmpAccountConductor">Free local tier + paid cloud</td>
+                <td data-i18n="cmpAccountLocal">Local</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="compare-note" data-i18n="cmpNote">
+          Honest limits: Termexo's community and ecosystem are much smaller than herdr's or T3 Code's — there is no plugin marketplace yet — and it is built by one developer, so some platform details are still being polished in the open with early users. Termexo checks for updates and fetches model data from models.dev by default; see the privacy notes in the repository.
+        </p>
       </section>
       <section class="install shell" id="download" aria-labelledby="download-title">
         <div class="install-intro">

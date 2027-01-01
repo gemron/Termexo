@@ -934,3 +934,18 @@ summary { cursor: pointer; font-weight: 620; font-size: 14px; }
 @media (max-width: 580px) {
   .beta-grid { grid-template-columns: 1fr; }
 }
+
+/* Comparison table */
+.compare-section { padding-block: clamp(56px, 8vw, 96px); }
+.compare-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: #fbfaf4; }
+.compare-table { width: 100%; min-width: 880px; border-collapse: collapse; font-size: 14px; line-height: 1.55; }
+.compare-table th, .compare-table td { padding: 14px 16px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.compare-table thead th { font-size: 13px; letter-spacing: .04em; color: var(--muted); border-bottom: 2px solid var(--line); white-space: nowrap; }
+.compare-table tbody th { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.compare-table tbody td { color: var(--muted); }
+.compare-table tbody tr:last-child th, .compare-table tbody tr:last-child td { border-bottom: 0; }
+.compare-table .cmp-termexo { background: #eef3d8; color: var(--ink); }
+.compare-table thead th.cmp-termexo { color: var(--accent); font-size: 15px; }
+.compare-table tbody td.cmp-termexo { font-weight: 550; }
+.compare-note { margin-top: 18px; color: var(--muted); font-size: 14px; line-height: 1.7; max-width: 78ch; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
