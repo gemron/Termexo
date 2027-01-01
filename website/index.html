@@ -49,7 +49,7 @@
     <link rel="canonical" href="https://www.termexo.com/" />
     <link rel="icon" href="assets/termexo-mark.svg" type="image/svg+xml" />
     <link rel="preload" href="assets/workspace-tour.webp?v=a5eb0252689e" as="image" fetchpriority="high" />
-    <link rel="stylesheet" href="home.css?v=fd88df067922" />
+    <link rel="stylesheet" href="home.css?v=0f174e3bd484" />
     <link rel="stylesheet" href="workshop.css?v=0d76ffe5fbe6" />
     <link rel="stylesheet" href="install.css?v=379112a033b9" />
     <noscript
@@ -79,7 +79,7 @@
         }
       </style></noscript
     >
-    <script src="app.js?v=792154d1b1e2" defer></script>
+    <script src="app.js?v=16ee462c5284" defer></script>
     <script src="signals.js?v=c7f80aba90ca" defer></script>
     <script src="workshop.js?v=da777f3b7999" defer></script>
     <script src="install.js?v=5936e467ac42" defer></script>
@@ -98,6 +98,7 @@
           <a href="#handoff-guide" data-i18n="handoffLabel">Session handoff</a>
           <a href="#ai-control">MCP</a>
           <a href="#fleet">Fleet</a>
+          <a href="daily/" data-i18n="navDaily">Daily briefing</a>
           <a href="guide.en.html" data-i18n="navGuide">User guide</a>
         </nav>
         <div class="header-actions">
@@ -1193,6 +1194,27 @@
         <p class="compare-note" data-i18n="cmpNote">
           Honest limits: Termexo's community and ecosystem are much smaller than herdr's or T3 Code's — there is no plugin marketplace yet — and it is built by one developer, so some platform details are still being polished in the open with early users. Termexo checks for updates and fetches model data from models.dev by default; see the privacy notes in the repository.
         </p>
+      </section>
+      <section class="section shell daily-section" id="daily" aria-labelledby="daily-title">
+        <div class="section-heading reveal">
+          <div>
+            <span class="section-index" data-i18n="dailyIndex">Daily briefing</span>
+            <h2 id="daily-title" data-i18n="dailyTitle">What the agent leads are signaling.</h2>
+          </div>
+          <p data-i18n="dailyLead">
+            Every morning we track the people behind Claude Code, Codex, OpenCode and the rest — what they announced, when usage resets land, and what their signals suggest ships next. The briefing itself is in Chinese.
+          </p>
+        </div>
+        <article class="daily-card reveal">
+          <p class="daily-date"><time datetime="2027-01-01">2027-01-01</time><span data-i18n="dailyLatest">Latest issue</span></p>
+          <h3 lang="zh-CN">Codex 新年全量重置落地</h3>
+          <p lang="zh-CN">Tibo 北京时间 09:10 在 X 宣布新年全量重置，追踪站记录 09:09 已生效，全球逐步推送。</p>
+          <p class="daily-predict" lang="zh-CN"><strong>推断：</strong>下一次手动重置大概率在 1 月 3 日前后（北京时间上午），把握中等——近 90 天重置间隔中位数约 2–3 天。</p>
+          <p class="daily-links">
+            <a href="daily/2027-01-01.html" data-i18n="dailyRead">Read today's briefing</a>
+            <a href="daily/" data-i18n="dailyArchive">All issues</a>
+          </p>
+        </article>
       </section>
       <section class="install shell" id="download" aria-labelledby="download-title">
         <div class="install-intro">
