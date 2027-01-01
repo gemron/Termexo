@@ -645,6 +645,41 @@ impl Drop for ViewportGuard {
     }
 }
 
+/// Kept alive by the connection and by in-flight writes. Mark a lost
+/// acknowledgement uncertain only after the last queued write has finished.
+/// Tracking successful claims (rather than client-supplied IDs) prevents an
+/// unrelated socket closing from changing another sender's task.
+struct DeliveryGuard {
+    context: Arc<ServerContext>,
+    claimed: std::sync::Mutex<HashSet<String>>,
+}
+
+impl Drop for DeliveryGuard {
+    fn drop(&mut self) {
+        let claimed = self.claimed.get_mut().unwrap_or_else(|e| e.into_inner());
+        if claimed.is_empty() {
+            return;
+        }
+        let app = &self.context.app;
+        let database = app.state::<crate::database::WorkspaceDatabase>();
+        let mut changed = false;
+        for operation in claimed.drain() {
+            match database.interrupt_todo_delivery(&operation) {
+                Ok(updated) => changed |= updated,
+                Err(error) => tracing::warn!(%error,"无法标记已断开的任务投递"),
+            }
+        }
+        if changed {
+            bridge::broadcast_event(
+                app,
+                &self.context.hub,
+                bridge::EVENT_TODO_DELIVERY_INTERRUPTED,
+                &(),
+            );
+        }
+    }
+}
+
 /// What one handshake produced: who the viewer is, and — on a v2 session — the envelope layer
 /// every later frame passes through.
 struct Session {
@@ -728,10 +763,18 @@ async fn handle_connection(
     });
 
     let inputs = terminal_input_queue();
+    let deliveries = Arc::new(DeliveryGuard {
+        context: context.clone(),
+        claimed: Default::default(),
+    });
     // A transfer is scoped to this authenticated connection. No desktop IPC
     // command exposes the receiver, and another client cannot append to its file.
     let mut transfer = crate::agent_transfer::Transfer::default();
-    let agent_root = context.app.state::<crate::storage::DataDirectories>().active.join("agents");
+    let agent_root = context
+        .app
+        .state::<crate::storage::DataDirectories>()
+        .active
+        .join("agents");
     let mut events = context.hub.subscribe();
     // Older workbenches expect all output. An opted-in viewer starts with no visible panes.
     let mut subscriptions = terminal_subscriptions.then(HashSet::new);
@@ -821,7 +864,7 @@ async fn handle_connection(
                         if outbound.send(frame.into_message()).await.is_err() { break; }
                     }
                     Incoming::Frame(frame) => {
-                        if !handle_client_frame(frame, &context, &outbound, &inputs, peer, read_only, &mut subscriptions).await {
+                        if !handle_client_frame(frame, &deliveries, &outbound, &inputs, peer, read_only, &mut subscriptions).await {
                             break;
                         }
                     }
@@ -832,6 +875,7 @@ async fn handle_connection(
 
     drop(network_window);
     drop(inputs);
+    drop(deliveries);
     drop(outbound);
     let _ = writer.await;
 }
@@ -992,7 +1036,7 @@ fn terminal_input_queue() -> InputQueue {
 /// Returns `false` when the connection should end.
 async fn handle_client_frame(
     frame: ClientFrame,
-    context: &Arc<ServerContext>,
+    deliveries: &Arc<DeliveryGuard>,
     outbound: &mpsc::Sender<Message>,
     inputs: &InputQueue,
     peer: IpAddr,
@@ -1015,7 +1059,7 @@ async fn handle_client_frame(
         ClientFrame::Invoke { id, command, args } => {
             let ordered = matches!(command.as_str(), "write_terminal" | "paste_terminal_image");
             let task = run_invoke(
-                context.app.clone(),
+                deliveries.clone(),
                 outbound.clone(),
                 peer,
                 id,
@@ -1034,7 +1078,7 @@ async fn handle_client_frame(
 }
 
 async fn run_invoke(
-    app: AppHandle,
+    deliveries: Arc<DeliveryGuard>,
     outbound: mpsc::Sender<Message>,
     peer: IpAddr,
     id: i64,
@@ -1044,7 +1088,23 @@ async fn run_invoke(
 ) {
     let started = std::time::Instant::now();
     let args = args.unwrap_or_else(|| Value::Object(Default::default()));
-    let outcome = bridge::dispatch(&app, command.clone(), args, read_only).await;
+    let claim = match command.as_str() {
+        "claim_todo_delivery" => args.pointer("/delivery/operationId"),
+        "settle_todo_delivery" => args.get("operationId"),
+        _ => None,
+    }
+    .and_then(Value::as_str)
+    .map(str::to_owned);
+    let outcome = bridge::dispatch(&deliveries.context.app, command.clone(), args, read_only).await;
+    if let (Some(operation), Ok(result)) = (claim, &outcome) {
+        let mut claimed = deliveries.claimed.lock().unwrap_or_else(|e| e.into_inner());
+        if command == "claim_todo_delivery" && result["kind"] == "claimed" {
+            claimed.insert(operation);
+        } else if command == "settle_todo_delivery" && result == true {
+            claimed.remove(&operation);
+        }
+    }
+    drop(deliveries);
     tracing::debug!(
         %peer,
         %command,

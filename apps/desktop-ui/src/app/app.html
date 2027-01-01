@@ -1,8 +1,19 @@
+@if (mobileHome()) {
+  @defer (on immediate) {
+    <app-mobile-attention-home [overview]="workCenter.overview()" [problem]="!!workProblem()"
+      [loading]="(!workspacesLoaded() && !workProblem()) || workRetrying()"
+      (retry)="retryWorkCenter()" (browse)="leaveMobileHome()" (enter)="leaveMobileHome($event)" />
+  } @placeholder { <p role="status">{{ 'common.loading' | t }}</p> }
+}
+@if (terminalVisited() || !mobileHome()) {
 @if (remoteConnection.readOnly()) {
-  @defer (on immediate) { <app-remote-read-only-view /> }
+  @defer (on immediate) {
+    <app-remote-read-only-view [hidden]="mobileHome()" [visible]="!mobileHome()" [phone]="phoneLayout()" (attention)="showMobileHome()" />
+  }
 } @else {
 <main
   class="app-shell bg-base-100 text-base-content"
+  [hidden]="mobileHome()" [inert]="mobileHome()"
   [class.workspace-sidebar-collapsed]="!!paneWindow || !workspaceSidebarOpen()"
   [class.detached]="!!paneWindow"
   [class.stacked-tabs]="!paneWindow && phoneLayout() && !terminalFocusMode() && dock.keys().length > 0"
@@ -589,7 +600,12 @@
     @let showNoticeButton = !terminalFocusMode() && (workCenterEnabled || globalTerminalNotices().length > 0);
     @if (showNoticeButton || rightSidebarAvailable() || remoteMode || (windowControls.available && !windowControlsInInspector)) {
     <div class="window-tools">
-      @if (showNoticeButton) {
+      @if (remoteMode && phoneLayout()) {
+        <button type="button" class="phone-inbox" [attr.aria-label]="'mobile.title' | t" [title]="'mobile.title' | t" (click)="showMobileHome()">
+          <app-icon name="activity" [size]="18" />
+          @if (workCenter.count()) { <b>{{ workCenter.count() > 99 ? '99+' : workCenter.count() }}</b> }
+        </button>
+      } @else if (showNoticeButton) {
         @let count = workCenterEnabled ? workCenter.count() : globalTerminalNotices().length;
         @let triggerName = (workCenterEnabled ? 'workCenter.title' : 'notice.global') | t;
         @let unread = workCenterEnabled ? workCenter.unreadCount() : 0;
@@ -631,6 +647,7 @@
                 [currentProject]="!remoteMode && workspacesLoaded() ? state.activeWorkspace() ?? null : null"
                 (projectRequested)="openProjectPanel()"
                 (switchRequested)="switchWorkProject($event)"
+                (diagnostics)="openDiagnostics($event)"
                 [overview]="workCenter.overview()"
                 [viewed]="workCenter.viewed()"
                 [markedCount]="markedRead()"
@@ -640,6 +657,7 @@
                 [problem]="workProblem()"
                 (dismissed)="globalNoticeOpen.set(false)"
                 (selected)="openWorkItem($event)"
+                (terminalRequested)="openTodoTerminal($event)"
                 (markRead)="markWorkRead($event)"
                 (returned)="returnFromWorkCenter()"
                 (noticesRequested)="showNoticeList.set(true)"
@@ -1034,6 +1052,9 @@
                   @defer (on immediate) {
                     <app-todo-board
                       [workspace]="activeWorkspace"
+                      [canDispatch]="!paneWindow && !remoteConnection.readOnly()"
+                      (lessonRequested)="openProjectPanel({page: 'personal', lesson: $event})"
+                      (familyRequested)="openFamilyTask($event)"
                       [detailRequest]="workDetailRequest()"
                       (detailHandled)="workDetailRequest.set(null); $event || workItemChanged()"
                       [terminals]="activeWorkspace.terminals"
@@ -1167,7 +1188,7 @@
                   ? (git.overview()?.branch ?? '')
                   : ''
               "
-              [visibleTerminalIds]="workspace.id === activeWorkspace.id ? visibleTerminalIds() : []"
+              [visibleTerminalIds]="!mobileHome() && workspace.id === activeWorkspace.id ? visibleTerminalIds() : []"
               [paneInsets]="dock.terminalInsets()"
               [autoFocusEnabled]="workspaceView() === 'terminal' && !renamingTerminalId() && !globalNoticeOpen() && !projectPanel()"
               [layoutExpanded]="workspace.id === activeWorkspace.id && showOnlyActiveTerminal()"
@@ -1488,6 +1509,7 @@
   <ng-template #inspectorContent>
     @defer (on immediate) {
       <app-inspector-panel
+        (diagnostics)="openDiagnostics($event)"
         id="agent-inspector"
         [tabbed]="filesDockedRight()"
         [workspace]="state.activeWorkspace()"
@@ -1608,11 +1630,13 @@
     [profiles]="agents.modelProfiles()"
     [mcpProfiles]="agents.mcpProfiles()"
     [accountProfiles]="agents.accountProfiles()"
+    [workspaceId]="state.activeWorkspace()?.id"
     [workingDirectory]="selectedTerminalDirectory() ?? ''"
     [launching]="launchingClaude()"
     (launched)="launchClaude($event)"
     (cancelled)="closeClaudeLaunch()"
     (installRequested)="installAgent('claude')"
+    (directoryEdited)="selectedTerminalDirectory.set($event)"
     (directoryChangeRequested)="changeLaunchDirectory()"
   />
 }
@@ -1622,12 +1646,14 @@
     [installation]="agents.codexInstallation()"
     [profiles]="agents.modelProfiles()"
     [accountProfiles]="agents.accountProfiles()"
+    [workspaceId]="state.activeWorkspace()?.id"
     [workingDirectory]="selectedTerminalDirectory() ?? ''"
     [launching]="launchingCodex()"
     [gitPrompt]="pendingGitLaunch()?.prompt ?? ''"
     (launched)="launchCodex($event)"
     (cancelled)="closeCodexLaunch()"
     (installRequested)="installAgent('codex')"
+    (directoryEdited)="selectedTerminalDirectory.set($event)"
     (directoryChangeRequested)="changeLaunchDirectory()"
   />
 }
@@ -1636,11 +1662,13 @@
   @if (antigravityLaunchOpen()) {
     <app-antigravity-launch-dialog
       [installation]="agents.antigravityInstallation()"
+      [workspaceId]="state.activeWorkspace()?.id"
       [workingDirectory]="selectedTerminalDirectory() ?? ''"
       [launching]="launchingAntigravity()"
       (launched)="launchAntigravity($event)"
       (cancelled)="closeAntigravityLaunch()"
       (installRequested)="installAgent('antigravity')"
+      (directoryEdited)="selectedTerminalDirectory.set($event)"
       (directoryChangeRequested)="changeLaunchDirectory()"
     />
   }
@@ -1651,11 +1679,13 @@
     <app-opencode-launch-dialog
       [installation]="agents.openCodeInstallation()"
       [accountProfiles]="agents.accountProfiles()"
+      [workspaceId]="state.activeWorkspace()?.id"
       [workingDirectory]="selectedTerminalDirectory() ?? ''"
       [launching]="launchingOpenCode()"
       (launched)="launchOpenCode($event)"
       (cancelled)="closeOpenCodeLaunch()"
       (installRequested)="installAgent('opencode')"
+      (directoryEdited)="selectedTerminalDirectory.set($event)"
       (directoryChangeRequested)="changeLaunchDirectory()"
     />
   }
@@ -1666,11 +1696,13 @@
     <app-grok-launch-dialog
       [installation]="agents.grokInstallation()"
       [accountProfiles]="agents.accountProfiles()"
+      [workspaceId]="state.activeWorkspace()?.id"
       [workingDirectory]="selectedTerminalDirectory() ?? ''"
       [launching]="launchingGrok()"
       (launched)="launchGrok($event)"
       (cancelled)="closeGrokLaunch()"
       (installRequested)="installAgent('grok')"
+      (directoryEdited)="selectedTerminalDirectory.set($event)"
       (directoryChangeRequested)="changeLaunchDirectory()"
     />
   }
@@ -1681,11 +1713,13 @@
     <app-kimi-launch-dialog
       [installation]="agents.kimiInstallation()"
       [accountProfiles]="agents.accountProfiles()"
+      [workspaceId]="state.activeWorkspace()?.id"
       [workingDirectory]="selectedTerminalDirectory() ?? ''"
       [launching]="launchingKimi()"
       (launched)="launchKimi($event)"
       (cancelled)="closeKimiLaunch()"
       (installRequested)="installAgent('kimi')"
+      (directoryEdited)="selectedTerminalDirectory.set($event)"
       (directoryChangeRequested)="changeLaunchDirectory()"
     />
   }
@@ -1695,6 +1729,7 @@
   @if (ampLaunchOpen()) {
     <app-amp-launch-dialog
       [installation]="agents.ampInstallation()"
+      [workspaceId]="state.activeWorkspace()?.id"
       [workingDirectory]="selectedTerminalDirectory() ?? ''"
       [launching]="launchingAmp()"
       (launched)="launchAmp($event)"
@@ -1717,11 +1752,13 @@
     <app-pi-launch-dialog
       [installation]="agents.piInstallation()"
       [accountProfiles]="agents.accountProfiles()"
+      [workspaceId]="state.activeWorkspace()?.id"
       [workingDirectory]="selectedTerminalDirectory() ?? ''"
       [launching]="launchingPi()"
       (launched)="launchPi($event)"
       (cancelled)="closePiLaunch()"
       (installRequested)="installAgent('pi')"
+      (directoryEdited)="selectedTerminalDirectory.set($event)"
       (directoryChangeRequested)="changeLaunchDirectory()"
     />
   }
@@ -1785,53 +1822,6 @@
       (exported)="exportHandoff($event)"
       (sent)="sendHandoff($event)"
       (cancelled)="handoffOpen.set(false)"
-    />
-  }
-}
-
-@defer (when settingsOpen()) {
-  @if (settingsOpen()) {
-    <app-agent-settings-dialog
-      [profileSaveCompleted]="profileSaveCompleted()"
-      [installation]="agents.installation()"
-      [codexInstallation]="agents.codexInstallation()"
-      [openCodeInstallation]="agents.openCodeInstallation()"
-      [grokInstallation]="agents.grokInstallation()"
-      [piInstallation]="agents.piInstallation()"
-      [antigravityInstallation]="agents.antigravityInstallation()"
-      [kimiInstallation]="agents.kimiInstallation()"
-      [ampInstallation]="agents.ampInstallation()"
-      [modelProfiles]="agents.modelProfiles()"
-      [mcpProfiles]="agents.mcpProfiles()"
-      [networkProfiles]="agents.networkProfiles()"
-      [accountProfiles]="agents.accountProfiles()"
-      [activeWorkspaceId]="state.activeWorkspace()?.id ?? ''"
-      [activeWorkspaceName]="state.activeWorkspace()?.name ?? ('common.currentWorkspace' | t)"
-      [initialTab]="settingsInitialTab()"
-      [installedVersion]="appVersion()"
-      [initialCliAgent]="settingsInitialCliAgent()"
-      [initialModelProfileId]="settingsInitialModelProfileId()"
-      [switchAgent]="modelSwitchOpen() ? modelSwitchAgentType() : null"
-      [networkTestResult]="networkTestResult()"
-      [busy]="agents.busy() || profileSaving() || profileDeleting()"
-      [saving]="profileSaving()"
-      (detectRequested)="detectAgentInstallations()"
-      (modelSaved)="saveModelProfile($event)"
-      (deleteModelRequested)="deleteModelProfile($event)"
-      (mcpSaved)="saveMcpProfile($event)"
-      (deleteMcpRequested)="deleteMcpProfile($event)"
-      (networkSaved)="saveNetworkProfile($event)"
-      (deleteNetworkRequested)="deleteNetworkProfile($event)"
-      (networkTestRequested)="testNetworkProfile($event)"
-      (networkExportRequested)="exportNetworkProfiles()"
-      (networkImportRequested)="importNetworkProfiles()"
-      (networkSystemProxyRequested)="importSystemProxy()"
-      (accountSaved)="saveAccountProfile($event)"
-      (deleteAccountRequested)="deleteAccountProfile($event)"
-      (accountLoginRequested)="loginAccount($event)"
-      (accountRefreshRequested)="refreshAccountProfile($event)"
-      (accountConfigCopyRequested)="copyAccountConfiguration($event)"
-      (cancelled)="settingsOpen.set(false); networkTestResult.set(null)"
     />
   }
 }
@@ -1948,6 +1938,56 @@
 
 
 }
+}
+
+@defer (when settingsOpen()) {
+  @if (settingsOpen() && !remoteConnection.readOnly()) {
+    <app-agent-settings-dialog
+      [diagnosticContext]="diagnosticContext()"
+      (diagnosticReturn)="returnToIssue($event)"
+      [profileSaveCompleted]="profileSaveCompleted()"
+      [installation]="agents.installation()"
+      [codexInstallation]="agents.codexInstallation()"
+      [openCodeInstallation]="agents.openCodeInstallation()"
+      [grokInstallation]="agents.grokInstallation()"
+      [piInstallation]="agents.piInstallation()"
+      [antigravityInstallation]="agents.antigravityInstallation()"
+      [kimiInstallation]="agents.kimiInstallation()"
+      [ampInstallation]="agents.ampInstallation()"
+      [modelProfiles]="agents.modelProfiles()"
+      [mcpProfiles]="agents.mcpProfiles()"
+      [networkProfiles]="agents.networkProfiles()"
+      [accountProfiles]="agents.accountProfiles()"
+      [activeWorkspaceId]="state.activeWorkspace()?.id ?? ''"
+      [activeWorkspaceName]="state.activeWorkspace()?.name ?? ('common.currentWorkspace' | t)"
+      [initialTab]="settingsInitialTab()"
+      [installedVersion]="appVersion()"
+      [initialCliAgent]="settingsInitialCliAgent()"
+      [initialModelProfileId]="settingsInitialModelProfileId()"
+      [switchAgent]="modelSwitchOpen() ? modelSwitchAgentType() : null"
+      [networkTestResult]="networkTestResult()"
+      [busy]="agents.busy() || profileSaving() || profileDeleting()"
+      [saving]="profileSaving()"
+      (detectRequested)="detectAgentInstallations()"
+      (modelSaved)="saveModelProfile($event)"
+      (deleteModelRequested)="deleteModelProfile($event)"
+      (mcpSaved)="saveMcpProfile($event)"
+      (deleteMcpRequested)="deleteMcpProfile($event)"
+      (networkSaved)="saveNetworkProfile($event)"
+      (deleteNetworkRequested)="deleteNetworkProfile($event)"
+      (networkTestRequested)="testNetworkProfile($event)"
+      (networkExportRequested)="exportNetworkProfiles()"
+      (networkImportRequested)="importNetworkProfiles()"
+      (networkSystemProxyRequested)="importSystemProxy()"
+      (accountSaved)="saveAccountProfile($event)"
+      (deleteAccountRequested)="deleteAccountProfile($event)"
+      (accountLoginRequested)="loginAccount($event)"
+      (accountRefreshRequested)="refreshAccountProfile($event)"
+      (accountConfigCopyRequested)="copyAccountConfiguration($event)"
+      (cancelled)="settingsOpen.set(false); diagnosticContext.set(null); networkTestResult.set(null)"
+    />
+  }
+}
 
 @if (windowControls.closePromptOpen()) {
   <app-window-close-dialog [hasUnsaved]="preview.unsaved().length > 0" [saving]="preview.saving()" />
@@ -1955,7 +1995,7 @@
 
 <!-- Covers everything until the remote socket is authenticated; renders nothing on the desktop. -->
 @defer (when remoteMode) {
-  <app-remote-access-gate />
+  <app-remote-access-gate [class.connection-lost]="remoteConnection.disconnected() && remoteConnection.lastSyncAt() && remoteConnection.state() !== 'unauthorized'" (diagnose)="diagnoseConnection()" />
 }
 
 @defer (when projectPanel()) {

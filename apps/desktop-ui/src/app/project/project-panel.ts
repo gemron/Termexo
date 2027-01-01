@@ -55,6 +55,8 @@ import {
 import { captureScene, isScene, type WorkScene } from './work-scene';
 import { ProjectWorkflowComponent } from './project-workflow';
 import { ProjectDeliveryComponent } from './project-delivery';
+import { PersonalMemoryEditorComponent } from './personal-memory-editor';
+import { TodoService } from '../core/services/todo.service';
 import { PROJECT_TRANSLATIONS } from './project.i18n';
 
 registerTranslations(PROJECT_TRANSLATIONS);
@@ -63,6 +65,7 @@ registerTranslations(PROJECT_TRANSLATIONS);
   selector: 'app-project-panel',
   imports: [
     ProjectDeliveryComponent,
+    PersonalMemoryEditorComponent,
     ProjectWorkflowComponent,
     DatePipe,
     FormsModule,
@@ -101,12 +104,17 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
   protected readonly caption = agentCaption;
   protected readonly key = sourceKey;
   private readonly workflows = viewChild(ProjectWorkflowComponent);
+  private readonly memoryEditor = viewChild(PersonalMemoryEditorComponent);
+  private readonly todoBoards = inject(TodoService);
+  protected readonly memoryProjects = computed(() => this.todoBoards.projectsFor(this.workspace().id));
+  protected readonly lesson = signal<ProjectOpen['lesson']>(undefined);
   private readonly delivery = viewChild(ProjectDeliveryComponent);
-  protected readonly pages = ['notes', 'sources', 'scenes', 'delivery', 'workflows'] as const;
+  protected readonly pages = ['notes', 'personal', 'sources', 'scenes', 'delivery', 'workflows'] as const;
   protected readonly page = signal<ProjectPage>('notes');
   protected readonly guide = signal(false);
   protected readonly guideHints: Record<ProjectPage, string> = {
     notes: 'project.guideNotes',
+    personal: 'project.guidePersonal',
     sources: 'project.guideSources',
     scenes: 'project.guideScenes',
     delivery: 'project.guideDelivery',
@@ -262,6 +270,7 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
   ngOnInit() {
     const request = this.request();
     this.page.set(request.page);
+    this.lesson.set(request.lesson);
     this.sessionId.set(request.sessionId ?? '');
     this.handoffId.set(request.handoffId ?? '');
     this.query.set((request.query ?? '').slice(0, 200));
@@ -361,6 +370,7 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
 
   protected close() {
     if (
+      this.memoryEditor()?.allowLeave() === false ||
       this.delivery()?.allowLeave() === false ||
       this.workflows()?.allowLeave() === false ||
       this.busy()
@@ -385,6 +395,7 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
     this.guide.set(false);
     if (
       page === this.page() ||
+      this.memoryEditor()?.allowLeave() === false ||
       this.delivery()?.allowLeave() === false ||
       this.workflows()?.allowLeave() === false ||
       this.busy()
@@ -392,6 +403,7 @@ export class ProjectPanelComponent implements OnInit, OnDestroy {
       return;
     this.resetAction();
     this.clearScope();
+    this.lesson.set(undefined);
     this.page.set(page);
     this.clearSelection();
   }

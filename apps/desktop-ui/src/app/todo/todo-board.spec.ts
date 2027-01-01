@@ -106,6 +106,22 @@ describe('TodoBoardComponent verification', () => {
     projectId = todos.projectsFor(WORKSPACE.id)[0].id;
   });
 
+  it('offers only check and deliberate resend for an uncertain delivery, including the full preview', async () => {
+    const task = todos.createTask(WORKSPACE.id,draft(projectId,'Review me'))!;
+    todos.beginExecution(task.id, {terminalId:TERMINAL.id});
+    todos.markPromptSending(task.id,TERMINAL.id,{id:'op',createdAt:22,runtimeRevision:0,prompt:'Exact prompt body'});
+    todos.markPromptUnconfirmed(task.id,TERMINAL.id);
+    await render([TERMINAL]);
+    expect(root.querySelectorAll('.task-card footer button')).toHaveLength(2);
+    expect(root.querySelector('.task-card [data-testid=task-stop-button]')).toBeNull();
+    click('[data-testid=delivery-resend]');
+    expect(root.querySelector('.delivery-dialog pre')?.textContent).toBe('Exact prompt body');
+    click('.delivery-dialog footer button');
+    expect(todos.task(task.id)?.promptDeliveryState).toBe('unconfirmed');
+    click('.task-card h3 button');
+    expect(root.querySelector('.task-detail [data-testid=task-detail-edit]')).toBeNull();
+  });
+
   it('shows the actual execution failure in the drawer without retrying or verifying', async () => {
     const task = todos.createTask(WORKSPACE.id, draft(projectId, 'Interrupted build'))!;
     todos.beginExecution(task.id, { terminalId: TERMINAL.id });
@@ -124,6 +140,21 @@ describe('TodoBoardComponent verification', () => {
     expect(root.querySelector('[data-testid="task-detail-verify"]')).toBeNull();
     expect(executions).toEqual([]);
     expect(todos.task(task.id)?.stage).toBe('executing');
+  });
+
+  it('offers a local lesson only for the current approved run', async () => {
+    const task = completedTask('Save a lesson');
+    await render([]);
+    const lessons: string[] = [];
+    fixture.componentInstance.lessonRequested.subscribe(row => lessons.push(row.id));
+    fixture.componentRef.setInput('detailRequest', taskItem(WORKSPACE,task));
+    fixture.detectChanges();
+    expect(root.querySelector('[data-testid="task-lesson"]')).toBeNull();
+    click('[data-testid="task-detail-verify"]');
+    fixture.componentRef.setInput('detailRequest', taskItem(WORKSPACE,todos.task(task.id)!));
+    fixture.detectChanges();
+    click('[data-testid="task-lesson"]');
+    expect(lessons).toEqual([task.id]);
   });
 
   it('opens only the requested run for inspection and leaves verification to the user', async () => {

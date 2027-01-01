@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { remoteRuntimeInfo } from '../core/services/tauri-runtime';
 import { ServerQueueComponent } from './server-queue';
 import { FormsModule } from '@angular/forms';
@@ -16,6 +16,9 @@ import { RemoteConnectionBadgeComponent } from './remote-connection-badge';
   template: `
     <section class="viewer">
       <header>
+        @if (phone()) {
+          <button type="button" class="phone-attention" (click)="attention.emit()">{{ 'mobile.title' | t }}</button>
+        }
         <strong>Termexo</strong><span class="badge">{{ 'remote.viewing' | t }}</span>
         <label>{{ 'remote.workspace' | t }}
           <select [ngModel]="state.activeWorkspace()?.id" (ngModelChange)="selectWorkspace($event)">
@@ -30,14 +33,14 @@ import { RemoteConnectionBadgeComponent } from './remote-connection-badge';
       <nav [attr.aria-label]="'terminal.tabs' | t">
         @for (terminal of state.activeWorkspace()?.terminals ?? []; track terminal.id) {
           <button type="button" [class.active]="selected()?.id === terminal.id"
-            [attr.aria-pressed]="selected()?.id === terminal.id" (click)="selectedId.set(terminal.id)">
+            [title]="terminal.name" [attr.aria-pressed]="selected()?.id === terminal.id" (click)="selectedId.set(terminal.id)">
             {{ terminal.name }}
           </button>
         }
       </nav>
       @if (selected(); as terminal) {
-        @for (item of [terminal]; track item.id + ':' + item.runtimeRevision) {
-          <app-terminal-panel [session]="item" [active]="true" [visible]="true" />
+        @for (item of [terminal]; track item.id) {
+          <app-terminal-panel [session]="item" [active]="true" [visible]="visible()" />
         }
       } @else {
         <p role="status">{{ 'remote.viewingEmpty' | t }}</p>
@@ -54,13 +57,32 @@ import { RemoteConnectionBadgeComponent } from './remote-connection-badge';
       border-radius: 6px; padding: 6px 10px; max-width: 55vw; }
     .badge { color: var(--color-success); font-size: var(--ui-text-12); }
     nav { display: flex; gap: 6px; padding: 8px 12px; overflow-x: auto; flex: 0 0 auto; }
-    nav button { white-space: nowrap; }
+    nav {scrollbar-width:thin;overscroll-behavior-x:contain;}
+    nav button { flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+    button:focus-visible, select:focus-visible { outline:2px solid var(--accent);outline-offset:-2px; }
+    @media(max-width:640px) {
+      button,select {min-height:44px;min-width:44px;}
+      header {gap:4px 6px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;}
+      header strong {display:none;}
+      header .badge {margin-inline-end:auto;}
+      header app-remote-connection-badge {margin-right:0;}
+      header label {order:2;min-width:0;flex:1 1 calc(100% - 110px);}
+      header app-language-selector {order:4;}
+      header select {flex:1;max-width:100%;min-width:44px;}
+      header app-server-queue {order:3;}
+      nav {padding:6px 10px;}
+      nav button {max-width:min(78vw,260px);}
+      .phone-attention {color:var(--accent);}
+    }
     nav button.active { border-color: var(--color-primary); }
     app-terminal-panel { flex: 1; min-height: 0; display: block; }
     p { padding: 24px; color: var(--text-muted); }
   `,
 })
 export class RemoteReadOnlyViewComponent {
+  readonly visible = input(true);
+  readonly phone = input(false);
+  readonly attention = output<void>();
   protected readonly standalone = !!remoteRuntimeInfo()?.headless;
   protected readonly state = inject(AppStateService);
   protected readonly selectedId = signal('');

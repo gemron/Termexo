@@ -1,0 +1,43 @@
+name: Workbench performance
+
+on:
+  pull_request:
+    paths:
+      - "apps/desktop-ui/**"
+      - "scripts/bench-workbench*.mjs"
+      - "scripts/workbench-*.js"
+      - ".github/workflows/workbench-bench.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  workbench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: apps/desktop-ui/package-lock.json
+      - run: npm --prefix apps/desktop-ui ci
+      - run: npm run build
+      - name: Validate sample and report checks
+        run: node --test scripts/bench-workbench.test.mjs
+      - name: Benchmark Work Center and terminal echo in Chrome
+        run: npm run bench:workbench -- --ci
+      - name: Add benchmark to run summary
+        if: always() && hashFiles('validation-results/workbench/workbench.md') != ''
+        run: cat validation-results/workbench/workbench.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload benchmark including raw samples
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: workbench-performance
+          path: validation-results/workbench/
+          if-no-files-found: warn

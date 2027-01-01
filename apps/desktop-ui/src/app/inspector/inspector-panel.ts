@@ -1,3 +1,5 @@
+import '../core/i18n/attention.i18n';
+import type { DiagnosticContext } from '../core/models/diagnostic-context';
 import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 
 import {
@@ -12,6 +14,7 @@ import { I18nService } from '../core/i18n/i18n.service';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { localizeQuotaLabel } from '../core/models/quota-label';
+import { quotaReading, type QuotaReading } from '../core/models/quota-status';
 import { localizeQuotaDiagnostic, resolveTerminalQuotaIds } from '../core/models/terminal-quota';
 import {
   RepositoryChange,
@@ -108,6 +111,16 @@ export class InspectorPanelComponent {
   readonly accountProfiles = input<AccountProfile[]>([]);
   readonly repository = input<RepositoryOverview | null>(null);
   readonly refreshQuotas = output<void>();
+  readonly diagnostics = output<DiagnosticContext>();
+  protected diagnoseQuota(quota:ProviderQuota):void {
+    const workspace = this.workspace();
+    const terminal = this.activeTerminal();
+    this.diagnostics.emit({
+      source:'quota', quotaProfileId:quota.profileId, focusChecks:['account','network'],
+      returnTo:workspace && terminal ? {kind:'terminal', workspaceId:workspace.id,id:terminal.id} : undefined,
+      agentType:terminal?.agentType, accountProfileId:terminal?.accountProfileId,
+    });
+  }
   readonly gitRequested = output<RepositoryChange | void>();
   readonly openSettingsRequested = output<'models' | 'accounts' | 'mcp'>();
   readonly terminalSelected = output<string>();
@@ -167,13 +180,21 @@ export class InspectorPanelComponent {
       : this.quotas().filter((quota) => currentQuotaIds.has(quota.profileId));
 
     return quotas.map((quota) => {
+      const reading = quotaReading(quota);
       const threshold = thresholds.get(quota.profileId) ?? DEFAULT_ALERT_THRESHOLD;
       return {
         quota,
-        entries: quota.entries.map((entry) => ({
-          entry,
-          alerting: entry.percent !== undefined && entry.percent >= threshold,
-        })),
+        reading,
+        entries:
+          reading.state === 'unknown'
+            ? []
+            : quota.entries.map((entry) => ({
+                entry,
+                alerting:
+                  reading.alertsEnabled &&
+                  entry.percent !== undefined &&
+                  entry.percent >= threshold,
+              })),
       };
     });
   });
@@ -185,29 +206,37 @@ export class InspectorPanelComponent {
    * about what this session is running on. `percent` is consumption, so the lowest remaining is
    * the highest used, and that is the one worth surfacing.
    */
-  protected readonly overviewQuota = computed<{ remaining: number; alerting: boolean } | null>(
-    () => {
-      const ids = this.currentQuotaIds();
-      const thresholds = this.thresholds();
-      let worst: { remaining: number; alerting: boolean } | null = null;
-      for (const quota of this.quotas()) {
-        if (!ids.has(quota.profileId)) {
+  protected readonly overviewUnknown = computed(() => this.quotas().some(quota =>
+    this.currentQuotaIds().has(quota.profileId) && quotaReading(quota).state === 'unknown'));
+
+  protected readonly overviewQuota = computed(() => {
+    const ids = this.currentQuotaIds();
+    const thresholds = this.thresholds();
+    let worst: { remaining: number; alerting: boolean; stale: boolean; reading: QuotaReading } | null = null;
+    for (const quota of this.quotas()) {
+      if (!ids.has(quota.profileId)) {
+        continue;
+      }
+      const reading = quotaReading(quota);
+      if (reading.state === 'unknown') {
+        continue;
+      }
+      const threshold = thresholds.get(quota.profileId) ?? DEFAULT_ALERT_THRESHOLD;
+      for (const entry of quota.entries) {
+        if (entry.percent === undefined) {
           continue;
         }
-        const threshold = thresholds.get(quota.profileId) ?? DEFAULT_ALERT_THRESHOLD;
-        for (const entry of quota.entries) {
-          if (entry.percent === undefined) {
-            continue;
-          }
-          const remaining = Math.max(0, Math.round(100 - entry.percent));
-          if (worst === null || remaining < worst.remaining) {
-            worst = { remaining, alerting: entry.percent >= threshold };
-          }
+        const remaining = Math.max(0, Math.round(100 - entry.percent));
+        const alerting =
+          reading.state === 'exhausted' ||
+          (reading.alertsEnabled && entry.percent >= threshold);
+        if (worst === null || remaining < worst.remaining) {
+          worst = { remaining, alerting, stale: reading.state === 'stale', reading };
         }
       }
-      return worst;
-    },
-  );
+    }
+    return worst;
+  });
 
   /** Agents actively working right now, for the overview figure; a plain shell is not counted. */
   protected readonly runningAgentCount = computed(
@@ -369,6 +398,24 @@ export class InspectorPanelComponent {
   /** A diagnostic the backend is known to write is shown in the interface language. */
   protected quotaDiagnostic(text: string): string {
     return localizeQuotaDiagnostic(text, (key) => this.i18n.t(key));
+  }
+
+  protected quotaStaleNotice(reading: QuotaReading): string {
+    const time = this.i18n.formatTime(reading.checkedAt);
+    if (reading.failureKey) {
+      return this.i18n.t('quota.staleNotice', { time, reason: this.i18n.t(reading.failureKey) });
+    }
+    return this.i18n.t('quota.staleNoticeSimple', { time });
+  }
+
+  protected quotaUnknownReason(quota: ProviderQuota, reading: QuotaReading): string {
+    if (quota.diagnostic) {
+      return this.quotaDiagnostic(quota.diagnostic);
+    }
+    if (reading.failureKey) {
+      return this.i18n.t(reading.failureKey);
+    }
+    return this.i18n.t(reading.stateKey);
   }
 
   protected usedLabel(percent: number): string {

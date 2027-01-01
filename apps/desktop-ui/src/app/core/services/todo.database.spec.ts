@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TodoWorkspaceSnapshot } from '../models/todo.models';
 import type { Workspace } from '../models/workspace.models';
@@ -42,6 +42,109 @@ const workspace = {
 describe('TodoService database persistence', () => {
   beforeEach(() => localStorage.clear());
 
+  async function sendingBoard() {
+    const remote = new FakeTodoRepository();
+    const owner = new TodoService(remote);
+    await owner.initialize([workspace]);
+    const task = owner.createTask(workspace.id, {
+      projectId: owner.projectsFor(workspace.id)[0].id,
+      title: 'Check order status',
+      agentType: 'codex',
+      priority: 'high',
+      workingDirectory: '',
+      description: '',
+      acceptanceCriteria: '',
+      profileId: '',
+      modelName: '',
+    })!;
+    owner.beginExecution(task.id, { terminalId: 'pty' });
+    owner.markPromptSending(task.id, 'pty', {
+      id: 'operation',
+      createdAt: 1,
+      runtimeRevision: 3,
+      prompt: 'Check order status',
+    });
+    await owner.flush();
+    const delivery = {
+      operationId: 'operation',
+      taskId: task.id,
+      workspaceId: workspace.id,
+      terminalId: 'pty',
+      runtimeRevision: 3,
+      createdAt: 1,
+    };
+    const open = vi
+      .spyOn(remote, 'openDeliveries')
+      .mockResolvedValue([{ ...delivery, state: 'claimed' }]);
+    const save = vi.spyOn(remote, 'save');
+    const settle = vi.spyOn(remote, 'settle');
+    const saveBatch = vi
+      .spyOn(remote, 'saveBatch')
+      .mockResolvedValue({ kind: 'saved', revisions: [2] });
+    return { remote, task, delivery, open, save, settle, saveBatch };
+  }
+
+  it('keeps another window’s live claim closed to resend until a disconnect is reported', async () => {
+    const { remote, task, delivery, open, save, settle, saveBatch } = await sendingBoard();
+    const viewer = new TodoService(remote);
+    await viewer.initialize([workspace], { secondary: true });
+    viewer.reconcileTerminals([workspace]);
+    viewer.handleTerminalStatus('pty', 'COMPLETED');
+    expect(viewer.task(task.id)?.promptDeliveryState).toBe('sending');
+    expect(await viewer.confirmNotSent(task.id, 'operation')).toBe(false);
+    expect(saveBatch).not.toHaveBeenCalled();
+    open.mockResolvedValue([{ ...delivery, state: 'unconfirmed' }]);
+    await viewer.refreshBoards();
+    expect(viewer.task(task.id)).toMatchObject({
+      promptDeliveryState: 'unconfirmed',
+      pendingPrompt: 'Check order status',
+    });
+    expect(await viewer.confirmNotSent(task.id, 'stale')).toBe(false);
+    expect(await viewer.confirmNotSent(task.id, 'operation')).toBe(true);
+    expect(saveBatch).toHaveBeenCalledWith(
+      [expect.objectContaining({ expectedRevision: 0 })],
+      'operation',
+    );
+    expect(settle).not.toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('never settles or saves on a read-only status update or retry', async () => {
+    const { remote, task, delivery, open, save, settle, saveBatch } = await sendingBoard();
+    open.mockResolvedValue([{ ...delivery, state: 'unconfirmed' }]);
+    const viewer = new TodoService(remote);
+    await viewer.initialize([workspace], { readOnly: true });
+    viewer.reconcileTerminals([workspace]);
+    expect(await viewer.confirmNotSent(task.id, 'operation')).toBe(false);
+    viewer.handleTerminalStatus('pty', 'THINKING', undefined, { createdAt: 2, runtimeRevision: 3 });
+    await viewer.retryWorkCenterSources(() => [workspace]);
+    await viewer.flush();
+    expect(viewer.task(task.id)?.promptDeliveryState).toBe('delivered');
+    expect(save).not.toHaveBeenCalled();
+    expect(saveBatch).not.toHaveBeenCalled();
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('does not replay queued edits over a revision conflict and keeps the latest local copy', async () => {
+    const remote = new FakeTodoRepository();
+    const service = new TodoService(remote);
+    await service.initialize([workspace]);
+    const first = service.snapshot(workspace.id)!;
+    let writes = 0;
+    Object.assign(remote, {
+      save: async () => {
+        writes++;
+        return { kind: 'conflict', workspaceId: workspace.id, snapshot: first, revision: 3 };
+      },
+    });
+    service.createProject(workspace.id, { name: 'Phone', path: 'D:/one' });
+    service.createProject(workspace.id, { name: 'Last edit', path: 'D:/two' });
+    await service.flush();
+    expect(writes).toBe(1);
+    expect(service.snapshot(workspace.id)).toEqual(first);
+    expect(service.recovery.items()[0].snapshot.projects.at(-1)?.name).toBe('Last edit');
+  });
+
   it('does not replace a malformed legacy document with empty boards during startup', async () => {
     const repository = new FakeTodoRepository();
     const service = new TodoService(repository);
@@ -61,7 +164,12 @@ describe('TodoService database persistence', () => {
   it('keeps damaged boards untouched and reloads only those boards after repair', async () => {
     const other = { ...workspace, id: 'broken', name: 'Broken' };
     const repository = new FakeTodoRepository();
-    const broken = { version: 1, workspaceId: other.id, tasks: null, projects: [] } as unknown as TodoWorkspaceSnapshot;
+    const broken = {
+      version: 1,
+      workspaceId: other.id,
+      tasks: null,
+      projects: [],
+    } as unknown as TodoWorkspaceSnapshot;
     repository.snapshots.set(other.id, broken);
     const service = new TodoService(repository);
     await service.initialize([workspace, other]);
@@ -109,7 +217,8 @@ describe('TodoService database persistence', () => {
     const service = new TodoService(repository);
     await service.initialize([workspace, other]);
     const active = service.createTask(workspace.id, {
-      ...draft, projectId: service.projectsFor(workspace.id)[0].id,
+      ...draft,
+      projectId: service.projectsFor(workspace.id)[0].id,
     })!;
     service.beginExecution(active.id, { terminalId: 'active' });
     service.markPromptSending(active.id, 'active');
@@ -118,9 +227,15 @@ describe('TodoService database persistence', () => {
     repository.snapshots.set(other.id, repaired);
     const recovered: Workspace = {
       ...other,
-      terminals: ['replaced', 'finished', 'undelivered'].map(id => ({
-        id, name: id, workingDirectory: other.projectPath, shell: 'powershell',
-        agentType: 'codex', status: 'COMPLETED', model: '', branch: 'main',
+      terminals: ['replaced', 'finished', 'undelivered'].map((id) => ({
+        id,
+        name: id,
+        workingDirectory: other.projectPath,
+        shell: 'powershell',
+        agentType: 'codex',
+        status: 'COMPLETED',
+        model: '',
+        branch: 'main',
         nativeSessionId: id === 'replaced' ? 'different' : 'original',
       })),
     };
@@ -129,17 +244,23 @@ describe('TodoService database persistence', () => {
     expect(service.task(active.id)?.promptDeliveryState).toBe('sending');
     for (const id of ids.slice(0, 2)) {
       expect(service.task(id)).toMatchObject({
-        stage: 'executing', executionState: 'failed', lastError: 'taskFlow.error.terminalMissing',
+        stage: 'executing',
+        executionState: 'failed',
+        lastError: 'taskFlow.error.terminalMissing',
       });
     }
     expect(service.task(ids[2])?.stage).toBe('completed');
     expect(service.task(ids[3])).toMatchObject({
-      stage: 'executing', executionState: 'failed', lastError: 'taskFlow.error.promptInterrupted',
+      stage: 'executing',
+      executionState: 'failed',
+      lastError: 'taskFlow.error.promptInterrupted',
     });
     service.handleTerminalStatus('replaced', 'COMPLETED');
     expect(service.task(ids[1])?.stage).toBe('executing');
     await service.flush();
-    expect(repository.snapshots.get(other.id)?.tasks.find(t => t.id === ids[2])?.stage).toBe('completed');
+    expect(repository.snapshots.get(other.id)?.tasks.find((t) => t.id === ids[2])?.stage).toBe(
+      'completed',
+    );
   });
 
   it('retries a failed save using the current board, without discarding edits', async () => {

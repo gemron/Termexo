@@ -437,4 +437,73 @@ describe('buildFloatingWidgetSnapshot', () => {
     expect(history.get('t-live')).toHaveLength(MAX_TOKEN_HISTORY_POINTS);
     expect(history.get('t-live')!.at(-1)).toBe(MAX_TOKEN_HISTORY_POINTS + 5);
   });
+
+  it('preserves stale readings and unknown failures separately in floating quota groups', () => {
+    const ws = workspace([
+      {
+        id: 't-claude',
+        name: 'Claude',
+        workingDirectory: '/tmp',
+        shell: 'pwsh',
+        agentType: 'claude',
+        status: 'RUNNING',
+        model: 'claude-sonnet-4',
+        branch: 'main',
+        profileId: CLI_NATIVE_PROFILE_ID,
+        accountProfileId: 'claude-sys',
+      },
+      {
+        id: 't-glm',
+        name: 'GLM',
+        workingDirectory: '/tmp',
+        shell: 'pwsh',
+        agentType: 'claude',
+        status: 'RUNNING',
+        model: 'glm-5',
+        branch: 'main',
+        profileId: 'glm-1',
+      },
+    ]);
+    const quotas: ProviderQuota[] = [
+      {
+        profileId: 'agent:claude-sys',
+        profileName: 'Claude Pro',
+        provider: 'Claude Code',
+        official: false,
+        checkedAt: 2_000,
+        lastSuccessAt: 1_000,
+        status: 'stale',
+        failure: 'rate_limited',
+        diagnostic: '429 Too Many Requests',
+        entries: [{ label: '5 小时窗口', unit: 'percent', percent: 88 }],
+      },
+      {
+        profileId: 'glm-1',
+        profileName: 'GLM',
+        provider: 'GLM',
+        official: false,
+        checkedAt: 2_000,
+        status: 'unknown',
+        failure: 'timeout',
+        diagnostic: 'request timed out',
+        entries: [],
+      },
+    ];
+
+    const snap = buildFloatingWidgetSnapshot([ws], [], quotas, 'zh-CN');
+    const groups = groupFloatingQuotas(snap);
+    const claude = groups.find((g) => g.profileId === 'agent:claude-sys')!;
+    const glm = groups.find((g) => g.profileId === 'glm-1')!;
+
+    expect(claude.status).toBe('stale');
+    expect(claude.failure).toBe('rate_limited');
+    expect(claude.lastSuccessAt).toBe(1_000);
+    expect(claude.entries).toHaveLength(1);
+    expect(claude.entries[0].percent).toBe(88);
+
+    expect(glm.status).toBe('unknown');
+    expect(glm.failure).toBe('timeout');
+    expect(glm.entries).toEqual([]);
+    expect(glm.diagnostic).toBe('request timed out');
+  });
 });

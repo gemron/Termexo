@@ -35,7 +35,18 @@ const IDLE_TIMEOUT_MS = 45_000;
 const BRIDGE_PATH = 'ws';
 
 const UNAUTHORIZED_ERROR = '未授权';
-const DISCONNECTED_ERROR = '连接已断开';
+export const DISCONNECTED_ERROR = '连接已断开';
+// Live input and user decisions must not silently move to a later connection.
+const NON_QUEUEABLE_COMMANDS = new Set([
+  'write_terminal', 'write_terminal_bulk', 'paste_terminal_image', 'resize_terminal',
+  'create_terminal', 'close_terminal', 'restart_terminal', 'finish_codex_update',
+  'claim_todo_delivery', 'settle_todo_delivery', 'save_todo_boards', 'delete_todo_snapshot',
+  'set_personal_memory_dir', 'open_personal_memory_dir',
+  // Preparation can carry one-time instructions for one specific launch.
+  'prepare_claude_launch', 'prepare_codex_launch', 'prepare_opencode_launch',
+  'prepare_antigravity_launch', 'prepare_pi_launch', 'prepare_grok_launch',
+  'prepare_kimi_launch', 'prepare_amp_launch',
+]);
 /** A plaintext frame on a sealed session is either tampering or a peer that lost its keys. */
 const UNSEALED_FRAME_ERROR = '连接收到了未加密的帧，已断开重连。';
 const UNEXPECTED_SEAL_ERROR = '尚未完成加密握手就收到了封装帧，已断开重连。';
@@ -129,6 +140,7 @@ export class RemoteBridgeClient {
     /** Whether this page can seal a session; a capability, so it is injected like the socket. */
     private readonly canSeal: () => boolean = webCryptoAvailable,
     private readonly mail?: { id: string; ready: (value: MailSessionReady) => void },
+    private readonly random = Math.random,
   ) {}
 
   get state(): RemoteConnectionState {
@@ -183,9 +195,18 @@ export class RemoteBridgeClient {
     this.setState('unauthorized', this.errorValue);
   }
 
+  reconnectNow(): void {
+    if (this.token && this.stateValue !== 'unauthorized' && this.stateValue !== 'ready') {
+      this.connect();
+    }
+  }
+
   invoke<T>(command: string, args?: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
     if (!this.token) {
       return Promise.reject(new Error(UNAUTHORIZED_ERROR));
+    }
+    if (NON_QUEUEABLE_COMMANDS.has(command) && (this.stateValue !== 'ready' || !this.socket)) {
+      return Promise.reject(Object.assign(new Error(DISCONNECTED_ERROR), { notSent: true }));
     }
     // A cancellable read describes this connection only. On reconnect its owner will request
     // a fresh screen, so don't queue timed-out reads behind the next handshake.
@@ -481,7 +502,11 @@ export class RemoteBridgeClient {
 
   private flushQueue(): void {
     for (const request of this.queue.splice(0)) {
-      this.dispatch(request);
+      if (NON_QUEUEABLE_COMMANDS.has(request.command)) {
+        request.reject(new Error(DISCONNECTED_ERROR));
+      } else {
+        this.dispatch(request);
+      }
     }
   }
 
@@ -574,7 +599,7 @@ export class RemoteBridgeClient {
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
       this.connect();
-    }, delay);
+    }, Math.round(delay * (0.8 + 0.4 * this.random())));
   }
 
   private restartIdleTimer(): void {

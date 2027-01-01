@@ -198,6 +198,12 @@ body {
   transform: translateY(var(--visual-viewport-offset, 0px));
 }
 
+// Preserve theme-aware foregrounds on filled primary buttons. An unlayered
+// color:inherit on all buttons overrides DaisyUI's foreground in dark themes.
+button.btn.btn-primary:not(.btn-outline,.btn-ghost,:disabled) {
+  color: var(--color-primary-content);
+}
+
 button,
 input,
 select,
@@ -448,5 +454,71 @@ app-terminal-panel .terminal-host .xterm-viewport {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+}
+
+// The remote phone header combines controls from the shell, tab strip and
+// terminal toolbar. Reserve a second row for tabs without squeezing touch targets.
+@media (max-width: 640px) {
+  html[data-runtime='remote'] .app-shell {
+    --panel-header-height: 48px;
+
+    .terminal-tabs.phone-tab-row {
+      gap: 2px;
+      padding-inline: 4px;
+      .tab-row-brand, .window-tools {gap: 0; padding-inline: 0;}
+      .workspace-reveal, .overflow-trigger, .tab-overflow-trigger, .add-tab,
+      .terminal-tools-trigger, app-server-queue .trigger {
+        min-width: 44px;
+        min-height: 44px;
+        justify-content: center;
+      }
+      app-terminal-toolbar {min-width: 44px;}
+    }
+    &.stacked-tabs {
+      --tab-row-height: 48px;
+      .tab-bar:has(.tab-overflow) {--tabs-left: 51px;}
+      .tab-bar > app-dock-tabs.phone {
+        // Keep neighbouring close buttons outside the touch area of the selected tab.
+        --tab-width: calc(100% - 13px);
+        --button: 44px;
+        @media (min-width: 520px) {--tab-width: calc((100% - var(--tab-gap)) / 2);}
+      }
+      .tab-bar > .tab-overflow {
+        position: absolute;
+        inset: auto auto 2px 4px;
+      }
+      .tab-overflow-trigger {width: 44px; padding: 0; gap: 2px;}
+      .tab-deck-chevron, .tab-deck-live-dot {display: none;}
+    }
+    .attention-banner-dismiss, .session-bar button:not([role^='menuitem']) {
+      min-height: 44px;
+      min-width: 44px;
+    }
+    .session-bar {height: 44px;}
+    .session-bar .approval-switch {min-width: 44px;}
+    @container terminal-session (max-width: 440px) {
+      .session-bar:not(.in-pane) :is(.approval-slot, .model-slot) {display: none;}
+      .terminal-session-menu > .compact-approval {display: grid;}
+      .terminal-session-menu > .compact-model {display: flex;}
+      .terminal-session-menu button {min-height:44px;}
+    }
+    @container terminal-session (max-width: 355px) {
+      .session-bar:not(.in-pane) .quick-focus-btn {display:none;}
+    }
+  }
+  html[data-runtime='remote'] .app-shell.stacked-tabs:has(app-server-queue) .tab-bar {
+    .add-tab.files-button {position: absolute; inset: auto 4px 2px auto;}
+    &:has(.files-button) {--tabs-right: 51px;}
+  }
+  html[data-runtime='remote'] app-remote-read-only-view header {
+    app-language-selector :is(.language-selector, select), app-server-queue .trigger {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+  app-agent-settings-dialog [role='dialog'] > header .btn-square {
+    min-height: 44px;
+    min-width: 44px;
   }
 }

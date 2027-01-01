@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal } from '@angular/core';
 
 import type { AgentEvent } from '../models/agent.models';
 import { agentEventStatus } from '../models/agent.models';
@@ -10,6 +10,9 @@ import {
   matchesTodoTerminal,
   terminalStatusToExecutionState,
   TODO_PROJECT_COLORS,
+  TodoChildDraft,
+  TodoChildRef,
+  todoWorkingDirectory,
   TodoContinuationRequest,
   TodoExecutionBinding,
   TodoProject,
@@ -20,14 +23,29 @@ import {
 } from '../models/todo.models';
 import type { TerminalStatus, Workspace } from '../models/workspace.models';
 import { mergeTodoImport, parseTodoImport, serializeTodoExport } from './todo-transfer';
-import { type StoredTodoBoard, TodoRepository } from './todo.repository';
+import { normalizedActionDirectory } from '../models/common-action';
+import { projectParentReviews, summarizeParentTask } from '../models/task-family';
+import { TodoRecovery } from './todo-recovery';
+import {
+  type BoardWrite,
+  type DeliveryRequest,
+  type StoredTodoBoard,
+  TodoRepository,
+} from './todo.repository';
 
 const STORAGE_KEY = 'termexo.todos.v1';
 /** A damaged board must never be migrated back as an empty, valid board. */
 function readableBoard(snapshot: StoredTodoBoard): snapshot is TodoWorkspaceSnapshot {
-  return !!snapshot && typeof snapshot === 'object' && 'version' in snapshot && snapshot.version === 1 &&
-    Array.isArray(snapshot.projects) && snapshot.projects.every(project => !!project?.id) &&
-    Array.isArray(snapshot.tasks) && snapshot.tasks.every(task => !!task?.id && typeof task.title === 'string');
+  return (
+    !!snapshot &&
+    typeof snapshot === 'object' &&
+    'version' in snapshot &&
+    snapshot.version === 1 &&
+    Array.isArray(snapshot.projects) &&
+    snapshot.projects.every((project) => !!project?.id) &&
+    Array.isArray(snapshot.tasks) &&
+    snapshot.tasks.every((task) => !!task?.id && typeof task.title === 'string')
+  );
 }
 const OUTPUT_TAIL_LIMIT = 1_200;
 /*
@@ -64,14 +82,33 @@ export class TodoService {
   readonly unavailableBoards = this.unreadable.asReadonly();
   private readonly queuedSnapshots = new Map<string, string>();
   private readonly pendingWorkspaceIds = new Map<string, number>();
+  readonly recovery = new TodoRecovery();
+  private readonly revisions = new Map<string, number>();
+  // Invalidate writes already queued against a board that lost an optimistic race.
+  private readonly generations = new Map<string, number>();
+  private readonly localDeliveries = new Set<string>();
+  private activeClaims = new Set<string>();
+  private unwatch?: () => void;
+  private readOnly = false;
+  private secondary = false;
   private mutationQueue: Promise<void> = Promise.resolve();
 
-  readonly snapshots = this.snapshotItems.asReadonly();
+  readonly snapshots = computed(() =>
+    projectParentReviews(this.snapshotItems(), this.unreadable()),
+  );
   readonly storageError = this.storageErrorState.asReadonly();
 
-  async initialize(workspaces: readonly Workspace[], options: { secondary?: boolean } = {}): Promise<void> {
+  async initialize(
+    workspaces: readonly Workspace[],
+    options: { secondary?: boolean; readOnly?: boolean } = {},
+  ): Promise<void> {
+    this.readOnly = options.readOnly === true;
+    this.secondary = this.readOnly || options.secondary === true;
+    this.unwatch?.();
+    this.unwatch = undefined;
     const backend = this.repository.enabled();
-    const stored = backend && options.secondary ? {} : this.readStoredSnapshots();
+    if (backend) void this.recovery.load();
+    const stored = backend && this.secondary ? {} : this.readStoredSnapshots();
     const workspaceIds = new Set(workspaces.map((workspace) => workspace.id));
     const databaseSnapshots = backend ? await this.repository.list() : [];
     const next: Record<string, TodoWorkspaceSnapshot> = {};
@@ -81,8 +118,10 @@ export class TodoService {
       if (!readableBoard(snapshot)) {
         unavailable.add(snapshot.workspaceId);
       } else {
-        next[snapshot.workspaceId] = snapshot;
-        this.queuedSnapshots.set(snapshot.workspaceId, JSON.stringify(snapshot));
+        const { revision, ...board } = snapshot;
+        this.revisions.set(snapshot.workspaceId, revision ?? 0);
+        next[snapshot.workspaceId] = board;
+        this.queuedSnapshots.set(snapshot.workspaceId, JSON.stringify(board));
       }
     }
     // Import each legacy workspace only when the database does not already own it.
@@ -99,7 +138,7 @@ export class TodoService {
     }
     this.unreadable.set(unavailable);
     this.snapshotItems.set(next);
-    if (options.secondary) {
+    if (this.secondary) {
       // A second view must not migrate or rewrite the host's data just by opening.
       // Remember normalized defaults too, so the first edit saves only its workspace.
       for (const [id, snapshot] of Object.entries(next)) {
@@ -110,33 +149,183 @@ export class TodoService {
     }
     if (backend) {
       // The legacy key is removed only after all migrated snapshots reached SQLite.
-      if (stored && !options.secondary && !this.storageErrorState() && !unavailable.size) {
+      if (stored && !this.secondary && !this.storageErrorState() && !unavailable.size) {
         try {
           window.localStorage.removeItem(STORAGE_KEY);
         } catch {
           // SQLite already has the data; the stale browser copy is ignored on later starts.
         }
       }
-      await this.repository.watch(({ workspaceId, snapshot }) => {
-        if (this.pendingWorkspaceIds.has(workspaceId)) return;
-        if (snapshot && (snapshot.workspaceId !== workspaceId || !readableBoard(snapshot))) {
-          this.unreadable.update(ids => new Set(ids).add(workspaceId));
-          return;
-        }
-        this.markReadable(workspaceId);
-        if (snapshot) {
-          this.queuedSnapshots.set(workspaceId, JSON.stringify(snapshot));
-          this.snapshotItems.update((items) => ({ ...items, [workspaceId]: snapshot }));
-        } else {
-          this.queuedSnapshots.delete(workspaceId);
-          this.snapshotItems.update((items) => {
-            const next = { ...items };
-            delete next[workspaceId];
-            return next;
-          });
-        }
-      });
+      this.unwatch = await this.repository.watch(
+        ({ workspaceId, snapshot, revision }) => {
+          if (this.pendingWorkspaceIds.has(workspaceId)) {
+            void this.mutationQueue
+              .then(() => this.refreshBoards(workspaceId))
+              .catch(() => undefined);
+            return;
+          }
+          if (revision != null && revision <= (this.revisions.get(workspaceId) ?? 0)) return;
+          this.revisions.set(workspaceId, revision ?? 0);
+          if (snapshot && (snapshot.workspaceId !== workspaceId || !readableBoard(snapshot))) {
+            this.unreadable.update((ids) => new Set(ids).add(workspaceId));
+            return;
+          }
+          this.markReadable(workspaceId);
+          if (snapshot) {
+            this.queuedSnapshots.set(workspaceId, JSON.stringify(snapshot));
+            this.snapshotItems.update((items) => ({ ...items, [workspaceId]: snapshot }));
+          } else {
+            this.queuedSnapshots.delete(workspaceId);
+            this.snapshotItems.update((items) => {
+              const next = { ...items };
+              delete next[workspaceId];
+              return next;
+            });
+          }
+        },
+        () => {
+          void this.refreshBoards().catch(() => undefined);
+        },
+      );
+      await this.recoverDeliveries(this.secondary);
     }
+  }
+
+  private acceptBoard(
+    workspaceId: string,
+    snapshot: TodoWorkspaceSnapshot | null,
+    revision: number,
+  ): void {
+    this.revisions.set(workspaceId, revision);
+    const next = { ...this.snapshotItems() };
+    if (snapshot && readableBoard(snapshot) && snapshot.workspaceId === workspaceId) {
+      next[workspaceId] = snapshot;
+      this.queuedSnapshots.set(workspaceId, JSON.stringify(snapshot));
+      this.markReadable(workspaceId);
+    } else {
+      this.queuedSnapshots.delete(workspaceId);
+      delete next[workspaceId];
+      this.unreadable.update((ids) => new Set(ids).add(workspaceId));
+    }
+    this.snapshotItems.set(next);
+  }
+
+  private conflict(
+    write: Extract<BoardWrite, { kind: 'conflict' }>,
+    local: TodoWorkspaceSnapshot,
+  ): void {
+    const { workspaceId, snapshot, revision } = write;
+    this.generations.set(workspaceId, (this.generations.get(workspaceId) ?? 0) + 1);
+    this.recovery.keep(local);
+    this.acceptBoard(workspaceId, snapshot, revision);
+  }
+
+  private async saveBoard(board: TodoWorkspaceSnapshot, importing = false): Promise<boolean> {
+    const id = board.workspaceId;
+    const result = await this.repository.save(board, this.revisions.get(id) ?? 0);
+    if (result?.kind === 'conflict') {
+      this.conflict(result, importing ? board : (this.snapshot(id) ?? board));
+      return false;
+    }
+    if (result?.kind === 'saved') this.revisions.set(id, result.revisions[0]);
+    return true;
+  }
+
+  async refreshBoards(only?: string): Promise<void> {
+    if (!this.repository.enabled()) return;
+    await this.mutationQueue;
+    const boards = await this.repository.list();
+    for (const item of boards) {
+      if (!readableBoard(item) || (only && item.workspaceId !== only)) continue;
+      const { revision, ...board } = item;
+      const id = board.workspaceId;
+      if (
+        this.pendingWorkspaceIds.has(id) ||
+        (revision != null && revision < (this.revisions.get(id) ?? 0))
+      )
+        continue;
+      if (this.storageErrorState() && !this.queuedSnapshots.has(id) && this.snapshot(id)) continue;
+      this.acceptBoard(id, board, revision ?? 0);
+    }
+    if (!only) await this.recoverDeliveries(true);
+  }
+
+  private async recoverDeliveries(secondary: boolean): Promise<void> {
+    const open = await this.repository.openDeliveries();
+    this.activeClaims = new Set(
+      open.filter((entry) => entry.state === 'claimed').map((entry) => entry.operationId),
+    );
+    for (const entry of open) {
+      if (this.localDeliveries.has(entry.operationId)) continue;
+      const located = this.findTask(entry.taskId);
+      if (!located || located.task.workspaceId !== entry.workspaceId) continue;
+      const task = located.task;
+      if (
+        task.promptOperationId === entry.operationId &&
+        task.promptDeliveryState === 'delivered'
+      ) {
+        if (!this.readOnly && entry.state === 'unconfirmed')
+          await this.repository.settle(entry.operationId, 'delivered');
+        continue;
+      }
+      // The host reaps abandoned claims before accepting connections. A
+      // still-claimed operation belongs to a live sender, possibly another window.
+      const active = entry.state === 'claimed';
+      const state = active ? 'sending' : 'unconfirmed';
+      if (task.promptDeliveryState === state && task.promptOperationId === entry.operationId)
+        continue;
+      const next: TodoTask = {
+        ...task,
+        stage: 'executing',
+        terminalId: entry.terminalId,
+        promptDeliveryState: state,
+        promptOperationId: entry.operationId,
+        promptClaimedAt: entry.createdAt,
+        promptRuntimeRevision: entry.runtimeRevision,
+        lastError: active ? undefined : 'taskFlow.error.deliveryUnknown',
+      };
+      this.replaceTask(located.snapshot, next, false);
+      // Joining a running host must not write back another window's in-flight state.
+      if (secondary || entry.state === 'claimed') {
+        this.queuedSnapshots.set(
+          entry.workspaceId,
+          JSON.stringify(this.snapshot(entry.workspaceId)),
+        );
+      } else {
+        await this.persist();
+      }
+    }
+  }
+
+  async claimDelivery(delivery: DeliveryRequest) {
+    await this.flush();
+    const task = this.task(delivery.taskId);
+    if (
+      task?.workspaceId !== delivery.workspaceId ||
+      task.terminalId !== delivery.terminalId ||
+      task.promptDeliveryState !== 'pending'
+    )
+      return { kind: 'conflict' } as const;
+    this.localDeliveries.add(delivery.operationId);
+    try {
+      const result = await this.repository.claim({
+        ...delivery,
+        expectedRevision: this.revisions.get(delivery.workspaceId) ?? 0,
+      });
+      if (result.kind !== 'claimed') this.localDeliveries.delete(delivery.operationId);
+      return result;
+    } catch (error) {
+      this.localDeliveries.delete(delivery.operationId);
+      throw error;
+    }
+  }
+
+  async settleDelivery(
+    id: string,
+    state: 'delivered' | 'failed' | 'unconfirmed',
+  ): Promise<boolean> {
+    this.localDeliveries.delete(id);
+    return this.repository.settle(id, state);
   }
 
   private markReadable(id: string): void {
@@ -153,7 +342,7 @@ export class TodoService {
     if (!missing.size) return;
     const backend = this.repository.enabled();
     const snapshots = backend ? await this.repository.list() : [];
-    const stored = this.readStoredSnapshots();
+    const stored = this.secondary ? {} : this.readStoredSnapshots();
     // Read live terminals after the asynchronous load. Some may have finished
     // or switched sessions while their board was unavailable.
     const now = Date.now();
@@ -161,21 +350,28 @@ export class TodoService {
     const remaining = new Set(this.unreadable());
     for (const workspace of currentWorkspaces()) {
       const id = workspace.id;
-      if (!missing.has(id) || !this.unreadable().has(id) || this.pendingWorkspaceIds.has(id)) continue;
-      const saved = snapshots.find(entry => entry?.workspaceId === id);
+      if (!missing.has(id) || !this.unreadable().has(id) || this.pendingWorkspaceIds.has(id))
+        continue;
+      const saved = snapshots.find((entry) => entry?.workspaceId === id);
       const snapshot = saved ?? stored?.[id];
       if (!snapshot || snapshot.workspaceId !== id || !readableBoard(snapshot)) continue;
       const normalized = this.normalizeSnapshot(workspace, snapshot);
-      if (saved) this.queuedSnapshots.set(id, JSON.stringify(saved));
+      if (saved && readableBoard(saved)) {
+        const { revision, ...board } = saved;
+        this.revisions.set(id, revision ?? 0);
+        this.queuedSnapshots.set(id, JSON.stringify(board));
+      }
       // An unrelated board may still be delivering its prompt. Reconcile only
       // the boards we just loaded, before making them visible or saving them.
-      ready[id] = this.reconcileBoard(workspace, normalized, now);
+      ready[id] = this.secondary ? normalized : this.reconcileBoard(workspace, normalized, now);
+      if (this.secondary) this.queuedSnapshots.set(id, JSON.stringify(ready[id]));
       remaining.delete(id);
     }
     if (remaining.size === this.unreadable().size) return;
     this.snapshotItems.set(ready);
     this.unreadable.set(remaining);
-    await this.persist();
+    if (backend) await this.recoverDeliveries(this.secondary);
+    if (!this.secondary) await this.persist();
   }
 
   exportWorkspace(workspaceId: string): string {
@@ -189,7 +385,9 @@ export class TodoService {
     this.ensureWorkspace(workspace);
     await this.mutationQueue;
     const merged = mergeTodoImport(this.snapshot(workspace.id)!, imported);
-    if (this.repository.enabled()) await this.repository.save(merged);
+    if (this.repository.enabled() && !(await this.saveBoard(merged, true))) {
+      throw new Error('taskFlow.error.conflict');
+    }
     this.queuedSnapshots.set(workspace.id, JSON.stringify(merged));
     this.snapshotItems.update((items) => ({ ...items, [workspace.id]: merged }));
     if (!this.repository.enabled()) this.persist();
@@ -218,7 +416,10 @@ export class TodoService {
     }
     if (!changed) return;
     this.snapshotItems.set(snapshots);
-    this.persist();
+    if (this.secondary) {
+      for (const [id, board] of Object.entries(snapshots))
+        this.queuedSnapshots.set(id, JSON.stringify(board));
+    } else this.persist();
   }
 
   private reconcileBoard(
@@ -226,10 +427,25 @@ export class TodoService {
     snapshot: TodoWorkspaceSnapshot,
     now: number,
   ): TodoWorkspaceSnapshot {
-    if (!snapshot.tasks.some(task => task.stage === 'executing')) return snapshot;
-    const terminals = new Map(workspace.terminals.map(t => [t.id, t]));
+    if (!snapshot.tasks.some((task) => task.stage === 'executing')) return snapshot;
+    const terminals = new Map(workspace.terminals.map((t) => [t.id, t]));
     const tasks = snapshot.tasks.map((task) => {
-      if (task.stage !== 'executing') return task;
+      if (
+        task.childRefs?.length ||
+        task.cancelledAt ||
+        task.stage !== 'executing' ||
+        task.promptDeliveryState === 'unconfirmed'
+      )
+        return task;
+      if (task.promptDeliveryState === 'sending') {
+        if (
+          task.promptOperationId &&
+          (this.activeClaims.has(task.promptOperationId) ||
+            this.localDeliveries.has(task.promptOperationId))
+        )
+          return task;
+        return this.taskWithInterruptedPrompt(task, now);
+      }
       const terminal = task.terminalId ? terminals.get(task.terminalId) : undefined;
       if (!terminal || !matchesTodoTerminal(task, terminal)) {
         // Detach a reused ID, otherwise later events from the new process
@@ -275,11 +491,15 @@ export class TodoService {
   }
 
   tasksFor(workspaceId: string): TodoTask[] {
-    return this.snapshot(workspaceId)?.tasks ?? [];
+    return this.snapshots()[workspaceId]?.tasks ?? [];
   }
 
   task(taskId: string): TodoTask | null {
-    return this.findTask(taskId)?.task ?? null;
+    for (const board of Object.values(this.snapshots())) {
+      const task = board.tasks.find((item) => item.id === taskId);
+      if (task) return task;
+    }
+    return null;
   }
 
   project(projectId: string): TodoProject | null {
@@ -345,6 +565,15 @@ export class TodoService {
 
   createTask(workspaceId: string, draft: TodoTaskDraft): TodoTask | null {
     const snapshot = this.snapshot(workspaceId);
+    if (!snapshot) return null;
+    const task = this.buildTask(snapshot, draft);
+    if (!task) return null;
+    this.replaceSnapshot({ ...snapshot, tasks: [...snapshot.tasks, task] });
+    return task;
+  }
+
+  private buildTask(snapshot: TodoWorkspaceSnapshot, draft: TodoTaskDraft): TodoTask | null {
+    const workspaceId = snapshot.workspaceId;
     const title = draft.title.trim();
     if (!snapshot || !title || !snapshot.projects.some((item) => item.id === draft.projectId)) {
       return null;
@@ -376,8 +605,194 @@ export class TodoService {
       createdAt: now,
       updatedAt: now,
     };
-    this.replaceSnapshot({ ...snapshot, tasks: [...snapshot.tasks, task] });
     return task;
+  }
+
+  findTaskAcrossWorkspaces(ref: TodoChildRef): TodoTask | undefined {
+    if (this.unreadable().has(ref.workspaceId)) return;
+    return this.snapshots()[ref.workspaceId]?.tasks.find((task) => task.id === ref.taskId);
+  }
+
+  family(task: TodoTask) {
+    return summarizeParentTask(task, (ref) => this.findTaskAcrossWorkspaces(ref));
+  }
+
+  activeTasksInDirectory(directory: string): TodoTask[] {
+    if (!directory.trim()) return [];
+    const path = normalizedActionDirectory(directory);
+    return Object.values(this.snapshotItems()).flatMap((board) =>
+      board.tasks.filter(
+        (task) =>
+          task.stage === 'executing' &&
+          !task.childRefs?.length &&
+          !['stopped', 'failed'].includes(task.executionState) &&
+          normalizedActionDirectory(
+            todoWorkingDirectory(task, board.projects.find((p) => p.id === task.projectId) ?? null),
+          ) === path,
+      ),
+    );
+  }
+
+  /** Publish the complete edit to local observers together. Never dispatch before this transaction commits. */
+  private async saveAtomic(
+    boards: Map<string, TodoWorkspaceSnapshot>,
+    confirmedOperationId?: string,
+  ): Promise<void> {
+    if (this.readOnly) throw new Error('taskFlow.error.conflict');
+    const previous = this.snapshotItems();
+    const ids = [...boards.keys()];
+    this.snapshotItems.set({ ...previous, ...Object.fromEntries(boards) });
+    if (!this.repository.enabled()) {
+      try {
+        const stored = this.unreadable().size ? this.readStoredSnapshots() : {};
+        if (stored === null) throw new Error('taskFlow.error.conflict');
+        window.localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ ...stored, ...this.snapshotItems() }),
+        );
+      } catch (error) {
+        this.snapshotItems.set(previous);
+        throw error;
+      }
+      return;
+    }
+    for (const [id, board] of boards) {
+      this.pendingWorkspaceIds.set(id, (this.pendingWorkspaceIds.get(id) ?? 0) + 1);
+      this.queuedSnapshots.set(id, JSON.stringify(board));
+    }
+    const result = this.mutationQueue.then(async () => {
+      let lost: string | undefined;
+      try {
+        const writes = [...boards.values()].map((snapshot) => ({
+          snapshot,
+          expectedRevision: this.revisions.get(snapshot.workspaceId) ?? 0,
+        }));
+        const outcome = await this.repository.saveBatch(writes, confirmedOperationId);
+        if (outcome.kind === 'conflict') {
+          lost = outcome.workspaceId;
+          this.conflict(outcome, this.snapshot(outcome.workspaceId)!);
+          throw new Error('taskFlow.error.conflict');
+        }
+        ids.forEach((id, i) => this.revisions.set(id, outcome.revisions[i]));
+      } catch (error) {
+        for (const [id, optimisticallySaved] of boards) {
+          if (id === lost) continue;
+          const current = this.snapshot(id);
+          if (current && current !== optimisticallySaved && current !== previous[id])
+            this.recovery.keep(current);
+          this.generations.set(id, (this.generations.get(id) ?? 0) + 1);
+          this.acceptBoard(id, previous[id], this.revisions.get(id) ?? 0);
+        }
+        throw error;
+      } finally {
+        ids.forEach((id) => this.finishPending(id));
+      }
+    });
+    this.mutationQueue = result.catch(() => undefined);
+    try {
+      await result;
+    } catch (error) {
+      await this.refreshBoards().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async createChildTasks(parentId: string, drafts: readonly TodoChildDraft[]): Promise<TodoTask[]> {
+    await this.flush();
+    const located = this.findTask(parentId);
+    const parent = located?.task;
+    if (
+      !parent ||
+      parent.parentRef ||
+      parent.cancelledAt ||
+      parent.stage === 'verified' ||
+      (!parent.childRefs?.length && parent.stage !== 'todo') ||
+      !drafts.length ||
+      this.unreadable().has(parent.workspaceId)
+    )
+      throw new Error('split.invalidParent');
+    const boards = new Map<string, TodoWorkspaceSnapshot>();
+    const children: TodoTask[] = [];
+    for (const draft of drafts) {
+      const board = boards.get(draft.workspaceId) ?? this.snapshot(draft.workspaceId);
+      if (!board || this.unreadable().has(draft.workspaceId)) throw new Error('split.missing');
+      const base = this.buildTask(board, draft);
+      if (!base) throw new Error('split.invalid');
+      const child: TodoTask = {
+        ...base,
+        recurring: false,
+        required: draft.required !== false,
+        parentRef: { workspaceId: parent.workspaceId, taskId: parentId },
+      };
+      children.push(child);
+      boards.set(board.workspaceId, { ...board, tasks: [...board.tasks, child] });
+    }
+    const childRefs = [
+      ...(parent.childRefs ?? []),
+      ...children.map((child) => ({ workspaceId: child.workspaceId, taskId: child.id })),
+    ];
+    const source = boards.get(parent.workspaceId) ?? located!.snapshot;
+    boards.delete(parent.workspaceId);
+    boards.set(parent.workspaceId, {
+      ...source,
+      tasks: source.tasks.map((task) =>
+        task.id !== parentId
+          ? task
+          : {
+              ...parent,
+              childRefs,
+              stage: 'executing',
+              executionState: 'running',
+              recurring: false,
+              completedAt: undefined,
+              updatedAt: Date.now(),
+            },
+      ),
+    });
+    await this.saveAtomic(boards);
+    return children;
+  }
+
+  async cancelParent(id: string): Promise<void> {
+    await this.flush();
+    const parent = this.task(id);
+    if (!parent?.childRefs?.length || parent.stage === 'verified' || parent.cancelledAt) return;
+    const boards = new Map<string, TodoWorkspaceSnapshot>();
+    const cancelledAt = Date.now();
+    for (const { task } of this.family(parent).rows) {
+      if (task?.stage !== 'todo' || task.attempts) continue;
+      const board = boards.get(task.workspaceId) ?? this.snapshot(task.workspaceId)!;
+      boards.set(task.workspaceId, {
+        ...board,
+        tasks: board.tasks.map((t) =>
+          t.id === task.id
+            ? {
+                ...t,
+                cancelledAt,
+                stage: 'executing',
+                executionState: 'stopped',
+                updatedAt: cancelledAt,
+              }
+            : t,
+        ),
+      });
+    }
+    const source = boards.get(parent.workspaceId) ?? this.snapshot(parent.workspaceId)!;
+    boards.set(parent.workspaceId, {
+      ...source,
+      tasks: source.tasks.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              cancelledAt,
+              stage: 'executing',
+              executionState: 'stopped',
+              updatedAt: cancelledAt,
+            }
+          : t,
+      ),
+    });
+    await this.saveAtomic(boards);
   }
 
   updateTask(taskId: string, draft: TodoTaskDraft): TodoTask | null {
@@ -385,6 +800,8 @@ export class TodoService {
     const title = draft.title.trim();
     if (
       !located ||
+      located.task.promptDeliveryState === 'sending' ||
+      located.task.promptDeliveryState === 'unconfirmed' ||
       !title ||
       !located.snapshot.projects.some((item) => item.id === draft.projectId)
     ) {
@@ -427,7 +844,7 @@ export class TodoService {
 
   deleteTask(taskId: string): boolean {
     const located = this.findTask(taskId);
-    if (!located) return false;
+    if (!located || located.task.promptDeliveryState === 'sending') return false;
     this.replaceSnapshot({
       ...located.snapshot,
       tasks: located.snapshot.tasks.filter((item) => item.id !== taskId),
@@ -452,7 +869,13 @@ export class TodoService {
    */
   stopExecution(taskId: string): TodoTask | null {
     const located = this.findTask(taskId);
-    if (!located || located.task.stage !== 'executing') return null;
+    if (
+      !located ||
+      located.task.promptDeliveryState === 'sending' ||
+      located.task.promptDeliveryState === 'unconfirmed' ||
+      located.task.stage !== 'executing'
+    )
+      return null;
     const task: TodoTask = {
       ...located.task,
       executionState: 'stopped',
@@ -472,7 +895,13 @@ export class TodoService {
    */
   returnToBacklog(taskId: string): TodoTask | null {
     const located = this.findTask(taskId);
-    if (!located || located.task.stage !== 'executing') return null;
+    if (
+      !located ||
+      located.task.promptDeliveryState === 'sending' ||
+      located.task.promptDeliveryState === 'unconfirmed' ||
+      located.task.stage !== 'executing'
+    )
+      return null;
     const task: TodoTask = {
       ...located.task,
       stage: 'todo',
@@ -501,12 +930,24 @@ export class TodoService {
   amendExecution(request: TodoContinuationRequest): TodoTask | null {
     const located = this.findTask(request.taskId);
     const feedback = request.feedback.trim();
-    if (!located || located.task.stage !== 'executing' || !feedback) return null;
+    if (
+      !located ||
+      located.task.promptDeliveryState === 'sending' ||
+      located.task.promptDeliveryState === 'unconfirmed' ||
+      located.task.stage !== 'executing' ||
+      !feedback
+    )
+      return null;
     const task: TodoTask = {
       ...located.task,
       description: request.description.trim(),
       acceptanceCriteria: request.acceptanceCriteria.trim(),
       promptDeliveryState: 'pending',
+      reviewTerminalId: undefined,
+      promptOperationId: undefined,
+      promptClaimedAt: undefined,
+      promptRuntimeRevision: undefined,
+      pendingPrompt: undefined,
       promptDeliveredAt: undefined,
       lastError: undefined,
       updatedAt: Date.now(),
@@ -557,7 +998,14 @@ export class TodoService {
     continuation = false,
   ): TodoTask | null {
     const located = this.findTask(taskId);
-    if (!located) return null;
+    if (
+      !located ||
+      located.task.childRefs?.length ||
+      located.task.cancelledAt ||
+      located.task.promptDeliveryState === 'sending' ||
+      located.task.promptDeliveryState === 'unconfirmed'
+    )
+      return null;
     const now = Date.now();
     const task: TodoTask = {
       ...located.task,
@@ -566,6 +1014,11 @@ export class TodoService {
       stage: 'executing',
       executionState: 'starting',
       promptDeliveryState: 'pending',
+      reviewTerminalId: undefined,
+      promptOperationId: undefined,
+      promptClaimedAt: undefined,
+      promptRuntimeRevision: undefined,
+      pendingPrompt: undefined,
       promptDeliveredAt: undefined,
       lastTerminalStatus: 'STARTING',
       lastError: undefined,
@@ -580,12 +1033,20 @@ export class TodoService {
     return task;
   }
 
-  markPromptSending(taskId: string, terminalId: string): TodoTask | null {
+  markPromptSending(
+    taskId: string,
+    terminalId: string,
+    operation?: { id: string; createdAt: number; runtimeRevision: number; prompt: string },
+  ): TodoTask | null {
     const located = this.findTask(taskId);
     if (!located || located.task.terminalId !== terminalId) return null;
     const task: TodoTask = {
       ...located.task,
       promptDeliveryState: 'sending',
+      promptOperationId: operation?.id,
+      promptClaimedAt: operation?.createdAt,
+      promptRuntimeRevision: operation?.runtimeRevision,
+      pendingPrompt: operation?.prompt,
       lastError: undefined,
       updatedAt: Date.now(),
     };
@@ -600,6 +1061,7 @@ export class TodoService {
     const task: TodoTask = {
       ...located.task,
       promptDeliveryState: 'delivered',
+      pendingPrompt: undefined,
       promptDeliveredAt: now,
       lastError: undefined,
       updatedAt: now,
@@ -608,9 +1070,73 @@ export class TodoService {
     return task;
   }
 
+  bindReviewTerminal(taskId: string, reviewTerminalId: string): void {
+    const located = this.findTask(taskId);
+    if (located?.task.promptDeliveryState === 'unconfirmed') {
+      this.replaceTask(located.snapshot, { ...located.task, reviewTerminalId });
+    }
+  }
+
+  markPromptUnconfirmed(
+    taskId: string,
+    terminalId: string,
+    reason = 'taskFlow.error.deliveryUnknown',
+  ): void {
+    const located = this.findTask(taskId);
+    if (!located || located.task.terminalId !== terminalId) return;
+    this.replaceTask(located.snapshot, {
+      ...located.task,
+      promptDeliveryState: 'unconfirmed',
+      lastError: reason,
+      updatedAt: Date.now(),
+    });
+  }
+
+  /** Releases only the exact operation the user reviewed. No write to the PTY is made here. */
+  async confirmNotSent(taskId: string, operationId?: string): Promise<boolean> {
+    if (this.readOnly) return false;
+    await this.flush();
+    const located = this.findTask(taskId);
+    if (
+      !located ||
+      located.task.promptOperationId !== operationId ||
+      located.task.promptDeliveryState !== 'unconfirmed'
+    )
+      return false;
+    const reviewed: TodoTask = {
+      ...located.task,
+      promptDeliveryState: 'failed',
+      executionState: 'failed',
+      lastError: PROMPT_INTERRUPTED_ERROR,
+      preferredTerminalId: located.task.reviewTerminalId ?? located.task.preferredTerminalId,
+    };
+    if (operationId && this.repository.hasDeliveryRegistry()) {
+      const board = {
+        ...located.snapshot,
+        tasks: located.snapshot.tasks.map((t) => (t.id === taskId ? reviewed : t)),
+      };
+      try {
+        await this.saveAtomic(new Map([[board.workspaceId, board]]), operationId);
+      } catch (error) {
+        if (error instanceof Error && error.message === 'taskFlow.error.conflict') return false;
+        throw error;
+      }
+    } else {
+      this.replaceTask(located.snapshot, reviewed);
+      await this.flush();
+    }
+    const current = this.task(taskId);
+    return current?.promptDeliveryState === 'failed' && current.promptOperationId === operationId;
+  }
+
   setExecutionError(taskId: string, message: string, terminalId?: string): void {
     const located = this.findTask(taskId);
-    if (!located || (terminalId && located.task.terminalId !== terminalId)) return;
+    if (
+      !located ||
+      located.task.promptDeliveryState === 'unconfirmed' ||
+      (terminalId && located.task.terminalId !== terminalId)
+    )
+      return;
     this.replaceTask(located.snapshot, {
       ...located.task,
       stage: 'executing',
@@ -622,9 +1148,52 @@ export class TodoService {
     });
   }
 
-  handleTerminalStatus(terminalId: string, status: TerminalStatus, failureMessage?: string): void {
+  handleTerminalStatus(
+    terminalId: string,
+    status: TerminalStatus,
+    failureMessage?: string,
+    evidence?: { createdAt: number; runtimeRevision: number; taskComplete?: boolean },
+  ): void {
     const located = this.findTaskByTerminal(terminalId);
     if (!located || located.task.stage === 'completed' || located.task.stage === 'verified') return;
+    const task = located.task;
+    if (task.promptDeliveryState === 'unconfirmed') {
+      // Never infer delivery from a restored frame, an idle event, or a prior turn's activity.
+      if (
+        !evidence ||
+        task.promptClaimedAt == null ||
+        evidence.createdAt <= task.promptClaimedAt ||
+        evidence.runtimeRevision !== task.promptRuntimeRevision ||
+        !(
+          ((status === 'THINKING' || status === 'RUNNING') && task.lastTerminalStatus !== status) ||
+          (status === 'COMPLETED' && evidence.taskComplete)
+        )
+      )
+        return;
+      this.replaceTask(
+        located.snapshot,
+        this.taskWithTerminalStatus(
+          {
+            ...task,
+            promptDeliveryState: 'delivered',
+            pendingPrompt: undefined,
+            lastError: undefined,
+            promptDeliveredAt: evidence.createdAt,
+          },
+          status,
+          evidence.createdAt,
+        ),
+      );
+      if (task.promptOperationId && !this.readOnly) {
+        void this.flush()
+          .then(() => this.settleDelivery(task.promptOperationId!, 'delivered'))
+          .catch(() => undefined);
+      }
+      return;
+    }
+    if (task.promptDeliveryState === 'sending' && task.promptOperationId) {
+      return;
+    }
     // A run the user stopped keeps that state. An interrupted agent usually prints a little more
     // before it settles, and letting that traffic report "running" again would erase the stop the
     // user just asked for. A terminal that actually went away still counts, because it decides
@@ -641,6 +1210,17 @@ export class TodoService {
   applyAgentEvent(event: AgentEvent): void {
     const located = this.findTaskByTerminal(event.terminalId);
     if (!located || event.agentType !== located.task.agentType) return;
+    const revision = event.detail?.['runtime_revision'];
+    if (
+      located.task.promptDeliveryState === 'unconfirmed' &&
+      (typeof revision !== 'number' ||
+        revision !== located.task.promptRuntimeRevision ||
+        event.createdAt <= (located.task.promptClaimedAt ?? Infinity) ||
+        (located.task.nativeSessionId &&
+          event.nativeSessionId &&
+          located.task.nativeSessionId !== event.nativeSessionId))
+    )
+      return;
     const status = agentEventStatus(event);
     const nativeSessionId = event.nativeSessionId ?? located.task.nativeSessionId;
     if (
@@ -660,6 +1240,13 @@ export class TodoService {
         event.terminalId,
         status,
         status === 'FAILED' ? AGENT_FAILED_ERROR : undefined,
+        typeof revision === 'number'
+          ? {
+              createdAt: event.createdAt,
+              runtimeRevision: revision,
+              taskComplete: event.eventType === 'task.completed',
+            }
+          : undefined,
       );
     }
   }
@@ -679,7 +1266,14 @@ export class TodoService {
 
   markCompleted(taskId: string): TodoTask | null {
     const located = this.findTask(taskId);
-    if (!located) return null;
+    if (
+      !located ||
+      located.task.childRefs?.length ||
+      located.task.cancelledAt ||
+      located.task.promptDeliveryState === 'sending' ||
+      located.task.promptDeliveryState === 'unconfirmed'
+    )
+      return null;
     const now = Date.now();
     const task: TodoTask = {
       ...located.task,
@@ -695,10 +1289,17 @@ export class TodoService {
 
   verifyTask(taskId: string, note = ''): TodoTask | null {
     const located = this.findTask(taskId);
-    if (!located || located.task.stage !== 'completed') return null;
+    const current = this.task(taskId);
+    if (
+      !located ||
+      !current ||
+      current.stage !== 'completed' ||
+      (current.childRefs?.length && !this.family(current).ready)
+    )
+      return null;
     const now = Date.now();
     const task: TodoTask = {
-      ...located.task,
+      ...current,
       stage: 'verified',
       verifiedAt: now,
       updatedAt: now,
@@ -714,7 +1315,13 @@ export class TodoService {
   rejectValidation(request: TodoContinuationRequest): TodoTask | null {
     const located = this.findTask(request.taskId);
     const feedback = request.feedback.trim();
-    if (!located || located.task.stage !== 'completed' || !feedback) return null;
+    if (
+      !located ||
+      located.task.childRefs?.length ||
+      located.task.stage !== 'completed' ||
+      !feedback
+    )
+      return null;
     const now = Date.now();
     const task: TodoTask = {
       ...located.task,
@@ -723,6 +1330,11 @@ export class TodoService {
       stage: 'executing',
       executionState: 'starting',
       promptDeliveryState: 'pending',
+      reviewTerminalId: undefined,
+      promptOperationId: undefined,
+      promptClaimedAt: undefined,
+      promptRuntimeRevision: undefined,
+      pendingPrompt: undefined,
       promptDeliveredAt: undefined,
       lastError: undefined,
       completedAt: undefined,
@@ -772,6 +1384,26 @@ export class TodoService {
         [targetWorkspace.id]: { ...target, projects, tasks },
       };
       delete next[sourceWorkspaceId];
+      const remap = (ref: TodoChildRef): TodoChildRef =>
+        ref.workspaceId === sourceWorkspaceId ? { ...ref, workspaceId: targetWorkspace.id } : ref;
+      for (const board of Object.values(next)) {
+        if (
+          !board.tasks.some(
+            (task) =>
+              task.parentRef?.workspaceId === sourceWorkspaceId ||
+              task.childRefs?.some((ref) => ref.workspaceId === sourceWorkspaceId),
+          )
+        )
+          continue;
+        next[board.workspaceId] = {
+          ...board,
+          tasks: board.tasks.map((task) => ({
+            ...task,
+            parentRef: task.parentRef && remap(task.parentRef),
+            childRefs: task.childRefs?.map(remap),
+          })),
+        };
+      }
       return next;
     });
     this.persist();
@@ -864,7 +1496,15 @@ export class TodoService {
    * waiting on one would otherwise sit in "waiting to send" forever, with no retry offered.
    */
   private taskWithInterruptedPrompt(task: TodoTask, now: number): TodoTask {
-    if (task.promptDeliveryState !== 'pending' && task.promptDeliveryState !== 'sending') {
+    if (task.promptDeliveryState === 'sending') {
+      return {
+        ...task,
+        promptDeliveryState: 'unconfirmed',
+        lastError: 'taskFlow.error.deliveryUnknown',
+        updatedAt: now,
+      };
+    }
+    if (task.promptDeliveryState !== 'pending') {
       return task;
     }
     return {
@@ -950,25 +1590,27 @@ export class TodoService {
   }
 
   private persist(): Promise<void> {
+    if (this.readOnly) return Promise.resolve();
     if (this.repository.enabled()) {
       const snapshots = this.snapshotItems();
       const operations: Array<{
         id: string;
         snapshot: TodoWorkspaceSnapshot | null;
         serialized?: string;
+        generation: number;
       }> = [];
       for (const [id, snapshot] of Object.entries(snapshots)) {
         if (this.unreadable().has(id)) continue;
         const serialized = JSON.stringify(snapshot);
         if (this.queuedSnapshots.get(id) !== serialized) {
           this.queuedSnapshots.set(id, serialized);
-          operations.push({ id, snapshot, serialized });
+          operations.push({ id, snapshot, serialized, generation: this.generations.get(id) ?? 0 });
         }
       }
       for (const id of this.queuedSnapshots.keys()) {
         if (!(id in snapshots) && !this.unreadable().has(id)) {
           this.queuedSnapshots.delete(id);
-          operations.push({ id, snapshot: null });
+          operations.push({ id, snapshot: null, generation: this.generations.get(id) ?? 0 });
         }
       }
       if (!operations.length) return this.mutationQueue;
@@ -982,10 +1624,17 @@ export class TodoService {
         let completed = 0;
         try {
           for (const operation of operations) {
+            if ((this.generations.get(operation.id) ?? 0) !== operation.generation) {
+              // The conflict handler preserved the most recent draft, including this queued change.
+              completed++;
+              this.finishPending(operation.id);
+              continue;
+            }
             if (operation.snapshot) {
-              await this.repository.save(operation.snapshot);
+              await this.saveBoard(operation.snapshot);
             } else {
               await this.repository.delete(operation.id);
+              this.revisions.delete(operation.id);
             }
             completed++;
             this.finishPending(operation.id);

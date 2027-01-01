@@ -376,6 +376,14 @@ describe('McpDesktopService', () => {
     });
   });
 
+  it('requires human review of uncertain sends, including for an MCP caller',async () => {
+    const task = await createTask();
+    todos.beginExecution(task.id, {terminalId:'one'});
+    todos.markPromptUnconfirmed(task.id, 'one');
+    await expect(service.execute('task_execute',{taskId:task.id})).rejects.toThrow('Check delivery');
+    expect(actions.executeTask).not.toHaveBeenCalled();
+  });
+
   it('returns launch failures as errors instead of successful task starts', async () => {
     const task = await createTask();
     actions.executeTask = vi.fn(async (id) => todos.setExecutionError(id, 'Missing CLI'));

@@ -42,11 +42,12 @@
               type="button"
               class="stat stat-kpi"
               [class.alerting]="overviewQuota()?.alerting"
-              [title]="'quota.title' | t"
+              [class.stale]="overviewQuota()?.stale"
+              [title]="overviewQuota()?.stale ? quotaStaleNotice(overviewQuota()!.reading) : ('quota.title' | t)"
               (click)="openSection('quota')"
             >
-              <small>{{ 'inspector.statQuota' | t }}</small>
-              <b>{{ overviewQuota() ? overviewQuota()!.remaining + '%' : '—' }}</b>
+              <small>{{ 'inspector.statQuota' | t }}@if (overviewQuota()?.stale) { · {{ 'quota.state.stale' | t }} }</small>
+              <b>{{ overviewQuota() ? overviewQuota()!.remaining + '%' : overviewUnknown() ? ('quota.state.unknown' | t) : '—' }}</b>
             </button>
             <button
               type="button"
@@ -187,9 +188,14 @@
         <app-icon name="gauge" [size]="12" class="section-icon" />
         <span class="section-title">{{ 'quota.title' | t }}</span>
         @if (overviewQuota(); as quota) {
-          <span class="section-count" [class.alerting]="quota.alerting"
-            >{{ quota.remaining }}%</span
-          >
+          <span
+            class="section-count"
+            [class.alerting]="quota.alerting"
+            [class.stale]="quota.stale"
+            [title]="quota.stale ? quotaStaleNotice(quota.reading) : ''"
+          >@if (quota.stale) { {{ 'quota.state.stale' | t }} · } {{ quota.remaining }}%</span>
+        } @else if (overviewUnknown()) {
+          <span class="section-count">{{ 'quota.state.unknown' | t }}</span>
         }
       </button>
       @if (isOpen('quota')) {
@@ -215,7 +221,14 @@
             </button>
           </div>
           @for (row of quotaRows(); track row.quota.profileId) {
-            <article class="quota-row" [class.unavailable]="row.quota.diagnostic">
+            <article
+              class="quota-row"
+              [attr.data-quota-state]="row.reading.state"
+              [class.stale]="row.reading.state === 'stale'"
+              [class.unknown]="row.reading.state === 'unknown'"
+              [class.exhausted]="row.reading.state === 'exhausted'"
+              [class.unavailable]="row.reading.state === 'unknown'"
+            >
               <header>
                 <span class="quota-provider-mark" aria-hidden="true">
                   {{ row.quota.provider.slice(0, 2) }}
@@ -226,6 +239,11 @@
                     <small>{{ row.quota.provider }}</small>
                   }
                 </div>
+                @if (row.reading.state !== 'fresh') {
+                  <span class="quota-state-badge" [attr.data-state]="row.reading.state">
+                    {{ row.reading.stateKey | t }}
+                  </span>
+                }
               </header>
               @for (line of row.entries; track line.entry.label) {
                 <div class="quota-entry" [class.alerting]="line.alerting">
@@ -270,16 +288,34 @@
                   </div>
                 </div>
               }
-              @if (row.quota.diagnostic) {
+              @if (row.reading.state === 'stale') {
+                <div
+                  class="quota-stale-notice"
+                  [title]="row.quota.diagnostic ? quotaDiagnostic(row.quota.diagnostic) : ''"
+                >
+                  <app-icon name="history" [size]="12" />
+                  <span>
+                    {{ quotaStaleNotice(row.reading) }}
+                    @if (row.reading.lastSuccessAt) {
+                      · {{ 'quota.staleLastSuccess' | t: { time: checkedLabel(row.reading.lastSuccessAt) } }}
+                    }
+                  </span>
+                </div>
+              } @else if (row.reading.state === 'unknown') {
                 <div class="quota-unavailable">
                   <app-icon name="triangle-alert" [size]="13" />
-                  <span>{{ quotaDiagnostic(row.quota.diagnostic) }}</span>
+                  <span>{{ quotaUnknownReason(row.quota, row.reading) }}</span>
                 </div>
               } @else {
                 <small class="quota-checked">
                   <app-icon name="history" [size]="11" />
                   {{ 'quota.checkedAt' | t }} {{ checkedLabel(row.quota.checkedAt) }}
                 </small>
+              }
+              @if (row.reading.failureKey) {
+                <button type="button" class="quota-diagnose btn btn-ghost btn-xs" (click)="diagnoseQuota(row.quota)">
+                  <app-icon name="activity" [size]="12" />{{ 'attention.diagnose' | t }}
+                </button>
               }
             </article>
           } @empty {

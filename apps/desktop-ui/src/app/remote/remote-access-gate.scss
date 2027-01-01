@@ -170,3 +170,15 @@
     animation: none;
   }
 }
+
+.remote-offline {
+  display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;
+  background:color-mix(in srgb,var(--color-warning) 12%,var(--surface-raised));color:var(--text);
+  border-bottom:1px solid color-mix(in srgb,var(--color-warning) 46%,var(--border));
+  padding:5px 12px;line-height:1.4;font-size:var(--ui-text-12);
+  span {min-width:0;overflow-wrap:anywhere;}
+}
+@media(max-width:640px) {
+  .remote-offline {gap:4px;padding:2px 6px;font-size:var(--ui-text-11);}
+  .remote-offline button {min-height:44px;height:auto;min-width:44px;padding-inline:7px;font-size:var(--ui-text-11);white-space:normal;}
+}

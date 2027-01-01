@@ -17,6 +17,7 @@ use time::OffsetDateTime;
 use crate::agent::{
     AntigravityAdapter, AntigravityUsage, AntigravityUsageBucket, AntigravityUsageGroup,
 };
+use crate::quota::QuotaFailure;
 
 #[cfg(feature = "desktop")]
 const CREDENTIAL_SERVICE: &str = "gemini";
@@ -98,13 +99,21 @@ struct RefreshedToken {
 
 enum QueryError {
     Unauthorized,
-    Other(String),
+    Failed(QuotaFailure, String),
 }
 
-pub(super) async fn read_usage(client: &Client) -> Result<AntigravityUsage, String> {
+pub(super) async fn read_usage(
+    client: &Client,
+) -> Result<AntigravityUsage, (QuotaFailure, String)> {
     let credential = crate::runtime::async_runtime::spawn_blocking(read_saved_credential)
         .await
-        .map_err(|error| format!("读取 Antigravity 登录状态失败：{error}"))??;
+        .map_err(|error| {
+            (
+                QuotaFailure::Unauthenticated,
+                format!("读取 Antigravity 登录状态失败：{error}"),
+            )
+        })?
+        .map_err(|reason| (QuotaFailure::Unauthenticated, reason))?;
     let saved_project = credential.project_id.clone();
 
     match query_usage(client, &credential.access_token, saved_project.as_deref()).await {
@@ -114,13 +123,24 @@ pub(super) async fn read_usage(client: &Client) -> Result<AntigravityUsage, Stri
             query_usage(client, &token, saved_project.as_deref())
                 .await
                 .map_err(|error| match error {
-                    QueryError::Unauthorized => {
-                        "Antigravity 登录已失效，请在 agy 中重新登录".into()
-                    }
-                    QueryError::Other(reason) => reason,
+                    QueryError::Unauthorized => (
+                        QuotaFailure::Unauthenticated,
+                        "Antigravity 登录已失效，请在 agy 中重新登录".into(),
+                    ),
+                    QueryError::Failed(failure, reason) => (failure, reason),
                 })
         }
-        Err(QueryError::Other(reason)) => Err(reason),
+        Err(QueryError::Failed(failure, reason)) => Err((failure, reason)),
+    }
+}
+
+fn reqwest_failure(error: &reqwest::Error, parsing_body: bool) -> QuotaFailure {
+    if error.is_timeout() {
+        QuotaFailure::Timeout
+    } else if parsing_body && error.is_decode() {
+        QuotaFailure::Parse
+    } else {
+        QuotaFailure::Network
     }
 }
 
@@ -136,12 +156,19 @@ async fn query_usage(
         .json(&json!({ "metadata": { "ideType": "ANTIGRAVITY" } }))
         .send()
         .await
-        .map_err(|error| QueryError::Other(format!("请求 Antigravity 项目失败：{error}")))?;
+        .map_err(|error| {
+            QueryError::Failed(
+                reqwest_failure(&error, false),
+                format!("请求 Antigravity 项目失败：{error}"),
+            )
+        })?;
     let response = checked_response(response)?;
-    let body: Value = response
-        .json()
-        .await
-        .map_err(|error| QueryError::Other(format!("解析 Antigravity 项目失败：{error}")))?;
+    let body: Value = response.json().await.map_err(|error| {
+        QueryError::Failed(
+            reqwest_failure(&error, true),
+            format!("解析 Antigravity 项目失败：{error}"),
+        )
+    })?;
     let project = body
         .get("cloudaicompanionProject")
         .and_then(|value| {
@@ -151,7 +178,12 @@ async fn query_usage(
         })
         .filter(|project| !project.is_empty())
         .or(saved_project)
-        .ok_or_else(|| QueryError::Other("Antigravity 未返回额度查询所需的项目 ID".into()))?;
+        .ok_or_else(|| {
+            QueryError::Failed(
+                QuotaFailure::Parse,
+                "Antigravity 未返回额度查询所需的项目 ID".into(),
+            )
+        })?;
 
     let response = client
         .post(format!("{API_ORIGIN}/v1internal:retrieveUserQuotaSummary"))
@@ -160,22 +192,42 @@ async fn query_usage(
         .json(&json!({ "project": project }))
         .send()
         .await
-        .map_err(|error| QueryError::Other(format!("请求 Antigravity 额度失败：{error}")))?;
+        .map_err(|error| {
+            QueryError::Failed(
+                reqwest_failure(&error, false),
+                format!("请求 Antigravity 额度失败：{error}"),
+            )
+        })?;
     let response = checked_response(response)?;
-    let summary: QuotaSummary = response
-        .json()
-        .await
-        .map_err(|error| QueryError::Other(format!("解析 Antigravity 额度失败：{error}")))?;
-    usage_from_summary(summary).map_err(QueryError::Other)
+    let summary: QuotaSummary = response.json().await.map_err(|error| {
+        QueryError::Failed(
+            reqwest_failure(&error, true),
+            format!("解析 Antigravity 额度失败：{error}"),
+        )
+    })?;
+    usage_from_summary(summary).map_err(|reason| QueryError::Failed(QuotaFailure::Parse, reason))
 }
 
 fn checked_response(response: reqwest::Response) -> Result<reqwest::Response, QueryError> {
     match response.status() {
         StatusCode::UNAUTHORIZED => Err(QueryError::Unauthorized),
+        StatusCode::FORBIDDEN => Err(QueryError::Failed(
+            QuotaFailure::Unauthenticated,
+            "Antigravity 额度接口拒绝访问（403）".into(),
+        )),
+        StatusCode::TOO_MANY_REQUESTS => Err(QueryError::Failed(
+            QuotaFailure::RateLimited,
+            "Antigravity 额度接口返回 429 Too Many Requests".into(),
+        )),
+        StatusCode::REQUEST_TIMEOUT | StatusCode::GATEWAY_TIMEOUT => Err(QueryError::Failed(
+            QuotaFailure::Timeout,
+            format!("Antigravity 额度接口超时（{}）", response.status()),
+        )),
         status if status.is_success() => Ok(response),
-        status => Err(QueryError::Other(format!(
-            "Antigravity 额度接口返回 {status}"
-        ))),
+        status => Err(QueryError::Failed(
+            QuotaFailure::Network,
+            format!("Antigravity 额度接口返回 {status}"),
+        )),
     }
 }
 
@@ -298,23 +350,33 @@ fn parse_saved_credential(
 async fn refresh_access_token(
     client: &Client,
     credential: SavedCredential,
-) -> Result<String, String> {
+) -> Result<String, (QuotaFailure, String)> {
     let token_client_id = credential
         .id_token
         .as_deref()
         .and_then(|token| client_id_from_token(token).ok());
-    let executable = AntigravityAdapter::new()
-        .executable_path()
-        .ok_or_else(|| "Antigravity 登录已过期，未找到 agy 客户端以刷新登录状态".to_owned())?;
+    let executable = AntigravityAdapter::new().executable_path().ok_or_else(|| {
+        (
+            QuotaFailure::Unauthenticated,
+            "Antigravity 登录已过期，未找到 agy 客户端以刷新登录状态".to_owned(),
+        )
+    })?;
     let metadata =
         crate::runtime::async_runtime::spawn_blocking(move || oauth_metadata(&executable))
             .await
-            .map_err(|error| format!("读取 agy 登录配置失败：{error}"))??;
+            .map_err(|error| {
+                (
+                    QuotaFailure::Unauthenticated,
+                    format!("读取 agy 登录配置失败：{error}"),
+                )
+            })?
+            .map_err(|reason| (QuotaFailure::Unauthenticated, reason))?;
     let candidates = candidate_oauth_clients(
         token_client_id.as_deref(),
         credential.auth_method.as_deref(),
         &metadata,
-    )?;
+    )
+    .map_err(|reason| (QuotaFailure::Unauthenticated, reason))?;
 
     let mut refreshed = None;
     for (client_id, secret) in candidates {
@@ -328,25 +390,40 @@ async fn refresh_access_token(
             ])
             .send()
             .await
-            .map_err(|error| format!("刷新 Antigravity 登录状态失败：{error}"))?;
+            .map_err(|error| {
+                (
+                    reqwest_failure(&error, false),
+                    format!("刷新 Antigravity 登录状态失败：{error}"),
+                )
+            })?;
         if response.status().is_success() {
-            refreshed = Some(
-                response
-                    .json::<RefreshedToken>()
-                    .await
-                    .map_err(|error| format!("解析 Antigravity 登录刷新结果失败：{error}"))?,
-            );
+            refreshed = Some(response.json::<RefreshedToken>().await.map_err(|error| {
+                (
+                    reqwest_failure(&error, true),
+                    format!("解析 Antigravity 登录刷新结果失败：{error}"),
+                )
+            })?);
             break;
         }
     }
-    let refreshed =
-        refreshed.ok_or_else(|| "Antigravity 登录已失效，请在 agy 中重新登录".to_owned())?;
+    let refreshed = refreshed.ok_or_else(|| {
+        (
+            QuotaFailure::Unauthenticated,
+            "Antigravity 登录已失效，请在 agy 中重新登录".to_owned(),
+        )
+    })?;
     let token = refreshed.access_token.clone();
     crate::runtime::async_runtime::spawn_blocking(move || {
         save_refreshed_credential(credential, refreshed)
     })
     .await
-    .map_err(|error| format!("保存 Antigravity 登录状态失败：{error}"))??;
+    .map_err(|error| {
+        (
+            QuotaFailure::Unauthenticated,
+            format!("保存 Antigravity 登录状态失败：{error}"),
+        )
+    })?
+    .map_err(|reason| (QuotaFailure::Unauthenticated, reason))?;
     Ok(token)
 }
 

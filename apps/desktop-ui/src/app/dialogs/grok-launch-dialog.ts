@@ -15,6 +15,7 @@ import { ApprovalLevelPickerComponent } from './approval-level-picker';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
 
 export interface GrokLaunchDialogValue {
+  personalMemory?: string;
   name: string;
   model?: string;
   accountProfileId?: string;
@@ -27,6 +28,8 @@ export interface GrokLaunchDialogValue {
   imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
+      [workspaceId]="workspaceId()"
+      [resuming]="continueLast()"
       [icon]="agentIcon"
       [heading]="'launch.newGrok' | t"
       [detecting]="'launch.detectingGrok' | t"
@@ -35,9 +38,10 @@ export interface GrokLaunchDialogValue {
       [canLaunch]="canLaunch()"
       [launching]="launching()"
       [blockedReason]="blockedReason()"
-      (launched)="submit()"
+      (launched)="submit($event)"
       (cancelled)="cancelled.emit()"
       (installRequested)="installRequested.emit()"
+      (directoryEdited)="directoryEdited.emit($event)"
       (directoryChangeRequested)="directoryChangeRequested.emit()"
     >
       <div class="form-grid">
@@ -114,8 +118,10 @@ export interface GrokLaunchDialogValue {
 export class GrokLaunchDialogComponent {
   readonly installRequested = output<void>();
   readonly directoryChangeRequested = output<void>();
+  readonly directoryEdited = output<string>();
   readonly installation = input<AgentInstallation | null>(null);
   readonly accountProfiles = input<AccountProfile[]>([]);
+  readonly workspaceId = input<string>();
   readonly workingDirectory = input('');
   readonly launching = input(false);
   readonly launched = output<GrokLaunchDialogValue>();
@@ -150,9 +156,10 @@ export class GrokLaunchDialogComponent {
       : (this.installation()?.diagnostic ?? this.i18n.t('launch.detectingGrok')),
   );
 
-  protected submit(): void {
+  protected submit(personalMemory?: string): void {
     if (!this.canLaunch()) return;
     this.launched.emit({
+      ...(personalMemory ? {personalMemory} : {}),
       name: this.name().trim(),
       model: this.model().trim() || undefined,
       accountProfileId: this.resolvedAccountProfileId() || undefined,

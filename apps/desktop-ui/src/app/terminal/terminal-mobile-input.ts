@@ -224,7 +224,8 @@ registerTranslations({
         enterkeyhint="send"
         [attr.aria-label]="'terminal.mobileMessage' | t"
         [placeholder]="'terminal.mobileMessage' | t"
-        [disabled]="disabled()"
+        [disabled]="disabled() && !copyOnly()"
+        [readOnly]="copyOnly()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
         (beforeinput)="onBeforeInput($event)"
@@ -335,7 +336,8 @@ registerTranslations({
       color: var(--text-muted);
     }
     .slash-run {
-      min-width: 34px;
+      min-height: 44px;
+      min-width: 44px;
       height: 100%;
       padding: 0 10px;
       border: 0;
@@ -362,8 +364,8 @@ registerTranslations({
     }
     .quick-chip {
       flex: 0 0 auto;
-      min-width: 34px;
-      height: 28px;
+      min-width: 44px;
+      height: 44px;
       padding: 0 9px;
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -397,7 +399,7 @@ registerTranslations({
     }
     .slash-toggle {
       align-self: stretch;
-      min-width: 36px;
+      min-width: 44px;
       padding: 0 10px;
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -413,10 +415,11 @@ registerTranslations({
     textarea {
       min-width: 0;
       width: 100%;
-      min-height: 40px;
+      min-height: 44px;
       max-height: 110px;
       resize: none;
       overflow-y: auto;
+      scrollbar-width: thin;
       font: max(16px, var(--ui-text-16))/1.4 var(--mono);
       color: var(--text);
       background: var(--surface-0);
@@ -425,6 +428,8 @@ registerTranslations({
       border-radius: 6px;
     }
     .send-btn {
+      min-width: 44px;
+      min-height: 44px;
       align-self: stretch;
       padding: 0 14px;
       border: 1px solid color-mix(in srgb, var(--accent, #58c7a0) 35%, var(--border));
@@ -458,6 +463,7 @@ export class TerminalMobileInputComponent {
 
   readonly agentType = input<AgentType>('claude');
   readonly disabled = input(false);
+  readonly copyOnly = input(false);
   readonly sendText = input.required<(text: string) => Promise<void>>();
   readonly sendRaw = input<((data: string) => Promise<void>) | null>(null);
   readonly pasteImage = input<((image: Blob) => Promise<void>) | null>(null);
@@ -791,6 +797,6 @@ export class TerminalMobileInputComponent {
 
   private resizeTextarea(element: HTMLTextAreaElement): void {
     element.style.height = 'auto';
-    element.style.height = `${Math.min(Math.max(element.scrollHeight, 40), 110)}px`;
+    element.style.height = `${Math.min(Math.max(element.scrollHeight, 44), 110)}px`;
   }
 }

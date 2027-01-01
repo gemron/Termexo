@@ -76,6 +76,33 @@ describe('AgentSettingsDialogComponent', () => {
     expect(root.querySelector('app-project-links')).toBeNull();
   });
 
+  it('shows the failed quota checks, keeps general probes collapsed and returns once repaired', async () => {
+    const agents=TestBed.inject(AgentService);
+    vi.spyOn(agents,'modelProfiles').mockReturnValue([CUSTOM_PROFILE]);
+    const test=vi.spyOn(agents,'testNetworkProfile')
+      .mockRejectedValueOnce(new Error('timeout'))
+      .mockResolvedValueOnce({healthy:true,target:'test',latencyMs:19,message:'OK'} as Awaited<ReturnType<AgentService['testNetworkProfile']>>);
+    const cli=vi.spyOn(agents,'checkInstallation');
+    const returnTo={kind:'task',workspaceId:'workspace-1',id:'example'};
+    const goBack=vi.fn();
+    component.diagnosticReturn.subscribe(goBack);
+    fixture.componentRef.setInput('initialTab','diagnostics');
+    fixture.componentRef.setInput('diagnosticContext',{source:'quota',focusChecks:['account','network'],
+      quotaProfileId:CUSTOM_PROFILE.id,networkProfileId:NETWORK_PROFILE.id,returnTo});
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelectorAll('[data-check]')).toHaveLength(2);
+    expect(root.querySelector('.diagnostic-list')).toBeNull();
+    await vi.waitFor(() => expect(root.querySelector('[data-check=network]')?.textContent).toContain('timeout'));
+    root.querySelector<HTMLButtonElement>('[data-testid=retest-failures]')!.click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(root.querySelector('[data-testid=return-to-issue]')).toBeTruthy());
+    expect(test).toHaveBeenCalledTimes(2);
+    expect(cli).not.toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>('[data-testid=return-to-issue]')!.click();
+    expect(goBack).toHaveBeenCalledWith(returnTo);
+  });
+
   it('keeps diagnostics compact, displays the Antigravity path and routes repair to the right installer', async () => {
     fixture.componentRef.setInput('antigravityInstallation', {
       agentType: 'antigravity', installed: true, healthy: true, executablePath: '/opt/bin/agy',

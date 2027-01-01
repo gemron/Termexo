@@ -191,7 +191,7 @@ describe('workbench preferences', () => {
     const root = fixture.nativeElement as HTMLElement;
     const seconds = root.querySelector<HTMLInputElement>('[data-testid=refresh-seconds]')!;
     expect(service.settings()).toEqual({
-      refreshOnFocus: true, refreshOnWorkspace: true, refreshSeconds: 0, autoSaveSeconds: 3, claudeRenderer: 'default',
+      phoneHome: 'attention', refreshOnFocus: true, refreshOnWorkspace: true, refreshSeconds: 0, autoSaveSeconds: 3, claudeRenderer: 'default',
     });
     const delay = root.querySelector<HTMLInputElement>('[data-testid=auto-save-seconds]')!;
     for (const value of ['5', '-1', '0']) {
@@ -215,7 +215,11 @@ describe('workbench preferences', () => {
     }
     set('0');
     expect(root.querySelector('[role=alert]')).toBeNull();
-    const renderer = root.querySelector('select')!;
+    const home = root.querySelector<HTMLSelectElement>('[data-testid=phone-home]')!;
+    home.value = 'terminal';
+    home.dispatchEvent(new Event('change'));
+    expect(JSON.parse(localStorage.getItem(prefsKey)!)).toMatchObject({ phoneHome: 'terminal' });
+    const renderer = root.querySelector<HTMLSelectElement>('[data-testid=claude-renderer]')!;
     renderer.value = 'fullscreen';
     renderer.dispatchEvent(new Event('change'));
     expect(JSON.parse(localStorage.getItem(prefsKey)!)).toMatchObject({ refreshSeconds: 0, claudeRenderer: 'fullscreen' });

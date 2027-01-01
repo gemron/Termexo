@@ -12,6 +12,7 @@ use crate::hooks::AgentEvent;
 
 #[cfg(feature = "desktop")]
 pub mod project_documents;
+pub mod todo;
 
 const INITIAL_MIGRATION: &str = include_str!("../../migrations/0001_initial.sql");
 const AGENT_MIGRATION: &str = include_str!("../../migrations/0002_agent_sessions.sql");
@@ -275,6 +276,7 @@ impl WorkspaceDatabase {
         ensure_default_profile(&connection)?;
         connection.execute_batch(AGENT_EVENT_INDEX_MIGRATION)?;
         connection.execute_batch(TODO_SNAPSHOTS_MIGRATION)?;
+        todo::migrate(&connection)?;
         connection.execute_batch(include_str!("../../migrations/0014_project_documents.sql"))?;
         prune_stale_agent_events(&connection)?;
         // Pruning frees rows but leaves the pages behind, and compacting rewrites the ones that
@@ -347,19 +349,36 @@ impl WorkspaceDatabase {
     /// workspaces. Never pass a broken document off as an empty editable board.
     /// Legacy clients and the email worker retain all-or-error reads.
     pub fn read_todo_snapshots(&self, allow_partial: bool) -> Result<Vec<Value>, DatabaseError> {
+        self.todo_boards(allow_partial, false)
+    }
+
+    pub fn todo_boards(
+        &self,
+        allow_partial: bool,
+        with_revision: bool,
+    ) -> Result<Vec<Value>, DatabaseError> {
         let connection = lock_recovering_database(&self.connection);
         let mut statement = connection.prepare(
-            "SELECT workspace_id, snapshot_json FROM todo_snapshots ORDER BY workspace_id",
+            "SELECT workspace_id, snapshot_json, revision FROM todo_snapshots ORDER BY workspace_id",
         )?;
         let documents = statement
             .query_map([], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
             })?
             .collect::<Result<Vec<_>, _>>()?;
         documents
             .into_iter()
-            .map(|(id, document)| {
-                let parsed = serde_json::from_str::<Value>(&document);
+            .map(|(id, document, revision)| {
+                let parsed = serde_json::from_str::<Value>(&document).map(|mut board| {
+                    if with_revision && board.is_object() {
+                        board["revision"] = Value::from(revision);
+                    }
+                    board
+                });
                 if !allow_partial {
                     return parsed.map_err(DatabaseError::from);
                 }
@@ -371,21 +390,13 @@ impl WorkspaceDatabase {
             .collect()
     }
 
+    #[cfg(test)]
     pub fn save_todo_snapshot(
         &self,
         workspace_id: &str,
         snapshot: &Value,
     ) -> Result<(), DatabaseError> {
-        let document = serde_json::to_string(snapshot)?;
-        let connection = lock_recovering_database(&self.connection);
-        connection.execute(
-            "INSERT INTO todo_snapshots (workspace_id, snapshot_json, updated_at)
-             VALUES (?1, ?2, ?3)
-             ON CONFLICT(workspace_id) DO UPDATE SET
-                 snapshot_json = excluded.snapshot_json,
-                 updated_at = excluded.updated_at",
-            params![workspace_id, document, unix_timestamp_millis()],
-        )?;
+        self.save_boards(&[(workspace_id, snapshot, None)])?;
         Ok(())
     }
 
@@ -473,6 +484,10 @@ impl WorkspaceDatabase {
         transaction.execute("DELETE FROM workspaces WHERE id = ?1", [workspace_id])?;
         transaction.execute(
             "DELETE FROM project_documents WHERE workspace_id = ?1",
+            [workspace_id],
+        )?;
+        transaction.execute(
+            "DELETE FROM todo_deliveries WHERE workspace_id = ?1",
             [workspace_id],
         )?;
         transaction.execute(
@@ -1912,10 +1927,12 @@ mod tests {
         connection.execute_batch(TODO_SNAPSHOTS_MIGRATION).unwrap();
         connection
             .execute(
-                "INSERT INTO todo_snapshots VALUES ('broken', 'private invalid json', 0)",
+                "INSERT INTO todo_snapshots (workspace_id, snapshot_json, updated_at) VALUES ('broken', 'private invalid json', 0)",
                 [],
             )
             .unwrap();
+        // Upgrade the legacy board, including its malformed row, as at startup.
+        todo::migrate(&connection).unwrap();
         let database = WorkspaceDatabase {
             connection: Mutex::new(connection),
         };

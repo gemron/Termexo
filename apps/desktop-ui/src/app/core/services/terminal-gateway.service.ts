@@ -1,4 +1,4 @@
-import { DestroyRef, inject, Injectable, NgZone } from '@angular/core';
+import { DestroyRef, inject, Injectable, NgZone, signal } from '@angular/core';
 
 import { TerminalPromptCapture } from '../models/prompt-assets';
 import { isApprovalLevel } from '../models/approval.models';
@@ -70,7 +70,26 @@ type ScreenRequest =
   | { kind: 'resume'; stream: string; sequence: number };
 
 /** The output a terminal has produced so far, plus the point that snapshot reaches. */
-interface TerminalScrollback {
+export interface ReadOnlyHandlers {
+  sequence?: number;
+  instanceId?: string;
+  onRevalidated?(): void;
+  onOutput(event: TerminalOutputEvent): void;
+  onInvalidated(reason: 'restarted' | 'exited'): void;
+}
+
+interface ReadOnlyViewer extends ReadOnlyHandlers {
+  revision: number;
+  lastSequence: number;
+}
+
+export type TerminalRecovery = {
+  kind: 'checking' | 'failed' | 'ended' | 'gap';
+  liveRevision?: number;
+};
+
+export interface TerminalScrollback {
+  instanceId?: string;
   /** ANSI screen for the negotiated PTY grid, a contiguous delta, or a separate text history. */
   data: string;
   sequence: number;
@@ -125,6 +144,7 @@ const MAX_BUFFERED_CHARS = 512 * 1024;
 
 /** A terminal the backend still has a process for. */
 interface LiveTerminal {
+  instanceId?: string;
   terminalId: string;
   runtimeRevision: number;
 }
@@ -184,6 +204,9 @@ interface TerminalConnection {
     visible: boolean;
     initialized: boolean;
     stream?: string;
+    instanceId?: string;
+    validating?: boolean;
+    needsVerification?: boolean;
     onSync?: (state: ScreenSyncState, historyRows?: number) => void;
     view?: RemoteScreenView;
     controller?: AbortController;
@@ -199,7 +222,15 @@ export class TerminalGatewayService {
   private readonly permissions = inject(AgentPermissionsService);
   private readonly remoteConnection = inject(RemoteConnectionService);
   private readonly zone = inject(NgZone);
+  readonly recovery = signal<ReadonlyMap<string,TerminalRecovery>>(new Map());
+  readonly revalidated = signal(0);
+  private readonly attachOnNextStart = new Set<string>();
+  private validation = 0;
+  private reconnectListener?: UnlistenFn;
   private readonly connections = new Map<string, TerminalConnection>();
+  private readonly readOnlyViewers = new Map<string, Set<ReadOnlyViewer>>();
+  private readonly previewScreens = new Map<string, TerminalScrollback>();
+  private viewerExitListener?: Promise<UnlistenFn>;
   private readonly starting = new Map<string, Promise<TerminalStartResult>>();
   /** Only large local writes need a queue. Remote input is already ordered by the host. */
   private readonly bulkWrites = new Map<string, { revision: number; promise: Promise<void> }>();
@@ -226,7 +257,11 @@ export class TerminalGatewayService {
       window.removeEventListener('pagehide', this.onPageHide);
       window.removeEventListener('pageshow', this.onPageVisibility);
       for (const connection of this.connections.values()) this.cancelReplay(connection);
+      this.validation++;
+      this.reconnectListener?.();
       this.connections.clear();
+      this.readOnlyViewers.clear();
+      void this.viewerExitListener?.then(stop => stop()).catch(() => undefined);
       this.updateSubscriptions();
       if (this.uiSyncHandle !== undefined) {
         cancelAnimationFrame(this.uiSyncHandle);
@@ -254,6 +289,10 @@ export class TerminalGatewayService {
     view?: RemoteScreenView,
   ): Promise<UnlistenFn> {
     if (!hasBackend()) {
+      if (this.previewScreens.get(terminalId)?.runtimeRevision !== runtimeRevision) {
+        this.invalidateViewers(terminalId, 'restarted');
+        this.previewScreens.set(terminalId, { data: '', sequence: 0, runtimeRevision });
+      }
       this.browserListeners.set(terminalId, (data) => onOutput(data, false));
       return () => {
         this.browserListeners.delete(terminalId);
@@ -297,9 +336,10 @@ export class TerminalGatewayService {
   private updateSubscriptions(): void {
     if (this.remoteConnection.mode !== 'remote') return;
     this.remoteConnection.setTerminalSubscriptions(
-      this.pageHidden ? [] : [...this.connections.values()]
-        .filter(({ remote }) => remote?.visible && remote.initialized)
-        .map(({ id }) => id),
+      this.pageHidden ? [] : Array.from(new Set([
+        ...[...this.connections.values()].filter(({ id, remote }) => remote?.visible && remote.initialized && this.recovery().get(id)?.kind !== 'ended').map(({ id }) => id),
+        ...this.readOnlyViewers.keys(),
+      ])),
     );
   }
 
@@ -307,14 +347,15 @@ export class TerminalGatewayService {
   private readonly onPageVisibility = (): void => this.setPageHidden(document.hidden);
 
   /** A back/forward cache restore may signal pageshow as well as visibilitychange. */
-  private setPageHidden(hidden: boolean): void {
+  setPageHidden(hidden: boolean): void {
     if (this.remoteConnection.mode !== 'remote' || this.pageHidden === hidden) return;
     this.pageHidden = hidden;
-    this.updateSubscriptions();
     if (this.pageHidden) {
+      this.validation++;
+      this.updateSubscriptions();
       for (const connection of this.connections.values()) this.cancelReplay(connection);
     } else {
-      void this.replayAll();
+      void this.revalidateRemote();
     }
   }
 
@@ -391,10 +432,73 @@ export class TerminalGatewayService {
       return null;
     }
     try {
-      const scrollback = await this.readScrollback(terminalId, { kind: 'screen' });
+      const scrollback = await this.readScreenSnapshot(terminalId);
       return scrollback.data || null;
     } catch {
       return null;
+    }
+  }
+
+  async readScreenSnapshot(terminalId: string): Promise<TerminalScrollback> {
+    if (!hasBackend()) {
+      const snapshot = this.previewScreens.get(terminalId);
+      if (!snapshot) throw new Error('No active preview terminal');
+      return snapshot;
+    }
+    return this.readScrollback(terminalId, { kind: 'screen', includeScrollback: false });
+  }
+
+  /** Fans out output without creating a connection, acquiring a viewport or registering an input handler. */
+  async observeReadOnly(terminalId: string, revision: number, handlers: ReadOnlyHandlers): Promise<UnlistenFn> {
+    const viewer: ReadOnlyViewer = { ...handlers, revision, lastSequence: handlers.sequence ?? 0 };
+    const viewers = this.readOnlyViewers.get(terminalId) ?? new Set<ReadOnlyViewer>();
+    viewers.add(viewer);
+    this.readOnlyViewers.set(terminalId, viewers);
+    const stop = () => {
+      if (!viewers.delete(viewer) || viewers.size || this.readOnlyViewers.get(terminalId) !== viewers) return;
+      this.readOnlyViewers.delete(terminalId);
+      this.updateSubscriptions();
+    };
+    try {
+      if (hasBackend()) {
+        await Promise.all([
+          this.ensureOutputListener(),
+          this.viewerExitListener ??= this.onExit(event =>
+            this.invalidateViewers(event.terminalId, 'exited', event.runtimeRevision)
+          ).catch(error => { this.viewerExitListener = undefined; throw error; }),
+        ]);
+      }
+      this.updateSubscriptions();
+      return stop;
+    } catch (error) {
+      stop();
+      throw error;
+    }
+  }
+
+  private invalidateViewers(id: string, reason: 'restarted' | 'exited', revision?: number, instanceId?: string): void {
+    const viewers = this.readOnlyViewers.get(id);
+    if (!viewers) return;
+    for (const viewer of [...viewers]) {
+      const replaced = viewer.instanceId && instanceId && viewer.instanceId !== instanceId;
+      if (!replaced && revision != null && (reason === 'exited' ? viewer.revision !== revision : viewer.revision === revision)) continue;
+      viewers.delete(viewer);
+      viewer.onInvalidated(reason);
+    }
+    if (!viewers.size) {
+      this.readOnlyViewers.delete(id);
+      this.updateSubscriptions();
+    }
+  }
+
+  private notifyViewers(event: TerminalOutputEvent): void {
+    const viewers = this.readOnlyViewers.get(event.terminalId);
+    if (!viewers || this.pageHidden) return;
+    this.invalidateViewers(event.terminalId, 'restarted', event.runtimeRevision);
+    for (const viewer of viewers) {
+      if (viewer.revision !== event.runtimeRevision || event.sequence == null || event.sequence <= viewer.lastSequence) continue;
+      viewer.lastSequence = event.sequence;
+      viewer.onOutput(event);
     }
   }
 
@@ -411,7 +515,7 @@ export class TerminalGatewayService {
 
   private async readScrollback(
     terminalId: string,
-    request: ScreenRequest,
+    request: ScreenRequest | undefined,
     timeout = REPLAY_TIMEOUT_MS,
     controller = new AbortController(),
   ): Promise<TerminalScrollback> {
@@ -419,7 +523,7 @@ export class TerminalGatewayService {
     return this.withReplayTimeout(
       invoke<TerminalScrollback>(
         'read_terminal_scrollback',
-        remote ? { terminalId, request } : { terminalId },
+        request ? { terminalId, request } : { terminalId },
         remote ? controller.signal : undefined,
       ),
       timeout,
@@ -565,10 +669,11 @@ export class TerminalGatewayService {
 
     if (hasBackend()) {
       const connection = this.connections.get(session.id);
-      const attachOnly = this.remoteConnection.readOnly() || this.isPaneAttachment(session.id);
+      const attachOnly = this.remoteConnection.readOnly() || this.isPaneAttachment(session.id) || this.attachOnNextStart.has(session.id);
       const result = attachOnly
         ? await invoke<TerminalStartResult>('attach_terminal', { terminalId: session.id })
         : await invoke<TerminalStartResult>('create_terminal', { request });
+      this.attachOnNextStart.delete(session.id);
       this.newPaneTerminals.delete(session.id);
       const runtimeRevision = result?.runtimeRevision ?? request.runtimeRevision;
       if (
@@ -606,6 +711,7 @@ export class TerminalGatewayService {
   }
 
   async write(session: TerminalSession, data: string, options?: { guardRuntimeRevision?: boolean }): Promise<void> {
+    if (this.inputBlocked(session.id)) throw Object.assign(new Error('workbench.offline'),{notSent:true});
     if (this.remoteConnection.readOnly()) return;
     const modeKey = (data === REVERSE_TAB_SEQUENCE && (session.agentType === 'claude' || session.agentType === 'grok')) ||
       (session.agentType === 'grok' && data === '\x0f'); // Ctrl+O in Grok Build
@@ -641,7 +747,8 @@ export class TerminalGatewayService {
     const rollback = modeKey ? this.permissions.beginModeSwitch(session) : undefined;
     const terminalId = session.id;
     const sent = runtimeRevision === undefined
-      ? invoke<void>('write_terminal', { terminalId, data })
+      ? invoke<void>('write_terminal', { terminalId, data,
+          ...(runtimeMode() === 'remote' ? {runtimeRevision:session.runtimeRevision ?? 0} : {}) })
       : invoke<void>('write_terminal_bulk', { terminalId, runtimeRevision, data });
     if (!rollback) return sent;
     return sent.catch(error => {
@@ -655,7 +762,7 @@ export class TerminalGatewayService {
     const supported =
       mode === 'remote' ||
       (mode === 'desktop' && supportsDesktopImagePaste(session.agentType) && !session.commonActionId);
-    if (!supported || this.remoteConnection.readOnly() || session.accountLogin) {
+    if (this.inputBlocked(session.id) || !supported || this.remoteConnection.readOnly() || session.accountLogin) {
       throw new Error('Image paste is unavailable in this terminal');
     }
     return invoke<string | null>('paste_terminal_image', {
@@ -689,7 +796,7 @@ export class TerminalGatewayService {
    */
   async resize(terminalId: string, cols: number, rows: number, claim = false): Promise<void> {
     // A debounced fit can fire after the phone has already left the foreground.
-    if (this.pageHidden || this.remoteConnection.readOnly()) return;
+    if (this.pageHidden || this.remoteConnection.readOnly() || this.inputBlocked(terminalId)) return;
     if (hasBackend()) {
       await invoke('resize_terminal', {
         terminalId,
@@ -806,6 +913,8 @@ export class TerminalGatewayService {
     }
     const connection = this.connections.get(terminalId);
     if (connection) this.detach(connection);
+    this.invalidateViewers(terminalId, 'exited');
+    this.previewScreens.delete(terminalId);
     this.browserListeners.delete(terminalId);
     this.browserInputs.delete(terminalId);
   }
@@ -824,6 +933,102 @@ export class TerminalGatewayService {
    * responding. One pass at a time, with a later signal folded into a single follow-up, is what
    * breaks that loop.
    */
+  private updateRecovery(id:string, value?: TerminalRecovery):void {
+    this.recovery.update(current => {
+      if (!value && !current.has(id)) return current;
+      const next = new Map(current);
+      if (value) next.set(id,value);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  inputBlocked(id:string):boolean {
+    const notice = this.recovery().get(id);
+    return this.remoteConnection.mode === 'remote' &&
+      (this.pageHidden || !!this.remoteConnection.disconnected?.() || (!!notice && notice.kind !== 'gap'));
+  }
+
+  /** Entering from a read-only preview may only attach to the displayed host process. */
+  requireAttachment(id:string):void {
+    if(this.remoteConnection.mode==='remote' && !this.connections.has(id)) this.attachOnNextStart.add(id);
+  }
+
+  acknowledgeRecovery(id:string):void {
+    const record = this.recovery().get(id);
+    if (record?.kind === 'ended' && record.liveRevision != null) this.attachOnNextStart.add(id);
+    this.updateRecovery(id);
+  }
+
+  private ended(connection:TerminalConnection, liveRevision?:number):void {
+    this.cancelReplay(connection);
+    this.updateRecovery(connection.id,{kind:'ended',liveRevision});
+    this.invalidateViewers(connection.id,liveRevision == null ? 'exited':'restarted');
+    this.updateSubscriptions();
+  }
+
+  /** Verify every attached process before replaying or allowing input. Reconnects
+   * and foreground restores share this path, including still-ready xterm views. */
+  async revalidateRemote():Promise<void> {
+    if (this.remoteConnection.mode !== 'remote') return this.replayAll();
+    if (this.pageHidden || this.remoteConnection.disconnected?.()) return;
+    const pass = ++this.validation;
+    const connections = [...this.connections.values()].filter(c => c.remote?.initialized);
+    for (const connection of connections) {
+      this.cancelReplay(connection);
+      connection.replaying = true;
+      connection.remote!.validating = true;
+      if (this.recovery().get(connection.id)?.kind !== 'ended') this.updateRecovery(connection.id,{kind:'checking'});
+    }
+    this.updateSubscriptions();
+    const current = () => pass === this.validation && !this.pageHidden && !this.remoteConnection.disconnected?.();
+    let live:Map<string,LiveTerminal>|undefined;
+    try {
+      const entries = await invoke<LiveTerminal[]>('list_live_terminals');
+      if (Array.isArray(entries) && entries.every(item => typeof item?.terminalId === 'string')) {
+        live = new Map(entries.map(item => [item.terminalId,item]));
+      }
+    } catch (error) {
+      if (!current()) return;
+      if (!/not found|unsupported|unknown command|不支持/i.test(String(error))) {
+        for (const connection of connections) {
+          if (this.connections.get(connection.id) !== connection) continue;
+          this.cancelReplay(connection);
+          if (this.recovery().get(connection.id)?.kind !== 'ended') this.updateRecovery(connection.id,{kind:'failed'});
+        }
+        return;
+      }
+    }
+    if (!current()) return;
+    for (const id of this.readOnlyViewers.keys()) {
+      const host = live?.get(id);
+      if (live && !host) this.invalidateViewers(id,'exited');
+      else if (host?.runtimeRevision != null) this.invalidateViewers(id,'restarted',host.runtimeRevision,host.instanceId);
+      // A quiet process may never emit again after a missed chunk. Refresh its screen once.
+      for (const viewer of this.readOnlyViewers.get(id) ?? []) viewer.onRevalidated?.();
+    }
+    const reload:Promise<boolean>[] = [];
+    for (const connection of connections) {
+      if (this.connections.get(connection.id) !== connection) continue;
+      const remote = connection.remote!;
+      remote.validating = false;
+      const host = live?.get(connection.id);
+      if (this.recovery().get(connection.id)?.kind === 'ended' ||
+          (live && !host) || (host?.runtimeRevision != null && host.runtimeRevision !== connection.runtimeRevision) ||
+          (remote.instanceId && host?.instanceId && remote.instanceId !== host.instanceId)) {
+        this.ended(connection,host?.runtimeRevision);
+        continue;
+      }
+      remote.needsVerification = true;
+      if (host?.runtimeRevision == null) remote.stream = undefined;
+      if (remote.visible) reload.push(this.replay(connection,true,true));
+      else this.cancelReplay(connection);
+    }
+    this.updateSubscriptions();
+    this.revalidated.update(n => n + 1);
+    await Promise.all(reload);
+  }
+
   async replayAll(): Promise<void> {
     if (this.replayAllInFlight) {
       this.replayAllPending = true;
@@ -845,17 +1050,22 @@ export class TerminalGatewayService {
 
   /** Replays after the output stream was interrupted, whichever way it was interrupted. */
   private async watchReplaySignals(): Promise<void> {
-    this.remoteConnection.onReconnected(() => void this.replayAll());
+    const stop = this.remoteConnection.onReconnected(() => void this.revalidateRemote());
+    this.reconnectListener = stop;
     await listen(RESYNC_EVENT, () => void this.replayAll());
   }
 
   private handleOutput(payload: TerminalOutputEvent): void {
+    const kind = this.recovery().get(payload.terminalId)?.kind;
+    if (kind === 'ended' || kind === 'failed') return;
+    if (kind !== 'checking') this.notifyViewers(payload);
     const connection = this.connections.get(payload.terminalId);
     if (!connection || !terminalEventMatchesSession(payload, connection)) {
       return;
     }
     const remote = connection.remote;
-    if (remote && (this.pageHidden || !remote.visible || !remote.initialized)) return;
+    if (remote && (this.pageHidden || !remote.visible || !remote.initialized ||
+        ((remote.validating || remote.needsVerification) && !connection.replaying))) return;
     if (!connection.replaying && remote?.stream && (payload.sequence ?? 0) > connection.lastSequence + 1) {
       // Some transports can lose an output event without dropping the connection.
       void this.replay(connection, true, true);
@@ -865,7 +1075,11 @@ export class TerminalGatewayService {
       if (remote) {
         remote.bufferedChars += payload.data.length;
         if (remote.bufferedChars >= MAX_BUFFERED_CHARS || connection.buffered.length >= 1024) {
-          this.releaseBuffered(connection);
+          if (remote.validating || remote.needsVerification) {
+            connection.buffered.length = 0;
+            remote.bufferedChars = 0;
+            remote.syncAgain = true;
+          } else this.releaseBuffered(connection);
         }
       }
       return;
@@ -892,6 +1106,7 @@ export class TerminalGatewayService {
     if (remote) remote.bufferedChars = 0;
     const buffered = connection.buffered.splice(0);
     if (this.connections.get(connection.id) !== connection) return;
+    if (remote?.validating || remote?.needsVerification || this.recovery().get(connection.id)?.kind === 'ended') return;
     for (const payload of buffered) {
       if (remote?.stream && (payload.sequence ?? 0) > connection.lastSequence + 1) {
         // A gap inside the buffer cannot be used as a resume cursor.
@@ -933,7 +1148,8 @@ export class TerminalGatewayService {
     includeScrollback = false,
   ): Promise<boolean> {
     const remote = connection.remote;
-    if (remote && (this.pageHidden || !remote.visible || !remote.initialized)) return Promise.resolve(false);
+    if (remote && (this.pageHidden || !remote.visible || !remote.initialized || remote.validating ||
+        this.recovery().get(connection.id)?.kind === 'ended')) return Promise.resolve(false);
     if (connection.replayInFlight) {
       if (remote && resume) remote.syncAgain = true;
       return connection.replayInFlight;
@@ -983,7 +1199,7 @@ export class TerminalGatewayService {
     try {
       let screen = await this.readScrollback(
         connection.id,
-        request,
+        remote ? request : undefined,
         remote ? REMOTE_READ_TIMEOUTS[attempt] : REPLAY_TIMEOUT_MS,
         controller,
       );
@@ -1007,8 +1223,10 @@ export class TerminalGatewayService {
         );
         if (!current()) return false;
       }
-      if (screen.runtimeRevision !== connection.runtimeRevision) {
-        remote?.onSync?.('failed');
+      if ((screen.runtimeRevision !== connection.runtimeRevision && !(remote?.needsVerification && screen.runtimeRevision == null)) ||
+          (remote?.instanceId && screen.instanceId && remote.instanceId !== screen.instanceId)) {
+        if (remote?.needsVerification || (remote?.instanceId && screen.instanceId)) this.ended(connection,screen.runtimeRevision);
+        else remote?.onSync?.('failed');
         return false;
       }
       const newStream = !screen.delta && screen.stream && screen.stream !== remote?.stream;
@@ -1046,6 +1264,11 @@ export class TerminalGatewayService {
       if (remote || screen.data) connection.lastSequence = screen.sequence;
       if (remote) {
         remote.stream = screen.stream;
+        remote.instanceId = screen.instanceId ?? remote.instanceId;
+        if (remote.needsVerification || (request.kind === 'resume' && !screen.delta)) {
+          this.updateRecovery(connection.id,screen.delta ? undefined : {kind:'gap'});
+          remote.needsVerification = false;
+        }
         remote.onSync?.('ready', screen.historyRows);
       }
       return true;
@@ -1058,6 +1281,7 @@ export class TerminalGatewayService {
       remote.stream = undefined;
       const delay = REMOTE_RETRY_DELAYS[attempt];
       if (delay === undefined) {
+        if (remote.needsVerification) this.updateRecovery(connection.id,{kind:'failed'});
         remote.onSync?.('failed');
       } else {
         remote.onSync?.('retrying');
@@ -1159,6 +1383,12 @@ export class TerminalGatewayService {
   }
 
   private emit(terminalId: string, data: string): void {
+    const current = this.previewScreens.get(terminalId);
+    if (current) {
+      const sequence = current.sequence + 1;
+      this.previewScreens.set(terminalId, { ...current, sequence, data: (current.data + data).slice(-32768) });
+      this.notifyViewers({ terminalId, sequence, runtimeRevision: current.runtimeRevision, data });
+    }
     this.browserListeners.get(terminalId)?.(data);
   }
 }

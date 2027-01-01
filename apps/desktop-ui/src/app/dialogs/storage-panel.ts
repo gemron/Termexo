@@ -6,6 +6,7 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { DirectoryPickerService } from '../core/services/directory-picker.service';
 import { StorageLocationService, StorageOverview } from '../core/services/storage-location.service';
 import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
+import { PersonalMemoryLocationComponent } from './personal-memory-location';
 import { IconComponent } from '../shared/icon/icon';
 
 registerStorageTranslations();
@@ -36,7 +37,7 @@ interface StorageNotice {
  */
 @Component({
   selector: 'app-storage-panel',
-  imports: [IconComponent, TranslatePipe],
+  imports: [IconComponent, TranslatePipe, PersonalMemoryLocationComponent],
   template: `
     @if (overview(); as storage) {
       <section class="profile-editor">
@@ -159,10 +160,12 @@ interface StorageNotice {
             </div>
           </dl>
         </section>
+        <app-personal-memory-location class="network-section" />
       </section>
     } @else {
       <section class="profile-editor">
         <p class="field-hint">{{ 'storage.desktopOnly' | t }}</p>
+        <app-personal-memory-location class="network-section" />
       </section>
     }
   `,

@@ -87,6 +87,7 @@ import { TerminalPastedImages } from './terminal-pasted-images';
 import { TerminalImageHover, TerminalImageViewer } from './terminal-image-viewer';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
 import './terminal-remote.i18n';
+import '../core/i18n/reconnect.i18n';
 import {
   captureTerminalScreenSnapshot,
   TERMINAL_PREVIEW_COLUMNS,
@@ -219,7 +220,11 @@ const RUNTIME_ISSUE_NOTICE_KEYS: Readonly<
   styleUrl: './terminal-panel.scss',
 })
 export class TerminalPanelComponent implements AfterViewInit {
-  protected readonly readOnly = inject(RemoteConnectionService).readOnly;
+  protected readonly remote = inject(RemoteConnectionService);
+  protected readonly readOnly = this.remote.readOnly;
+  protected readonly recovery = computed(() => this.remoteOutput ? this.gateway.recovery?.().get(this.session().id) : undefined);
+  protected readonly remoteInputBlocked = computed(() => this.remoteOutput &&
+    (this.remote.disconnected?.() || !!this.gateway.inputBlocked?.(this.session().id)));
   private readonly gateway = inject(TerminalGatewayService);
   private readonly shortcuts = inject(WorkbenchShortcutsService);
   protected readonly codexUpdates = inject(CodexUpdateService);
@@ -480,7 +485,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected readonly quickKeysEnabled = this.touchInput;
   protected readonly mobileInputDisabled = computed(() => {
     const session = this.session();
-    if (this.readOnly() || this.historyOpen() || !this.runtimeReadyState() || isFinishedCommonAction(session)) return true;
+    if (this.readOnly() || this.remoteInputBlocked() || this.historyOpen() || !this.runtimeReadyState() || isFinishedCommonAction(session)) return true;
     // A saved agent status can describe a failed turn even though its PTY is still accepting input.
     if (this.remoteOutput) return this.appState.hasTerminalExited(session.id);
     return this.connectingRuntime() || ['FAILED', 'STOPPED', 'DISCONNECTED'].includes(session.status);
@@ -505,15 +510,17 @@ export class TerminalPanelComponent implements AfterViewInit {
     // agent TUIs (Claude Code, Codex, Antigravity) otherwise collapse a bracketed paste and its
     // trailing Enter into one chunk and leave the draft sitting unsubmitted in the prompt box.
     const revision = this.attachedRevision;
+    const epoch = this.remote.connectionEpoch?.();
     await this.writeUserInput(payload);
-    if (this.destroyRef.destroyed) return;
+    if (this.destroyRef.destroyed) throw new Error('workbench.offline');
     const settleMs = useBracketedPaste
       ? this.session().agentType === 'codex'
         ? 350
         : TERMINAL_INPUT_SETTLE_MS
       : 40;
     await new Promise<void>((resolve) => window.setTimeout(resolve, settleMs));
-    if (this.destroyRef.destroyed || this.mobileInputDisabled() || this.attachedRevision !== revision) return;
+    if (this.destroyRef.destroyed || this.mobileInputDisabled() || this.attachedRevision !== revision ||
+        epoch !== this.remote.connectionEpoch?.()) throw new Error('workbench.offline');
     await this.writeUserInput(TERMINAL_SUBMIT_KEY);
   };
   protected readonly sendMobileRaw = async (data: string): Promise<void> => {
@@ -545,7 +552,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   constructor() {
     this.destroyRef.onDestroy(() => this.outputBuffer.dispose());
     const stopReconnect = this.gateway.onReconnected(() => {
-      if (!this.viewReady() || this.destroyRef.destroyed || this.runtimeReady) return;
+      // Already attached views are verified together by TerminalGatewayService.
+      if (!this.viewReady() || this.destroyRef.destroyed || this.runtimeReady || this.recovery()) return;
       // Remote hidden tabs that have never been opened attach lazily when first viewed.
       if (this.remoteOutput && !this.visible()) return;
       if (this.connectingRuntime()) {
@@ -642,6 +650,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       // Self-adoption sets `attachedRevision` before emitting `runtimeAttached`, so adopting a
       // running PTY never tears down and remounts the view that just attached to it.
       const nextRevision = this.session().runtimeRevision ?? 0;
+      if (this.remoteInputBlocked()) return;
       if (
         this.viewReady() &&
         this.attachedRevision !== null &&
@@ -842,7 +851,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   private async handleUserInput(data: string): Promise<void> {
     // History being redrawn, not the user typing: xterm is answering a query the replayed
     // scrollback still carried, and sending that answer would type it into the program.
-    if (this.replayGate.replaying) return;
+    if (this.replayGate.replaying || this.remoteInputBlocked()) return;
     // Agents using crossterm (e.g. Codex CLI) enable DECSET 1003 (`any` mouse motion). Forwarding
     // bare hover movement over remote WebSockets floods the ordered write queue and stalls scrolls.
     if (this.remoteOutput && isUnpressedMouseMoveReport(data)) return;
@@ -850,6 +859,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   private async writeUserInput(data: string): Promise<void> {
+    if (this.remoteInputBlocked()) throw new Error('workbench.offline');
     if (this.readOnly()) return;
     const session = this.session();
     if (isFinishedCommonAction(session)) return;
@@ -946,6 +956,27 @@ export class TerminalPanelComponent implements AfterViewInit {
   protected dismissRuntimeNotice(): void {
     this.runtimeIssue.set(null);
     this.connectionNotice.set(null);
+  }
+
+  protected async resolveRecovery(): Promise<void> {
+    const notice = this.recovery();
+    if (!notice || this.remote.disconnected() || this.connectingRuntime()) return;
+    const id = this.session().id;
+    if (notice.kind === 'failed') return this.gateway.revalidateRemote();
+    if (notice.kind === 'gap') { this.gateway.acknowledgeRecovery(id); return; }
+    if (notice.kind !== 'ended' || (this.readOnly() && notice.liveRevision == null)) return;
+    this.runtimeReady = false;
+    this.attachedRevision = null;
+    this.runtimeCleanup?.();
+    this.runtimeCleanup = undefined;
+    this.outputBuffer.reset();
+    this.cancelPendingReplayChunks();
+    this.replayPosition = undefined;
+    this.resetScrollbackHydration();
+    this.pastedImages.reset();
+    this.terminal.reset();
+    this.gateway.acknowledgeRecovery(id);
+    await this.initializeRuntime();
   }
 
   protected retryConnection(): void {
@@ -1102,7 +1133,7 @@ export class TerminalPanelComponent implements AfterViewInit {
   }
 
   private async initializeRuntime(): Promise<void> {
-    if (this.connectingRuntime() || this.destroyRef.destroyed) return;
+    if (this.connectingRuntime() || this.destroyRef.destroyed || this.remoteInputBlocked()) return;
     this.runtimeInitialized = true;
     this.initialReplayCompleted = false;
     this.lastMobileHostHeight = null;

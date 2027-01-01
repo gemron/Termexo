@@ -1,3 +1,4 @@
+import '../core/i18n/delivery.i18n';
 import {
   afterEveryRender,
   afterNextRender,
@@ -20,7 +21,6 @@ import { WORK_CENTER_TRANSLATIONS } from '../core/i18n/work-center.i18n';
 import {
   AGENT_ICONS,
   AGENT_LABELS,
-  TERMINAL_STATUS_META,
   type AgentType,
 } from '../core/models/workspace.models';
 import {
@@ -31,7 +31,15 @@ import {
   type WorkOverview,
   type WorkStatus,
 } from '../core/models/work-center';
+import { AppStateService } from '../core/services/app-state.service';
+import { TodoService } from '../core/services/todo.service';
+import { RemoteConnectionService } from '../core/services/remote-connection.service';
+import type { DiagnosticContext } from '../core/models/diagnostic-context';
+import { AttentionCardComponent } from './attention-card';
+import { CrossWorkspacePeekComponent } from './cross-workspace-peek';
+import { workStatusLabel, peekTarget, workTerminal, type PeekTarget } from './work-terminal';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
+import { visibleRange, workWindow, WINDOW_THRESHOLD, type RowRange } from './work-window';
 import { IconComponent } from '../shared/icon/icon';
 
 registerTranslations(WORK_CENTER_TRANSLATIONS);
@@ -52,7 +60,7 @@ function readCollapsedGroups(): Set<WorkGroup> {
 
 @Component({
   selector: 'app-work-center',
-  imports: [AnchoredMenuDirective, IconComponent, TranslatePipe],
+  imports: [AnchoredMenuDirective, IconComponent, TranslatePipe, AttentionCardComponent, CrossWorkspacePeekComponent],
   templateUrl: './work-center.html',
   styleUrl: './work-center.scss',
 })
@@ -75,6 +83,47 @@ export class WorkCenterComponent implements OnDestroy {
   readonly returned = output<void>();
   readonly noticesRequested = output<void>();
   readonly retry = output<void>();
+  readonly diagnostics = output<DiagnosticContext>();
+  readonly terminalRequested = output<string>();
+  private readonly state = inject(AppStateService);
+  private readonly todos = inject(TodoService);
+  protected readonly remote = inject(RemoteConnectionService);
+  protected readonly peek = signal<PeekTarget | null>(null);
+  protected readonly expanded = signal<string | null>(null);
+  protected readonly terminalMap = computed(() => {
+    const workspaces = this.state.workspaces();
+    const boards = this.todos.snapshots();
+    const rows = [...this.pages().values()].flatMap(page=>page.rows);
+    return new Map(rows.map(({item}) => [item.key, workTerminal(item, workspaces, boards)]));
+  });
+  private lastToggle?: HTMLButtonElement;
+  private lastPeek?: HTMLButtonElement;
+
+  protected toggleCard(item: WorkItem, button: HTMLButtonElement): void {
+    this.lastToggle = button;
+    this.expanded.update(key => key === item.key ? null : item.key);
+    if (this.expanded()) afterNextRender(() => {
+      button.closest('.work-row')?.nextElementSibling?.scrollIntoView?.({ block:'nearest' });
+    }, {injector:this.injector});
+  }
+
+  protected viewHere(item: WorkItem, button: HTMLButtonElement): void {
+    const terminal = this.terminalMap().get(item.key);
+    if (!terminal || this.remote.readOnly()) return;
+    this.lastPeek = button;
+    this.peek.set(peekTarget({ id: item.workspaceId, name: item.workspaceName }, terminal));
+  }
+
+  protected closePeek(): void {
+    this.peek.set(null);
+    this.lastPeek?.focus({preventScroll:true});
+  }
+
+  protected goToTerminal(id: string): void {
+    this.peek.set(null);
+    this.dismissed.emit();
+    this.terminalRequested.emit(id);
+  }
 
   private readonly i18n = inject(I18nService);
   private readonly injector = inject(Injector);
@@ -83,7 +132,7 @@ export class WorkCenterComponent implements OnDestroy {
   private readonly dialog = viewChild<ElementRef<HTMLElement>>('dialog');
   protected lastFocused: EventTarget | null = null;
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
-  private readonly now = signal(Date.now());
+  protected readonly now = signal(Date.now());
   // The timer lives only while the flyout exists. No per-terminal timers or data polling.
   private readonly timer = window.setInterval(() => this.now.set(Date.now()), 15_000);
   private readonly units = computed(() => {
@@ -126,6 +175,7 @@ export class WorkCenterComponent implements OnDestroy {
     'RESTORE_FAILED',
     'RATE_LIMITED',
     'TIMEOUT',
+    'UNCONFIRMED',
     'REVIEW',
     'STARTING',
     'RUNNING',
@@ -192,6 +242,45 @@ export class WorkCenterComponent implements OnDestroy {
       this.groups.map((group) => [group, items.filter((item) => item.group === group)]),
     );
   });
+  private readonly ranges = signal(new Map<WorkGroup,RowRange>());
+  private readonly pinned = signal<string|null>(null);
+  private resize?: ResizeObserver;
+  protected readonly pages = computed(() => {
+    const ranges=this.ranges();
+    const matches=this.matches();
+    return new Map(this.groups.map(group=>[group,
+      workWindow(matches.get(group)!,ranges.get(group),this.expanded(),this.pinned())]));
+  });
+  protected rememberFocus(target:EventTarget|null) {
+    this.lastFocused=target;
+    const row=target instanceof HTMLElement ? target.closest<HTMLElement>('.work-row') : null;
+    this.pinned.set(row?.dataset['key'] ?? null);
+  }
+  protected measure() {
+    const list=this.list()?.nativeElement;
+    if(!list || !list.clientHeight || this.count()<=WINDOW_THRESHOLD) return;
+    const previous=this.ranges();
+    const view=list.getBoundingClientRect();
+    const next = new Map<WorkGroup,RowRange>();
+    let changed=false;
+    for (const section of list.querySelectorAll<HTMLElement>('.group.windowed')) {
+      const group=section.dataset['group'] as WorkGroup;
+      const size=this.matches().get(group)?.length;
+      const label=section.querySelector('.group-label');
+      const height=section.querySelector('.work-row')?.getBoundingClientRect().height;
+      if(!label || !size || !height)continue;
+      const origin=label.getBoundingClientRect().bottom;
+      const card=section.querySelector('app-attention-card');
+      const extraAt=card?.previousElementSibling?.getAttribute('data-index');
+      const range=visibleRange(size,view.top-origin,view.bottom-origin,height,Number(extraAt??-1),
+        card?.getBoundingClientRect().height??0);
+      next.set(group,range);
+      const old=previous.get(group);
+      if(old?.start!==range.start || old.end!==range.end || old.height!==height) changed=true;
+    }
+    if(changed || previous.size!==next.size)this.ranges.set(next);
+  }
+
   protected isUnread(item: WorkItem): boolean {
     return isUnreadWorkItem(item, this.viewed());
   }
@@ -214,6 +303,13 @@ export class WorkCenterComponent implements OnDestroy {
   });
 
   constructor() {
+    afterNextRender(() => {
+      const list=this.list()?.nativeElement;
+      if(!list || typeof ResizeObserver==='undefined') return;
+      this.resize=new ResizeObserver(()=>this.measure());
+      this.resize.observe(list);
+    });
+    afterEveryRender(()=>this.measure());
     // Live updates can remove a focused row or retry button. Keep navigation
     // inside the dialog without arming a different action for the Enter key.
     afterEveryRender(() => {
@@ -227,15 +323,11 @@ export class WorkCenterComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.resize?.disconnect();
     window.clearInterval(this.timer);
   }
 
-  protected label(status: WorkStatus): string {
-    if (status === 'WAITING_RESTORE') return 'restore.waiting';
-    if (status === 'RESTORE_FAILED') return 'workCenter.restoreFailed';
-    if (status === 'TIMEOUT') return 'workCenter.timeout';
-    return status === 'REVIEW' ? 'workCenter.review' : TERMINAL_STATUS_META[status].labelKey;
-  }
+  protected readonly label = workStatusLabel;
 
   protected nextStep(item: WorkItem): string {
     switch (item.status) {
@@ -347,6 +439,13 @@ export class WorkCenterComponent implements OnDestroy {
       this.toggleSearch(true);
       return;
     }
+    if (event.key === 'Escape' && this.expanded()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.expanded.set(null);
+      this.lastToggle?.focus({preventScroll:true});
+      return;
+    }
     if (event.key === 'Escape' && this.searching()) {
       event.preventDefault();
       event.stopPropagation();
@@ -363,35 +462,37 @@ export class WorkCenterComponent implements OnDestroy {
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
     const list = this.list()?.nativeElement;
     if (!list) return;
-    // When nothing is expanded, move to a group instead of changing a project filter.
-    const items = list.querySelectorAll<HTMLButtonElement>('.work-item');
-    const rows = Array.from(
-      items.length ? items : list.querySelectorAll<HTMLButtonElement>('.group-label'),
-    );
-    if (!rows.length) return;
+    const target = event.target as HTMLElement;
+    const currentKey=target.closest<HTMLElement>('.work-row')?.dataset['key'];
+    const firstGroup=target.matches('.group-label[aria-expanded=true]') && event.key==='ArrowDown'
+      ? target.closest<HTMLElement>('.group')?.dataset['group'] : null;
+    const items=this.groups.flatMap(group=>this.collapsed().has(group)?[]:this.matches().get(group)!);
+    const rows=Array.from(list.querySelectorAll<HTMLButtonElement>('.group-label'));
+    if (!items.length && !rows.length) return;
     event.preventDefault();
     event.stopPropagation();
-    const target = event.target as HTMLElement;
-    if (target.matches('.group-label[aria-expanded=true]') && event.key === 'ArrowDown') {
-      const first = target.parentElement?.querySelector<HTMLButtonElement>('.work-item');
-      if (first) {
-        first.focus({ preventScroll: true });
-        first.scrollIntoView?.({ block: 'nearest' });
-        return;
+    const current=items.length ? items.findIndex(item=>item.key===currentKey) : rows.indexOf(target as HTMLButtonElement);
+    const last=(items.length || rows.length)-1;
+    const next = firstGroup ? items.findIndex(item=>item.group===firstGroup)
+      : event.key==='Home' ? 0 : event.key==='End' ? last
+      : event.key==='ArrowUp' ? (current<=0?last:current-1) : (current+1)%(last+1);
+    if (next<0) return;
+    if(items.length) {
+      const key=items[next].key;
+      const focus=()=>{
+        const row=Array.from(list.querySelectorAll<HTMLElement>('.work-row'))
+          .find(row=>row.dataset['key']===key)?.querySelector<HTMLButtonElement>('.work-item');
+        if(!row) return false;
+        row.focus({preventScroll:true});
+        row.scrollIntoView?.({block:'nearest'});
+        return true;
+      };
+      if(!focus()) {
+        this.pinned.set(key);
+        afterNextRender(focus,{injector:this.injector});
       }
+      return;
     }
-    const current = rows.indexOf(target as HTMLButtonElement);
-    const last = rows.length - 1;
-    const next =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? last
-          : event.key === 'ArrowUp'
-            ? current <= 0
-              ? last
-              : current - 1
-            : (current + 1) % rows.length;
     rows[next].focus({ preventScroll: true });
     rows[next].scrollIntoView?.({ block: 'nearest' });
   }

@@ -6,6 +6,7 @@ import {
   type ModelProfile,
 } from '../core/models/agent.models';
 import { CodexLaunchDialogComponent, type CodexLaunchDialogValue } from './codex-launch-dialog';
+import { I18nService } from '../core/i18n/i18n.service';
 import { CodexModelCatalogService } from '../core/services/codex-model-catalog.service';
 import { CLI_NATIVE_PROFILE_ID } from '../core/models/launch-model-choice';
 
@@ -126,7 +127,19 @@ describe('CodexLaunchDialogComponent', () => {
     await component['refreshModels'](); fixture.detectChanges();
     await fixture.whenStable(); fixture.detectChanges();
     expect(root.querySelector<HTMLInputElement>('.model-field input')?.value).toBe('manual-model');
-    expect(root.textContent).toContain('无法读取 CLI 模型列表');
+    const language = TestBed.inject(I18nService);
+    const initial = language.preference();
+    try {
+      language.setPreference('zh-CN');
+      fixture.detectChanges();
+      expect(root.textContent).toContain('无法读取 CLI 模型列表');
+      language.setPreference('en');
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Could not load CLI models');
+      expect(root.textContent).toContain('Refresh models');
+    } finally {
+      language.setPreference(initial);
+    }
   });
 
 

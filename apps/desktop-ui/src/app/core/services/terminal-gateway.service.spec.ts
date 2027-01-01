@@ -100,6 +100,31 @@ describe('TerminalGatewayService attachment', () => {
     delete runtime['__TAURI_INTERNALS__'];
   });
 
+  it('observes one screen without taking over the main connection or writing to the PTY', async () => {
+    const calls = vi.fn(async () => ({ data:'screen',sequence:5,runtimeRevision:3,grid:{cols:80,rows:24} }));
+    commandHandler = calls;
+    const primary = vi.fn();
+    const observer = vi.fn();
+    const invalid = vi.fn();
+    await service.connect('terminal-1',3,primary);
+    await service.replayInitial('terminal-1');
+    const stop = await service.observeReadOnly('terminal-1',3,{sequence:5,onOutput:observer,onInvalidated:invalid});
+    await service.readScreenSnapshot('terminal-1');
+    expect(calls).toHaveBeenLastCalledWith('read_terminal_scrollback',
+      {terminalId:'terminal-1',request:{kind:'screen',includeScrollback:false}});
+    emitOutput('first',6);
+    emitOutput('duplicate',6);
+    emitOutput('stale',5);
+    emitOutput('changed',7,4);
+    stop();
+    emitOutput('second',7);
+    expect(observer).toHaveBeenCalledOnce();
+    expect(invalid).toHaveBeenCalledWith('restarted');
+    expect(primary.mock.calls.map(call=>call[0])).toEqual(['screen','first','second']);
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(outputListenCount).toBe(1);
+  });
+
   describe('remote screen synchronization', () => {
     const reset = '\x18\x1bc';
     const frame = { data: 'screen', sequence: 8, runtimeRevision: 3, stream: 'grid-a', historyRows: 600 };
@@ -111,6 +136,7 @@ describe('TerminalGatewayService attachment', () => {
       // Keep the existing in-memory IPC fixture and opt the gateway into remote transport rules.
       Object.assign(TestBed.inject(RemoteConnectionService), {
         mode: 'remote',
+        disconnected: () => false,
         setTerminalSubscriptions: subscribe,
       });
       write.mockClear();
@@ -141,7 +167,7 @@ describe('TerminalGatewayService attachment', () => {
       await expect(history).resolves.toBe('previous lines');
       await service.readScreenPreview('other');
       expect(read).toHaveBeenLastCalledWith('read_terminal_scrollback', {
-        terminalId: 'other', request: { kind: 'screen' },
+        terminalId: 'other', request: { kind: 'screen', includeScrollback: false },
       });
     });
 
@@ -200,10 +226,59 @@ describe('TerminalGatewayService attachment', () => {
       expect(write.mock.calls).toEqual([['screen', true], [reset + 'fresh', true], ['continued', false]]);
     });
 
+    it.each([
+      ['missing',[]],
+      ['different revision',[{terminalId:'terminal-1',runtimeRevision:4}]],
+      ['restarted at the same revision',[{terminalId:'terminal-1',runtimeRevision:3,instanceId:'new'}]],
+    ] as const)('freezes the old view and refuses input for a %s process', async (_,live) => {
+      const calls=vi.fn(async (command:string) => command === 'list_live_terminals' ? live : {...frame,instanceId:'original'});
+      commandHandler=calls;
+      await service.connect('terminal-1',3,write);
+      await service.replayInitial('terminal-1');
+      const resume=service.revalidateRemote();
+      emitOutput('during check',9);
+      await resume;
+      emitOutput('after restart',10);
+      expect(service.recovery().get('terminal-1')?.kind).toBe('ended');
+      await expect(service.write({id:'terminal-1',runtimeRevision:3} as TerminalSession,'oops')).rejects.toMatchObject({notSent:true});
+      expect(write.mock.calls).toEqual([['screen',true]]);
+      expect(calls.mock.calls.map(args=>args[0])).toEqual(['read_terminal_scrollback','list_live_terminals']);
+      expect(subscribe).toHaveBeenLastCalledWith([]);
+    });
+
+    it('revalidates a quiet read-only view and never follows a same-revision replacement',async()=>{
+      const refresh = vi.fn(), invalid = vi.fn();
+      const host={terminalId:'terminal-1',runtimeRevision:3,instanceId:'original'};
+      commandHandler=vi.fn().mockResolvedValueOnce([host]).mockResolvedValueOnce([{...host,instanceId:'other'}]);
+      await service.observeReadOnly('terminal-1',3,{instanceId:'original',onOutput:vi.fn(),onRevalidated:refresh,onInvalidated:invalid});
+      await service.revalidateRemote();
+      expect(refresh).toHaveBeenCalledOnce();
+      await service.revalidateRemote();
+      expect(invalid).toHaveBeenCalledWith('restarted');
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(subscribe).toHaveBeenLastCalledWith([]);
+    });
+
+    it('rechecks before resuming from the exact stream and warns on a full replacement',async()=>{
+      const read = vi.fn().mockResolvedValueOnce(frame)
+        .mockResolvedValueOnce([{terminalId:'terminal-1',runtimeRevision:3}])
+        .mockResolvedValueOnce({...frame, data:'replacement',sequence:255});
+      commandHandler=read;
+      await service.connect('terminal-1',3,write);
+      await service.replayInitial('terminal-1');
+      await service.revalidateRemote();
+      expect(read.mock.calls[1][0]).toBe('list_live_terminals');
+      expect(read.mock.calls[2][1].request).toEqual({kind:'resume',stream:'grid-a',sequence:8});
+      expect(write).toHaveBeenLastCalledWith(reset+'replacement',true);
+      expect(service.recovery().get('terminal-1')?.kind).toBe('gap');
+      expect(service.inputBlocked('terminal-1')).toBe(false);
+    });
+
     it('pauses the whole stream while the phone is locked and resumes once on return', async () => {
       const read = vi.fn().mockResolvedValueOnce(frame)
         .mockResolvedValueOnce({ ...frame, delta: true, data: 'while locked', sequence: 9 });
-      commandHandler = read;
+      commandHandler = (command,args) => command === 'list_live_terminals'
+        ? Promise.resolve([{terminalId:'terminal-1',runtimeRevision:3}]) : read(command,args);
       await service.connect('terminal-1', 3, write);
       await service.replayInitial('terminal-1');
       const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
@@ -230,7 +305,8 @@ describe('TerminalGatewayService attachment', () => {
       let grid = phone;
       const read = vi.fn().mockResolvedValueOnce({ ...frame, grid: phone })
         .mockImplementationOnce(() => pendingScrollback());
-      commandHandler = read;
+      commandHandler = (command,args) => command === 'list_live_terminals'
+        ? Promise.resolve([{terminalId:'terminal-1',runtimeRevision:3}]) : read(command,args);
       await service.connect('terminal-1', 3, (data, replayed) => write(grid, data, replayed), state, {
         grid: () => grid,
         prepareSnapshot: (next) => { grid = next!; },
@@ -245,6 +321,7 @@ describe('TerminalGatewayService attachment', () => {
       document.dispatchEvent(new Event('visibilitychange'));
       emitOutput('already in screen', 10);
       emitOutput('live', 11);
+      await vi.waitFor(() => expect(resolveScrollback).toBeDefined());
       resolveScrollback?.({ ...frame, grid: desktop, stream: 'wide', data: 'desktop', sequence: 10 });
       await vi.waitFor(() => expect(write.mock.calls).toEqual([
         [phone, 'screen', true], [desktop, reset + 'desktop', true], [desktop, 'live', false],

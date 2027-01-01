@@ -24,6 +24,7 @@ import { ModelCatalogService } from '../core/services/model-catalog.service';
 import { launchProfileId, officialModelId, OFFICIAL_MODEL_PREFIX } from '../core/models/launch-model-choice';
 
 export interface ClaudeLaunchDialogValue {
+  personalMemory?: string;
   name: string;
   profileId?: string;
   model?: string;
@@ -47,6 +48,7 @@ const CONTEXT_1M_OFF = 'off';
   imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
+      [workspaceId]="workspaceId()"
       [icon]="agentIcon"
       [heading]="'launch.newClaude' | t"
       [detecting]="'launch.detectingClaude' | t"
@@ -55,9 +57,10 @@ const CONTEXT_1M_OFF = 'off';
       [canLaunch]="canLaunch()"
       [launching]="launching()"
       [blockedReason]="blockedReason()"
-      (launched)="submit()"
+      (launched)="submit($event)"
       (cancelled)="cancelled.emit()"
       (installRequested)="installRequested.emit()"
+      (directoryEdited)="directoryEdited.emit($event)"
       (directoryChangeRequested)="directoryChangeRequested.emit()"
     >
       <div class="form-grid">
@@ -184,6 +187,7 @@ export class ClaudeLaunchDialogComponent {
   /** Passed through to the workbench, which owns the settings window. */
   readonly installRequested = output<void>();
   readonly directoryChangeRequested = output<void>();
+  readonly directoryEdited = output<string>();
 
   /** The agent's own mark, which the heading shows. */
   protected readonly agentIcon = AGENT_ICONS.claude;
@@ -192,6 +196,7 @@ export class ClaudeLaunchDialogComponent {
   readonly profiles = input<ModelProfile[]>([]);
   readonly mcpProfiles = input<McpProfile[]>([]);
   readonly accountProfiles = input<AccountProfile[]>([]);
+  readonly workspaceId = input<string>();
   readonly workingDirectory = input('');
   readonly launching = input(false);
   readonly launched = output<ClaudeLaunchDialogValue>();
@@ -262,11 +267,12 @@ export class ClaudeLaunchDialogComponent {
     return profileModel(profile, 'claude');
   }
 
-  protected submit(): void {
+  protected submit(personalMemory?: string): void {
     if (!this.canLaunch()) {
       return;
     }
     this.launched.emit({
+      ...(personalMemory ? {personalMemory} : {}),
       name: this.name().trim(),
       profileId: launchProfileId(this.resolvedProfileId()),
       model: officialModelId(this.resolvedProfileId()) || undefined,

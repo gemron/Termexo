@@ -26,6 +26,7 @@ export interface AntigravityLaunchDialogValue {
   imports: [FormsModule, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
+      [workspaceId]="workspaceId()"
       [icon]="agentIcon"
       [heading]="'launch.newAntigravity' | t"
       [detecting]="'launch.detectingAntigravity' | t"
@@ -37,6 +38,7 @@ export interface AntigravityLaunchDialogValue {
       (launched)="submit()"
       (cancelled)="cancelled.emit()"
       (installRequested)="installRequested.emit()"
+      (directoryEdited)="directoryEdited.emit($event)"
       (directoryChangeRequested)="directoryChangeRequested.emit()"
     >
       <div class="form-grid">
@@ -104,11 +106,13 @@ export class AntigravityLaunchDialogComponent implements OnInit {
   /** Passed through to the workbench, which owns the settings window. */
   readonly installRequested = output<void>();
   readonly directoryChangeRequested = output<void>();
+  readonly directoryEdited = output<string>();
 
   /** The agent's own mark, which the heading shows. */
   protected readonly agentIcon = AGENT_ICONS.antigravity;
 
   readonly installation = input<AgentInstallation | null>(null);
+  readonly workspaceId = input<string>();
   readonly workingDirectory = input('');
   readonly launching = input(false);
   readonly launched = output<AntigravityLaunchDialogValue>();

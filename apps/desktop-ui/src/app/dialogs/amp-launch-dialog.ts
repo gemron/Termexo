@@ -22,6 +22,7 @@ export interface AmpLaunchDialogValue extends Pick<
   imports: [FormsModule, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
+      [workspaceId]="workspaceId()"
       [icon]="agentIcon"
       [heading]="'launch.newAmp' | t"
       [detecting]="'launch.detectingAmp' | t"
@@ -96,6 +97,7 @@ export interface AmpLaunchDialogValue extends Pick<
 })
 export class AmpLaunchDialogComponent {
   readonly installation = input<AgentInstallation | null>(null);
+  readonly workspaceId = input<string>();
   readonly workingDirectory = input('');
   readonly launching = input(false);
   readonly launched = output<AmpLaunchDialogValue>();

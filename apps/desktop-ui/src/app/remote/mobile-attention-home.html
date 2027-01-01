@@ -1,0 +1,158 @@
+<header>
+  <div class="top">
+    @if (key()) {
+      <button type="button" class="back" (click)="back()" [attr.aria-label]="'mobile.back' | t">
+        <app-icon name="arrow-left" [size]="18" />
+      </button>
+    }
+    <span class="host" [title]="hostName">{{ hostName }}</span>
+    <app-remote-connection-badge />
+  </div>
+  @if (selected(); as item) {
+    <div class="identity">
+      <p class="context">
+        <span [title]="item.workspaceName">{{ item.workspaceName }}</span> ·
+        {{ labels[item.agentType] }}
+      </p>
+      <h1>{{ item.title }}</h1>
+      <span class="work-state" [class.review]="item.group === 'review'">{{
+        status(item.status) | t
+      }}</span>
+    </div>
+  } @else if (!key()) {
+    <div class="heading">
+      <h1>
+        {{ 'mobile.title' | t }} <span>{{ items().length }}</span>
+      </h1>
+      <button type="button" data-testid="mobile-terminals" (click)="browse.emit()">
+        <app-icon name="terminal" [size]="16" />{{
+          (remote.readOnly() ? 'mobile.view' : 'mobile.terminal') | t
+        }}
+      </button>
+    </div>
+    <label>
+      {{ 'mobile.start' | t }}
+      <select
+        [value]="preferences.settings().phoneHome"
+        data-testid="mobile-preference"
+        (change)="preferences.update({ phoneHome: $any($event.target).value })"
+      >
+        <option value="attention">{{ 'mobile.title' | t }}</option>
+        <option value="terminal">{{ 'mobile.terminal' | t }}</option>
+      </select>
+    </label>
+  }
+</header>
+@if (key()) {
+  @if (selected(); as item) {
+    <div class="content detail">
+      <app-attention-card [item]="item" [terminal]="terminal()" [actions]="false" />
+      @if (task(); as task) {
+        @if (task.acceptanceCriteria) {
+          <section class="note">
+            <h2>{{ 'mobile.acceptance' | t }}</h2>
+            <p>{{ task.acceptanceCriteria }}</p>
+          </section>
+        }
+        @if (task.lastError && item.status !== 'UNCONFIRMED') {
+          <p class="warn">{{ task.lastError | t }}</p>
+        }
+      }
+      @if (preview(); as target) {
+        @if (screen()) {
+          <app-cross-workspace-peek
+            [inline]="true"
+            [target]="target"
+            [showTerminalName]="item.title !== target.terminalName"
+          />
+        } @else {
+          <button
+            type="button"
+            class="load"
+            data-testid="mobile-load"
+            [disabled]="remote.disconnected()"
+            (click)="screen.set(true)"
+          >
+            <app-icon name="terminal" [size]="16" />{{ 'mobile.screen' | t }}
+          </button>
+        }
+      } @else {
+        <p class="empty" role="status">{{ 'mobile.noTerminal' | t }}</p>
+      }
+    </div>
+    @if (!remote.readOnly() && preview()) {
+      <footer>
+        <button
+          type="button"
+          class="btn btn-primary"
+          [disabled]="remote.disconnected()"
+          data-testid="mobile-enter"
+          (click)="enterTerminal()"
+        >
+          <app-icon name="terminal" [size]="16" />{{ 'mobile.enter' | t }}
+        </button>
+      </footer>
+    }
+  } @else {
+    <div class="empty" role="status">
+      <p>{{ 'mobile.stale' | t }}</p>
+      <button type="button" (click)="back()">{{ 'mobile.back' | t }}</button>
+    </div>
+  }
+} @else {
+  <div #scroll class="content" [attr.aria-busy]="loading()">
+    @if (loading() && items().length && !problem() && !overview().unavailable.length) {
+      <p class="loading-more" role="status">{{ 'common.loading' | t }}…</p>
+    }
+    @if (problem() || overview().unavailable.length) {
+      <div class="warn" role="alert">
+        <span>{{ 'mobile.partial' | t }}</span>
+        <button
+          type="button"
+          [disabled]="loading() || remote.disconnected()"
+          (click)="retry.emit()"
+        >
+          {{ (loading() ? 'common.loading' : 'common.retry') | t }}
+        </button>
+      </div>
+    }
+    @for (group of groups(); track group.group) {
+      <section class="group" [attr.data-group]="group.group">
+        <h2>
+          {{ 'workCenter.' + group.group | t }} <span>{{ group.rows.length }}</span>
+        </h2>
+        <div class="rows">
+          @for (row of group.rows; track row.key) {
+            <button class="item" type="button" [attr.data-key]="row.key" (click)="show(row)">
+              <span class="mark"><app-icon [name]="icons[row.agentType]" [size]="18" /></span>
+              <span class="copy">
+                <small class="context"
+                  ><span [title]="row.workspaceName">{{ row.workspaceName }}</span> ·
+                  {{ labels[row.agentType] }}</small
+                >
+                <strong>{{ row.title }}</strong>
+                <span class="state"
+                  >{{ status(row.status) | t }}
+                  @if (row.since) {
+                    <time>{{ row.since | date: 'MM-dd HH:mm' }}</time>
+                  }
+                </span>
+              </span>
+              <app-icon name="chevron-right" [size]="15" />
+            </button>
+          }
+        </div>
+      </section>
+    } @empty {
+      <div class="empty" role="status">
+        @if (loading()) {
+          <p>{{ 'common.loading' | t }}</p>
+        } @else if (!problem() && !overview().unavailable.length) {
+          <app-icon name="check" [size]="22" />
+          <strong>{{ 'workCenter.empty' | t }}</strong>
+          <p>{{ 'workCenter.emptyHint' | t }}</p>
+        }
+      </div>
+    }
+  </div>
+}

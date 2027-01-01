@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::{URL_SAFE, URL_SAFE_NO_PAD};
 use base64::Engine;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use url::Url;
 
@@ -37,7 +37,7 @@ const MINIMAX_QUOTA_URL: &str = "https://www.minimaxi.com/v1/token_plan/remains"
 
 const AUTHORIZATION: &str = "Authorization";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum QuotaUnit {
     /// A money balance; `currency` carries the code the provider reported.
@@ -49,7 +49,7 @@ pub enum QuotaUnit {
 }
 
 /// One allowance line: a balance, or one of the several windows a plan is capped on.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuotaEntry {
     pub label: String,
@@ -98,8 +98,43 @@ impl QuotaEntry {
     }
 }
 
+/// Freshness and reliability of a quota reading.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuotaStatus {
+    /// Current query succeeded with non-exhausted readings.
+    Fresh,
+    /// Current query failed; `entries` holds the last successful reading from `last_success_at`.
+    Stale,
+    /// Provider explicitly reported an exhausted allowance.
+    Exhausted,
+    /// No successful reading is available (never succeeded, forgotten, or unsupported).
+    #[default]
+    Unknown,
+}
+
+/// Structured cause of a failed or unavailable quota query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QuotaFailure {
+    Timeout,
+    RateLimited,
+    Unauthenticated,
+    Unsupported,
+    Network,
+    Parse,
+}
+
+/// True when any entry explicitly reports a positive total cap with zero remaining allowance.
+pub fn entries_exhausted(entries: &[QuotaEntry]) -> bool {
+    entries.iter().any(|entry| {
+        entry.total.is_some_and(|total| total > 0.0)
+            && entry.remaining.is_some_and(|remaining| remaining <= 0.0)
+    })
+}
+
 /// What a provider reports for one model profile at one point in time.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderQuota {
     pub profile_id: String,
@@ -110,16 +145,51 @@ pub struct ProviderQuota {
     pub official: bool,
     pub entries: Vec<QuotaEntry>,
     pub checked_at: i64,
-    /// Why there is nothing to show. Always set when `entries` is empty.
+    /// Why the latest query failed or could not run.
     pub diagnostic: Option<String>,
+    #[serde(default)]
+    pub status: QuotaStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<QuotaFailure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_success_at: Option<i64>,
 }
 
 impl ProviderQuota {
+    pub fn available(
+        profile_id: impl Into<String>,
+        profile_name: impl Into<String>,
+        provider: impl Into<String>,
+        checked_at: i64,
+        entries: Vec<QuotaEntry>,
+        exhausted: bool,
+    ) -> Self {
+        let provider = provider.into();
+        let status = if exhausted || entries_exhausted(&entries) {
+            QuotaStatus::Exhausted
+        } else {
+            QuotaStatus::Fresh
+        };
+        Self {
+            profile_id: profile_id.into(),
+            profile_name: profile_name.into(),
+            official: is_official(&provider),
+            provider,
+            entries,
+            checked_at,
+            diagnostic: None,
+            status,
+            failure: None,
+            last_success_at: Some(checked_at),
+        }
+    }
+
     pub fn unavailable(
         profile_id: &str,
         profile_name: &str,
         provider: &str,
         checked_at: i64,
+        failure: Option<QuotaFailure>,
         diagnostic: impl Into<String>,
     ) -> Self {
         Self {
@@ -130,6 +200,30 @@ impl ProviderQuota {
             entries: Vec::new(),
             checked_at,
             diagnostic: Some(diagnostic.into()),
+            status: QuotaStatus::Unknown,
+            failure,
+            last_success_at: None,
+        }
+    }
+
+    pub fn is_success(&self) -> bool {
+        matches!(self.status, QuotaStatus::Fresh | QuotaStatus::Exhausted)
+            && !self.entries.is_empty()
+    }
+
+    /// Keeps the last successful entries while reporting the latest failure metadata.
+    pub fn stale_from(&self, previous: &ProviderQuota) -> Self {
+        Self {
+            profile_id: self.profile_id.clone(),
+            profile_name: self.profile_name.clone(),
+            provider: self.provider.clone(),
+            official: previous.official,
+            entries: previous.entries.clone(),
+            checked_at: self.checked_at,
+            diagnostic: self.diagnostic.clone(),
+            status: QuotaStatus::Stale,
+            failure: self.failure,
+            last_success_at: previous.last_success_at.or(Some(previous.checked_at)),
         }
     }
 }
@@ -813,14 +907,23 @@ pub fn build_grok_request(
 }
 
 /// The weekly percentage is shared across Grok products, including Build.
+#[cfg(test)]
 pub fn parse_grok_response(body: &Value) -> Result<Vec<QuotaEntry>, String> {
     parse_grok_response_with_exhaustion(body, None)
 }
 
+#[cfg(test)]
 pub fn parse_grok_response_with_exhaustion(
     body: &Value,
     exhausted_at: Option<i64>,
 ) -> Result<Vec<QuotaEntry>, String> {
+    parse_grok_response_status(body, exhausted_at).map(|(entries, _)| entries)
+}
+
+pub fn parse_grok_response_status(
+    body: &Value,
+    exhausted_at: Option<i64>,
+) -> Result<(Vec<QuotaEntry>, bool), String> {
     let config = body
         .get("config")
         .ok_or_else(|| "Grok Build 未返回额度配置".to_owned())?;
@@ -853,6 +956,7 @@ pub fn parse_grok_response_with_exhaustion(
         // return a period without a usable percentage; treating absence as zero is misleading.
         .filter(|percent| percent.is_finite());
     let mut entries = Vec::new();
+    let mut free_usage_exhausted = false;
     if used_percent.is_some() || period.is_some() {
         let period_start = period
             .and_then(|value| value.get("start"))
@@ -865,6 +969,7 @@ pub fn parse_grok_response_with_exhaustion(
                 period_start.is_some_and(|start| at >= start)
                     && period_end.is_none_or(|end| at < end)
             });
+        free_usage_exhausted = exhausted;
         let mut entry = QuotaEntry::new(
             if exhausted {
                 "免费额度已用尽（依据 Grok 限额错误）"
@@ -885,11 +990,13 @@ pub fn parse_grok_response_with_exhaustion(
             .and_then(parse_timestamp);
         entries.push(entry);
     }
+    let mut has_prepaid_balance = false;
     if let Some(balance) = config
         .get("prepaidBalance")
         .and_then(|value| loose_number(value, "val"))
         .filter(|balance| balance.is_finite() && *balance > 0.0)
     {
+        has_prepaid_balance = true;
         let mut entry = QuotaEntry::new("额外点数余额", QuotaUnit::Currency);
         entry.currency = Some("USD".into());
         entry.remaining = Some(balance / 100.0);
@@ -901,7 +1008,7 @@ pub fn parse_grok_response_with_exhaustion(
             key_outline(body)
         ));
     }
-    Ok(entries)
+    Ok((entries, free_usage_exhausted && !has_prepaid_balance))
 }
 
 fn read_json(path: &Path) -> Result<Value, String> {

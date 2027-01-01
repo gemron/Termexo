@@ -33,6 +33,7 @@ interface PermissionReport {
   agentType: 'claude' | 'codex' | 'grok';
   revision: number;
   at: number;
+  reportedAt?: number;
   mode?: Mode;
   /** A screen hint is never treated as a hook report or persisted as a policy. */
   screenMode?: Mode;
@@ -151,7 +152,7 @@ export class AgentPermissionsService {
     // Keep Grok and Codex mode names as reported. They do not describe every approval rule.
     const level = source === 'launch' ? saved
       : mode && session.agentType === 'claude' ? claudeApprovalLevel(mode) : undefined;
-    return { saved, level, mode, source } as const;
+    return { saved, level, mode, source, reportedAt: report?.reportedAt } as const;
   }
 
   /** Only skip a restart when the saved level and the actual Claude mode both match. */
@@ -219,6 +220,9 @@ export class AgentPermissionsService {
   private record(id: string, report: PermissionReport): void {
     const reports = this.reports();
     const last = reports.get(id);
+    if (report.mode || report.screenMode) {
+      report.reportedAt = report.mode ? report.at : report.screenMode === last?.screenMode ? last?.reportedAt : Date.now();
+    }
     if (
       last?.revision === report.revision &&
       last.agentType === report.agentType &&
@@ -229,6 +233,7 @@ export class AgentPermissionsService {
       last.unavailable === report.unavailable
     ) {
       last.at = report.at;
+      last.reportedAt = report.reportedAt;
       return;
     }
     const next = new Map(reports);

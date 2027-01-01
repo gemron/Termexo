@@ -6,7 +6,7 @@
    launch windows alone use does not weigh on every other dialog.
    --------------------------------------------------------------------------- */
 
-/* Header, installation banner, form, footer. */
+/* Keep both actions visible and give all eight launch forms one scroll container. */
 .agent-dialog.compact {
   display: flex;
   flex-direction: column;
@@ -18,6 +18,14 @@
   > footer {
     flex-shrink: 0;
   }
+}
+
+.launch-body {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: 12px;
 }
 
 .launch-directory {
@@ -112,9 +120,9 @@
 
 .form-grid {
   min-height: 0;
-  overflow: auto;
+  min-width: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 15px 14px;
   padding: 18px;
@@ -226,7 +234,7 @@ app-icon.spinning {
 
 @media (max-width: 720px) {
   .form-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .form-grid .wide {
@@ -234,9 +242,88 @@ app-icon.spinning {
   }
 }
 .launch-blocked-reason {
-  margin: 10px 0 0;
+  flex: none;
+  margin: 0;
+  padding: 8px 17px;
+  border-top: 1px solid var(--border);
+  background: var(--warning-soft);
   color: var(--color-warning);
   font-size: var(--ui-text-11);
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.launch-memory {
+  padding: 7px 17px;
+  min-height: 42px;
+  border-bottom: 1px solid var(--border);
+}
+
+@media (max-width: 640px) {
+  .backdrop {
+    padding: 0;
+  }
+
+  .agent-dialog.compact {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+
+    > header {
+      flex-basis: auto;
+      min-height: 56px;
+      padding: max(5px, env(safe-area-inset-top)) 10px 5px 14px;
+
+      > button {
+        min-width: 44px;
+        min-height: 44px;
+      }
+    }
+
+    > footer {
+      padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+      flex-wrap: wrap;
+    }
+  }
+
+  .installation-line {
+    overflow-wrap: anywhere;
+    padding: 5px 14px;
+  }
+
+  .launch-directory,
+  .launch-memory,
+  .launch-blocked-reason,
+  .form-grid {
+    padding-inline: 14px;
+  }
+
+  .launch-directory-row {
+    flex-wrap: wrap;
+  }
+
+  .launch-directory-input {
+    flex-basis: 130px;
+  }
+
+  .form-grid > label.checkbox-control {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .launch-directory-input,
+  .form-grid > label > :is(input[type='text'], select),
+  button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  button {
+    height: auto;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

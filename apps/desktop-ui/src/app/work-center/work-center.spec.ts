@@ -426,6 +426,28 @@ describe('work center flyout', () => {
     expect(key.defaultPrevented).toBe(false);
   });
 
+  it('windows long groups without dropping offscreen results from keyboard navigation, search or counts', () => {
+    const entries = Array.from({length:1000},(_,i)=>({
+      ...review, key:'item-'+i,title:'Task '+i,destination:{kind:'task' as const,id:String(i)},
+    }));
+    update('overview',overview(...entries));
+    expect(rows().length).toBeLessThan(50);
+    expect(groupButton('review').querySelector('b')?.textContent).toBe('1000');
+    expect(fixture.componentInstance['matchingUnreadKeys']()).toHaveLength(1000);
+    rows()[0].focus();
+    for (const [key,index] of [['End',999],['ArrowUp',998],['Home',0],['ArrowUp',999]] as const) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+      fixture.detectChanges();
+      expect(document.activeElement?.closest('.work-row')?.getAttribute('data-index')).toBe(String(index));
+      expect(rows().length).toBeLessThan(50);
+    }
+    fixture.componentInstance['search']('Task 518');
+    fixture.detectChanges();
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain('Task 518');
+    expect(fixture.componentInstance['matchingUnreadKeys']()).toEqual(['item-518']);
+  });
+
   it('reaches a collapsed group by keyboard when no task rows are visible', () => {
     update(
       'overview',

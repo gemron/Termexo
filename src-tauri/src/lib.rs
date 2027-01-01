@@ -22,6 +22,7 @@ mod mcp;
 mod network;
 #[cfg(feature = "desktop")]
 mod notification;
+mod personal_memory;
 mod platform;
 mod process;
 mod pty;
@@ -366,6 +367,8 @@ pub fn run() {
             commands::config::list_network_profiles,
             commands::config::save_network_profile,
             commands::config::delete_network_profile,
+            commands::config::check_account_login,
+            commands::config::check_direct_network,
             commands::config::test_network_profile,
             commands::config::discover_system_proxy,
             commands::fonts::list_system_fonts,
@@ -419,6 +422,10 @@ pub fn run() {
             commands::workspace::delete_workspace,
             commands::todo::list_todo_snapshots,
             commands::todo::save_todo_snapshot,
+            commands::todo::save_todo_boards,
+            commands::todo::claim_todo_delivery,
+            commands::todo::settle_todo_delivery,
+            commands::todo::list_open_todo_deliveries,
             commands::todo::delete_todo_snapshot,
             commands::todo::write_todo_export,
             commands::open::open_terminal_url,
@@ -432,6 +439,11 @@ pub fn run() {
             commands::preview::save_local_preview,
             commands::preview::list_local_preview_directory,
             commands::remote::read_development_preview,
+            commands::personal_memory::read_personal_memory,
+            commands::personal_memory::save_personal_memory,
+            commands::personal_memory::inspect_personal_memory_dir,
+            commands::personal_memory::set_personal_memory_dir,
+            commands::personal_memory::open_personal_memory_dir,
             commands::storage::read_storage_overview,
             commands::storage::relocate_application_data,
             commands::storage::reset_application_data_location,
@@ -497,6 +509,7 @@ fn initialize_workspace(
 ) -> Result<Arc<RemoteEventHub>, Box<dyn std::error::Error>> {
     agent_transfer::register(app_data_dir);
     let database = WorkspaceDatabase::open(app_data_dir.join("agentdock.db"))?;
+    database.recover_interrupted_deliveries()?;
     if let Some(node) = std::env::var_os("TERMEXO_NODE_PATH") {
         process::configure_node_runtime(std::path::Path::new(&node));
     }

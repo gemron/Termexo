@@ -4,7 +4,7 @@ import type { AgentType, TerminalSession, TerminalStatus, Workspace } from './wo
 export const WORK_GROUPS = ['attention', 'review', 'running', 'done', 'other'] as const;
 export type WorkGroup = (typeof WORK_GROUPS)[number];
 type RestoreStatus = 'WAITING_RESTORE' | 'RESTORE_FAILED';
-export type WorkStatus = TerminalStatus | RestoreStatus | 'REVIEW' | 'TIMEOUT';
+export type WorkStatus = TerminalStatus | RestoreStatus | 'REVIEW' | 'TIMEOUT' | 'UNCONFIRMED';
 
 export interface WorkItem {
   /** Opaque, window-local occurrence identity. Never resolve a target by its display name. */
@@ -80,6 +80,7 @@ export function taskItem(workspace: Workspace, task: TodoTask): WorkItem {
       task.stage,
       task.executionState,
       task.completedAt,
+      ...(task.promptDeliveryState === 'unconfirmed' ? ['unconfirmed', task.promptOperationId] : []),
     ]),
     workspaceId: workspace.id,
     workspaceName: workspace.name,
@@ -87,7 +88,7 @@ export function taskItem(workspace: Workspace, task: TodoTask): WorkItem {
     agentType: task.agentType,
     destination: { kind: 'task', id: task.id },
     group: review ? 'review' : 'attention',
-    status: review ? 'REVIEW' : 'FAILED',
+    status: review ? 'REVIEW' : task.promptDeliveryState === 'unconfirmed' ? 'UNCONFIRMED' : 'FAILED',
     since: (review ? task.completedAt : undefined) ?? task.updatedAt,
   };
 }
@@ -116,6 +117,7 @@ export function collectWork(
     const finished = new Map<string, TodoTask>();
     const terminals = new Map(workspace.terminals.map((t) => [t.id, t]));
     for (const task of tasks) {
+      if (task.childRefs?.length && task.stage !== 'completed') continue;
       const terminal = task.terminalId && terminals.get(task.terminalId);
       if (task.stage === 'completed') items.push(taskItem(workspace, task));
       if (!terminal || !matchesTodoTerminal(task, terminal)) continue;
@@ -149,6 +151,11 @@ export function collectWork(
         (!change || !previous.completedAt || change.since <= previous.completedAt)
       )
         continue;
+      if (current?.promptDeliveryState === 'unconfirmed') {
+        linkedFailures.add(current.id);
+        items.push(taskItem(workspace, current));
+        continue;
+      }
       if (current?.executionState === 'failed') {
         linkedFailures.add(current.id);
         // Prefer a live recovery prompt. A delivery failure or a lost
@@ -183,8 +190,8 @@ export function collectWork(
     }
     for (const task of tasks) {
       if (
-        task.stage === 'executing' &&
-        task.executionState === 'failed' &&
+        !task.childRefs?.length && task.stage === 'executing' &&
+        (task.executionState === 'failed' || task.promptDeliveryState === 'unconfirmed') &&
         !linkedFailures.has(task.id)
       ) {
         items.push(taskItem(workspace, task));
@@ -192,6 +199,11 @@ export function collectWork(
     }
   }
 
+  return orderedWork(items, unavailable);
+}
+
+/** Merge workspace slices without recreating occurrences in unaffected workspaces. */
+export function orderedWork(items: WorkItem[], unavailable: string[]): WorkOverview {
   items.sort((a, b) => {
     if (a.group !== b.group) return WORK_GROUPS.indexOf(a.group) - WORK_GROUPS.indexOf(b.group);
     if (a.since === undefined || b.since === undefined) {

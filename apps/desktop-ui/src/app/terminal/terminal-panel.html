@@ -13,6 +13,22 @@
   (dragleave)="handlePaneDragLeave($event)"
   (drop)="handlePaneDrop($event)"
 >
+  @if (recovery(); as notice) {
+    <div class="recovery-notice" role="status" (mousedown)="$event.stopPropagation()">
+      <span>{{ ('recovery.' + notice.kind) | t }}
+        @if (notice.kind === 'ended' && touchInput && !readOnly()) { {{ 'recovery.copy' | t }} }
+      </span>
+      @if (notice.kind === 'ended' && (!readOnly() || notice.liveRevision != null)) {
+        <button type="button" class="btn btn-sm" [disabled]="remote.disconnected()" (click)="resolveRecovery()">
+          {{ (notice.liveRevision == null ? 'recovery.restart' : 'recovery.open') | t }}
+        </button>
+      } @else if (notice.kind === 'gap' || notice.kind === 'failed') {
+        <button type="button" class="btn btn-sm btn-ghost" [disabled]="remote.disconnected()" (click)="resolveRecovery()">
+          {{ (notice.kind === 'gap' ? 'common.close' : 'common.retry') | t }}
+        </button>
+      }
+    </div>
+  }
   @if (readOnly()) {
     <header class="read-only-header">
       <strong [title]="session().name">{{ session().name }}</strong>
@@ -242,7 +258,7 @@
         }
       </div>
     }
-    <div #terminal class="terminal-host" [class.touch-terminal-input]="touchInput" [attr.aria-label]="'terminal.aria' | t" [inert]="historyOpen()"></div>
+    <div #terminal class="terminal-host" [class.touch-terminal-input]="touchInput" [attr.aria-label]="'terminal.aria' | t" [inert]="historyOpen() || remoteInputBlocked()"></div>
     @if (historyOpen()) {
       <app-terminal-history [terminalId]="session().id" (closed)="closeHistory()" />
     } @else if (remoteOutput && screenSync() !== 'ready' && !connectionNotice() && !runtimeNotice()) {
@@ -307,6 +323,7 @@
     <app-terminal-mobile-input
       [agentType]="session().agentType"
       [disabled]="mobileInputDisabled()"
+      [copyOnly]="remoteInputBlocked()"
       [sendText]="sendMobileText"
       [sendRaw]="sendMobileRaw"
       [pasteImage]="remoteOutput ? pasteTerminalImage : null"

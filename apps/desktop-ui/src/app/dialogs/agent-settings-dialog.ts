@@ -1,3 +1,9 @@
+import '../core/i18n/checks.i18n';
+import '../core/i18n/reconnect.i18n';
+import { RemoteConnectionService } from '../core/services/remote-connection.service';
+import '../core/i18n/delivery.i18n';
+import type { DiagnosticContext } from '../core/models/diagnostic-context';
+import { DiagnosticChecks, type DiagnosticRow } from '../core/services/diagnostic-checks';
 import { EmailNotificationsPanelComponent } from './email-notifications-panel';
 import { WechatNotificationsPanelComponent } from './wechat-notifications-panel';
 import { registerTranslations } from '../core/i18n/i18n.service';
@@ -125,6 +131,7 @@ const DEFAULT_ALERT_THRESHOLD = 80;
 
 @Component({
   selector: 'app-agent-settings-dialog',
+  providers: [DiagnosticChecks],
   imports: [
     EmailNotificationsPanelComponent,
     WechatNotificationsPanelComponent,
@@ -269,6 +276,45 @@ const DEFAULT_ALERT_THRESHOLD = 80;
             }
             @case ('diagnostics') {
               <section class="diagnostic-panel" aria-labelledby="diagnostic-title">
+                @if (diagnosticContext(); as context) {
+                  <section class="focused-checks" data-testid="focused-checks">
+                    <h3>{{ 'checks.heading' | t }}</h3>
+                    <ul aria-live="polite">
+                      @for (row of checks.rows(); track row.kind) {
+                        <li [attr.data-check]="row.kind" [attr.data-state]="row.state">
+                          <strong>{{ 'checks.' + row.kind | t }}</strong>
+                          <span>{{ 'checks.' + row.state | t }}</span>
+                          @if (row.detail) { <small>{{ row.detail | t }}</small> }
+                          @if (row.tab && row.state !== 'passed' && row.state !== 'checking') {
+                            <button type="button" class="btn btn-sm" (click)="fixCheck(row)">
+                              @if (row.tab === 'remote' && remoteConnection.mode === 'remote') {
+                                {{ (remoteConnection.disconnected() ? 'recovery.now' : 'common.retry') | t }}
+                              } @else {
+                                {{ 'checks.fix' | t }}<app-icon name="arrow-right" [size]="13" />
+                              }
+                            </button>
+                          }
+                        </li>
+                      }
+                    </ul>
+                    <div class="check-actions">
+                      @if (checks.checking()) {
+                        <button type="button" class="btn btn-sm" (click)="checks.cancel()">{{ 'common.cancel' | t }}</button>
+                      } @else if (!checks.ready()) {
+                        <button type="button" class="btn btn-sm btn-primary" data-testid="retest-failures"
+                          (click)="checks.run()">{{ 'checks.retry' | t }}</button>
+                      } @else if (context.returnTo; as origin) {
+                        <button type="button" class="btn btn-sm btn-primary" data-testid="return-to-issue"
+                          (click)="diagnosticReturn.emit(origin)">{{ (origin.kind === 'task' ? 'checks.backTask' : 'checks.backTerminal') | t }}</button>
+                      }
+                    </div>
+                  </section>
+                  <button type="button" class="btn btn-sm btn-ghost all-checks" [attr.aria-expanded]="allChecks()"
+                    (click)="allChecks.set(!allChecks())">
+                    <app-icon [name]="allChecks() ? 'chevron-down' : 'chevron-right'" [size]="14" />{{ 'checks.all' | t }}
+                  </button>
+                }
+                @if (!diagnosticContext() || allChecks()) {
                 <header class="maintenance-heading">
                   <span class="maintenance-icon"><app-icon name="activity" [size]="19" /></span>
                   <h2 id="diagnostic-title">{{ 'settings.tabDiagnostics' | t }}</h2>
@@ -334,6 +380,7 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                     </div>
                   </dl>
                 </details>
+                }
               </section>
             }
             @case ('updates') {
@@ -1383,6 +1430,28 @@ export class AgentSettingsDialogComponent {
   readonly accountProfiles = input<AccountProfile[]>([]);
   readonly activeWorkspaceId = input('');
   readonly activeWorkspaceName = input('');
+  readonly diagnosticContext = input<DiagnosticContext | null>(null);
+  readonly diagnosticReturn = output<NonNullable<DiagnosticContext['returnTo']>>();
+  protected readonly checks = inject(DiagnosticChecks);
+  protected readonly allChecks = signal(false);
+  protected readonly remoteConnection = inject(RemoteConnectionService);
+  protected fixCheck(row: DiagnosticRow):void {
+    if (!row.tab) return;
+    if (row.tab === 'remote' && this.remoteConnection.mode === 'remote') {
+      if (this.remoteConnection.disconnected()) this.remoteConnection.reconnectNow();
+      else void this.checks.run();
+      return;
+    }
+    const agent = this.diagnosticContext()?.agentType;
+    if (row.tab === 'cli' && agent && agent !== 'shell') return this.openInstaller(agent);
+    this.selectTab(row.tab);
+    const account = this.accountProfiles().find(item => item.id === row.profileId);
+    const network = this.networkProfiles().find(item => item.id === row.profileId);
+    const model = this.modelProfiles().find(item => item.id === row.profileId);
+    if (row.tab === 'accounts' && account) this.editAccount(account);
+    if (row.tab === 'network' && network) this.editNetwork(network);
+    if (row.tab === 'models' && model) this.editModel(model);
+  }
   readonly initialTab = input<SettingsTab>('diagnostics');
   readonly installedVersion = input('');
   /** The agent the CLI tab opens on, when something sent the user here to install it. */
@@ -1580,6 +1649,10 @@ export class AgentSettingsDialogComponent {
   private initialSelectionApplied = false;
 
   constructor() {
+    effect(() => {
+      const context = this.diagnosticContext();
+      if (context) untracked(() => void this.checks.start(context,this.activeWorkspaceId()));
+    });
     effect(() => {
       const saved = this.profileSaveCompleted();
       if (saved) untracked(() => this.acknowledgeProfileSave(saved));

@@ -2,6 +2,7 @@ import { DestroyRef, Injectable, signal } from '@angular/core';
 import type { TerminalSession } from '../models/workspace.models';
 
 export interface WorkbenchPreferences {
+  phoneHome: 'attention' | 'terminal';
   refreshOnFocus: boolean;
   refreshOnWorkspace: boolean;
   refreshSeconds: number;
@@ -17,6 +18,7 @@ function normalize(input: Partial<WorkbenchPreferences>): WorkbenchPreferences {
   const delay = input.autoSaveSeconds ?? 3;
   const renderer = input.claudeRenderer;
   return {
+    phoneHome: input.phoneHome === 'terminal' ? 'terminal' : 'attention',
     refreshOnFocus: input.refreshOnFocus !== false,
     refreshOnWorkspace: input.refreshOnWorkspace !== false,
     refreshSeconds: Number.isInteger(seconds) && seconds >= 0 && seconds <= MAX_REFRESH_SECONDS ? seconds : 0,

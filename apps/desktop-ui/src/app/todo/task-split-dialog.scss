@@ -1,0 +1,234 @@
+:host {
+  display: contents;
+}
+.split-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1220;
+  display: grid;
+  place-items: center;
+  background: rgb(5 8 12 / 65%);
+  backdrop-filter: blur(3px);
+  padding: 12px;
+}
+section {
+  width: min(720px, 100%);
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-height: calc(100dvh - 36px);
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 42%);
+  font-size: var(--ui-text-12);
+  line-height: 1.5;
+  overflow: hidden;
+}
+header,
+footer,
+.row-title,
+.policy,
+.required {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+header,
+footer {
+  padding: 14px 18px;
+  justify-content: space-between;
+}
+header {
+  border-bottom: 1px solid var(--border);
+}
+h2,
+p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-weight: 620;
+  font-size: var(--ui-text-15);
+}
+p,
+code {
+  color: var(--text-secondary);
+}
+footer {
+  border-top: 1px solid var(--border);
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+[role='alert'] {
+  margin-right: auto;
+  color: var(--color-error);
+}
+.split-scroll {
+  padding: 12px 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+article {
+  display: grid;
+  gap: 10px;
+  background: var(--surface-1);
+  padding: 12px;
+  margin: 12px 0;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.ordinal {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  font: 600 var(--ui-text-11)/1 var(--mono);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+.required {
+  flex: none;
+  gap: 6px;
+  font-size: var(--ui-text-11);
+}
+label.required {
+  cursor: pointer;
+}
+[aria-invalid='true'] {
+  border-color: var(--color-error);
+  scroll-margin-block: 28px;
+}
+[aria-invalid='true']:focus {
+  outline-color: var(--color-error);
+}
+.review-note:focus {
+  outline: none;
+}
+[type='checkbox'] {
+  accent-color: var(--accent);
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.fields label {
+  display: grid;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: var(--ui-text-11);
+  min-width: 0;
+}
+input[type='text'],
+textarea,
+select,
+pre {
+  min-width: 0;
+  background: var(--surface-0);
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  padding: 7px 9px;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--ui-text-12);
+}
+textarea,
+select {
+  width: 100%;
+  box-sizing: border-box;
+}
+textarea {
+  resize: vertical;
+  min-height: 68px;
+}
+.row-caption {
+  display: none;
+}
+.row-name,
+strong {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+code,
+pre {
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: var(--ui-text-11)/1.6 var(--mono);
+  margin: 0;
+}
+.route {
+  font-weight: 550;
+  color: var(--text);
+}
+.policy {
+  flex-wrap: wrap;
+}
+.warn {
+  color: var(--color-warning);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (max-width: 640px) {
+  .split-layer {
+    padding: 0;
+  }
+  section {
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  header,
+  .split-scroll,
+  footer {
+    padding: 12px;
+  }
+  footer {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  button,
+  .required,
+  select,
+  input[type='text'] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row-title.editing {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 5px;
+  }
+  .row-caption {
+    display: block;
+    font-size: var(--ui-text-11);
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+  }
+  .row-name {
+    grid-area: 2 / 1 / 3 / 3;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .row-name::placeholder {
+    color: transparent;
+  }
+  .editing .required {
+    grid-area: 2 / 3;
+  }
+  .editing button {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+}

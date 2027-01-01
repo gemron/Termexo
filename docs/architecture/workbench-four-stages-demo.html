@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Termexo · 工作中心四阶段交互样稿</title>
+<style>
+:root {
+  --base:#101722; --panel:#1b2635; --sub:#141e2c; --bar:#182332; --line:#344254;
+  --ink:#eef4fc; --soft:#b2c1d5; --dim:#9cacc1; --blue:#91bfff; --ok:#6addbc;
+  --warn:#ffcb7a; --bad:#ffa4a3; --purple:#cbb9ff; --hot:#9ac6ff;
+  --mono:"Cascadia Code",Consolas,"SFMono-Regular",monospace;
+}
+* { box-sizing:border-box }
+body { margin:0; min-height:100vh; color:var(--ink); background:var(--base);
+  font:14px/1.65 "Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased; overflow-wrap:anywhere }
+button,textarea { font:inherit; color:inherit }
+button { cursor:pointer; touch-action:manipulation; line-height:1.4 }
+button,input,textarea { accent-color:var(--blue) }
+button:focus-visible,summary:focus-visible,textarea:focus-visible,input:focus-visible,label:focus-within {
+  outline:3px solid var(--hot); outline-offset:3px }
+button:disabled { cursor:default; opacity:.56 }
+svg { width:18px; height:18px; flex:none; vertical-align:middle }
+h1,h2,h3,p,pre { margin:0 }
+h1 { font-size:25px; line-height:1.4; font-weight:650; letter-spacing:.015em }
+h2 { font-size:16px; line-height:1.45; font-weight:650 }
+h3 { font-size:14px; font-weight:650 }
+small,.muted { color:var(--dim); font-size:13px }
+b,strong { font-weight:650 }
+code,pre,.mono { font-family:var(--mono); font-size:13px }
+code { color:var(--blue) }
+header { border-bottom:1px solid var(--line); background:#151f2d }
+.wrap { max-width:1180px; padding:0 30px; margin:auto }
+.row,.spread,.actions,.brand,.path,.tag,.bt,.tab { display:flex; align-items:center; gap:10px }
+.row > *,.spread > *,.grid > *,.stack > *,.tab > * { min-width:0 }
+.spread { justify-content:space-between; flex-wrap:wrap; gap:10px }
+.brand { font-size:17px; font-weight:650; letter-spacing:.01em }
+.brand small { font-weight:500; letter-spacing:0; border-left:1px solid #445269; padding-left:13px; margin-left:3px }
+.brandMark,.icon { display:inline-grid; flex:none; width:34px; height:34px; place-items:center;
+  border-radius:9px; background:#263954; color:var(--blue) }
+.brandMark { background:var(--blue); color:#122944 }
+.brandMark svg { width:22px; height:22px }
+.top { min-height:66px; gap:10px; padding:12px 0 }
+.safe { display:flex; gap:6px; color:var(--ok); align-items:center; font-size:13px }
+.safe svg,.tag svg,.bt svg,.path svg { width:16px; height:16px }
+.tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; margin:24px 0 26px }
+.tab { text-align:left; gap:12px; border:1px solid transparent; background:transparent;
+  border-radius:10px; padding:12px 14px; color:var(--soft); transition:background .15s }
+.tab:hover { background:var(--bar) }
+.tab[aria-current=step] { background:#20324a; color:var(--ink); border-color:#466a9a }
+.tab .step { font:600 14px var(--mono); color:var(--dim); border:1px solid #3b4a5e;
+  padding:8px; border-radius:8px }
+.tab[aria-current=step] .step { color:#0e253e; background:var(--blue); border-color:var(--blue) }
+.tab b,.tab small { display:block }
+.tab b { font-size:15px; margin-bottom:4px }
+.tab small { font-size:12px }
+.tab[aria-current=step] small { color:#c3d7ee }
+.path { font-size:13px; color:var(--dim); gap:7px; flex-wrap:wrap; margin-bottom:9px }
+.path .here { color:var(--soft) }
+.title { margin:0 0 21px }
+.title p { margin-top:6px; color:var(--soft) }
+.title:focus { outline:none }
+.grid { display:grid; grid-template-columns:minmax(0,1.58fr) minmax(310px,1fr); gap:18px; align-items:start }
+.stack { display:grid; grid-template-columns:minmax(0,1fr); gap:16px }
+.panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:clip }
+.head { display:flex; justify-content:space-between; align-items:center; gap:9px; padding:16px 20px;
+  border-bottom:1px solid var(--line); flex-wrap:wrap }
+.head h2 { display:flex; gap:9px; align-items:center }
+.head h2 svg { color:var(--blue) }
+.body { padding:19px 20px }
+.body p { color:var(--soft) }
+.body p+p { margin-top:6px }
+.body > :where(p,pre,div,section,h3,textarea,fieldset,label,ul,details) + :where(p,pre,div,section,h3,textarea,fieldset,label,ul,details) { margin-top:14px }
+.tag { display:inline-flex; align-items:center; vertical-align:middle; gap:6px;
+  padding:3px 9px; border-radius:6px; font-size:12px; line-height:1.6; font-weight:600; max-width:100%;
+  color:var(--blue); background:#273c58 }
+.tag.ok,.icon.ok { color:var(--ok); background:#193e3b }
+.tag.warn,.icon.warn { color:var(--warn); background:#46392b }
+.tag.bad,.icon.bad { color:var(--bad); background:#4b303b }
+.tag.dim { color:#bdcbde; background:#303e50 }
+.tag.violet { color:var(--purple); background:#393550 }
+.success,.body p.success { color:var(--ok) }
+.warning,.body p.warning { color:var(--warn) }
+.danger,.body p.danger { color:var(--bad) }
+.bt { display:inline-flex; justify-content:center; text-align:center; gap:7px; min-height:37px;
+  font-weight:600; font-size:13px; padding:8px 13px; border-radius:8px; border:1px solid #485a70; background:#233247 }
+.bt:hover:not(:disabled) { border-color:#7c9bc3; background:#2d405a }
+.bt.primary { background:var(--blue); color:#10243f; border-color:var(--blue) }
+.bt.primary:hover:not(:disabled) { background:#b3d4ff; border-color:#b3d4ff }
+.bt.light { background:transparent; color:#c9d8e9; border-color:transparent }
+.bt.light:hover:not(:disabled) { border-color:transparent }
+.bt.risk { color:var(--bad); background:#3c2b35; border-color:#73414b }
+.actions { gap:8px; flex-wrap:wrap; margin-top:16px }
+.note { padding:13px 15px; color:#d1e2f6; font-size:13px; background:#23364d; border-radius:9px }
+.note.warn { color:#f6d8a8; background:#3a332d }
+.note.ok { color:#abeedb; background:#1c383a }
+.note b { display:block; margin-bottom:3px }
+.well { padding:15px; border-radius:10px; background:var(--sub); border:1px solid var(--line) }
+.well p,.job p { font-size:13px; margin-top:5px }
+.job { display:flex; align-items:flex-start; gap:12px }
+.job > .info { flex:1; min-width:0 }
+.job + .job,.job + .split,.split { border-top:1px solid var(--line); margin-top:15px; padding-top:15px }
+.strong { font-weight:650; font-size:15px }
+.metric { font:600 27px/1.15 var(--mono); letter-spacing:-.035em; margin-right:7px }
+.slots { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px }
+.slot { border-left:2px solid #465a74; padding-left:11px }
+.run-grid { grid-template-columns:minmax(0,1.18fr) minmax(390px,1fr) }
+.slot b { display:block; margin:4px 0 }
+.slot small { display:block; font-size:12px }
+.slot.issue { border-color:var(--warn) }
+.timeline { list-style:none; margin:0 0 16px; padding:0 }
+.timeline li { display:flex; align-items:flex-start; gap:12px; position:relative; padding:0 0 17px }
+.timeline li:last-child { padding-bottom:0 }
+.timeline li:not(:last-child)::before { content:""; position:absolute; left:8px; top:21px; bottom:2px; border-left:1px solid #495e78 }
+.timeline .point { color:var(--ok); flex:none; margin-top:2px; line-height:1 }
+.timeline .point.pending { color:var(--warn) }
+.timeline b,.timeline small { display:block }
+.timeline small { margin-top:2px }
+.timeline time { font:12px/1.8 var(--mono); color:var(--dim); flex:none }
+.details { font-size:13px; margin:0 }
+details > summary { color:var(--blue); font-weight:600; cursor:pointer }
+details > p { padding-top:9px }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.8; color:#cfdbed }
+.term { background:#0b121d; border:1px solid #38495d; border-radius:10px; padding:15px; margin:12px 0 }
+.term .prompt { color:var(--ok) }
+.meter { display:flex; gap:5px; margin:10px 0 0 }
+.meter i { display:block; height:5px; border-radius:3px; flex:1; background:#41536b }
+.meter i.pass { background:var(--ok) }
+.meter i.fail { background:var(--bad) }
+.meter i.running { background:var(--blue) }
+.owner { margin-top:10px }
+.owner .filename { font-size:13px }
+.bt[aria-busy=true] svg { animation:spin .85s linear infinite }
+@keyframes spin { to { transform:rotate(360deg) } }
+textarea { display:block; width:100%; min-height:100px; padding:12px 13px; line-height:1.7; resize:vertical;
+  background:#121c2b; border:1px solid #465872; border-radius:9px }
+fieldset { padding:0; border:none; margin:0; min-width:0 }
+legend,.caption { color:var(--ink); padding:0; font-size:14px; font-weight:600 }
+label.caption { display:block }
+.pick { display:flex; gap:10px; align-items:center; position:relative; padding:10px 12px;
+  border:1px solid var(--line); background:var(--sub); border-radius:9px; cursor:pointer; margin-top:8px }
+.pick:has(:checked) { border-color:#50739c; background:#22374f }
+.pick small,.pick b { display:block }
+.pick input { width:17px; height:17px; margin:0; flex:none }
+.paper { padding:16px; background:var(--sub); border:1px solid var(--line); border-radius:9px }
+.paper .filename { color:var(--ok); font:600 14px/1.6 var(--mono); margin-bottom:10px }
+.paper pre { font-size:13px }
+.device { background:#0f1724; border:1px solid #42546c; border-radius:23px; padding:15px; max-width:410px; margin:auto }
+.device .screen { padding:14px 2px 3px }
+.screen > * + * { margin-top:13px }
+.device h2 { font-size:18px }
+.device .bt { min-height:44px }
+.screen textarea { min-height:80px }
+.foot { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:22px 0 0;
+  border-top:1px solid #2b374a; padding:17px 0 max(28px,env(safe-area-inset-bottom)) }
+.foot .bt { flex:none; color:var(--blue) }
+.foot small { max-width:70% }
+.sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+@media (max-width:970px) {
+  .wrap { padding:0 22px }
+  .tab { padding:11px 9px; gap:8px }
+  .tab small { display:none }
+  .tab b { margin:0 }
+  .grid { gap:14px; grid-template-columns:minmax(0,1.35fr) minmax(285px,1fr) }
+  .slots { gap:8px }
+  .run-grid { grid-template-columns:minmax(0,1fr) minmax(345px,1fr) }
+  .slot { padding-left:8px }
+  .body,.head { padding:16px }
+}
+@media (pointer:coarse),(max-width:800px) {
+  .bt,.pick,summary { min-height:44px }
+  summary { display:list-item; line-height:2.7 }
+}
+@media (max-width:800px) {
+  .grid,.run-grid { grid-template-columns:minmax(0,1fr) }
+  .memory-grid > .stack { display:contents }
+  .memory-grid > .stack:first-child > :last-child { grid-row:3 }
+  .tabs { gap:5px; margin:15px 0 20px }
+  .tab { padding:10px 7px; gap:6px }
+  .tab b { font-size:14px }
+  .tab .step { font-size:13px; padding:6px }
+  .brand small { display:none }
+  h1 { font-size:23px }
+  .phone-first { grid-row:1 }
+}
+@media (max-width:610px) {
+  .wrap { padding:0 15px }
+  .top { min-height:56px; padding:8px 0 }
+  .top .row { gap:2px }
+  .brand { font-size:16px; gap:8px }
+  .brandMark { width:29px; height:29px }
+  .brandMark svg { width:19px; height:19px }
+  .safe { font-size:12px }
+  .safe svg { display:none }
+  .top .bt { padding:7px 6px }
+  .tabs { grid-template-columns:1fr 1fr; gap:5px 7px; margin:12px 0 18px }
+  .tab { padding:8px 10px; background:#172231; gap:9px; min-height:47px }
+  .tab .step { padding:5px; border:none; background:#223043 }
+  .path { font-size:12px; gap:5px }
+  h1 { font-size:21px }
+  .title { margin-bottom:15px }
+  .title p { font-size:13px }
+  .stack { gap:13px }
+  .panel { border-radius:12px }
+  .head,.body { padding:14px }
+  .head h2 { font-size:15px }
+  .slots { grid-template-columns:1fr }
+  .slot { display:grid; grid-template-columns:82px 1fr; gap:2px 8px; align-items:center }
+  .slot b { margin:0 }
+  .slot small:last-child { grid-column:2 }
+  .job { gap:9px }
+  .job .icon { width:29px; height:29px }
+  .foot { flex-wrap:wrap; padding-top:13px }
+  .foot small { max-width:none }
+  .foot .bt { margin-left:auto }
+  .bt { font-size:14px; padding:9px 11px }
+  .device { padding:13px }
+}
+@media (max-width:370px) {
+  .wrap { padding:0 10px }
+  .brandMark { display:none }
+  .tab { padding-left:7px }
+  .body,.head { padding:12px }
+  .actions .bt { flex:1 1 auto }
+}
+@media (prefers-reduced-motion:reduce) { * { transition:none!important } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top spread">
+      <div class="brand"><span class="brandMark" id="mark"></span>Termexo<small>工作中心 · 交互样稿</small></div>
+      <div class="row"><span class="safe" id="offline">离线样稿</span><button class="bt light" data-action="reset" id="reset" type="button">重置</button></div>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <nav class="tabs" aria-label="设计阶段" id="navigation"></nav>
+  <div id="view"></div>
+  <noscript>需要在浏览器中启用 JavaScript 才能操作本地样稿。</noscript>
+</main>
+<div role="status" aria-live="polite" class="sr" id="notice"></div>
+<script>
+
+
+  'use strict';
+  // All actions are local to this page. There is no storage or connection to Termexo.
+  const paths = {
+    term:'M4 5l7 7-7 7M13 19h7', back:'M19 12H5m6-6-6 6 6 6',
+    arrow:'M5 12h14m-6-6 6 6-6 6', right:'m9 6 6 6-6 6',
+    shield:'M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6Z M9 12l2 2 4-5',
+    reset:'M3 4v6h6 M3 10a9 9 0 1 1 1 7', check:'m5 12 4 4L19 6',
+    tick:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M8 12l3 3 5-6',
+    clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 2',
+    gauge:'M4 18a9 9 0 1 1 16 0H4Z M12 14l5-6 M7 11l-1-1 M12 7V5',
+    tree:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6z M12 8v4M6 16v-4h12v4',
+    folder:'M3 6a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v11H3Z',
+    code:'m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+    eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+    doc:'M5 3h9l5 5v13H5Z M14 3v6h5 M9 13h6m-6 4h5',
+    book:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14',
+    send:'m3 4 18 8-18 8 3-8Zm3 8h15',
+    phone:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm4 17h2',
+    pulse:'M2 12h5l3-8 4 16 3-8h5', pc:'M3 4h18v13H3Zm9 13v4m-5 0h10',
+    lock:'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+    warn:'M12 3 2 20h20ZM12 9v4m0 3v.5', close:'M6 6l12 12M6 18 18 6'
+  };
+  const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85"><path d="${paths[name]}"/></svg>`;
+  const escapeText = s => s.replace(/[&<>"']/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const select = id => document.getElementById(id);
+  const badge = (label,cls='',symbol='') => `<span class="tag ${cls}">${symbol?icon(symbol):''}${label}</span>`;
+  const btn = (id,label,cls='',symbol='',disabled=false) =>
+    `<button type="button" class="bt ${cls}" data-action="${id}" ${disabled?'disabled':''}>${symbol?icon(symbol):''}${label}</button>`;
+  const actions = (...buttons) => `<div class="actions">${buttons.join('')}</div>`;
+  const card = (name,title,status,content) =>
+    `<section class="panel"><div class="head"><h2>${icon(name)}${title}</h2>${status}</div><div class="body">${content}</div></section>`;
+  const note = (title,content,cls='') => `<div class="note ${cls}">${title?`<b>${title}</b>`:''}${content}</div>`;
+  const job = (symbol,title,desc,status='',tone='') =>
+    `<div class="job"><span class="icon ${tone}">${icon(symbol)}</span><div class="info"><div class="spread"><h3>${title}</h3>${status}</div><p>${desc}</p></div></div>`;
+  const stages = [
+    ['任务恢复','审批 · 额度 · 异常', '订单接口的任务卡住了', '先核对刚才的任务有没有送达，再处理审批。额度卡可以单独刷新。'],
+    ['跨区协作','终端 · 派发 · 验收', '订单合计显示为 0.30 元', '留在商城网页查看接口终端，再派发两个子任务。试着只重试失败的一个。'],
+    ['个人记忆','整理 · 共享 · 撤回', '把这次联调变成一条规则', '默认只选当前项目。勾选订单接口并发布，再切换三个接收方检查各自能读到什么。'],
+    ['移动接手','诊断 · 重连 · 性能', '手机断线后，任务还在吗？', '模拟掉线，分别尝试原主机仍在运行和主机已重启两条路径。']
+  ];
+  const fresh = () => ({
+    step:0, recovered:false, unavailable:false, approval:0, quota:'stale', refreshed:false, preview:'closed', dispatch:'draft',
+    rule:'人民币订单的接口金额使用整数分，网页显示元并保留两位小数。',
+    recipients:[false,true], reviewed:false, shared:null, revision:0, reader:1, ownerRule:'',
+    connection:'online', draft:'请核对 30 分是否显示为 0.30 元。', diagnostics:false
+  });
+  let s=fresh();
+  function timelinePoint(time,title,desc,pending=false) {
+    return `<li><span class="point ${pending?'pending':''}">${icon(pending?'clock':'tick')}</span>
+      <time>${time}</time><div><b>${title}</b><small>${desc}</small></div></li>`;
+  }
+
+
+  function recovery() {
+    const found=s.recovered;
+    const finished=s.approval===2;
+    const title=found?(finished?'原任务已继续':'原进程仍在等待确认'):'投递结果待核对';
+    const run=card('clock','本次执行',badge('运行 R-104','dim'),`
+      ${job('term','核对订单金额','订单接口 · Claude Code · 本机',badge(title,finished?'ok':'warn'))}
+      <ol class="timeline split">
+        ${timelinePoint('10:14','已绑定接口终端','orders-api / 主分支 · 进程 17')}
+        ${timelinePoint('10:15','已登记发送操作','操作 D-38 · 检查 10 分加 20 分的结果')}
+        ${timelinePoint('10:16','桌面连接中断','未收到回执，任务可能已经送达。',!found)}
+        ${found?timelinePoint('10:17','已从主机找回投递记录','同一进程已收到 1 次输入。原任务没有重发。'):''}
+        ${finished?timelinePoint('10:18','已在原终端处理','原生确认已结束，任务继续运行。'):''}
+      </ol>
+      ${found?note('只投递了 1 次',finished?'运行中 · 等待验证结果。':'可以在原终端处理当前审批，无需重新提交任务。','ok'):
+        s.unavailable?note('主机暂时不可达','仍然不知道上次是否执行。原操作 D-38 已保留，请在主机恢复后重新核对。','warn'):
+        note('先不要重发','如果上次已经执行，重发可能重复修改文件。先向主机查询投递记录。','warn')}
+      ${!found?actions(btn('recover',s.unavailable?'恢复连接并核对':'核对执行记录','primary','reset'),s.unavailable?'':btn('unavailable','模拟主机离线','light')):''}
+    `);
+    const approval=card('shield','为什么还要审批？',badge(finished?'本次已处理':'发现差异',finished?'ok':'warn'),`
+      <div class="slots">
+        <div class="slot"><small>保存的设置</small><b>智能审批</b><small>本次选择</small></div>
+        <div class="slot"><small>启动时</small><b>智能审批</b><small>传入 auto</small></div>
+        <div class="slot issue"><small>最近上报</small><b class="warning">手动确认</b><small>CLI · 10:15</small></div>
+      </div>
+      <p>CLI 当前要求手动确认。启动参数不能保证每次操作都会自动获准。</p>
+      ${!found?note('','先核对执行记录，确认当前等待请求属于这次运行。'):
+        finished?note('已在原处确认','只处理了本次请求，默认审批设置没有改变。','ok'):
+        s.approval===1?`<pre class="term"><span class="prompt">订单接口 / orders-api · 进程 17</span>\nClaude Code 请求运行金额单元测试。\n等待本人在原终端确认…</pre>
+        ${actions(btn('resolve','模拟在原终端处理','primary','tick'),btn('hide-approval','收起'))}`:
+        note('投递已核对 · 仅 1 次','进程 17 正等待确认，打开原终端处理即可。','ok')+actions(btn('approval','查看原终端','primary','term'))}
+    `);
+    const valid=s.quota==='valid', limited=s.quota==='limit', lastGood=s.refreshed?'10:18':'09:40';
+    const quota=card('gauge','账号额度',badge(valid?'刚刚更新':limited?'查询受限':'上次数据',valid?'ok':'warn'),`
+      <div class="row"><span class="metric ${valid?'success':''}">${s.refreshed?'34%':'38%'}</span>
+        <div><b>${valid?'当前剩余':'上次剩余'}</b><br><small>账号 A · 5 小时窗口</small></div></div>
+      <p>${valid?'10:18 更新 · 预计 13:00 重置。':limited?lastGood+' 的旧数据。查询频率受限，暂时无法获知当前剩余量。':lastGood+' 更新 · 最近一次查询超时。当前额度未知。'}</p>
+      ${limited?note('查询受限，仍可运行','稍后再查。此次查询失败不代表额度耗尽。','warn'):''}
+      ${actions(valid?btn('quota-expire','模拟查询超时','light','clock'):btn('quota-ok',limited?'模拟冷却后刷新':'刷新额度','','reset'),!limited?btn('quota-limit','模拟查询限流','light'):'')}
+    `);
+    return `<div class="grid run-grid"><div class="stack">${run}${card('eye','如何判断能否重发','',`
+        <p>先看主机的投递记录，再核对进程与会话。即使上次没有收到回执，原任务也可能仍在运行。</p>
+        <details class="details"><summary>如果始终无法确认呢？</summary><p>保留待核对状态，检查最后输出和最近的文件变更。只有本人确认后才另开一次运行。</p></details>
+      `)}</div><div class="stack">${approval}${quota}</div></div>`;
+  }
+
+
+  function collaboration() {
+    const d=s.dispatch;
+    const inPlan=['draft','confirm'].includes(d);
+    const waiting=d==='running';
+    const partial=d==='partial';
+    const accepted=d==='accepted';
+    const ready=d==='review'||accepted;
+    const apiPass=ready||partial;
+    const labels={draft:'尚未派发',confirm:'待确认',running:'已派发 2 项',partial:'通过 1/2',review:'待联合验收',accepted:'已验收'};
+    const header=badge(labels[d],inPlan?'dim':partial?'warn':ready?'ok':'');
+    const next={
+      draft:btn('plan','预览派发单','primary','eye'),
+      confirm:btn('dispatch','确认派发 2 项','primary','send')+btn('edit','返回计划'),
+      running:btn('result','模拟收到检查结果','primary','pulse'),
+      partial:btn('retry-web','只重试网页','primary','reset'),
+      review:btn('accept','确认联合验收','primary','check'),
+      accepted:btn('step2','整理这次经验','primary','book')
+    };
+    const hints={
+      draft:note('拆成两个必需子任务','不同目录可以并行执行。先查看接收方和将发送的任务内容。'),
+      confirm:`<div class="well">
+        <h3>本次派发单 · 本机</h3>
+        <p>订单接口 · Claude Code · 账号 A · 智能审批</p><code>~/orders-api · main @ a1c84d2</code>
+        <p>商城网页 · Codex CLI · 账号 B · 手动确认</p><code>~/shop-web · main @ 72f8ae1</code>
+        <p>${s.quota==='valid'?'账号 A 剩余 34%。':'账号 A 当前额度未知，确认后仍会尝试派发。'}账号 B 有可用额度。两个子任务各新开会话，仅收到对应的任务说明，不传另一侧的终端记录。</p>
+      </div>`,
+      running:note('任务已经分别送达','API-01 和 WEB-01 各启动 1 次。关闭预览不影响任务。'),
+      partial:note('网页显示为 0.3 元，缺少末尾的 0','网页检查未通过。接口结果仍然有效，重试只会启动 WEB-02。','warn'),
+      review:`${note('两项检查均通过','接口证据沿用 API-01。网页已保留首次失败记录，重试 WEB-02 通过。','ok')}
+        <pre class="term"><span class="prompt">联合验证 · 示例结果</span>\n订单接口 a1c84d2   10 + 20 → 30 分\n商城网页 43bed01   30 分 → 0.30 元\n✓ 对应版本的联合示例通过</pre>`,
+      accepted:note('已确认 0.30 元的显示结果','两份版本证据与验收结论已在样稿中关联。未合并代码或发布版本。','ok')
+    };
+    const parent=card('tree','父任务 · 核对订单合计',header,`
+      <div><div class="spread"><small>必需检查</small><b>${apiPass?ready?'2':'1':'0'} / 2 通过</b></div>
+        <div class="meter" aria-hidden="true"><i class="${apiPass?'pass':waiting?'running':''}"></i><i class="${ready?'pass':partial?'fail':waiting?'running':''}"></i></div></div>
+      ${job('code','订单接口 · Claude Code','核对 10 分加 20 分，接口应返回整数 30。',badge(apiPass?'API-01 通过':waiting?'API-01 运行中':'待派发',apiPass?'ok':waiting?'':'dim'),apiPass?'ok':'')}
+      ${job('pc','商城网页 · Codex CLI','收到整数 30 时，页面应显示 0.30 元。',badge(ready?'WEB-02 通过':partial?'WEB-01 失败':waiting?'WEB-01 运行中':'待派发',ready?'ok':partial?'bad':waiting?'':'dim'),ready?'ok':partial?'bad':'')}
+      ${hints[d]}${actions(next[d])}
+    `);
+    const reading=s.preview!=='closed', lost=s.preview==='lost', controlling=s.preview==='control';
+    const terminal=card('term','订单接口 · 测试终端',badge(controlling?'正在接管':lost?'已失去控制':reading?'只读快照':'另一个工作区',controlling||lost?'warn':'dim'),`
+      <p>留在「商城网页」查看另一工作区。</p><code>本机 · ~/orders-api</code>
+      ${reading?`<pre class="term"><span class="prompt">orders-api · 进程 17 · 10:20</span>\n$ check order-total\n10 + 20 → 30 cents\n<span class="success">✓ 接口单位为分</span></pre>
+        ${lost?note('控制已被原窗口收回','已退回只读。草稿「核对 30 分」没有发送。','warn'):controlling?note('输入目标 · 订单接口','独占输入权已取得。草稿「核对 30 分」仍未发送。','warn'):note('仅查看这一屏','预览不会改变终端尺寸。关闭预览也不会停止进程。')}
+        ${s.preview==='ask'?note('确认输入目标','即将控制本机「订单接口」的测试终端，目录为 ~/orders-api，进程 17。','warn'):''}
+        ${actions(controlling?btn('lost','模拟原窗口收回','','lock'):s.preview==='ask'?btn('control','确认接管','primary','shield'):btn('request','在这里输入','','term'),btn('close-preview','关闭预览','light'))}`:
+        actions(btn('preview','在这里看','','eye'))}
+    `);
+    const source=card('folder','原工作区',badge('保留现场','ok'),`
+      <p><strong>商城网页</strong> · <code>src/total.ts</code> 第 42 行</p>
+      <div class="well"><small>尚未发送的草稿</small><p>还要核对退款时的显示。</p></div>
+    `);
+    return `<div class="grid"><div class="stack">${parent}</div><div class="stack">${terminal}${source}</div></div>`;
+  }
+
+
+  const names=['订单接口 · Claude Code','商城网页 · Codex CLI','个人博客 · Pi Agent'];
+  const summary='10 分加 20 分，接口返回 30，网页显示 0.30 元。';
+  const memoryContent = rule => `# 人民币订单的金额单位\n${rule}\n\n## 例外\n不用于积分或其他币种。\n\n## 核对方法\n${summary}`;
+  const validDraft=()=>s.rule.trim().length>0&&s.recipients.some(Boolean);
+  const sameAsShared=()=>s.shared&&s.rule.trim()===s.shared.rule&&s.recipients.every((v,i)=>v===s.shared.to[i]);
+  function memory() {
+    const targets=s.recipients.flatMap((checked,i)=>checked?[names[i]]:[]);
+    const draft=s.reviewed?`
+        <div class="paper"><div class="filename">MEMORY.md · v${s.revision+1} 预览</div><pre>${escapeText(memoryContent(s.rule.trim()))}</pre></div>
+        <p><b>接收方</b>　${targets.join('、')}</p>
+        ${s.shared&&s.shared.to.some((v,i)=>v&&!s.recipients[i])?note('范围将缩小','移出接收范围的 Agent 将不能再通过记忆工具读取。','warn'):''}
+        ${note('发布范围','只提供这一条规则。各自的文件不列出其他工作区名称、来源和会话全文。')}
+        ${actions(btn('publish','确认发布','primary','check'),btn('edit-memory','返回修改'))}`:
+      `<label class="caption" for="rule">人民币订单的金额单位</label>
+       <textarea id="rule" maxlength="400" rows="3" spellcheck="false">${escapeText(s.rule)}</textarea>
+       <p><small>例外　不用于积分或其他币种。<br>核对　${summary}</small></p>
+       <fieldset><legend>共享给哪些项目的 Agent？</legend>
+         ${s.recipients.map((yes,i)=>`<label class="pick"><input type="checkbox" id="to${i}" data-recipient="${i}" ${yes?'checked':''}><span><b>${names[i]}</b><small>${i?'仅网页的本次会话':'仅接口的本次会话'}</small></span></label>`).join('')}
+       </fieldset>
+       <p class="muted" id="draft-tip"></p>
+       ${actions(btn('review-memory','预览变更','primary','eye',!validDraft()||sameAsShared()))}`;
+    const editor=card('book',s.reviewed?'发布前核对':'个人记忆库 · 共同约定',badge(s.reviewed?'尚未发布':'本地原稿','violet'),`
+      <div><small>${s.dispatch==='accepted'?'来源 · 已验收的订单联调':'来源 · 示例项目决定'}　/　可手动编辑</small><br><code>author/shared/cny-amount.md</code></div>
+      ${draft}
+    `);
+    const visible=s.shared&&s.shared.to[s.reader];
+    const reader=card('eye','从 Agent 的视角看',badge(s.shared?`v${s.revision} 已发布`:s.revision?'已撤回':'尚未发布',s.shared?'ok':'dim'),`
+      <fieldset><legend>切换示例接收方</legend>${names.map((name,i)=>`<label class="pick">
+        <input type="radio" name="reader" id="reader${i}" data-reader="${i}" ${s.reader===i?'checked':''}>
+        <span>${name}</span></label>`).join('')}</fieldset>
+      ${visible?`<div class="paper"><div class="filename">MEMORY.md · v${s.revision}</div>
+        <pre>${escapeText(memoryContent(s.shared.rule))}</pre></div>`:
+        note(s.shared?'此会话没有可读内容':s.revision?'已停止后续读取':'暂时没有可读内容',
+          s.shared?'记忆工具不返回其他项目的名称、索引或详情。':s.revision?'原稿仍可编辑。已经被复制或读入的内容无法追回。':'原稿只供本人维护。确认发布后再切换接收方查看。')}
+      ${s.shared?actions(btn('revoke','撤回本次共享','risk','lock')):''}
+    `);
+    const directory=card('folder','本人的记忆文件夹','',`
+      <pre>author/ME.md\n  我的原则与偏好\nauthor/projects/…/PROJECT.md\n  各项目的目标、例外与证据\npublished/owner/MEMORY.md\n  全部已发布项目的总览</pre>
+      <details class="details"><summary>查看本人的总文件</summary>
+        <div class="paper owner"><div class="filename">published/owner/MEMORY.md</div>
+          <pre># 我做事的原则
+先说明改动范围，交付时附验证结果。
+
+## 订单接口
+返回整数分，保留接口兼容性。
+
+## 商城网页
+展示前检查币种，订单页面使用同一格式。
+
+## 个人博客
+发布前先预览，保留自己的表达习惯。${s.ownerRule?'\n\n## 联调决定 · v'+s.revision+'\n'+escapeText(s.ownerRule)+'\n例外 · 不用于积分或其他币种。\n核对 · '+summary:''}</pre>
+        </div>
+      </details>
+      <p><small>本人可管理所有项目。撤回共享后本人的决定仍保留。分享时另行生成授权范围内的总文件。样稿不写入磁盘。</small></p>
+    `);
+    return `<div class="grid memory-grid"><div class="stack">${editor}${directory}</div><div class="stack">${reader}</div></div>`;
+  }
+  function updateDraft() {
+    if(!select('draft-tip'))return;
+    const hint=!s.rule.trim()?'请先写下规则。':!s.recipients.some(Boolean)?'请至少选择一个接收方。':
+      sameAsShared()?'与当前发布版本一致。可修改内容或调整范围后再次预览。':
+      s.shared?'原稿已修改。确认发布前，接收方仍然看到旧版本。':'这条规则仍是草稿。不会向其他项目自动分享。';
+    select('draft-tip').textContent=hint;
+    document.querySelector('[data-action="review-memory"]').disabled=!validDraft()||!!sameAsShared();
+  }
+
+
+  function mobile() {
+    const c=s.connection;
+    const down=c==='offline', replaced=c==='changed', same=c==='same';
+    const offline=down||replaced;
+    const labels={online:'连接正常',offline:'连接中断',same:'已恢复 · 只读',changed:'需要重新绑定',bound:'新终端 · 只读'};
+    const info={
+      online:note('正在等待回归结果','最后同步 10:24。试着在下面改写草稿，再模拟断线。'),
+      offline:note('无法确认任务是否还在运行','已停止发送。这里只显示 10:24 的旧画面。草稿仅保留在手机端。','warn'),
+      same:note('已核对到原进程 17','已补齐 3 条输出，检查已通过。需要输入时请重新取得控制权。','ok'),
+      changed:note('检测到主机已重启','进程 17 已结束。新进程 28 与旧任务没有绑定，旧请求已失效。','warn'),
+      bound:note('已查看新进程 28','旧任务仍待人工核对。历史指令和手机草稿均未提交。')
+    };
+    const phone=`<section class="device" aria-label="手机预览">
+      <div class="spread"><span class="row">${icon('phone')}手机预览</span>${badge(labels[c],offline?'warn':'ok')}</div>
+      <div class="screen">
+        <div><small>开发机 01　/　订单接口　/　Claude Code</small><h2>订单合计 · 回归检查</h2></div>
+        ${info[c]}
+        <pre class="term">${replaced||c==='bound'?'[旧记录] ':down?'[上次画面] ':''}进程 17 · 输出 #206\n$ check order-total${same?'\n#207  10 + 20 → 30\n#208  30 分 → 0.30 元\n<span class="success">#209  检查通过</span>':c==='bound'?'\n\n<span class="prompt">进程 28 · 等待新输入</span>':'\n正在运行…'}</pre>
+        <label class="caption" for="mobile-draft">手机草稿 · 未发送</label>
+        <textarea id="mobile-draft" maxlength="300" rows="2">${escapeText(s.draft)}</textarea>
+        ${actions(down?btn('same','重连原进程','primary','reset')+btn('changed','模拟主机已重启','','pc'):
+          replaced?btn('bind','核对并查看新终端','primary','eye'):
+          c==='online'?btn('disconnect','模拟断线','primary','pulse'):
+          btn('restart-mobile','再试另一条路径','','reset'))}
+      </div>
+    </section>`;
+    const audit=card('pulse','诊断这次连接',badge(s.diagnostics?'已复测':'只读检查','dim'),`
+      ${job('pc','主机与环境',down?'手机暂时无法联系主机。稍后重连并复测。':replaced||c==='bound'?'开发机 01 已重启，原进程不再可用。':'工作区、CLI 路径和账号匹配。',badge(down?'未知':replaced||c==='bound'?'已变化':'可用',offline?'warn':'ok'),down?'warn':'ok')}
+      ${job('term','终端身份',down?'保留最后已知的进程 17，等待重新核对。':replaced?'新进程 28 不能继承原进程的输入和审批。':c==='bound'?'只读查看进程 28。旧任务保留在历史中。':'订单接口 · 进程 17 · 会话 A 仍有效。',badge(offline?'待核对':'已核对',offline?'warn':'ok'),offline?'warn':'ok')}
+      ${job('lock','输入与审批','草稿未发送，审批操作未进入离线队列。',badge('0 次重放','ok'),'ok')}
+      ${s.diagnostics?note('复测结果',down?'网络仍然不可用，请先重连。':replaced?'连接正常，需本人核对新目标。':'连接正常，可继续查看任务进展。',offline?'warn':'ok'):''}
+      ${actions(btn('diagnose','重新检测','','reset'))}
+    `);
+    const perf=card('gauge','性能验收目标',badge('提案 · 未实测','violet'),`
+      <div class="spread"><span>工作中心可操作</span><code>P95 ≤ 250 ms</code></div>
+      <div class="spread"><span>本机跨区首屏</span><code>P95 ≤ 500 ms</code></div>
+      <div class="spread"><span>移动端重连至摘要可读</span><code>P95 ≤ 3 s</code></div>
+      <details class="details"><summary>什么情况下测？</summary><p>桌面以 50 个终端和 1,000 条任务为基准。手机假设主机可达、凭据有效，网络往返 150 毫秒。每项至少测 100 次。</p></details>
+    `);
+    return `<div class="grid"><div class="stack">${audit}${perf}</div><div class="phone-first">${phone}</div></div>`;
+  }
+
+
+  const views=[recovery,collaboration,memory,mobile];
+  const crumbs=['商城网页 / 等我处理','商城网页 / 任务详情','项目记忆 / 个人记忆库','开发机 01 / 远程访问'];
+  const notes=[
+    '写入只说明文字已送达。任务通过还需要检查证据。',
+    '父任务只汇总各项结果。原终端、文件和 Git 仍属于各自的工作区。',
+    '撤回只影响今后的读取。已发给模型的文字无法追回。',
+    '网络恢复后先核对身份。任何路径都不会自动重发草稿或批准请求。'
+  ];
+  function render() {
+    select('navigation').innerHTML=stages.map(([title,subtitle],i)=>`
+      <button type="button" class="tab" data-action="step${i}" ${s.step===i?'aria-current="step"':''}>
+        <span class="step">0${i+1}</span><span><b>${title}</b><small>${subtitle}</small></span></button>`).join('');
+    const step=stages[s.step];
+    const next=(s.step+1)%4;
+    select('view').innerHTML=`
+      <div class="title" id="heading" tabindex="-1">
+        <div class="path">${icon('folder')}工作中心 ${icon('right')}<span class="here">${crumbs[s.step]}</span></div>
+        <h1>${step[2]}</h1><p>${step[3]}</p>
+      </div>
+      ${views[s.step]()}
+      <footer class="foot">
+        <small>${notes[s.step]}<br>仅演示示例数据，不执行命令。刷新或重置将清除本页修改。</small>
+        ${btn('step'+next,next?'下一阶段 · '+stages[next][0]:'回到第一阶段','light',next?'arrow':'back')}
+      </footer>`;
+    if(s.step===2)updateDraft();
+  }
+  const flow={
+    unavailable:()=>{s.unavailable=true;return ['recover','主机暂时不可达，投递结果待核对。']},
+    recover:()=>{s.unavailable=false;s.recovered=true;return ['approval','已找到原进程。任务只投递过一次。']},
+    approval:()=>{s.approval=1;return ['resolve','查看原终端的当前请求。']},
+    'hide-approval':()=>{s.approval=0;return ['approval','已收起。请求仍在等待。']},
+    resolve:()=>{s.approval=2;return ['#heading','原任务已经继续。没有再次发送任务。']},
+    'quota-ok':()=>{s.quota='valid';s.refreshed=true;return ['quota-expire','剩余额度 34%。']},
+    'quota-expire':()=>{s.quota='stale';return ['quota-ok','额度查询超时，当前剩余未知。']},
+    'quota-limit':()=>{s.quota='limit';return ['quota-ok','额度查询暂时受限。']},
+    preview:()=>{s.preview='open';return ['request','已打开只读预览。']},
+    request:()=>{s.preview='ask';return ['control','请核对输入目标。']},
+    control:()=>{s.preview='control';return ['lost','示例控制权已取得。']},
+    lost:()=>{s.preview='lost';return ['request','已经回到只读状态。']},
+    'close-preview':()=>{s.preview='closed';return ['preview','已关闭引用，终端继续运行。']},
+    plan:()=>{s.dispatch='confirm';return ['dispatch','请核对派发单。']},
+    edit:()=>{s.dispatch='draft';return ['plan','尚未发送。']},
+    dispatch:()=>{s.dispatch='running';return ['result','两个子任务已分别投递一次。']},
+    result:()=>{s.dispatch='partial';return ['retry-web','接口通过，网页失败。']},
+    'retry-web':()=>{s.dispatch='review';return ['accept','只重试了网页，联合结果可验收。']},
+    accept:()=>{s.dispatch='accepted';return ['step2','两项已验收，可以整理经验。']},
+    'review-memory':()=>{s.reviewed=validDraft()&&!sameAsShared();return ['publish','请核对规则、范围及例外。']},
+    'edit-memory':()=>{s.reviewed=false;return ['#rule','已返回草稿。']},
+    publish:()=>{
+      if(!s.reviewed||!validDraft())return ['#heading','请检查草稿。'];
+      s.ownerRule=s.rule.trim();s.shared={rule:s.ownerRule,to:[...s.recipients]};s.revision++;
+      s.reader=s.recipients.indexOf(true);s.reviewed=false;
+      return ['#reader'+s.reader,`已发布示例版本 ${s.revision}，请切换接收方查看。`];
+    },
+    revoke:()=>{s.shared=null;s.reviewed=false;return ['#reader'+s.reader,'已撤回共享，原稿保留。']},
+    disconnect:()=>{s.connection='offline';s.diagnostics=false;return ['same','模拟断线。草稿没有发送。']},
+    same:()=>{s.connection='same';s.diagnostics=false;return ['restart-mobile','原进程仍在，已补齐缺失输出。']},
+    changed:()=>{s.connection='changed';s.diagnostics=false;return ['bind','旧进程已结束，等待核对新目标。']},
+    bind:()=>{s.connection='bound';s.diagnostics=false;return ['restart-mobile','只读查看新进程。']},
+    'restart-mobile':()=>{s.connection='online';s.diagnostics=false;return ['disconnect','已恢复示例起点。']},
+    diagnose:()=>{s.diagnostics=true;return ['diagnose','检测完成，请查看结果。']}
+  };
+  document.addEventListener('click',async event=>{
+    const target=event.target.closest('button[data-action]');
+    if(!target||target.disabled)return;
+    const id=target.dataset.action;
+    if(id==='reset'||/^step[0-3]$/.test(id)){
+      if(id==='reset')s=fresh();
+      else s.step=Number(id.slice(-1));
+      render();window.scrollTo(0,0);
+      select('heading').focus({preventScroll:true});
+      select('notice').textContent=id==='reset'?'已重置全部示例。':stages[s.step][0];
+      return;
+    }
+    if(!Object.hasOwn(flow,id))return;
+    if(id==='recover'){
+      target.disabled=true;
+      target.setAttribute('aria-busy','true');
+      target.innerHTML=icon('reset')+'正在核对…';
+      select('notice').textContent='正在核对示例主机的投递记录。';
+      await new Promise(resolve=>setTimeout(resolve,480));
+      if(!target.isConnected)return;
+    }
+    const [focus,message]=flow[id]();
+    render();
+    const next=focus.startsWith('#')?select(focus.slice(1)):select('view').querySelector(`[data-action="${focus}"]`);
+    if(next){
+      next.focus({preventScroll:true});
+      const bounds=next.getBoundingClientRect();
+      if(bounds.top<0||bounds.bottom>window.innerHeight-12)next.scrollIntoView({block:'center'});
+    }
+    select('notice').textContent=message;
+  });
+  document.addEventListener('input',event=>{
+    const input=event.target;
+    if(input.id==='rule'){s.rule=input.value;updateDraft()}
+    if(input.id==='mobile-draft')s.draft=input.value;
+  });
+  document.addEventListener('change',event=>{
+    const el=event.target;
+    if(el.dataset.recipient!==undefined){
+      s.recipients[Number(el.dataset.recipient)]=el.checked;
+      updateDraft();
+    }
+    if(el.dataset.reader!==undefined){
+      s.reader=Number(el.dataset.reader);
+      const id=el.id;
+      render();select(id).focus({preventScroll:true});
+      select('notice').textContent=s.shared&&s.shared.to[s.reader]?'可以查看此规则。':'此会话没有可读内容。';
+    }
+  });
+  select('mark').innerHTML=icon('term');
+  select('offline').innerHTML=icon('lock')+'离线样稿';
+  select('reset').innerHTML=icon('reset')+'重置';
+  render();
+</script>
+</body>
+</html>

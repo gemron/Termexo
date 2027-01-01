@@ -230,6 +230,16 @@ export interface QuotaEntry {
   resetsAt?: number;
 }
 
+export type QuotaStatus = 'fresh' | 'stale' | 'exhausted' | 'unknown';
+
+export type QuotaFailure =
+  | 'timeout'
+  | 'rate_limited'
+  | 'unauthenticated'
+  | 'unsupported'
+  | 'network'
+  | 'parse';
+
 /**
  * What a provider reports for one model profile.
  *
@@ -246,9 +256,16 @@ export interface ProviderQuota {
   entries: QuotaEntry[];
   checkedAt: number;
   diagnostic?: string;
+  /** Freshness of this reading; omitted by older servers and inferred from `entries`. */
+  status?: QuotaStatus;
+  /** Structured failure cause when the latest query did not succeed. */
+  failure?: QuotaFailure;
+  /** Timestamp of the entries shown when `status` is `stale` or `fresh`. */
+  lastSuccessAt?: number;
 }
 
 export interface ClaudeLaunchRequest {
+  personalMemory?: string;
   terminalId: string;
   workspaceId?: string;
   sessionId?: string;
@@ -292,6 +309,7 @@ export interface ClaudeBackgroundSession {
 }
 
 export interface CodexLaunchRequest {
+  personalMemory?: string;
   terminalId: string;
   workspaceId?: string;
   sessionId?: string;
@@ -336,6 +354,7 @@ export interface OpenCodeLaunchRequest {
 }
 
 export interface PiLaunchRequest {
+  personalMemory?: string;
   terminalId: string;
   workspaceId?: string;
   sessionId?: string;
@@ -346,6 +365,7 @@ export interface PiLaunchRequest {
 }
 
 export interface GrokLaunchRequest {
+  personalMemory?: string;
   terminalId: string;
   workspaceId?: string;
   sessionId?: string;

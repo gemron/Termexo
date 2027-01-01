@@ -6,6 +6,7 @@ mod cli;
 mod codex;
 mod grok;
 mod kimi;
+pub mod memory;
 mod opencode;
 mod pi;
 

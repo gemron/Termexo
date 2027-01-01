@@ -15,6 +15,7 @@ pub mod network_export;
 pub mod notification;
 #[cfg(feature = "desktop")]
 pub mod open;
+pub mod personal_memory;
 pub mod preview;
 pub mod quota;
 pub mod remote;

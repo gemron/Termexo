@@ -10,9 +10,10 @@ import {
 } from '../core/models/workspace.models';
 import type { ProjectScope, SessionHits } from '../core/services/project-records.service';
 
-export type ProjectPage = 'notes' | 'sources' | 'scenes' | 'delivery' | 'workflows';
+export type ProjectPage = 'personal' | 'notes' | 'sources' | 'scenes' | 'delivery' | 'workflows';
 export interface ProjectOpen {
   page: ProjectPage;
+  lesson?: import('../core/models/todo.models').TodoTask;
   sessionId?: string;
   handoffId?: string;
   query?: string;

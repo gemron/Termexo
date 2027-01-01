@@ -22,6 +22,7 @@ import { CodexModelCatalogService } from '../core/services/codex-model-catalog.s
 import { launchProfileId, officialModelId, OFFICIAL_MODEL_PREFIX } from '../core/models/launch-model-choice';
 
 export interface CodexLaunchDialogValue {
+  personalMemory?: string;
   name: string;
   model?: string;
   profileId?: string;
@@ -36,6 +37,7 @@ export interface CodexLaunchDialogValue {
   imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
+      [workspaceId]="workspaceId()"
       [icon]="agentIcon"
       [heading]="'launch.newCodex' | t"
       [detecting]="'launch.detectingCodex' | t"
@@ -45,9 +47,10 @@ export interface CodexLaunchDialogValue {
       [canLaunch]="canLaunch()"
       [launching]="launching()"
       [blockedReason]="blockedReason()"
-      (launched)="submit()"
+      (launched)="submit($event)"
       (cancelled)="cancelled.emit()"
       (installRequested)="installRequested.emit()"
+      (directoryEdited)="directoryEdited.emit($event)"
       (directoryChangeRequested)="directoryChangeRequested.emit()"
     >
       @if (gitPrompt()) {
@@ -136,8 +139,8 @@ export interface CodexLaunchDialogValue {
             }
           </datalist>
           <small>{{ 'launch.codexModelHelp' | t }}</small>
-          <button type="button" class="btn btn-xs btn-ghost" (click)="refreshModels()" [disabled]="modelsLoading()">{{ modelsLoading() ? '读取模型…' : '刷新模型列表' }}</button>
-          @if (modelsError()) { <small role="status">{{ modelsError() }}</small> }
+          <button type="button" class="btn btn-xs btn-ghost" (click)="refreshModels()" [disabled]="modelsLoading()">{{ (modelsLoading() ? 'launch.loadingModels' : 'launch.refreshModels') | t }}</button>
+          @if (modelsError()) { <small role="status">{{ modelsError() | t }}</small> }
         </label>
         <label class="effort-field">
           <span>{{ 'settings.effortLevel' | t }}</span>
@@ -172,6 +175,7 @@ export class CodexLaunchDialogComponent {
   /** Passed through to the workbench, which owns the settings window. */
   readonly installRequested = output<void>();
   readonly directoryChangeRequested = output<void>();
+  readonly directoryEdited = output<string>();
 
   /** The agent's own mark, which the heading shows. */
   protected readonly agentIcon = AGENT_ICONS.codex;
@@ -179,6 +183,7 @@ export class CodexLaunchDialogComponent {
   readonly installation = input<AgentInstallation | null>(null);
   readonly profiles = input<ModelProfile[]>([]);
   readonly accountProfiles = input<AccountProfile[]>([]);
+  readonly workspaceId = input<string>();
   readonly workingDirectory = input('');
   readonly gitPrompt = input('');
   readonly launching = input(false);
@@ -218,7 +223,7 @@ export class CodexLaunchDialogComponent {
       this.modelSuggestions.set(catalog.models.map(model => model.id));
       this.configuredDefault.set(catalog.configuredDefault || catalog.models.find(model => model.isDefault)?.id || '');
     } catch {
-      if (generation === this.catalogGeneration) this.modelsError.set('无法读取 CLI 模型列表，可输入模型 ID，或留空沿用 Codex 配置。');
+      if (generation === this.catalogGeneration) this.modelsError.set('launch.codexCatalogError');
     } finally { if (generation === this.catalogGeneration) this.modelsLoading.set(false); }
   }
   protected readonly effort = signal('');
@@ -293,11 +298,12 @@ export class CodexLaunchDialogComponent {
     }
   }
 
-  protected submit(): void {
+  protected submit(personalMemory?: string): void {
     if (!this.canLaunch()) {
       return;
     }
     this.launched.emit({
+      ...(personalMemory ? {personalMemory} : {}),
       name: this.name().trim(),
       model: this.resolvedModel() || undefined,
       profileId: launchProfileId(this.resolvedProfileId()),

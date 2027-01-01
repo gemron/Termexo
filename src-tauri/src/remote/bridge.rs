@@ -38,6 +38,7 @@ pub const EVENT_TERMINAL_EXIT: &str = "terminal-exit";
 pub const EVENT_APPROVAL_CHANGED: &str = "default-approval-changed";
 pub const EVENT_WORKSPACE_CHANGED: &str = "workspace-changed";
 pub const EVENT_WORKSPACE_DELETED: &str = "workspace-deleted";
+pub const EVENT_TODO_DELIVERY_INTERRUPTED: &str = "todo-delivery-interrupted";
 pub const EVENT_TODO_SNAPSHOT_CHANGED: &str = "todo-snapshot-changed";
 pub const EVENT_AGENT_EVENTS: &str = "agent-events";
 /// The size a terminal actually settled on after every viewer's claim was considered.
@@ -54,6 +55,7 @@ pub const REMOTE_EVENTS: &[&str] = &[
     EVENT_APPROVAL_CHANGED,
     EVENT_WORKSPACE_DELETED,
     EVENT_TODO_SNAPSHOT_CHANGED,
+    EVENT_TODO_DELIVERY_INTERRUPTED,
     EVENT_AGENT_EVENTS,
     EVENT_TERMINAL_RESIZED,
     EVENT_CLI_OPERATION_OUTPUT,
@@ -146,6 +148,8 @@ remote_commands! {
     config::list_network_profiles,
     config::save_network_profile,
     config::delete_network_profile,
+    config::check_account_login,
+    config::check_direct_network,
     config::test_network_profile,
     config::discover_system_proxy,
     config::list_account_profiles,
@@ -173,6 +177,10 @@ remote_commands! {
     workspace::delete_workspace,
     todo::list_todo_snapshots,
     todo::save_todo_snapshot,
+    todo::save_todo_boards,
+    todo::claim_todo_delivery,
+    todo::settle_todo_delivery,
+    todo::list_open_todo_deliveries,
     todo::delete_todo_snapshot,
     terminal::get_pty_backend,
     terminal::list_live_terminals,
@@ -190,6 +198,11 @@ remote_commands! {
     remote::read_development_preview,
     remote::get_remote_access_status,
     remote::render_remote_access_qr,
+    personal_memory::read_personal_memory,
+    personal_memory::save_personal_memory,
+    personal_memory::inspect_personal_memory_dir,
+    personal_memory::set_personal_memory_dir,
+    personal_memory::open_personal_memory_dir,
     storage::read_storage_overview,
 }
 
@@ -331,6 +344,7 @@ pub fn is_read_only_command_allowed(command: &str) -> bool {
             | "search_project_files"
             | "read_project_preview"
             | "list_todo_snapshots"
+            | "list_open_todo_deliveries"
             | "list_agent_events"
             | "read_model_catalog"
             | "list_agent_sessions"
@@ -343,6 +357,7 @@ pub fn is_read_only_command_allowed(command: &str) -> bool {
             | "list_network_profiles"
             | "get_provider_quotas"
             | "read_live_token_usage"
+            | "read_personal_memory"
             | "read_storage_overview"
     )
 }

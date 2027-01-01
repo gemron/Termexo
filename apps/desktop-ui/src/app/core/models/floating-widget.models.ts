@@ -3,8 +3,11 @@ import type {
   AgentEvent,
   ModelProfile,
   ProviderQuota,
+  QuotaFailure,
+  QuotaStatus,
   QuotaUnit,
 } from './agent.models';
+import { quotaReading } from './quota-status';
 import {
   collectGlobalTerminalNotices,
   globalNoticeKey,
@@ -83,6 +86,10 @@ export interface FloatingQuotaItem {
   resetsAt?: number;
   official: boolean;
   checkedAt: number;
+  status?: QuotaStatus;
+  failure?: QuotaFailure;
+  lastSuccessAt?: number;
+  diagnostic?: string;
 }
 
 /** Diagnostic for an active agent's provider whose quota could not be read. */
@@ -91,6 +98,8 @@ export interface FloatingQuotaDiagnostic {
   profileName: string;
   provider: string;
   diagnostic: string;
+  status?: QuotaStatus;
+  failure?: QuotaFailure;
 }
 
 /** Provider-level quota card grouping all allowance windows for one profile/account. */
@@ -102,6 +111,9 @@ export interface FloatingQuotaGroup {
   checkedAt: number;
   entries: FloatingQuotaItem[];
   diagnostic?: string;
+  status?: QuotaStatus;
+  failure?: QuotaFailure;
+  lastSuccessAt?: number;
   /** Highest consumed percent among entries in this group, if available. */
   peakPercent?: number;
   /** Live agents currently consuming this provider profile. */
@@ -368,13 +380,16 @@ export function buildFloatingWidgetSnapshot(
   const quotaItems: FloatingQuotaItem[] = [];
   const quotaDiagnostics: FloatingQuotaDiagnostic[] = [];
   for (const quota of quotas) {
-    if (quota.entries.length === 0) {
-      if (quota.diagnostic && referencedProfileIds.has(quota.profileId)) {
+    const reading = quotaReading(quota);
+    if (reading.state === 'unknown' || quota.entries.length === 0) {
+      if ((quota.diagnostic || reading.failure) && referencedProfileIds.has(quota.profileId)) {
         quotaDiagnostics.push({
           profileId: quota.profileId,
           profileName: quota.profileName,
           provider: quota.provider,
-          diagnostic: quota.diagnostic,
+          diagnostic: quota.diagnostic ?? '',
+          status: reading.state,
+          failure: reading.failure,
         });
       }
       continue;
@@ -395,6 +410,10 @@ export function buildFloatingWidgetSnapshot(
         resetsAt: entry.resetsAt,
         official: quota.official,
         checkedAt: quota.checkedAt,
+        status: reading.state,
+        failure: reading.failure,
+        lastSuccessAt: reading.lastSuccessAt,
+        diagnostic: quota.diagnostic,
       });
     }
   }
@@ -498,6 +517,10 @@ export function groupFloatingQuotas(snapshot: FloatingWidgetSnapshot): FloatingQ
         official: item.official,
         checkedAt: item.checkedAt,
         entries: [],
+        diagnostic: item.diagnostic,
+        status: item.status ?? 'fresh',
+        failure: item.failure,
+        lastSuccessAt: item.lastSuccessAt,
         peakPercent: undefined,
         activeAgents: activeByProfile.get(item.profileId) ?? [],
         linkedAgents: linkedByProfile.get(item.profileId) ?? [],
@@ -525,6 +548,8 @@ export function groupFloatingQuotas(snapshot: FloatingWidgetSnapshot): FloatingQ
       checkedAt: snapshot.updatedAt,
       entries: [],
       diagnostic: diag.diagnostic,
+      status: diag.status ?? 'unknown',
+      failure: diag.failure,
       activeAgents,
       linkedAgents: linkedByProfile.get(diag.profileId) ?? [],
     });

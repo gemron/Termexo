@@ -1,9 +1,14 @@
+import type { DiagnosticContext } from './core/models/diagnostic-context';
+import { DestroyRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { NewYearGreetingComponent } from './shared/new-year-greeting';
 import './core/i18n/approval.i18n';
 import './core/i18n/terminal-switcher.i18n';
 import './core/i18n/session-resume.i18n';
 import './core/i18n/workspace-tools.i18n';
+import './core/i18n/mobile-attention.i18n';
+import { WorkbenchPreferencesService } from './core/services/workbench-preferences.service';
+import { MobileAttentionHomeComponent } from './remote/mobile-attention-home';
 import { RemoteReadOnlyViewComponent } from './remote/remote-read-only-view';
 import { ProjectPreviewPanelComponent } from './preview/project-preview-panel';
 import { agentReference, type FileInsertion, type ReferenceTarget } from './preview/file-reference';
@@ -98,14 +103,11 @@ import {
   terminalPromptWrites,
 } from './core/models/terminal-input';
 import type { TodoContinuationRequest, TodoTask } from './core/models/todo.models';
-import {
-  compatibleTodoSessionId,
-  isReusableTodoTerminal,
-  todoWorkingDirectory,
-} from './core/models/todo.models';
+import { compatibleTodoSessionId } from './core/models/todo.models';
 import { I18nService } from './core/i18n/i18n.service';
 import { WorkbenchShortcutsService } from './core/services/workbench-shortcuts.service';
 import { localizeQuotaLabel } from './core/models/quota-label';
+import { quotaReading } from './core/models/quota-status';
 import { TranslatePipe } from './core/i18n/translate.pipe';
 import {
   clearedNoticeStatus,
@@ -133,6 +135,7 @@ import { isApprovalFor, launchOverrides, resolveTerminalApprovalLevel } from './
 import { AgentPermissionsService } from './core/services/agent-permissions.service';
 import { CodexUpdateService } from './core/services/codex-update.service';
 import { TerminalRestoreService } from './core/services/terminal-restore.service';
+import { TaskRunnerService } from './core/services/task-runner.service';
 import { TodoService } from './core/services/todo.service';
 import { RemoteConnectionService } from './core/services/remote-connection.service';
 import {
@@ -229,8 +232,7 @@ import {
   terminalFontFamily,
   TERMINAL_FONT_NAME_STORAGE_KEY,
 } from './terminal/terminal-font';
-import { TerminalInputStatusTracker } from './terminal/terminal-input-status';
-import { AGENT_INTERRUPT_SEQUENCE, AMP_INTERRUPT_SEQUENCE, workbenchShortcut } from './terminal/terminal-key-sequences';
+import { workbenchShortcut } from './terminal/terminal-key-sequences';
 import { quickKeySequence } from './terminal/terminal-quick-key-sequences';
 import { DockTabsComponent } from './workbench/dock-tabs';
 import { DockSurfaceComponent } from './workbench/dock-surface';
@@ -407,6 +409,7 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     DockTabsComponent,
     DockSurfaceComponent,
     RemoteReadOnlyViewComponent,
+    MobileAttentionHomeComponent,
     ProjectPreviewPanelComponent,
     CommonActionsDialogComponent,
     PinnedActionsBarComponent,
@@ -502,6 +505,7 @@ export class App {
   protected readonly webviewStatus = inject(WebviewStatusService);
   private readonly desktopNotifications = inject(DesktopNotificationService);
   private readonly floatingWidget = inject(FloatingWidgetService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly terminalGateway = inject(TerminalGatewayService);
   protected readonly restore = inject(TerminalRestoreService);
   private readonly restoreReady = signal(runtimeMode() !== 'desktop');
@@ -509,6 +513,7 @@ export class App {
   protected readonly handoffs = inject(HandoffService);
   protected readonly git = inject(GitService);
   protected readonly todos = inject(TodoService);
+  private readonly taskRunner = inject(TaskRunnerService);
   private readonly projectRecords = inject(ProjectRecordsService);
   protected readonly projectPanel = linkedSignal<ProjectOpen | null>(() => {
     this.projectIdentity();
@@ -566,6 +571,34 @@ export class App {
 
   /** True while the window is phone width; kept in step by `adaptLayoutToViewport`. */
   protected readonly phoneLayout = signal(window.innerWidth <= PHONE_LAYOUT_MAX_WIDTH);
+  private readonly phonePreferences = inject(WorkbenchPreferencesService);
+  private readonly homeRequested = signal(this.phonePreferences.settings().phoneHome !== 'terminal');
+  protected readonly mobileHome = computed(() => this.remoteMode && this.phoneLayout() && this.homeRequested());
+  // The default landing page needs no terminal instances. Once opened, retain the
+  // workbench so going back to the list cannot destroy a draft or a local split.
+  protected readonly terminalVisited = signal(!this.mobileHome());
+  protected showMobileHome():void {
+    this.closeOverlayPanels();
+    this.terminalVisited.set(true);
+    this.homeRequested.set(true);
+  }
+
+  protected leaveMobileHome(target?: {workspaceId:string; id:string; runtimeRevision:number}):void {
+    if (target) {
+      if (this.remoteConnection.readOnly() || this.remoteConnection.disconnected()) return;
+      const current = this.findTerminal(target.id);
+      if (!current || current.workspace.id !== target.workspaceId ||
+          (current.terminal.runtimeRevision ?? 0) !== target.runtimeRevision) return this.workItemChanged();
+    }
+    this.terminalVisited.set(true);
+    this.homeRequested.set(false);
+    if (target) {
+      // Select synchronously before Angular mounts the first panel. A deferred
+      // switch attaches the previously active terminal for one stray frame.
+      this.terminalGateway.requireAttachment(target.id);
+      this.selectSidebarTerminal({workspaceId:target.workspaceId,terminalId:target.id},true);
+    }
+  }
   protected readonly createWorkspaceOpen = signal(false);
   protected readonly creatingWorkspace = signal(false);
   protected readonly createWorkspaceError = signal<string | null>(null);
@@ -918,7 +951,7 @@ export class App {
     source: this.workspaceTabScope,
     computation: (): string | null => null,
   });
-  protected readonly busyTodoTaskId = signal<string | null>(null);
+  protected readonly busyTodoTaskId = this.taskRunner.busyTaskId;
   protected readonly editingWorkspaceId = signal<string | null>(null);
   protected readonly claudeLaunchOpen = signal(false);
   protected readonly codexLaunchOpen = signal(false);
@@ -1024,6 +1057,7 @@ export class App {
   } | null>(null);
   protected readonly terminalHandoffStarting = signal(false);
   protected readonly terminalHandoffError = signal<string | null>(null);
+  protected readonly diagnosticContext = signal<DiagnosticContext | null>(null);
   protected readonly settingsOpen = signal(false);
   protected readonly settingsInitialTab = signal<SettingsTab>('diagnostics');
   protected readonly settingsInitialModelProfileId = signal('');
@@ -1319,6 +1353,21 @@ export class App {
   protected readonly visibleTerminalIds = computed(() => this.dock.terminalIds());
 
   constructor() {
+    this.taskRunner.configure({
+      loadTodoTranslations: () => this.loadTodoTranslations(),
+      showToast: (message, tone) => this.showToast(message, tone),
+      openModelCredentialSettings: (profileId, profileName) =>
+        this.openModelCredentialSettings(profileId, profileName),
+      reclaimBackgroundSession: (sessionId) => this.reclaimBackgroundSession(sessionId),
+      mountWorkspace: (workspaceId) => this.mountWorkspace(workspaceId),
+      revealCreatedTerminal: (terminalId) => this.revealCreatedTerminal(terminalId),
+      shouldRevealLaunchedTerminal: () => Boolean(this.remoteMode || this.paneWindow),
+      deliverTerminalPrompt: (terminalId, content, submit, beforeWrite) =>
+        this.deliverTerminalPrompt(terminalId, content, submit, beforeWrite),
+      writeTerminalSequence: (terminalId, writes, beforeWrite) =>
+        this.writeTerminalSequence(terminalId, writes, beforeWrite),
+      onTerminalStatus: (event) => this.handleTerminalStatus(event),
+    });
     effect((onCleanup) => {
       if (!this.markedRead()) return;
       const timer = window.setTimeout(() => this.markedRead.set(0), 3000);
@@ -1750,6 +1799,7 @@ export class App {
           .map((profile) => [profile.id, profile.planAlertThreshold ?? DEFAULT_ALERT_THRESHOLD]),
       );
       for (const quota of this.agents.providerQuotas()) {
+        if (!quotaReading(quota).alertsEnabled) continue;
         const threshold = thresholds.get(quota.profileId) ?? DEFAULT_ALERT_THRESHOLD;
         for (const entry of quota.entries) {
           if (entry.percent === undefined || entry.percent < threshold) continue;
@@ -2003,7 +2053,9 @@ export class App {
   }
 
   private async submitGitTask(task: GitTask, terminalId: string, revision: number): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const checkTarget = () => {
+      this.checkSendingConnection(epoch);
       this.checkGitWorkspace(task);
       const located = this.findTerminal(terminalId);
       const terminal = located?.terminal;
@@ -2079,7 +2131,9 @@ export class App {
   private async submitCommonActionRecognition(
     workspaceId: string, terminalId: string, requestId: string, revision: number,
   ): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const isWaiting = () => {
+      this.checkSendingConnection(epoch);
       const review = this.commonActions.reviews()[workspaceId];
       return !!review?.waiting && review.requestId === requestId && review.terminalId === terminalId;
     };
@@ -2188,7 +2242,23 @@ export class App {
     this.antigravityLaunchOpen.set(true);
   }
 
+  /** A launch may be waiting on CLI detection or IPC while the user changes context. */
+  private checkLaunchTarget(epoch: number, workspaceId: string, directory: string): void {
+    this.checkSendingConnection(epoch);
+    if (this.state.activeWorkspace()?.id !== workspaceId || this.selectedTerminalDirectory() !== directory) {
+      throw new Error(this.i18n.t('workCenter.stale'));
+    }
+  }
+
+  private checkSendingConnection(epoch: number): void {
+    if (this.remoteConnection.readOnly?.() || this.remoteConnection.disconnected?.() ||
+        epoch !== this.remoteConnection.connectionEpoch?.()) {
+      throw Object.assign(new Error(this.i18n.t('workbench.offline')), { notSent: true });
+    }
+  }
+
   protected async launchAntigravity(value: AntigravityLaunchDialogValue): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const workspace = this.state.activeWorkspace();
     const workingDirectory = this.selectedTerminalDirectory();
     if (!workspace || !workingDirectory || this.launchingAntigravity()) {
@@ -2210,6 +2280,7 @@ export class App {
     this.launchingAntigravity.set(true);
     try {
       const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const launch = await this.agents.prepareAntigravityLaunch({
         terminalId,
         workspaceId: workspace.id,
@@ -2219,6 +2290,7 @@ export class App {
         continueLast: value.continueLast,
         approvalLevel,
       });
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const terminal = this.state.createTerminal({
         id: terminalId,
         agentType: 'antigravity',
@@ -2260,6 +2332,7 @@ export class App {
   }
 
   protected async launchOpenCode(value: OpenCodeLaunchDialogValue): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const workspace = this.state.activeWorkspace();
     const workingDirectory = this.selectedTerminalDirectory();
     if (!workspace || !workingDirectory || this.launchingOpenCode()) {
@@ -2281,6 +2354,7 @@ export class App {
     this.launchingOpenCode.set(true);
     try {
       const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const launch = await this.agents.prepareOpenCodeLaunch({
         terminalId,
         workspaceId: workspace.id,
@@ -2288,6 +2362,7 @@ export class App {
         accountProfileId: value.accountProfileId,
         approvalLevel,
       });
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const terminal = this.state.createTerminal({
         id: terminalId,
         agentType: 'opencode',
@@ -2327,6 +2402,7 @@ export class App {
   }
 
   protected async launchGrok(value: GrokLaunchDialogValue): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const workspace = this.state.activeWorkspace();
     const workingDirectory = this.selectedTerminalDirectory();
     if (!workspace || !workingDirectory || this.launchingGrok()) return;
@@ -2345,7 +2421,9 @@ export class App {
     try {
       const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const newSessionId = value.continueLast ? undefined : createId();
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const launch = await this.agents.prepareGrokLaunch({
+        ...(value.personalMemory ? { personalMemory: value.personalMemory } : {}),
         terminalId,
         workspaceId: workspace.id,
         model: value.model,
@@ -2354,6 +2432,7 @@ export class App {
         continueLast: value.continueLast,
         approvalLevel,
       });
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const terminal = this.state.createTerminal({
         id: terminalId,
         agentType: 'grok',
@@ -2393,6 +2472,7 @@ export class App {
   }
 
   protected async launchAmp(value: AmpLaunchDialogValue): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const workspace = this.state.activeWorkspace();
     const workingDirectory = this.selectedTerminalDirectory();
     if (!workspace || !workingDirectory || this.launchingAmp()) return;
@@ -2400,15 +2480,17 @@ export class App {
     const terminalId = createId();
     this.launchingAmp.set(true);
     try {
-      await this.assertAgentAvailable('amp');
+      await this.taskRunner.assertAgentAvailable('amp');
       const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
       const { name, ...options } = value;
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const launch = await this.agents.prepareAmpLaunch({
         ...options,
         approvalLevel,
         terminalId,
         workspaceId: workspace.id,
       });
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const terminal = this.state.createTerminal(
         {
           id: terminalId,
@@ -2447,6 +2529,7 @@ export class App {
   }
 
   protected async launchKimi(value: KimiLaunchDialogValue): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const workspace = this.state.activeWorkspace();
     const workingDirectory = this.selectedTerminalDirectory();
     if (!workspace || !workingDirectory || this.launchingKimi()) return;
@@ -2464,6 +2547,7 @@ export class App {
     this.launchingKimi.set(true);
     try {
       const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const launch = await this.agents.prepareKimiLaunch({
         terminalId,
         workspaceId: workspace.id,
@@ -2472,6 +2556,7 @@ export class App {
         continueLast: value.continueLast,
         approvalLevel,
       });
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const terminal = this.state.createTerminal({
         id: terminalId,
         agentType: 'kimi',
@@ -2510,6 +2595,7 @@ export class App {
   }
 
   protected async launchPi(value: PiLaunchDialogValue): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const workspace = this.state.activeWorkspace();
     const workingDirectory = this.selectedTerminalDirectory();
     if (!workspace || !workingDirectory || this.launchingPi()) return;
@@ -2524,7 +2610,9 @@ export class App {
     this.launchingPi.set(true);
     try {
       const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const launch = await this.agents.preparePiLaunch({
+        ...(value.personalMemory ? { personalMemory: value.personalMemory } : {}),
         terminalId,
         workspaceId: workspace.id,
         model: value.model,
@@ -2532,6 +2620,7 @@ export class App {
         continueLast: value.continueLast,
         approvalLevel,
       });
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const terminal = this.state.createTerminal({
         id: terminalId,
         agentType: 'pi',
@@ -2561,6 +2650,7 @@ export class App {
   }
 
   protected async launchCodex(value: CodexLaunchDialogValue): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const workspace = this.state.activeWorkspace();
     const workingDirectory = this.selectedTerminalDirectory();
     if (!workspace || !workingDirectory || this.launchingCodex()) {
@@ -2589,7 +2679,9 @@ export class App {
         ? this.agents.modelProfiles().find((item) => item.id === value.profileId)
         : undefined;
       const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const launch = await this.agents.prepareCodexLaunch({
+        ...(value.personalMemory ? { personalMemory: value.personalMemory } : {}),
         terminalId,
         workspaceId: workspace.id,
         model: value.model,
@@ -2602,6 +2694,7 @@ export class App {
         if (gitTask !== this.pendingGitLaunch() || !this.codexLaunchOpen()) return;
         this.checkGitWorkspace(gitTask);
       }
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const terminal = this.state.createTerminal({
         id: terminalId,
         agentType: 'codex',
@@ -2640,6 +2733,7 @@ export class App {
   }
 
   protected async launchClaude(value: ClaudeLaunchDialogValue): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const workspace = this.state.activeWorkspace();
     const workingDirectory = this.selectedTerminalDirectory();
     if (!workspace || !workingDirectory || this.launchingClaude()) {
@@ -2656,7 +2750,9 @@ export class App {
     this.launchingClaude.set(true);
     try {
       const approvalLevel = value.approvalLevel ?? this.approvalSettings.defaultLevel();
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const launch = await this.agents.prepareLaunch({
+        ...(value.personalMemory ? { personalMemory: value.personalMemory } : {}),
         terminalId,
         workspaceId: workspace.id,
         name: value.name || undefined,
@@ -2668,6 +2764,7 @@ export class App {
         context1m: value.context1m,
         effort: value.effort,
       });
+      this.checkLaunchTarget(epoch, workspace.id, workingDirectory);
       const terminal = this.state.createTerminal({
         id: terminalId,
         agentType: 'claude',
@@ -3184,193 +3281,37 @@ export class App {
   }
 
   protected async executeTodoTask(taskId: string): Promise<void> {
-    await this.loadTodoTranslations();
-    const task = this.todos.task(taskId);
-    if (!task || this.busyTodoTaskId()) return;
-    const prompt = this.initialTodoPrompt(task);
-    const reusableTerminalId =
-      task.preferredTerminalId ?? (task.executionState === 'failed' ? task.terminalId : undefined);
-    if (reusableTerminalId) {
-      const located = this.findTerminal(reusableTerminalId);
-      if (!located) {
-        if (task.attempts === 0) {
-          const message = this.i18n.t('taskFlow.error.selectedTerminalClosed');
-          this.todos.setExecutionError(task.id, message);
-          this.showToast(message, 'attention');
-          return;
-        }
-      } else if (isReusableTodoTerminal(located.terminal)) {
-        await this.runTodoInExistingTerminal(task, prompt, located, task.attempts > 0);
-        return;
-      } else if (task.attempts === 0) {
-        await this.runTodoInExistingTerminal(task, prompt, located);
-        return;
-      }
-    }
-    const sessionId = compatibleTodoSessionId(task, this.agents.sessions(), this.agents.events());
-    await this.launchTodoTerminal(
-      task,
-      prompt,
-      task.attempts > 0 ? sessionId : undefined,
-      task.attempts > 0,
-    );
+    await this.taskRunner.executeTask(taskId);
   }
 
   protected async continueTodoTask(request: TodoContinuationRequest): Promise<void> {
-    await this.loadTodoTranslations();
-    if (this.busyTodoTaskId()) return;
-    const rejected = this.todos.rejectValidation(request);
-    if (!rejected) return;
-
-    const prompt = this.continuationTodoPrompt(rejected, request.feedback);
-    const located = rejected.terminalId ? this.findTerminal(rejected.terminalId) : null;
-    const canReuseTerminal =
-      located &&
-      located.terminal.agentType === rejected.agentType &&
-      !['STOPPED', 'FAILED', 'DISCONNECTED'].includes(located.terminal.status);
-    if (located && canReuseTerminal) {
-      this.busyTodoTaskId.set(rejected.id);
-      try {
-        this.todos.beginExecution(
-          rejected.id,
-          {
-            terminalId: located.terminal.id,
-            nativeSessionId: rejected.nativeSessionId ?? located.terminal.nativeSessionId,
-            accountProfileId: located.terminal.accountProfileId,
-          },
-          true,
-        );
-        await this.submitTodoPrompt(rejected.id, located.terminal.id, prompt);
-        this.state.updateTerminalStatus(located.terminal.id, 'THINKING');
-        this.todos.handleTerminalStatus(located.terminal.id, 'THINKING');
-        this.showToast(this.i18n.t('taskFlow.toast.feedbackSent', { name: located.terminal.name }));
-      } catch (error) {
-        const message = this.errorMessage(error);
-        this.todos.setExecutionError(rejected.id, message, located.terminal.id);
-        this.showToast(message, 'attention');
-      } finally {
-        this.busyTodoTaskId.set(null);
-      }
-      return;
-    }
-
-    const sessionId = compatibleTodoSessionId(
-      rejected,
-      this.agents.sessions(),
-      this.agents.events(),
-    );
-    await this.launchTodoTerminal(rejected, prompt, sessionId, true);
+    await this.taskRunner.continueTask(request);
   }
 
-  /**
-   * Stops a running task and interrupts the agent that was working on it.
-   *
-   * The board state is updated first and synchronously, so a caller that deletes the task right
-   * afterwards — "Stop and delete" from the card — still hands this the terminal it has to
-   * interrupt.
-   */
   protected stopTodoTask(taskId: string): void {
-    void this.interruptTodoTask(taskId).catch((error: unknown) =>
-      this.showToast(this.errorMessage(error), 'attention'),
-    );
+    this.taskRunner.stopTask(taskId);
   }
 
-  private async interruptTodoTask(taskId: string): Promise<void> {
-    const task = this.todos.task(taskId);
-    const terminalId = task?.terminalId;
-    if (!this.todos.stopExecution(taskId) || !task) return;
-    if (terminalId) {
-      this.agentStartup.cancel(terminalId);
-      const interrupt =
-        task.agentType === 'amp' ? AMP_INTERRUPT_SEQUENCE : AGENT_INTERRUPT_SEQUENCE;
-      await this.writeToTerminal(terminalId, interrupt);
-      this.recordInterruptStatus(terminalId, interrupt);
-    }
-    this.showToast(this.i18n.t('taskFlow.toast.stopped', { title: task.title }));
-  }
-
-  /**
-   * Moves a terminal to the status an Esc written straight to its PTY leads to.
-   *
-   * Claude and Codex report an interrupt late or not at all, so the terminal panel reads the key
-   * instead — but only for keys typed into it, which this one was not. The panel's own rule is
-   * applied here, so both ways of interrupting end in the same status.
-   */
-  private recordInterruptStatus(terminalId: string, interrupt: string): void {
-    const terminal = this.findTerminal(terminalId)?.terminal;
-    if (!terminal) return;
-    const status = new TerminalInputStatusTracker().statusAfterInput(interrupt, {
-      agentType: terminal.agentType,
-      status: terminal.status,
-      // Esc is never read as an answer to a dialog, so the screen does not need reading.
-      readApprovalOptions: () => [],
-    });
-    if (status) {
-      this.handleTerminalStatus({ terminalId, status });
-    }
-  }
-
-  /**
-   * Picks a stopped run back up in the terminal that still holds its session.
-   *
-   * The agent is told to carry on rather than restart, because the work it already did is still in
-   * front of it — that is the whole point of stopping without discarding the run.
-   */
   protected async resumeTodoTask(taskId: string): Promise<void> {
-    await this.loadTodoTranslations();
-    const task = this.todos.task(taskId);
-    if (!task || this.busyTodoTaskId()) return;
-    const located = task.terminalId ? this.findTerminal(task.terminalId) : null;
-    if (!located) {
-      const message = this.i18n.t('taskFlow.error.originalTerminalClosed');
-      this.todos.setExecutionError(task.id, message);
-      this.showToast(message, 'attention');
-      return;
-    }
-    await this.runTodoInExistingTerminal(task, this.resumeTodoPrompt(task), located, true);
+    await this.taskRunner.resumeTask(taskId);
   }
 
   protected returnTodoTaskToBacklog(taskId: string): void {
-    const task = this.todos.task(taskId);
-    if (!task || !this.todos.returnToBacklog(taskId)) return;
-    this.showToast(this.i18n.t('taskFlow.toast.returnedToBacklog', { title: task.title }));
+    this.taskRunner.returnToBacklog(taskId);
   }
 
-  /**
-   * Hands new instructions to the agent already working on the task.
-   *
-   * Editing a running task only ever changed the board; the agent kept working from what it was
-   * told at the start. This sends the change through the same terminal, so both sides agree.
-   */
   protected async amendTodoTask(request: TodoContinuationRequest): Promise<void> {
-    await this.loadTodoTranslations();
-    if (this.busyTodoTaskId()) return;
-    const amended = this.todos.amendExecution(request);
-    if (!amended) return;
-    const located = amended.terminalId ? this.findTerminal(amended.terminalId) : null;
-    if (!located) {
-      const message = this.i18n.t('taskFlow.error.amendmentUndelivered');
-      this.todos.setExecutionError(amended.id, message);
-      this.showToast(message, 'attention');
-      return;
-    }
-    this.busyTodoTaskId.set(amended.id);
-    try {
-      await this.submitTodoPrompt(
-        amended.id,
-        located.terminal.id,
-        this.amendmentTodoPrompt(amended, request.feedback),
-      );
-      this.state.updateTerminalStatus(located.terminal.id, 'THINKING');
-      this.todos.handleTerminalStatus(located.terminal.id, 'THINKING');
-      this.showToast(this.i18n.t('taskFlow.toast.amendmentSent', { name: located.terminal.name }));
-    } catch (error) {
-      const message = this.errorMessage(error);
-      this.todos.setExecutionError(amended.id, message, located.terminal.id);
-      this.showToast(message, 'attention');
-    } finally {
-      this.busyTodoTaskId.set(null);
-    }
+    await this.taskRunner.amendTask(request);
+  }
+
+  protected openFamilyTask(ref: {workspaceId:string;taskId:string}): void {
+    const workspace = this.state.workspaces().find(w => w.id === ref.workspaceId);
+    const task = this.todos.findTaskAcrossWorkspaces(ref);
+    if (!workspace || !task || this.remoteConnection.readOnly()) return this.workItemChanged();
+    if (workspace.id !== this.workspaceTabScope()) this.selectWorkspace(workspace.id);
+    this.openWorkspaceTool('tasks');
+    this.dock.focus(this.workbenchTabId('tasks', 'tasks'));
+    this.workDetailRequest.set(taskItem(workspace,task));
   }
 
   protected openTodoTerminal(terminalId: string): void {
@@ -4769,7 +4710,7 @@ export class App {
    */
   @HostListener('window:keydown', ['$event'])
   protected handleWindowKeydown(event: KeyboardEvent): void {
-    if (this.remoteConnection.readOnly()) return;
+    if (this.remoteConnection.readOnly() || (this.mobileHome() && !this.settingsOpen())) return;
     if (this.tabMenuOpen() && !this.recentsHoverOnly) {
       if (event.isComposing || this.pendingTerminalClose()) return;
       if (event.key === 'Escape') {
@@ -6396,7 +6337,37 @@ export class App {
     this.openSettings('cli');
   }
 
+  protected diagnoseConnection():void {
+    const terminal = this.state.activeTerminal();
+    const workspace = this.state.activeWorkspace();
+    this.openDiagnostics({
+      source:'remote',focusChecks:['remote'],agentType:terminal?.agentType,
+      returnTo:workspace && terminal ? {kind:'terminal',workspaceId:workspace.id,id:terminal.id} : undefined,
+    });
+  }
+
+  protected openDiagnostics(context: DiagnosticContext):void {
+    if (this.remoteConnection.readOnly()) return;
+    this.globalNoticeOpen.set(false);
+    this.diagnosticContext.set(context);
+    this.settingsInitialTab.set('diagnostics');
+    this.settingsInitialModelProfileId.set('');
+    this.settingsOpen.set(true);
+  }
+
+  protected returnToIssue(origin: NonNullable<DiagnosticContext['returnTo']>):void {
+    this.settingsOpen.set(false);
+    this.diagnosticContext.set(null);
+    this.networkTestResult.set(null);
+    if (this.remoteConnection.readOnly()) return;
+    if (this.mobileHome()) this.leaveMobileHome();
+    if (origin.kind === 'task') this.openFamilyTask({workspaceId:origin.workspaceId,taskId:origin.id});
+    else if (this.findTerminal(origin.id)?.workspace.id === origin.workspaceId) this.openTodoTerminal(origin.id);
+    else this.workItemChanged();
+  }
+
   protected openSettings(tab: SettingsTab = 'models', modelProfileId = ''): void {
+    this.diagnosticContext.set(null);
     this.settingsInitialTab.set(tab);
     this.settingsInitialModelProfileId.set(modelProfileId);
     // Settings is where sign-in states are read and where login is started from, so the list is
@@ -6825,7 +6796,8 @@ export class App {
   }
 
   private errorMessage(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
+    const message = error instanceof Error ? error.message : String(error);
+    return message.startsWith('memory.') ? this.i18n.t(message) : message;
   }
 
   private findTerminal(
@@ -6838,316 +6810,6 @@ export class App {
       }
     }
     return null;
-  }
-
-  private async launchTodoTerminal(
-    task: TodoTask,
-    prompt: string,
-    sessionId?: string,
-    continuation = false,
-  ): Promise<void> {
-    const workspace = this.state.activeWorkspace();
-    const project = this.todos.project(task.projectId);
-    const workingDirectory = todoWorkingDirectory(task, project);
-    // OpenCode, Grok Build, Pi and Antigravity resolve their own models and credentials.
-    const isOpenCode = task.agentType === 'opencode';
-    const isGrok = task.agentType === 'grok';
-    const isPi = task.agentType === 'pi';
-    const isAntigravity = task.agentType === 'antigravity';
-    const isKimi = task.agentType === 'kimi';
-    const usesOwnModel = task.agentType !== 'claude' && task.agentType !== 'codex';
-    const profile = this.agents.modelProfiles().find((item) => item.id === task.profileId);
-    if (!workspace || workspace.id !== task.workspaceId || !workingDirectory) {
-      const message = this.i18n.t('taskFlow.error.workingDirectoryMissing');
-      this.todos.setExecutionError(task.id, message);
-      this.showToast(message, 'attention');
-      return;
-    }
-    if (!usesOwnModel && !profile) {
-      const message = this.i18n.t('taskFlow.error.modelProfileMissing');
-      this.todos.setExecutionError(task.id, message);
-      this.showToast(message, 'attention');
-      return;
-    }
-    if (profile && !usesOwnModel && needsCredential(profile, task.agentType as AgentProtocol)) {
-      this.openModelCredentialSettings(profile.id, profile.name);
-      this.todos.setExecutionError(
-        task.id,
-        this.i18n.t('taskFlow.error.credentialMissing', { name: profile.name }),
-      );
-      return;
-    }
-
-    const accountProfileId = isAccountAgentType(task.agentType)
-      ? resolveAccountProfileId(this.agents.accountProfiles(), task.agentType, task.accountProfileId)
-      : undefined;
-
-    this.busyTodoTaskId.set(task.id);
-    const terminalId = createId();
-    const nativeSessionId = isGrok ? (sessionId ?? createId()) : sessionId;
-    try {
-      await this.assertAgentAvailable(task.agentType);
-      const reclaim: BackgroundReclaim =
-        task.agentType === 'claude'
-          ? await this.reclaimBackgroundSession(sessionId)
-          : { proceed: true, forkSession: false };
-      if (!reclaim.proceed) {
-        return;
-      }
-      const approvalLevel = reclaim.attachShortId ? undefined :
-        (sessionId && this.state.findSessionLaunchProfiles(sessionId, task.agentType)?.approvalLevel)
-          || this.approvalSettings.defaultLevel();
-      const launch = isOpenCode
-        ? await this.agents.prepareOpenCodeLaunch({
-            terminalId,
-            workspaceId: workspace.id,
-            sessionId,
-            model: task.modelName || undefined,
-            accountProfileId,
-            mcpProfileIds: task.mcpProfileIds,
-            approvalLevel,
-          })
-        : isPi
-          ? await this.agents.preparePiLaunch({
-              terminalId,
-              workspaceId: workspace.id,
-              sessionId,
-              model: task.modelName || undefined,
-              accountProfileId,
-              approvalLevel,
-            })
-          : isGrok
-            ? await this.agents.prepareGrokLaunch({
-                terminalId,
-                workspaceId: workspace.id,
-                sessionId,
-                newSessionId: sessionId ? undefined : nativeSessionId,
-                model: task.modelName || undefined,
-                accountProfileId,
-                approvalLevel,
-              })
-            : isAntigravity
-              ? await this.agents.prepareAntigravityLaunch({
-                  terminalId,
-                  workspaceId: workspace.id,
-                  workingDirectory,
-                  sessionId,
-                  model:
-                    task.modelName === ANTIGRAVITY_DEFAULT_MODEL
-                      ? undefined
-                      : task.modelName || undefined,
-                  approvalLevel,
-                })
-              : task.agentType === 'amp'
-                ? await this.agents.prepareAmpLaunch({
-                    terminalId,
-                    workspaceId: workspace.id,
-                    sessionId,
-                    model:
-                      task.modelName === AGENT_LABELS.amp ? undefined : task.modelName || undefined,
-                    approvalLevel,
-                  })
-                : isKimi
-                  ? await this.agents.prepareKimiLaunch({
-                      terminalId,
-                      workspaceId: workspace.id,
-                      sessionId,
-                      model: task.modelName || undefined,
-                      accountProfileId,
-                      approvalLevel,
-                    })
-                  : task.agentType === 'codex'
-                    ? await this.agents.prepareCodexLaunch({
-                        terminalId,
-                        workspaceId: workspace.id,
-                        sessionId,
-                        model: task.modelName || profileModel(profile!, 'codex'),
-                        profileId: profile!.id,
-                        accountProfileId,
-                        mcpProfileIds: task.mcpProfileIds,
-                        approvalLevel,
-                      })
-                    : await this.agents.prepareLaunch({
-                        terminalId,
-                        workspaceId: workspace.id,
-                        sessionId,
-                        model: task.modelName || undefined,
-                        profileId: profile!.id,
-                        accountProfileId,
-                        mcpProfileIds: task.mcpProfileIds,
-                        approvalLevel,
-                        forkSession: reclaim.forkSession,
-                        attachShortId: reclaim.attachShortId,
-                      });
-      const terminal = this.state.createTerminal(
-        {
-          id: terminalId,
-          agentType: task.agentType,
-          name: this.i18n.t('taskFlow.terminalName', { title: task.title }),
-          command: launch.command,
-          model: usesOwnModel
-            ? task.modelName || defaultModelLabel(task.agentType, (key) => this.i18n.t(key))
-            : task.modelName || profileModel(profile!, task.agentType as AgentProtocol),
-          nativeSessionId,
-          workingDirectory,
-          profileId: profile?.id,
-          accountProfileId,
-          mcpProfileIds: task.mcpProfileIds,
-          approvalLevel,
-        },
-        workspace.id,
-      );
-      if (!terminal) {
-        throw new Error(this.i18n.t('taskFlow.error.workspaceClosed'));
-      }
-      const started = this.todos.beginExecution(
-        task.id,
-        { terminalId, nativeSessionId, accountProfileId },
-        continuation,
-      );
-      if (!started) {
-        throw new Error(this.i18n.t('taskFlow.error.taskMissing'));
-      }
-      this.armTodoPrompt(terminalId, task.id, prompt);
-      this.mountWorkspace(workspace.id);
-      // Remote panels attach on visibility, and a secondary window mounts only
-      // the terminals it has opened. A hidden launcher cannot submit the task.
-      if (this.remoteMode || this.paneWindow) this.revealCreatedTerminal(terminalId);
-      this.showToast(
-        sessionId
-          ? this.i18n.t('taskFlow.toast.terminalCreatedResuming', { title: task.title })
-          : this.i18n.t('taskFlow.toast.terminalCreated', { name: terminal.name }),
-      );
-    } catch (error) {
-      this.agentStartup.cancel(terminalId);
-      const message = this.errorMessage(error);
-      this.todos.setExecutionError(task.id, message);
-      this.showToast(message, 'attention');
-    } finally {
-      this.busyTodoTaskId.set(null);
-    }
-  }
-
-  private async runTodoInExistingTerminal(
-    task: TodoTask,
-    prompt: string,
-    located: { workspace: Workspace; terminal: TerminalSession },
-    continuation = false,
-  ): Promise<void> {
-    const terminal = located.terminal;
-    const terminalIsOccupied = this.todos
-      .tasksFor(located.workspace.id)
-      .some(
-        (candidate) =>
-          candidate.id !== task.id &&
-          candidate.stage === 'executing' &&
-          candidate.terminalId === terminal.id,
-      );
-    let unavailableReasonKey = '';
-    if (located.workspace.id !== task.workspaceId) {
-      unavailableReasonKey = 'taskFlow.error.terminalOutsideWorkspace';
-    } else if (!isReusableTodoTerminal(terminal)) {
-      unavailableReasonKey = 'taskFlow.error.terminalUnavailable';
-    } else if (this.agentStartup.awaitingTerminalIds().includes(terminal.id)) {
-      unavailableReasonKey = 'taskFlow.error.terminalStarting';
-    } else if (terminal.agentType !== task.agentType) {
-      unavailableReasonKey = 'taskFlow.error.agentTypeMismatch';
-    } else if (terminalIsOccupied) {
-      unavailableReasonKey = 'taskFlow.error.terminalBusy';
-    }
-    if (unavailableReasonKey) {
-      const message = this.i18n.t(unavailableReasonKey);
-      this.todos.setExecutionError(task.id, message);
-      this.showToast(message, 'attention');
-      return;
-    }
-
-    this.busyTodoTaskId.set(task.id);
-    try {
-      this.todos.beginExecution(
-        task.id,
-        {
-          terminalId: terminal.id,
-          nativeSessionId: terminal.nativeSessionId,
-          accountProfileId: terminal.accountProfileId,
-        },
-        continuation,
-      );
-      await this.submitTodoPrompt(task.id, terminal.id, prompt);
-      this.state.updateTerminalStatus(terminal.id, 'THINKING');
-      this.todos.handleTerminalStatus(terminal.id, 'THINKING');
-      this.showToast(this.i18n.t('taskFlow.toast.taskSent', { name: terminal.name }));
-    } catch (error) {
-      const message = this.errorMessage(error);
-      this.todos.setExecutionError(task.id, message, terminal.id);
-      this.showToast(message, 'attention');
-    } finally {
-      this.busyTodoTaskId.set(null);
-    }
-  }
-
-  private async assertAgentAvailable(agentType: TodoTask['agentType']): Promise<void> {
-    if (!hasBackend()) return;
-    if (agentType === 'claude') {
-      if (!this.agents.installation()) await this.agents.detectClaude();
-      const installation = this.agents.installation();
-      if (!installation?.healthy) {
-        throw new Error(installation?.diagnostic ?? this.i18n.t('common.claudeNotDetected'));
-      }
-      return;
-    }
-    if (agentType === 'opencode') {
-      if (!this.agents.openCodeInstallation()) await this.agents.detectOpenCode();
-      const installation = this.agents.openCodeInstallation();
-      if (!installation?.healthy) {
-        throw new Error(installation?.diagnostic ?? this.i18n.t('common.openCodeNotDetected'));
-      }
-      return;
-    }
-    if (agentType === 'pi') {
-      if (!this.agents.piInstallation()) await this.agents.detectPi();
-      const installation = this.agents.piInstallation();
-      if (!installation?.healthy)
-        throw new Error(installation?.diagnostic ?? this.i18n.t('common.piNotDetected'));
-      return;
-    }
-    if (agentType === 'grok') {
-      if (!this.agents.grokInstallation()) await this.agents.detectGrok();
-      const installation = this.agents.grokInstallation();
-      if (!installation?.healthy) {
-        throw new Error(installation?.diagnostic ?? this.i18n.t('common.grokNotDetected'));
-      }
-      return;
-    }
-    if (agentType === 'antigravity') {
-      if (!this.agents.antigravityInstallation()) await this.agents.detectAntigravity();
-      const installation = this.agents.antigravityInstallation();
-      if (!installation?.healthy) {
-        throw new Error(installation?.diagnostic ?? this.i18n.t('common.antigravityNotDetected'));
-      }
-      return;
-    }
-    if (agentType === 'amp') {
-      if (!this.agents.ampInstallation()) await this.agents.detectAmp();
-      const installation = this.agents.ampInstallation();
-      if (!installation?.healthy) {
-        throw new Error(installation?.diagnostic ?? this.i18n.t('common.ampNotDetected'));
-      }
-      return;
-    }
-    if (agentType === 'kimi') {
-      if (!this.agents.kimiInstallation()) await this.agents.detectKimi();
-      const installation = this.agents.kimiInstallation();
-      if (!installation?.healthy) {
-        throw new Error(installation?.diagnostic ?? this.i18n.t('common.kimiNotDetected'));
-      }
-      return;
-    }
-    if (!this.agents.codexInstallation()) await this.agents.detectCodex();
-    const installation = this.agents.codexInstallation();
-    if (!installation?.healthy) {
-      throw new Error(installation?.diagnostic ?? this.i18n.t('common.codexNotDetected'));
-    }
   }
 
   /**
@@ -7174,6 +6836,7 @@ export class App {
     const located = this.findTerminal(terminalId);
     if (!located) return;
     let revision = located.terminal.runtimeRevision ?? 0;
+    const epoch = this.remoteConnection.connectionEpoch?.();
     let pendingInitialPrompt = false;
     const resumeRecognition = !gitTask && this.pendingCommonActionLaunch === located.workspace.id;
     const requestId = resumeRecognition
@@ -7191,21 +6854,22 @@ export class App {
         revision = next;
         pendingInitialPrompt = !!initialPrompt && !handled;
       },
-      confirm: (writes) => this.writeTerminalSequence(terminalId, writes, isCurrent),
-      submit: gitTask
-        ? () => this.submitGitTask(gitTask, terminalId, revision)
-        : requestId
-          ? () => this.submitCommonActionRecognition(located.workspace.id, terminalId, requestId, revision)
-          : async () => {
-              if (!pendingInitialPrompt || !initialPrompt || !isCurrent()) return;
-              this.promptRecipient(terminalId, revision, located.workspace.id);
-              await this.deliverTerminalPrompt(
-                terminalId,
-                generatedAgentPrompt('codex', initialPrompt),
-                true,
-                isCurrent,
-              );
-            },
+      confirm: (writes) => this.writeTerminalSequence(terminalId, writes, () => {
+        this.checkSendingConnection(epoch);
+        return isCurrent();
+      }),
+      submit: async () => {
+        this.checkSendingConnection(epoch);
+        if (gitTask) return this.submitGitTask(gitTask, terminalId, revision);
+        if (requestId) {
+          return this.submitCommonActionRecognition(located.workspace.id, terminalId, requestId, revision);
+        }
+        if (!pendingInitialPrompt || !initialPrompt || !isCurrent()) return;
+        this.promptRecipient(terminalId, revision, located.workspace.id);
+        await this.deliverTerminalPrompt(
+          terminalId, generatedAgentPrompt('codex', initialPrompt), true, isCurrent,
+        );
+      },
       shouldRetryAfterSubmit:
         requestId && isOpenCode
           ? (frame) => this.shouldRetryOpenCodePrompt(terminalId, frame)
@@ -7292,7 +6956,9 @@ export class App {
     const agent = target.terminal.agentType;
     let runtimeRevision = target.terminal.runtimeRevision ?? 0;
     const message = generatedAgentPrompt(agent, prompt);
+    const epoch = this.remoteConnection.connectionEpoch?.();
     const checkTarget = (): boolean => {
+      this.checkSendingConnection(epoch);
       if (!isCurrent()) return false;
       this.promptRecipient(terminalId, runtimeRevision, target.workspace.id);
       return true;
@@ -7335,52 +7001,11 @@ export class App {
     }
   }
 
-  private armTodoPrompt(terminalId: string, taskId: string, prompt: string): void {
-    const agent = this.findTerminal(terminalId)?.terminal.agentType;
-    const isOpenCode = agent === 'opencode';
-    this.agentStartup.arm(terminalId, {
-      startupError: agent === 'amp' ? (frame) => this.ampStartupMessage(frame) : undefined,
-      confirm: (writes) => this.writeTerminalSequence(terminalId, writes),
-      submit: () => this.submitTodoPrompt(taskId, terminalId, prompt),
-      shouldRetryAfterSubmit: isOpenCode
-        ? (frame) => this.shouldRetryOpenCodePrompt(terminalId, frame)
-        : undefined,
-      onFailed: (message) => {
-        this.todos.setExecutionError(taskId, message, terminalId);
-        this.showToast(this.i18n.t('taskFlow.toast.sendFailed', { error: message }), 'attention');
-      },
-    });
-    // An already-started process may have emitted RUNNING or Codex's IDLE before this was armed.
-    if (['RUNNING', 'IDLE'].includes(this.findTerminal(terminalId)?.terminal.status ?? '')) {
-      this.agentStartup.markRuntimeStarted(terminalId);
-    }
-  }
-
   private shouldRetryOpenCodePrompt(terminalId: string, frame: string): boolean {
     const located = this.findTerminal(terminalId);
     if (!located || located.terminal.agentType !== 'opencode') return false;
     if (!['STARTING', 'RUNNING', 'IDLE'].includes(located.terminal.status)) return false;
     return isOpenCodeComposerIdle(frame);
-  }
-
-  private async submitTodoPrompt(
-    taskId: string,
-    terminalId: string,
-    prompt: string,
-  ): Promise<void> {
-    if (!this.todos.markPromptSending(taskId, terminalId)) {
-      throw new Error(this.i18n.t('taskFlow.error.taskReassigned'));
-    }
-    const located = this.findTerminal(terminalId);
-    if (!located) {
-      throw new Error(this.i18n.t('taskFlow.error.terminalClosedBeforeSend'));
-    }
-    this.rememberPromptDraft(located.workspace, located.terminal, prompt);
-    await this.deliverTerminalPrompt(terminalId, prompt, true);
-    this.promptAssets.captureInput(located.workspace, located.terminal, '\r');
-    if (!this.todos.markPromptDelivered(taskId, terminalId)) {
-      throw new Error(this.i18n.t('taskFlow.error.deliveryUnconfirmed'));
-    }
   }
 
   /**
@@ -7418,6 +7043,8 @@ export class App {
     submit: boolean,
     beforeWrite?: () => boolean | void,
   ): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
+    this.checkSendingConnection(epoch);
     // Reused terminals can already be waiting for login before a task is assigned.
     const target = this.findTerminal(terminalId);
     if (!target) throw new Error(this.i18n.t('terminalPrompt.unavailable'));
@@ -7430,6 +7057,7 @@ export class App {
     const paste = terminal.agentType === 'codex' && submit && content.length >= CODEX_LONG_PROMPT_CHARS
       ? new CodexPromptPaste(content) : undefined;
     const checkTarget = () => {
+      this.checkSendingConnection(epoch);
       if (beforeWrite?.() === false) return false;
       if (submit) this.promptRecipient(terminalId, terminal.runtimeRevision ?? 0, workspace.id);
       return true;
@@ -7444,9 +7072,12 @@ export class App {
     beforeWrite?: () => boolean | void,
     paste?: CodexPromptPaste,
   ): Promise<void> {
+    const epoch = this.remoteConnection.connectionEpoch?.();
+    let completedWrites = 0;
     if (paste) this.pendingCodexPastes.set(terminalId, paste);
     try {
       for (const [index, data] of writes.entries()) {
+        this.checkSendingConnection(epoch);
         if (beforeWrite?.() === false || paste?.state === 'submitted') return;
         if (paste && (paste.state === 'interrupted' || this.pendingCodexPastes.get(terminalId) !== paste)) {
           throw new Error(this.i18n.t('terminalPrompt.inputChanged'));
@@ -7455,11 +7086,14 @@ export class App {
         // A live PTY can echo before the IPC call resolves.
         if (pasting) paste?.beginPaste();
         await this.writeToTerminal(terminalId, data);
+        completedWrites++;
         if (index + 1 === writes.length) return;
         const delay = this.settleTerminalInput(pasting ? TERMINAL_PASTE_SETTLE_MS : TERMINAL_INPUT_SETTLE_MS);
         if (pasting && paste) await Promise.all([delay, paste.settle()]);
         else await delay;
       }
+    } catch (error) {
+      throw Object.assign(error instanceof Error ? error : new Error(String(error)), { completedWrites });
     } finally {
       if (paste && this.pendingCodexPastes.get(terminalId) === paste) this.pendingCodexPastes.delete(terminalId);
     }
@@ -7474,94 +7108,7 @@ export class App {
     if (!located) {
       throw new Error(this.i18n.t('taskFlow.error.terminalClosedBeforeSend'));
     }
-    await this.terminalGateway.write(located.terminal, data);
-  }
-
-  private initialTodoPrompt(task: TodoTask): string {
-    const project = this.todos.project(task.projectId);
-    return [
-      this.i18n.t('taskFlow.prompt.initialIntro'),
-      '',
-      this.i18n.t('taskFlow.prompt.task', { title: task.title }),
-      this.i18n.t('taskFlow.prompt.project', {
-        name: project?.name ?? this.i18n.t('taskFlow.prompt.currentProject'),
-      }),
-      this.i18n.t('taskFlow.prompt.workingDirectory', {
-        path: todoWorkingDirectory(task, project),
-      }),
-      task.description
-        ? this.i18n.t('taskFlow.prompt.description', { description: task.description })
-        : '',
-      task.acceptanceCriteria
-        ? this.i18n.t('taskFlow.prompt.acceptanceCriteria', { criteria: task.acceptanceCriteria })
-        : '',
-      '',
-      this.i18n.t('taskFlow.prompt.initialClosing'),
-    ]
-      .filter((line) => line !== '')
-      .join('\n');
-  }
-
-  /** What a run that was stopped by hand is told when the user picks it back up. */
-  private resumeTodoPrompt(task: TodoTask): string {
-    return [
-      this.i18n.t('taskFlow.prompt.resumeIntro'),
-      '',
-      this.i18n.t('taskFlow.prompt.task', { title: task.title }),
-      task.description
-        ? this.i18n.t('taskFlow.prompt.description', { description: task.description })
-        : '',
-      task.acceptanceCriteria
-        ? this.i18n.t('taskFlow.prompt.acceptanceCriteria', { criteria: task.acceptanceCriteria })
-        : '',
-      '',
-      this.i18n.t('taskFlow.prompt.resumeClosing'),
-    ]
-      .filter((line) => line !== '')
-      .join('\n');
-  }
-
-  /** What the agent hears when the task it is working on gains new requirements. */
-  private amendmentTodoPrompt(task: TodoTask, instruction: string): string {
-    return [
-      this.i18n.t('taskFlow.prompt.amendmentIntro'),
-      '',
-      this.i18n.t('taskFlow.prompt.task', { title: task.title }),
-      this.i18n.t('taskFlow.prompt.instruction', { instruction: instruction.trim() }),
-      task.description
-        ? this.i18n.t('taskFlow.prompt.updatedDescription', { description: task.description })
-        : '',
-      task.acceptanceCriteria
-        ? this.i18n.t('taskFlow.prompt.updatedAcceptanceCriteria', {
-            criteria: task.acceptanceCriteria,
-          })
-        : '',
-      '',
-      this.i18n.t('taskFlow.prompt.amendmentClosing'),
-    ]
-      .filter((line) => line !== '')
-      .join('\n');
-  }
-
-  private continuationTodoPrompt(task: TodoTask, feedback: string): string {
-    return [
-      this.i18n.t('taskFlow.prompt.rejectionIntro'),
-      '',
-      this.i18n.t('taskFlow.prompt.task', { title: task.title }),
-      this.i18n.t('taskFlow.prompt.feedback', { feedback: feedback.trim() }),
-      task.description
-        ? this.i18n.t('taskFlow.prompt.updatedDescription', { description: task.description })
-        : '',
-      task.acceptanceCriteria
-        ? this.i18n.t('taskFlow.prompt.updatedAcceptanceCriteria', {
-            criteria: task.acceptanceCriteria,
-          })
-        : '',
-      '',
-      this.i18n.t('taskFlow.prompt.rejectionClosing'),
-    ]
-      .filter((line) => line !== '')
-      .join('\n');
+    await this.terminalGateway.write(located.terminal, data, { guardRuntimeRevision: true });
   }
 
   private storePreference(key: string, value: boolean | number | string): void {
@@ -7665,17 +7212,17 @@ export class App {
    * never launches the terminals or installs the app's listeners again. */
   private async loadTaskBoards(): Promise<void> {
     try {
-      await this.todos.initialize(this.state.workspaces());
+      await this.todos.initialize(this.state.workspaces(), {secondary:this.remoteMode, readOnly:this.remoteConnection.readOnly()});
       this.todos.reconcileTerminals(this.state.workspaces());
       this.sourceError.set(null);
     } catch (error) {
-      if (!this.workCenterEnabled) throw error;
+      if (!this.workCenterEnabled && !this.remoteMode) throw error;
       this.sourceError.set('tasks');
     }
   }
 
   protected async retryWorkCenter(): Promise<void> {
-    if (!this.workCenterEnabled || this.workRetrying()) return;
+    if ((!this.workCenterEnabled && !this.mobileHome()) || this.workRetrying() || this.remoteConnection.disconnected()) return;
     this.workRetrying.set(true);
     try {
       if (this.sourceError() === 'workspaces') await this.startWorkbench();
@@ -7723,12 +7270,22 @@ export class App {
     try {
       await this.state.initialize();
     } catch (error) {
-      if (!this.workCenterEnabled) throw error;
+      if (!this.workCenterEnabled && !this.remoteMode) throw error;
       this.sourceError.set('workspaces');
       return;
     }
     this.sourceError.set(null);
+    if (this.remoteMode) {
+      const refresh = () => {
+        if (!this.workspacesLoaded() || this.remoteConnection.disconnected()) return;
+        void this.todos.refreshBoards().then(() => {
+          if (this.sourceError() === 'tasks') this.sourceError.set(null);
+        }, () => this.sourceError.set('tasks'));
+      };
+      this.destroyRef.onDestroy(this.remoteConnection.onReconnected(refresh));
+    }
     if (this.remoteConnection.readOnly()) {
+      await this.loadTaskBoards();
       this.workspacesLoaded.set(true);
       return;
     }
@@ -7815,10 +7372,6 @@ export class App {
         },
         terminalClosed: (terminalId) => this.removeClosedTerminal(terminalId),
         selectTaskWorkspace: (workspaceId) => this.selectWorkspace(workspaceId),
-        taskLaunchBusy: () => !!this.busyTodoTaskId(),
-        executeTask: (taskId) => this.executeTodoTask(taskId),
-        resumeTask: (taskId) => this.resumeTodoTask(taskId),
-        stopTask: (taskId) => this.interruptTodoTask(taskId),
         ...mcpPreferenceActions({
           i18n: this.i18n,
           terminalFontSize: this.terminalFontSize,

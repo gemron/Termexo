@@ -66,6 +66,14 @@
     </div>
   </header>
   <div class="board-toolbars">
+    @if (recoveryCopies().length) {
+      <div class="board-recovery" role="status">
+        <span>{{ 'taskFlow.error.conflict' | t }}</span>
+        <button type="button" class="btn btn-sm" (click)="recoveryOpen.set(true)">
+          {{ 'delivery.recovery' | t }} ({{ recoveryCopies().length }})
+        </button>
+      </div>
+    }
     @if (transferMessage() || todos.storageError()) {
       <p class="board-transfer-message" role="status">
         {{ todos.storageError() || transferMessage() }}
@@ -240,7 +248,17 @@
                 <code>{{ task.modelName }}</code>
               </div>
 
-              @if (task.terminalId && task.stage !== 'verified') {
+              @if (task.childRefs?.length) {
+                @let summary = todos.family(task);
+                <div class="family-progress">
+                  <span>{{ 'split.progress' | t: {passed:summary.requiredApproved,total:summary.requiredTotal} }}</span>
+                  @if (summary.failedCount) { <span class="task-error">{{ 'split.failed' | t: {count:summary.failedCount} }}</span> }
+                  @if (summary.unconfirmedCount) { <span class="check-delivery">{{ 'delivery.pending' | t }} {{ summary.unconfirmedCount }}</span> }
+                  @if (summary.missingCount) { <span class="check-delivery">{{ 'split.missing' | t }}</span> }
+                  <progress [max]="summary.requiredTotal || 1" [value]="summary.requiredApproved" [attr.aria-label]="'split.required' | t"></progress>
+                </div>
+              }
+              @if (task.terminalId && task.stage !== 'verified' && task.promptDeliveryState !== 'unconfirmed') {
                 <button
                   type="button"
                   class="terminal-binding"
@@ -285,7 +303,7 @@
                   </div>
                 }
                 @if (task.lastError) {
-                  <p class="task-error">{{ task.lastError | t }}</p>
+                  <p class="task-error" [class.check-delivery]="task.promptDeliveryState === 'unconfirmed'">{{ task.lastError | t }}</p>
                 }
               } @else if (stoppedRunLabel(task); as stopped) {
                 <p class="stopped-note">
@@ -312,6 +330,7 @@
                     type="button"
                     class="danger-action"
                     data-testid="task-card-delete-confirm"
+                    [disabled]="busy(task)"
                     (click)="confirmTaskDeletion(task)"
                   >
                     {{
@@ -325,11 +344,16 @@
               }
 
               <footer>
-                @if (task.stage === 'todo') {
+                @if (task.childRefs?.length) {
+                  <button type="button" class="run-action" (click)="openTaskDetail(task)">
+                    {{ (task.stage === 'completed' ? 'split.review' : 'split.results') | t }}
+                  </button>
+                }
+                @if (task.stage === 'todo' && !task.childRefs?.length) {
                   <button
                     type="button"
                     class="run-action"
-                    [disabled]="busyTaskId() === task.id"
+                    [disabled]="busy(task)"
                     (click)="requestExecution(task)"
                   >
                     <app-icon name="play" [size]="12" />
@@ -339,20 +363,22 @@
                     }}
                   </button>
                 }
-                @if (task.stage === 'executing') {
+                @if (task.promptDeliveryState === 'unconfirmed') {
+                  <ng-container *ngTemplateOutlet="deliveryActions; context: { $implicit: task }" />
+                } @else if (task.stage === 'executing' && !task.childRefs?.length && !task.cancelledAt) {
                   @if (canResume(task)) {
                     <button
                       type="button"
                       class="run-action"
                       data-testid="task-resume-button"
                       [title]="'taskBoard.card.resumeHint' | t"
-                      [disabled]="busyTaskId() === task.id"
+                      [disabled]="busy(task)"
                       (click)="resumeRequested.emit(task.id)"
                     >
                       <app-icon name="play" [size]="12" /> {{ 'taskBoard.card.resume' | t }}
                     </button>
                   } @else if (task.executionState === 'failed') {
-                    <button type="button" class="run-action" (click)="requestExecution(task)">
+                    <button type="button" class="run-action" [disabled]="busy(task)" (click)="requestExecution(task)">
                       <app-icon name="refresh" [size]="12" />
                       {{
                         (task.promptDeliveryState === 'failed'
@@ -369,14 +395,14 @@
                       class="stop-action"
                       data-testid="task-stop-button"
                       [title]="'taskBoard.card.stopHint' | t"
-                      [disabled]="busyTaskId() === task.id"
+                      [disabled]="busy(task)"
                       (click)="stopRequested.emit(task.id)"
                     >
                       <app-icon name="square" [size]="11" /> {{ 'taskBoard.card.stop' | t }}
                     </button>
                   }
                 }
-                @if (task.stage === 'completed') {
+                @if (task.stage === 'completed' && !task.childRefs?.length) {
                   <button
                     type="button"
                     class="verify-action"
@@ -400,12 +426,15 @@
                       <app-icon name="refresh" [size]="12" /> {{ 'taskBoard.card.runAgain' | t }}
                     </button>
                   } @else {
+                    @if (canDispatch() && approvedTask(task)) {
+                      <button type="button" class="btn btn-sm btn-ghost" (click)="$event.stopPropagation(); recordLesson(task)">{{ 'memory.lesson' | t }}</button>
+                    }
                     <span class="verified-label">
                       <app-icon name="shield" [size]="13" /> {{ 'taskBoard.verified' | t }}
                     </span>
                   }
                 }
-                @if (task.executionState === 'waiting' && task.terminalId) {
+                @if (task.promptDeliveryState !== 'unconfirmed' && task.executionState === 'waiting' && task.terminalId) {
                   <button
                     type="button"
                     class="attend-action"
@@ -481,7 +510,7 @@
             [attr.data-testid]="action.key === 'delete' ? 'task-card-delete' : null"
             [attr.aria-label]="action.labelKey | t"
             [attr.title]="resolveMoreActionTitle(action)"
-            [disabled]="busyTaskId() === task.id"
+            [disabled]="busy(task)"
             (click)="runMoreAction(task, action.key)"
           >
             <app-icon [name]="action.icon" [size]="13" />
@@ -749,6 +778,11 @@
           }
         </section>
 
+        @if (!taskExecutionLocked() && !editingTask()?.childRefs?.length) {
+          <app-memory-attach-picker [projectId]="taskProjectId()" [workspaceId]="workspace()?.id"
+            [agent]="selectedTaskTerminal()?.agentType ?? selectedTaskAgentType()" [hasTask]="true"
+            [reuse]="taskTerminalId() !== newTerminalOption" [(attachment)]="attachment" />
+        }
         @if (taskDiscardPending()) {
           <div class="dialog-notice" role="alert">
             <div>
@@ -801,7 +835,7 @@
             class="primary-action"
             data-testid="task-save-run-button"
             title="Ctrl + Enter"
-            [disabled]="!canSaveTask()"
+            [disabled]="!canSaveTask() || remote.disconnected()"
             (click)="saveTask(true)"
           >
             <app-icon name="play" [size]="12" /> {{ 'taskBoard.taskDialog.createAndRun' | t }}
@@ -997,7 +1031,7 @@
           type="button"
           class="primary-action"
           data-testid="validation-continue-button"
-          [disabled]="!validationFeedback().trim()"
+          [disabled]="!validationFeedback().trim() || remote.disconnected()"
           (click)="continueAfterFailure()"
         >
           {{ validationDialogCopy().submit | t }}
@@ -1053,8 +1087,21 @@
       </header>
 
       <div class="task-detail-body">
+        @if (task.parentRef; as ref) {
+          @if (todos.findTaskAcrossWorkspaces(ref); as parent) {
+            <button class="btn btn-sm" type="button" (click)="familyRequested.emit(ref)">{{ 'split.parent' | t }} · {{ parent.title }}</button>
+          } @else { <p class="check-delivery">{{ 'split.missing' | t }}</p> }
+        }
+        @if (task.childRefs?.length) {
+          <app-task-family-panel [parent]="task" (taskRequested)="familyRequested.emit($event)" (terminalRequested)="terminalRequested.emit($event)" />
+        }
+        @if (canDispatch() && !task.parentRef && !task.cancelledAt && (task.stage === 'todo' || (task.childRefs?.length && task.stage !== 'verified'))) {
+          <button type="button" class="btn btn-sm split-trigger" [disabled]="busy(task)" (click)="splitting.set(true)">
+            <app-icon name="plus" [size]="13" />{{ (task.childRefs?.length ? 'split.add' : 'split.title') | t }}
+          </button>
+        }
         @if (task.stage === 'executing' && task.lastError) {
-          <p class="task-error">{{ task.lastError | t }}</p>
+          <p class="task-error" [class.check-delivery]="task.promptDeliveryState === 'unconfirmed'">{{ task.lastError | t }}</p>
         }
         @if (task.description) {
           <section>
@@ -1122,6 +1169,9 @@
                 </li>
               }
             </ul>
+            @if (canDispatch() && approvedTask(task)) {
+              <button type="button" class="btn btn-sm" data-testid="task-lesson" (click)="closeTaskDetail(); recordLesson(task)">{{ 'memory.lesson' | t }}</button>
+            }
           } @else {
             <p class="task-detail-text">{{ 'taskBoard.detail.noValidations' | t }}</p>
           }
@@ -1131,6 +1181,9 @@
           <button type="button" class="btn btn-sm" (click)="closeTaskDetail()">
             {{ 'common.close' | t }}
           </button>
+          @if (task.promptDeliveryState === 'unconfirmed') {
+            <ng-container *ngTemplateOutlet="deliveryActions; context: { $implicit: task }" />
+          } @else if (!task.cancelledAt && !task.childRefs?.length) {
           <button
             type="button"
             class="btn btn-sm"
@@ -1141,12 +1194,15 @@
             <app-icon name="edit" [size]="12" />
             {{ 'taskBoard.detail.edit' | t }}
           </button>
+          }
           @if (task.stage === 'completed') {
-            <button type="button" class="btn btn-sm" data-testid="task-detail-reject"
+            @if (!task.childRefs?.length) {
+            <button type="button" class="btn btn-sm" data-testid="task-detail-reject" [disabled]="busy(task)"
               (click)="closeTaskDetail(); openValidationFailure(task)">
               <app-icon name="rollback" [size]="12" />
               {{ 'taskBoard.card.reject' | t }}
             </button>
+            }
             <button type="button" class="primary btn btn-primary btn-sm" data-testid="task-detail-verify"
               [title]="'taskBoard.card.verifyHint' | t" (click)="verify(task); closeTaskDetail()">
               <app-icon name="shield" [size]="12" />
@@ -1156,5 +1212,76 @@
         </section>
       </div>
     </aside>
+  </div>
+}
+
+@if (splitting() && detailTask(); as parent) {
+  <app-task-split-dialog [parent]="parent" [options]="modelOptions()" (closed)="splitting.set(false)" />
+}
+
+@defer (when remoteLesson()) {
+  @if (remoteLesson(); as lesson) {
+    <app-memory-editor-dialog [lesson]="lesson" [projects]="todos.projectsFor(lesson.workspaceId)" (closed)="remoteLesson.set(null)" />
+  }
+}
+
+<ng-template #deliveryActions let-task>
+  <div class="delivery-actions">
+    <button class="btn btn-sm btn-primary" type="button" (click)="checkDelivery(task)"
+      [disabled]="!reviewTarget(task) && busy(task)" data-testid="delivery-check">
+      <app-icon name="terminal" [size]="13" />
+      {{ (reviewTarget(task) ? 'delivery.check' : 'delivery.restore') | t }}
+    </button>
+    <button class="btn btn-sm btn-ghost" type="button" [disabled]="busy(task)" data-testid="delivery-resend"
+      (click)="resending.set({task, prompt: runner.previewPrompt(task)})">
+      {{ 'delivery.resend' | t }}
+    </button>
+  </div>
+</ng-template>
+@if (resending(); as entry) {
+  <div class="board-backdrop" (mousedown)="resending.set(null)">
+    <section class="board-dialog delivery-dialog" appModal role="dialog" aria-modal="true"
+      aria-labelledby="delivery-resend-title" (dismissModal)="resending.set(null)" (mousedown)="$event.stopPropagation()">
+      <header><h2 id="delivery-resend-title">{{ entry.task.title }}</h2></header>
+      <div class="board-dialog-body">
+        <p class="check-delivery">{{ 'delivery.caution' | t }}</p>
+        <pre tabindex="0">{{ entry.prompt }}</pre>
+      </div>
+      <footer>
+        <button type="button" class="btn btn-sm" (click)="resending.set(null)">{{ 'common.cancel' | t }}</button>
+        <button type="button" class="btn btn-sm btn-primary" data-testid="delivery-confirm"
+          [disabled]="busy(entry.task)" (click)="resendConfirmed()">{{ 'delivery.confirm' | t }}</button>
+      </footer>
+    </section>
+  </div>
+}
+@if (recoveryOpen()) {
+  <div class="board-backdrop" (mousedown)="recoveryOpen.set(false)">
+    <section class="board-dialog delivery-dialog" appModal role="dialog" aria-modal="true"
+      aria-labelledby="recovery-title" (dismissModal)="recoveryOpen.set(false)" (mousedown)="$event.stopPropagation()">
+      <header><h2 id="recovery-title">{{ 'delivery.recovery' | t }} · {{ workspace()?.name }}</h2>
+        <button type="button" class="btn btn-sm" (click)="recoveryOpen.set(false)">{{ 'common.close' | t }}</button>
+      </header>
+      <div class="board-dialog-body">
+        @for (item of recoveryCopies(); track item.id) {
+          <section class="recovered">
+            <strong>{{ item.savedAt | date:'yyyy-MM-dd HH:mm:ss' }}</strong>
+            @if (item.volatile) { <p class="check-delivery">{{ 'delivery.temporary' | t }}</p> }
+            @for (task of item.snapshot.tasks; track task.id) {
+              <details><summary>{{ task.title }}</summary><pre>{{ task.description }}
+{{ task.acceptanceCriteria }}</pre></details>
+            }
+            <div class="delivery-actions">
+              <button type="button" class="btn btn-sm btn-primary" [disabled]="transferBusy()" (click)="exportTasks(item)">
+                {{ 'taskBoard.export' | t }}
+              </button>
+              <button type="button" class="btn btn-sm" (click)="discardCopy(item.id)">
+                {{ (discardedId() === item.id ? 'taskBoard.card.deleteConfirm' : 'delivery.remove') | t }}
+              </button>
+            </div>
+          </section>
+        }
+      </div>
+    </section>
   </div>
 }

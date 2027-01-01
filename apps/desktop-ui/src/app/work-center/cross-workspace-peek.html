@@ -1,0 +1,111 @@
+@if (inline()) {
+  <section class="embedded"><ng-container *ngTemplateOutlet="content" /></section>
+} @else {
+  <dialog
+    #dialog
+    [attr.aria-label]="target().terminalName"
+    (keydown)="$event.stopPropagation()"
+    (cancel)="$event.preventDefault(); close()"
+    (click)="$event.target === dialog && close()"
+  >
+    <section class="drawer"><ng-container *ngTemplateOutlet="content" /></section>
+  </dialog>
+}
+<ng-template #content>
+  <header>
+    <div>
+      @if (!inline()) {
+        <span class="workspace">{{ target().workspaceName }}</span>
+      }
+      @if (showTerminalName()) {
+        <strong>{{ target().terminalName }}</strong>
+      }
+      <code>{{ target().workingDirectory }}</code>
+    </div>
+    <span class="read-only"><app-icon name="shield" [size]="12" />{{ 'peek.readOnly' | t }}</span>
+    @if (!inline()) {
+      <button
+        type="button"
+        class="btn btn-square btn-sm btn-ghost"
+        autofocus
+        [attr.aria-label]="'common.close' | t"
+        (click)="close()"
+      >
+        <app-icon name="x" [size]="15" />
+      </button>
+    }
+  </header>
+  <div class="controls">
+    @if (!reason()) {
+      <button
+        class="btn btn-sm"
+        type="button"
+        (click)="refresh()"
+        [disabled]="loading() || remote.disconnected()"
+      >
+        <app-icon name="refresh" [size]="13" />{{ 'quota.refresh' | t }}
+      </button>
+      <button
+        class="btn btn-sm btn-ghost"
+        type="button"
+        (click)="toggleFollow()"
+        [disabled]="!following() && (remote.disconnected() || !screen())"
+        [attr.aria-pressed]="following()"
+      >
+        <i></i>{{ 'peek.follow' | t }}
+      </button>
+    }
+    @if (capturedAt()) {
+      <time>{{ i18n.formatTime(capturedAt()) }}</time>
+    }
+  </div>
+  @if (reason()) {
+    <div role="alert">
+      <span>{{ 'peek.' + reason() | t }}</span>
+      <button
+        type="button"
+        class="btn btn-sm"
+        (click)="reopen()"
+        [disabled]="remote.disconnected()"
+      >
+        {{ (reason() === 'error' ? 'common.retry' : 'peek.reload') | t }}
+      </button>
+    </div>
+  }
+  <div
+    class="screen"
+    tabindex="0"
+    [class.stale]="reason()"
+    [attr.aria-label]="'peek.readOnly' | t"
+    [attr.aria-busy]="loading()"
+  >
+    @if (screen(); as snapshot) {
+      @for (line of snapshot.lines; track $index) {
+        <div>
+          @for (span of line.spans; track $index) {
+            <span
+              [style.color]="span.fg"
+              [style.background]="span.bg"
+              [class.bold]="span.bold"
+              [class.dim]="span.dim"
+              >{{ span.text }}</span
+            >
+          }
+        </div>
+      }
+    } @else if (!reason()) {
+      <p role="status">{{ (loading() ? 'terminal.loadingTabPreview' : 'peek.empty') | t }}</p>
+    }
+  </div>
+  @if (!inline()) {
+    <footer>
+      <button
+        class="btn btn-primary btn-sm"
+        type="button"
+        (click)="openTerminal.emit(target().terminalId)"
+      >
+        <app-icon name="terminal" [size]="14" />{{ 'attention.open' | t }}
+      </button>
+    </footer>
+  }
+</ng-template>

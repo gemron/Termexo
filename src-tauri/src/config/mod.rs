@@ -417,6 +417,7 @@ pub struct PreparedTerminalLaunch {
     pub environment: HashMap<String, String>,
     /// The saved command and its one-time argument suffix.
     pub one_shot_arguments: Option<(String, String)>,
+    pub memory: Option<crate::agent::memory::Instructions>,
 }
 
 #[derive(Default)]
@@ -439,6 +440,16 @@ impl LaunchEnvironmentStore {
         environment: HashMap<String, String>,
         one_shot_arguments: Option<(String, String)>,
     ) -> Result<(), ConfigError> {
+        self.put_with_memory(terminal_id, environment, one_shot_arguments, None)
+    }
+
+    pub fn put_with_memory(
+        &self,
+        terminal_id: String,
+        environment: HashMap<String, String>,
+        one_shot_arguments: Option<(String, String)>,
+        memory: Option<crate::agent::memory::Instructions>,
+    ) -> Result<(), ConfigError> {
         self.values
             .lock()
             .map_err(|_| ConfigError::LockPoisoned)?
@@ -447,6 +458,7 @@ impl LaunchEnvironmentStore {
                 PreparedTerminalLaunch {
                     environment,
                     one_shot_arguments,
+                    memory,
                 },
             );
         Ok(())

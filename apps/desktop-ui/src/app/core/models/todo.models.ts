@@ -11,7 +11,7 @@ export type TodoPriority = 'low' | 'medium' | 'high';
 /** `stopped` is a run the user halted: it keeps its terminal and session so it can go on. */
 export type TodoExecutionState =
   'idle' | 'starting' | 'running' | 'waiting' | 'failed' | 'completed' | 'stopped';
-export type TodoPromptDeliveryState = 'idle' | 'pending' | 'sending' | 'delivered' | 'failed';
+export type TodoPromptDeliveryState = 'idle' | 'pending' | 'sending' | 'unconfirmed' | 'delivered' | 'failed';
 
 export interface TodoProject {
   id: string;
@@ -34,7 +34,16 @@ export interface TodoValidationRecord {
   createdAt: number;
 }
 
+export interface TodoChildRef {
+  workspaceId: string;
+  taskId: string;
+}
+
 export interface TodoTask {
+  parentRef?: TodoChildRef;
+  childRefs?: TodoChildRef[];
+  cancelledAt?: number;
+  required?: boolean;
   id: string;
   workspaceId: string;
   projectId: string;
@@ -66,6 +75,12 @@ export interface TodoTask {
   executionState: TodoExecutionState;
   /** Tracks whether the task instructions actually reached the bound terminal's stdin. */
   promptDeliveryState: TodoPromptDeliveryState;
+  promptOperationId?: string;
+  reviewTerminalId?: string;
+  promptClaimedAt?: number;
+  promptRuntimeRevision?: number;
+  /** Exact text retained only while a write may require manual verification. */
+  pendingPrompt?: string;
   promptDeliveredAt?: number;
   lastTerminalStatus?: TerminalStatus;
   outputTail?: string;
@@ -86,6 +101,8 @@ export interface TodoTask {
 }
 
 export interface TodoWorkspaceSnapshot {
+  /** Transport metadata, stripped before editing or exporting a board. */
+  revision?: number;
   version: 1;
   workspaceId: string;
   projects: TodoProject[];
@@ -106,6 +123,11 @@ export interface TodoTaskDraft {
   mcpProfileIds?: string[];
   preferredTerminalId?: string;
   recurring?: boolean;
+}
+
+export interface TodoChildDraft extends TodoTaskDraft {
+  workspaceId: string;
+  required?: boolean;
 }
 
 export interface TodoExecutionBinding {
@@ -243,7 +265,7 @@ export function canAmendTodoTask(task: TodoTask): boolean {
 }
 
 /** Where the agent terminal is started: the task override wins over the project directory. */
-export function todoWorkingDirectory(task: TodoTask, project: TodoProject | null): string {
+export function todoWorkingDirectory(task: Pick<TodoTask, 'workingDirectory'>, project: TodoProject | null): string {
   return task.workingDirectory?.trim() || project?.path.trim() || '';
 }
 

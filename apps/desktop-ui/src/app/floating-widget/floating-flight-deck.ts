@@ -596,9 +596,14 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       </ng-template>
 
       <ng-template #quotaGroupTpl let-group let-interactive="interactive" let-testId="testId">
+        @let groupState = quotaGroupState(group);
         <article
           class="quota-group-card"
           [attr.data-testid]="testId"
+          [attr.data-quota-state]="groupState"
+          [class.is-stale]="groupState === 'stale'"
+          [class.is-unknown]="groupState === 'unknown'"
+          [class.is-exhausted]="groupState === 'exhausted'"
           [class.is-linked]="interactive && isGroupHighlighted(group)"
           [class.is-active-provider]="!interactive && group.activeAgents.length > 0"
           (pointerenter)="interactive && onGroupHover(group)"
@@ -606,6 +611,11 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
         >
           <div class="quota-group-head">
             <strong class="quota-provider-name">{{ group.profileName }}</strong>
+            @if (groupState !== 'fresh') {
+              <span class="quota-state-chip" [attr.data-state]="groupState">
+                {{ ('quota.state.' + groupState) | t }}
+              </span>
+            }
             @if (group.activeAgents.length > 0) {
               <span class="bound-agents-chip" [title]="boundAgentsTooltip(group.activeAgents)">
                 <i></i>
@@ -614,7 +624,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
             }
           </div>
 
-          @if (group.entries.length > 0) {
+          @if (group.entries.length > 0 && groupState !== 'unknown') {
             <div class="quota-entries">
               @for (entry of group.entries; track entry.id) {
                 <div class="quota-entry">
@@ -632,7 +642,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
                         </span>
                         <i class="val-sep">·</i>
                       }
-                      <strong class="val-rem" [attr.data-level]="quotaLevel(entry.percent)">
+                      <strong class="val-rem" [attr.data-level]="quotaEntryLevel(groupState, entry.percent)">
                         {{ 'floatingWidget.remaining' | t }} {{ formatRemaining(entry) }}
                       </strong>
                     </span>
@@ -641,7 +651,7 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
                     <div class="plasma-track">
                       <div
                         class="plasma-fill"
-                        [attr.data-level]="quotaLevel(entry.percent)"
+                        [attr.data-level]="quotaEntryLevel(groupState, entry.percent)"
                         [style.width.%]="meterPercent(entry.percent)"
                       ></div>
                     </div>
@@ -649,8 +659,11 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
                 </div>
               }
             </div>
-          } @else if (group.diagnostic) {
-            <p class="quota-diag">{{ quotaDiagnostic(group.diagnostic) }}</p>
+            @if (groupState === 'stale') {
+              <p class="quota-stale-line">{{ quotaGroupStaleNotice(group) }}</p>
+            }
+          } @else {
+            <p class="quota-diag">{{ quotaGroupUnknownReason(group) }}</p>
           }
         </article>
       </ng-template>
@@ -1444,6 +1457,46 @@ export type FloatingDeckTab = 'active' | 'all' | 'notices';
       border-color: color-mix(in srgb, var(--accent) 22%, transparent);
     }
 
+    .quota-group-card.is-stale {
+      border-style: dashed;
+    }
+
+    .quota-group-card.is-stale .quota-entries {
+      opacity: 0.72;
+    }
+
+    .quota-group-card.is-exhausted {
+      border-color: rgba(247, 188, 66, 0.42);
+    }
+
+    .quota-state-chip {
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .quota-state-chip[data-state='exhausted'] {
+      color: var(--color-warning);
+      background: rgba(247, 188, 66, 0.16);
+    }
+
+    .quota-stale-line {
+      margin: 2px 0 0;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .val-rem[data-level='stale'] {
+      color: var(--text-muted);
+    }
+
+    .plasma-fill[data-level='stale'] {
+      background: var(--text-muted);
+    }
+
     .quota-group-card.is-linked,
     .quota-group-card:hover {
       border-color: color-mix(in srgb, var(--accent) 44%, transparent);
@@ -1912,6 +1965,37 @@ export class FloatingFlightDeckComponent {
 
   protected quotaLevel(percent?: number): 'normal' | 'warn' | 'critical' {
     return resolveQuotaLevel(percent);
+  }
+
+  protected quotaGroupState(group: FloatingQuotaGroup): 'fresh' | 'stale' | 'exhausted' | 'unknown' {
+    if (group.status) return group.status;
+    return group.entries.length > 0 ? 'fresh' : 'unknown';
+  }
+
+  protected quotaEntryLevel(
+    state: 'fresh' | 'stale' | 'exhausted' | 'unknown',
+    percent?: number,
+  ): 'normal' | 'warn' | 'critical' | 'stale' {
+    if (state === 'stale') return 'stale';
+    if (state === 'exhausted') return 'critical';
+    return resolveQuotaLevel(percent);
+  }
+
+  protected quotaGroupStaleNotice(group: FloatingQuotaGroup): string {
+    const time = this.i18n.formatTime(group.checkedAt);
+    if (group.failure) {
+      return this.i18n.t('quota.staleNotice', {
+        time,
+        reason: this.i18n.t(`quota.failure.${group.failure}`),
+      });
+    }
+    return this.i18n.t('quota.staleNoticeSimple', { time });
+  }
+
+  protected quotaGroupUnknownReason(group: FloatingQuotaGroup): string {
+    if (group.diagnostic) return this.quotaDiagnostic(group.diagnostic);
+    if (group.failure) return this.i18n.t(`quota.failure.${group.failure}`);
+    return this.i18n.t('quota.state.unknown');
   }
 
   protected hasUsed(quota: FloatingQuotaItem): boolean {

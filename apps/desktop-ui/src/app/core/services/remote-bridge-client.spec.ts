@@ -94,6 +94,8 @@ describe('RemoteBridgeClient', () => {
         return socket;
       },
       () => canSeal,
+      undefined,
+      () => 0.5,
     );
   });
 
@@ -438,6 +440,25 @@ describe('RemoteBridgeClient', () => {
 
     await expect(pending).rejects.toThrow('连接已断开');
     expect(client.state).toBe('reconnecting');
+  });
+
+  it('rejects disconnected PTY and delivery commands without replays, keeping versioned saves', async () => {
+    client.setToken('secret');
+    handshakeV1().drop();
+    for (const command of ['write_terminal', 'write_terminal_bulk', 'claim_todo_delivery', 'settle_todo_delivery', 'close_terminal',
+      'prepare_codex_launch', 'prepare_claude_launch', 'prepare_grok_launch', 'prepare_pi_launch']) {
+      await expect(client.invoke(command)).rejects.toMatchObject({notSent: true});
+    }
+    const write = client.invoke('save_todo_snapshot', {expectedRevision: 4});
+    client.reconnectNow();
+    const socket = handshakeV1();
+    const requests = socket.frames().filter(frame => frame['type'] === 'invoke');
+    expect(requests.map(frame => frame['command'])).toEqual(['save_todo_snapshot']);
+    socket.receive({type:'result',id:requests[0]['id'],ok:true,value:{}});
+    await write;
+    client.forget();
+    client.reconnectNow();
+    expect(sockets).toHaveLength(2);
   });
 
   it('backs off between reconnection attempts', () => {

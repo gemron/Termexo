@@ -837,9 +837,16 @@ footer {
 
 // Reserve the same space before the screen arrives so showing History never resizes the PTY.
 footer.touch-remote {
-  flex-basis: 34px;
-  .images-toggle, .links-toggle, .history-toggle, .screen-refresh { min-height: 33px; }
-  .screen-refresh { min-width: 36px; }
+  flex-basis: 45px;
+  gap: 6px;
+  padding-inline: 6px;
+  button { min-width: 44px; min-height: 44px; }
+  .terminal-path { flex: 1; }
+  .images-toggle, .links-toggle, .history-toggle, .screen-refresh {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .screen-refresh { min-width: 44px; }
 }
 
 @container terminal-panel (max-width: 480px) {
@@ -952,3 +959,13 @@ footer.touch-remote {
     transition: none;
   }
 }
+
+.recovery-notice {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none;
+  color:var(--text);font-size:var(--ui-text-12);line-height:1.5;padding:6px 11px;
+  border-bottom:1px solid var(--border);
+  background:color-mix(in srgb,var(--color-warning) 10%,var(--surface-1));
+  span {min-width:0;overflow-wrap:anywhere;}
+  button {white-space:normal;height:auto;}
+}
+@container (max-width:640px) {.recovery-notice button {min-width:44px;min-height:44px;}}

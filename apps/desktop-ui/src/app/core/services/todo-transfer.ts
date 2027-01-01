@@ -15,7 +15,7 @@ const EXECUTION_STATES = new Set([
   'completed',
   'stopped',
 ]);
-const DELIVERY_STATES = new Set(['idle', 'pending', 'sending', 'delivered', 'failed']);
+const DELIVERY_STATES = new Set(['idle', 'pending', 'sending', 'unconfirmed', 'delivered', 'failed']);
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -132,6 +132,10 @@ export function mergeTodoImport(
   });
   const tasks: TodoTask[] = imported.tasks.map((task) => {
     const {
+      // An imported board must never grant access to another board or settle a live send.
+      parentRef: _parentRef, childRefs: _childRefs, required: _required, cancelledAt: _cancelled,
+      pendingPrompt: _pendingPrompt, promptOperationId: _operation, reviewTerminalId: _review,
+      promptClaimedAt: _claim, promptRuntimeRevision: _runtime,
       terminalId: _terminalId,
       preferredTerminalId: _preferredTerminalId,
       nativeSessionId: _nativeSessionId,

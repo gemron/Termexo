@@ -70,6 +70,11 @@ import type { AgentType } from '../core/models/workspace.models';
       line-height: 1.5;
       color: var(--text-secondary);
     }
+    @media (max-width: 640px) {
+      select {
+        min-height: 44px;
+      }
+    }
     .approval-help[data-level='full'] {
       color: var(--color-warning);
     }

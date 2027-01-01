@@ -174,6 +174,26 @@ describe('TodoService', () => {
     expect(service.updateProject(project.id, { name: '桌面端', path: '  ' })).toBeNull();
   });
 
+  it('protects an active claim from conflicting task actions until it settles', () => {
+    const service = new TodoService();
+    service.initialize([workspace]);
+    const original = draft(service.projectsFor(workspace.id)[0].id);
+    const task = service.createTask(workspace.id, original)!;
+    service.beginExecution(task.id, { terminalId: 'terminal-1' });
+    service.markPromptSending(task.id, 'terminal-1', {
+      id: 'active', createdAt: 100, runtimeRevision: 1, prompt: 'Review',
+    });
+    expect(service.stopExecution(task.id)).toBeNull();
+    expect(service.deleteTask(task.id)).toBe(false);
+    expect(service.returnToBacklog(task.id)).toBeNull();
+    expect(service.markCompleted(task.id)).toBeNull();
+    expect(service.beginExecution(task.id, {terminalId: 'terminal-2'})).toBeNull();
+    expect(service.updateTask(task.id, original)).toBeNull();
+    expect(service.task(task.id)?.promptOperationId).toBe('active');
+    service.markPromptDelivered(task.id, 'terminal-1');
+    expect(service.stopExecution(task.id)?.executionState).toBe('stopped');
+  });
+
   it('tracks a terminal execution and automatically moves a completed agent turn', () => {
     const service = new TodoService();
     service.initialize([workspace]);
@@ -544,10 +564,71 @@ describe('TodoService', () => {
 
     expect(restarted.task(task.id)).toMatchObject({
       stage: 'executing',
-      executionState: 'failed',
-      promptDeliveryState: 'failed',
-      lastError: PROMPT_INTERRUPTED_ERROR,
+      executionState: 'starting',
+      promptDeliveryState: 'unconfirmed',
+      lastError: 'taskFlow.error.deliveryUnknown',
     });
+  });
+
+  it('requires fresh same-process evidence for an uncertain delivery and ignores stale failures', () => {
+    const service = new TodoService();
+    service.initialize([workspace]);
+    const task = service.createTask(workspace.id, draft(service.projectsFor(workspace.id)[0].id))!;
+    service.beginExecution(task.id, {terminalId:'one'});
+    service.markPromptSending(task.id, 'one', {id:'op',createdAt:100,runtimeRevision:2,prompt:'check'});
+    service.markPromptUnconfirmed(task.id,'one');
+    service.setExecutionError(task.id,'late','one');
+    service.handleTerminalStatus('one','IDLE',undefined,{createdAt:120,runtimeRevision:2});
+    service.handleTerminalStatus('one','THINKING',undefined,{createdAt:99,runtimeRevision:2});
+    service.handleTerminalStatus('one','RUNNING',undefined,{createdAt:120,runtimeRevision:1});
+    service.handleTerminalStatus('one','COMPLETED');
+    expect(service.task(task.id)?.promptDeliveryState).toBe('unconfirmed');
+    expect(service.markCompleted(task.id)).toBeNull();
+    expect(service.stopExecution(task.id)).toBeNull();
+    service.handleTerminalStatus('one','THINKING',undefined,{createdAt:120,runtimeRevision:2});
+    expect(service.task(task.id)).toMatchObject({promptDeliveryState:'delivered',promptDeliveredAt:120});
+  });
+
+  it('splits into two boards, requires current evidence and retries only one child', async () => {
+    const service = new TodoService();
+    const other = {...workspace,id:'other',projectPath:'E:/web'};
+    await service.initialize([workspace,other]);
+    const parent = service.createTask(workspace.id, draft(service.projectsFor(workspace.id)[0].id))!;
+    const drafts = [workspace,other].map(w=>({...draft(service.projectsFor(w.id)[0].id),workspaceId:w.id}));
+    const [api,web] = await service.createChildTasks(parent.id,drafts);
+    await expect(service.createChildTasks(web.id,drafts)).rejects.toThrow('split.invalidParent');
+    expect(service.tasksFor(other.id)).toEqual([web]);
+    expect(service.verifyTask(parent.id)).toBeNull();
+    expect(service.markCompleted(parent.id)).toBeNull();
+    service.markCompleted(api.id);
+    service.verifyTask(api.id,'API tests');
+    const evidence = service.task(api.id)!.validations;
+    service.beginExecution(web.id,{terminalId:'web'});
+    service.setExecutionError(web.id,'build failed');
+    expect(service.family(service.task(parent.id)!)).toMatchObject({requiredTotal:2,requiredApproved:1,failedCount:1,ready:false});
+    service.beginExecution(web.id,{terminalId:'retry'});
+    expect(service.activeTasksInDirectory('E:/web/')).toHaveLength(1);
+    expect(service.task(web.id)?.attempts).toBe(2);
+    service.markCompleted(web.id);
+    service.verifyTask(web.id,'Web tests');
+    expect(service.task(api.id)!.validations).toBe(evidence);
+    expect(service.task(parent.id)?.stage).toBe('completed');
+    expect(service.verifyTask(parent.id)?.stage).toBe('verified');
+    service.deleteWorkspace(other.id);
+    expect(service.family(service.task(parent.id)!)).toMatchObject({missingCount:1,ready:false});
+  });
+
+  it('cancels only children which have not started',async()=>{
+    const service = new TodoService();
+    await service.initialize([workspace]);
+    const input={...draft(service.projectsFor(workspace.id)[0].id),workspaceId:workspace.id};
+    const parent=service.createTask(workspace.id,input)!;
+    const [first,second]=await service.createChildTasks(parent.id,[input,input]);
+    service.beginExecution(first.id,{terminalId:'one'});
+    await service.cancelParent(parent.id);
+    expect(service.task(first.id)?.executionState).toBe('starting');
+    expect(service.task(second.id)?.cancelledAt).toBeTruthy();
+    expect(service.beginExecution(second.id,{terminalId:'two'})).toBeNull();
   });
 
   it('stores only execution errors the task-flow wording can translate', () => {

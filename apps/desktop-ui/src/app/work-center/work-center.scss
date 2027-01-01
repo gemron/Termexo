@@ -716,3 +716,22 @@ header:not(:lang(zh)) .guide-toggle span {
     }
   }
 }
+
+.work-row {display:flex; align-items:stretch; gap:2px; min-width:0;}
+// Only virtualized groups need uniform row geometry. Respect UI text scaling.
+.windowed .work-row { height: max(54px, calc(3.5em + 12px)); }
+.windowed .state { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 25em) {
+  .windowed .work-row { height: max(74px, calc(5em + 14px)); }
+}
+.work-row .work-item {flex:1; min-width:0;}
+.work-row:has(.row-control) .arrow span {display:none;}
+.work-item[data-status=UNCONFIRMED] {--tone:var(--color-warning);}
+.row-control { display:grid; place-content:center; width:32px; flex:none; color:var(--text-muted); }
+.row-control[aria-expanded=true] {background:var(--surface-2); color:var(--accent);}
+.row-control[aria-expanded=true] app-icon {transform:rotate(180deg);}
+app-attention-card {margin:3px 0 8px;}
+@media(max-width:640px), (pointer:coarse) {
+  .row-control, .work-item, .group-label {min-height:44px;}
+  .row-control {width:44px;}
+}

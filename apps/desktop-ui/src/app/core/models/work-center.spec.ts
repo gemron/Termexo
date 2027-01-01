@@ -71,6 +71,14 @@ function board(...tasks: TodoTask[]): Record<string, TodoWorkspaceSnapshot> {
 const unknownTime = () => undefined;
 
 describe('local work overview', () => {
+  it('routes an uncertain task to attention only once, even with a live terminal', () => {
+    const item = task({ promptDeliveryState: 'unconfirmed', promptOperationId: 'one' });
+    const overview = collectWork([workspace('w', terminal('term','THINKING'))],board(item),unknownTime);
+    expect(overview.attention).toBe(1);
+    expect(overview.items).toMatchObject([{status:'UNCONFIRMED',destination:{kind:'task',id:item.id}}]);
+    expect(collectWork([workspace('w')],board(item),unknownTime).attention).toBe(1);
+  });
+
   it('finds three actionable terminals out of twenty across three projects, longest wait first', () => {
     const agents: AgentType[] = [
       'codex',

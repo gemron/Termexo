@@ -10,7 +10,7 @@
   [attr.aria-label]="'workCenter.title' | t"
   [appAnchoredMenu]="anchor()"
   (dismissed)="dismissed.emit()"
-  (focusin)="lastFocused = $event.target"
+  (focusin)="rememberFocus($event.target)"
   (keydown)="navigate($event)"
 >
   <header>
@@ -178,7 +178,7 @@
       </button>
     }
   </div>
-  <div #list class="list">
+  <div #list class="list" (scroll)="measure()">
     @if (guide()) {
       <aside class="guide" data-testid="work-guide">
         <app-icon name="focus" [size]="15" />
@@ -252,7 +252,8 @@
     @for (group of groups; track group) {
       @let rows = matches().get(group)!;
       @if (rows.length) {
-        <div class="group" [attr.data-group]="group">
+        @let page = pages().get(group)!;
+        <div class="group" [class.windowed]="page.large" [attr.data-group]="group">
           <button
             type="button"
             class="group-label"
@@ -267,11 +268,18 @@
             }
           </button>
           @if (!collapsed().has(group)) {
-            @for (item of rows; track item.key) {
+            <div role="list" [attr.aria-label]="'workCenter.' + group | t">
+            @for (entry of page.rows; track entry.item.key) {
+              @let item = entry.item;
+              @if (entry.before) { <div aria-hidden="true" [style.height.px]="entry.before"></div> }
               @let action =
                 (item.destination.kind === 'task' ? 'workCenter.task' : 'workCenter.terminal') | t;
               @let name = item.title + ' · ' + item.workspaceName;
               @let unread = isUnread(item);
+              @let session = terminalMap().get(item.key);
+              @let explain = group === 'attention' && (!!session || item.status === 'UNCONFIRMED' || item.destination.kind === 'task');
+              <div class="work-row" role="listitem" [attr.data-index]="entry.index" [attr.data-key]="item.key"
+                [attr.aria-posinset]="entry.index + 1" [attr.aria-setsize]="rows.length">
               <button
                 type="button"
                 class="work-item global-notice-item"
@@ -310,7 +318,28 @@
                   >{{ action }} {{ viewed().has(item.key) ? ('workCenter.read' | t) : '' }}</span
                 >
               </button>
+              @if (session && !remote.readOnly() && remote.mode !== 'remote') {
+                <button #peekTrigger type="button" class="row-control peek-trigger" (click)="viewHere(item, peekTrigger)"
+                  [title]="'peek.here' | t" [attr.aria-label]="('peek.here' | t) + ' · ' + name">
+                  <app-icon name="panel-right-open" [size]="15" />
+                </button>
+              }
+              @if (explain) {
+                <button #toggleTrigger type="button" class="row-control reason-toggle" (click)="toggleCard(item, toggleTrigger)"
+                  [attr.aria-expanded]="expanded() === item.key" [title]="'attention.reason' | t"
+                  [attr.aria-label]="('attention.reason' | t) + ' · ' + name">
+                  <app-icon name="chevron-down" [size]="15" />
+                </button>
+              }
+              </div>
+              @if (explain && expanded() === item.key) {
+                <app-attention-card [item]="item" [terminal]="session" [now]="now()"
+                  [actions]="!remote.readOnly()" (open)="session ? goToTerminal(session.id) : selected.emit(item)"
+                  (diagnostics)="diagnostics.emit($event)" />
+              }
             }
+            @if (page.after) { <div aria-hidden="true" [style.height.px]="page.after"></div> }
+            </div>
           }
         </div>
       }
@@ -336,4 +365,7 @@
     <kbd>↑</kbd><kbd>↓</kbd>{{ 'workCenter.move' | t }} <kbd>↵</kbd>{{ 'workCenter.open' | t }}
     <kbd>Esc</kbd>{{ 'common.close' | t }}
   </footer>
+  @if (peek(); as target) {
+    <app-cross-workspace-peek [target]="target" (closed)="closePeek()" (openTerminal)="goToTerminal($event)" />
+  }
 </section>

@@ -496,4 +496,104 @@ describe('InspectorPanelComponent allowance reset countdown', () => {
     const tooltip = root.querySelector('.quota-reset')?.getAttribute('title') ?? '';
     expect(tooltip).toMatch(/^Resets at \d{2}\/\d{2}\D+\d{2}:\d{2}$/);
   });
+
+  it('renders stale quota dimmed with failure reason and never raises a threshold alert', async () => {
+    fixture.componentRef.setInput('quotas', [
+      {
+        profileId: 'glm-profile',
+        profileName: 'GLM 5.2',
+        provider: 'GLM',
+        official: true,
+        checkedAt: 1_700_000_060_000,
+        lastSuccessAt: 1_700_000_000_000,
+        status: 'stale',
+        failure: 'timeout',
+        diagnostic: 'request timed out',
+        entries: [{ label: '5-hour window', unit: 'percent', percent: 95 }],
+      },
+    ] satisfies ProviderQuota[]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    openSection(root, 'quota');
+    fixture.detectChanges();
+
+    const row = root.querySelector('.quota-row')!;
+    expect(row.getAttribute('data-quota-state')).toBe('stale');
+    expect(row.classList.contains('stale')).toBe(true);
+    expect(row.querySelector('.quota-state-badge')?.textContent?.trim()).toBe('Stale');
+    expect(row.querySelector('.quota-entry')?.classList.contains('alerting')).toBe(false);
+    expect(row.querySelector('.quota-entry-amount b')?.textContent?.trim()).toBe('5%');
+    expect(row.querySelector('.quota-stale-notice')?.textContent).toContain('Timed out');
+    expect(root.querySelector('.stat-kpi.stale')?.textContent).toContain('Stale');
+    expect(root.querySelector('.section-count.stale')?.textContent).toContain('Stale');
+    expect(root.querySelector('.section-count.stale')?.getAttribute('title')).toContain('Timed out');
+    expect(root.querySelector('.stat-kpi.alerting')).toBeNull();
+  });
+
+  it('renders unknown quota without percentages or empty progress bars', async () => {
+    fixture.componentRef.setInput('quotas', [
+      {
+        profileId: 'glm-profile',
+        profileName: 'GLM 5.2',
+        provider: 'GLM',
+        official: true,
+        checkedAt: 1_700_000_000_000,
+        status: 'unknown',
+        failure: 'unauthenticated',
+        diagnostic: 'Missing API key',
+        entries: [],
+      },
+    ] satisfies ProviderQuota[]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    openSection(root, 'quota');
+    fixture.detectChanges();
+
+    const row = root.querySelector('.quota-row')!;
+    expect(row.getAttribute('data-quota-state')).toBe('unknown');
+    expect(row.querySelector('.quota-state-badge')?.textContent?.trim()).toBe('Unknown');
+    expect(row.querySelector('.quota-meter')).toBeNull();
+    expect(row.querySelector('.quota-entry')).toBeNull();
+    expect(row.querySelector('.quota-unavailable')?.textContent).toContain('Missing API key');
+    expect(root.querySelector('.stat-kpi b')?.textContent?.trim()).toBe('Unknown');
+  });
+
+  it('triggers alerting on fresh high-usage readings and highlights exhausted state', async () => {
+    fixture.componentRef.setInput('quotas', [
+      {
+        profileId: 'glm-profile',
+        profileName: 'GLM 5.2',
+        provider: 'GLM',
+        official: true,
+        checkedAt: 1_700_000_000_000,
+        status: 'fresh',
+        entries: [{ label: '5-hour window', unit: 'percent', percent: 92 }],
+      },
+    ] satisfies ProviderQuota[]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    openSection(root, 'quota');
+    fixture.detectChanges();
+
+    expect(root.querySelector('.quota-entry')?.classList.contains('alerting')).toBe(true);
+    expect(root.querySelector('.quota-state-badge')).toBeNull();
+
+    fixture.componentRef.setInput('quotas', [
+      {
+        profileId: 'glm-profile',
+        profileName: 'GLM 5.2',
+        provider: 'GLM',
+        official: true,
+        checkedAt: 1_700_000_060_000,
+        status: 'exhausted',
+        entries: [{ label: '5-hour window', unit: 'tokens', total: 100, remaining: 0, percent: 100 }],
+      },
+    ] satisfies ProviderQuota[]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const exhaustedRow = root.querySelector('.quota-row')!;
+    expect(exhaustedRow.classList.contains('exhausted')).toBe(true);
+    expect(exhaustedRow.querySelector('.quota-state-badge')?.textContent?.trim()).toBe('Exhausted');
+  });
 });

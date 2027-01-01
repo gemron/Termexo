@@ -3,13 +3,16 @@ import {
   computed,
   ElementRef,
   afterNextRender,
-  effect,
+  inject,
   input,
   output,
-  signal,
   viewChild,
 } from '@angular/core';
 
+import { RemoteConnectionService } from '../core/services/remote-connection.service';
+import { TodoService } from '../core/services/todo.service';
+import { normalizedActionDirectory } from '../core/models/common-action';
+import { MemoryAttachPickerComponent } from '../shared/memory-attach-picker';
 import { isTauriRuntime } from '../core/services/tauri-runtime';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { AgentInstallation } from '../core/models/agent.models';
@@ -26,7 +29,7 @@ import { IconComponent } from '../shared/icon/icon';
  */
 @Component({
   selector: 'app-launch-dialog-shell',
-  imports: [ModalFocusDirective, IconComponent, TranslatePipe],
+  imports: [ModalFocusDirective, IconComponent, TranslatePipe, MemoryAttachPickerComponent],
   template: `
     <div class="backdrop modal modal-open" (mousedown)="dismiss()">
       <section
@@ -59,50 +62,59 @@ import { IconComponent } from '../shared/icon/icon';
           </button>
         </header>
 
-        <div class="installation-line" [class.unavailable]="!installation()?.healthy">
-          <i></i>
-          <span
-            [attr.id]="blockedByInstallation() ? 'launch-blocked-reason' : null"
-            [attr.role]="blockedByInstallation() ? 'status' : null"
-            >{{ installation()?.diagnostic ?? detecting() }}</span
-          >
-          @if (offersInstall()) {
-            <button type="button" class="install-link" (click)="installRequested.emit()">
-              {{ 'launch.install' | t }}
-            </button>
-          }
-          <code>{{ installation()?.version ?? '' }}</code>
-        </div>
-
-        <label class="launch-directory">
-          <span class="launch-directory-label">{{ 'launch.workingDirectory' | t }}</span>
-          <span class="launch-directory-row">
-            <input
-              type="text"
-              class="launch-directory-input"
-              [value]="workingDirectory()"
-              [disabled]="launching()"
-              [readonly]="directoryLocked()"
-              [attr.tabindex]="directoryTabindex()"
-              [title]="'launch.workingDirectoryHint' | t"
-              [attr.aria-label]="'launch.workingDirectory' | t"
-              (focus)="directoryTabindex.set(0)"
-              (keydown.enter)="commitWorkingDirectory(directoryInput.value)"
-              #directoryInput
-            />
-            <button
-              type="button"
-              class="secondary btn btn-sm"
-              [disabled]="launching() || directoryLocked()"
-              (click)="directoryChangeRequested.emit()"
-              [title]="'launch.changeDirectory' | t"
+        <div class="launch-body">
+          <div class="installation-line" [class.unavailable]="!installation()?.healthy">
+            <i></i>
+            <span
+              [attr.id]="blockedByInstallation() ? 'launch-blocked-reason' : null"
+              [attr.role]="blockedByInstallation() ? 'status' : null"
+              >{{ installation()?.diagnostic ?? detecting() }}</span
             >
-              <app-icon name="folder" [size]="12" />
-              {{ 'launch.changeDirectory' | t }}
-            </button>
-          </span>
-        </label>
-        <ng-content />
+            @if (offersInstall()) {
+              <button type="button" class="install-link" (click)="installRequested.emit()">
+                {{ 'launch.install' | t }}
+              </button>
+            }
+            <code>{{ installation()?.version ?? '' }}</code>
+          </div>
+
+          <label class="launch-directory">
+            <span class="launch-directory-label">{{ 'launch.workingDirectory' | t }}</span>
+            <span class="launch-directory-row">
+              <input
+                type="text"
+                class="launch-directory-input"
+                [value]="workingDirectory()"
+                [disabled]="launching()"
+                [readonly]="directoryLocked()"
+                [title]="'launch.workingDirectoryHint' | t"
+                [attr.aria-label]="'launch.workingDirectory' | t"
+                (blur)="commitWorkingDirectory(directoryInput)"
+                #directoryInput
+              />
+              <button
+                type="button"
+                class="secondary btn btn-sm"
+                [disabled]="launching() || directoryLocked()"
+                (click)="directoryChangeRequested.emit()"
+                [title]="'launch.changeDirectory' | t"
+              >
+                <app-icon name="folder" [size]="12" />
+                {{ 'launch.changeDirectory' | t }}
+              </button>
+            </span>
+          </label>
+          @if (!resuming()) {
+            <app-memory-attach-picker
+              class="launch-memory"
+              [projectId]="projectId()"
+              [workspaceId]="workspaceId()"
+              [agent]="installation()?.agentType"
+              [disabled]="launching()"
+            />
+          }
+          <ng-content />
+        </div>
 
         @if (!canLaunch() && blockedReason() && !blockedByInstallation()) {
           <p class="launch-blocked-reason" id="launch-blocked-reason" role="status">
@@ -122,7 +134,7 @@ import { IconComponent } from '../shared/icon/icon';
           <button
             type="button"
             class="primary btn btn-primary btn-sm"
-            [disabled]="!canLaunch() || launching()"
+            [disabled]="!canLaunch() || launching() || unavailable()"
             [attr.title]="blockedReason() || null"
             [attr.aria-describedby]="
               !canLaunch() && blockedReason() ? 'launch-blocked-reason' : null
@@ -160,28 +172,44 @@ export class LaunchDialogShellComponent {
       !!this.blockedReason() &&
       this.blockedReason() === (this.installation()?.diagnostic ?? this.detecting()),
   );
-  readonly launched = output<void>();
+  readonly launched = output<string | undefined>();
+  readonly resuming = input(false);
+  readonly workspaceId = input<string>();
+  private readonly todos = inject(TodoService);
+  private readonly connection = inject(RemoteConnectionService);
+  protected readonly unavailable = computed(
+    () => this.connection.disconnected?.() || this.connection.readOnly?.(),
+  );
+  private readonly memory = viewChild(MemoryAttachPickerComponent);
+  protected readonly projectId = computed(() => {
+    const workspaceId = this.workspaceId();
+    const directory = this.workingDirectory();
+    if (!workspaceId || !directory) return undefined;
+    const candidates = this.todos
+      .projectsFor(workspaceId)
+      .filter(
+        (project) =>
+          normalizedActionDirectory(project.path) === normalizedActionDirectory(directory),
+      );
+    return candidates.length === 1 ? candidates[0].id : undefined;
+  });
   readonly cancelled = output<void>();
   /** Asks the workbench for the installer, which is the only way out of a missing CLI. */
   readonly installRequested = output<void>();
   readonly directoryChangeRequested = output<void>();
-  /** Emitted when the user edits the directory input inline and presses Enter. */
+  /** A directory edit takes effect on Enter or focus leaving the field. */
   readonly directoryEdited = output<string>();
   private readonly directoryInput = viewChild<ElementRef<HTMLInputElement>>('directoryInput');
-  /**
-   * The directory input starts as `tabindex="-1"` so the dialog focus directive skips it and
-   * lands on the session-name field instead. It becomes focusable the moment the user actually
-   * clicks or tabs into it.
-   */
-  protected readonly directoryTabindex = signal<number>(-1);
 
-  /** Commit the inline-edit input if its value changed; clears the focus ring on success. */
-  protected commitWorkingDirectory(value: string): void {
-    const trimmed = value.trim();
+  protected commitWorkingDirectory(field: HTMLInputElement): void {
+    if (this.directoryLocked() || this.launching()) return;
+    const trimmed = field.value.trim();
+    field.value = trimmed || this.workingDirectory();
     if (trimmed && trimmed !== this.workingDirectory()) {
+      // Reconfirm even when neither directory belongs to a named project.
+      this.memory()?.attachment.set(null);
       this.directoryEdited.emit(trimmed);
     }
-    this.directoryInput()?.nativeElement.blur();
   }
 
   /**
@@ -210,19 +238,30 @@ export class LaunchDialogShellComponent {
   }
 
   protected handleKeydown(event: KeyboardEvent): void {
+    // An IME owns both Enter and Escape while a candidate list is open.
+    if (event.isComposing || event.keyCode === 229) {
+      event.stopPropagation();
+      return;
+    }
     if (event.key === 'Escape') {
       // The workbench listens for Escape on the window; an open dialog owns the key instead.
       event.stopPropagation();
       this.dismiss();
       return;
     }
-    // An IME reports `isComposing` while its candidate list is open, where Enter picks a candidate.
-    // Submitting there would launch a session as the user finishes typing a Chinese name.
-    if (event.key !== 'Enter' || event.isComposing) {
+    if (event.key !== 'Enter') return;
+    const target = event.target;
+    const directory = this.directoryInput()?.nativeElement;
+    if (directory && target === directory) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.commitWorkingDirectory(directory);
       return;
     }
-    const target = event.target;
-    if (target instanceof HTMLElement && target.closest('button, textarea')) {
+    if (
+      target instanceof HTMLElement &&
+      target.closest('button, textarea, select, input[type="checkbox"], app-memory-attach-picker')
+    ) {
       return;
     }
     event.preventDefault();
@@ -230,10 +269,18 @@ export class LaunchDialogShellComponent {
   }
 
   protected submit(): void {
-    if (!this.canLaunch() || this.launching()) {
+    if (!this.canLaunch() || this.launching() || this.unavailable()) {
       return;
     }
-    this.launched.emit();
+    const directory = this.directoryInput()?.nativeElement;
+    if (directory && directory.value.trim() !== this.workingDirectory()) {
+      this.commitWorkingDirectory(directory);
+      return;
+    }
+    const attachment = this.memory()?.current();
+    this.launched.emit(
+      !this.resuming() && attachment?.projectId === this.projectId() ? attachment?.text : undefined,
+    );
   }
 
   /** Dismissal is refused mid-launch so the window stays until the result is known. */

@@ -7,6 +7,7 @@ use crate::account;
 use crate::agent::{
     AgentAdapter, AgentLaunchSpec, ApprovalLevel, ClaudeCodeAdapter, ClaudeLaunchOptions,
 };
+use crate::commands::quota::QuotaCache;
 use crate::config::{
     normalized_effort, AccountProfile, AccountProfileInput, CredentialStore, McpProfile,
     McpProfileInput, ModelProfile, ModelProfileInput, NetworkProfile, NetworkProfileInput,
@@ -40,6 +41,7 @@ pub fn save_model_profile(
     input: ModelProfileInput,
     database: State<'_, WorkspaceDatabase>,
     credentials: State<'_, CredentialStore>,
+    quota_cache: State<'_, QuotaCache>,
 ) -> Result<ModelProfile, String> {
     let existing = database
         .find_model_profile(&input.id)
@@ -131,6 +133,7 @@ pub fn save_model_profile(
     database
         .save_model_profile(&profile)
         .map_err(|error| error.to_string())?;
+    quota_cache.forget(&profile.id);
     Ok(profile)
 }
 
@@ -146,6 +149,7 @@ pub fn delete_model_profile(
     profile_id: String,
     database: State<'_, WorkspaceDatabase>,
     credentials: State<'_, CredentialStore>,
+    quota_cache: State<'_, QuotaCache>,
 ) -> Result<(), String> {
     if let Some(profile) = database
         .find_model_profile(&profile_id)
@@ -157,7 +161,9 @@ pub fn delete_model_profile(
     }
     database
         .delete_model_profile(&profile_id)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    quota_cache.forget(&profile_id);
+    Ok(())
 }
 
 #[crate::runtime::command(async)]
@@ -219,6 +225,7 @@ pub fn save_network_profile(
     input: NetworkProfileInput,
     database: State<'_, WorkspaceDatabase>,
     credentials: State<'_, CredentialStore>,
+    quota_cache: State<'_, QuotaCache>,
 ) -> Result<NetworkProfile, String> {
     let existing = database
         .find_network_profile(&input.id)
@@ -274,6 +281,7 @@ pub fn save_network_profile(
     database
         .save_network_profile(&profile)
         .map_err(|error| error.to_string())?;
+    quota_cache.clear_latest();
     Ok(profile)
 }
 
@@ -282,6 +290,7 @@ pub fn delete_network_profile(
     profile_id: String,
     database: State<'_, WorkspaceDatabase>,
     credentials: State<'_, CredentialStore>,
+    quota_cache: State<'_, QuotaCache>,
 ) -> Result<(), String> {
     if let Some(profile) = database
         .find_network_profile(&profile_id)
@@ -293,7 +302,9 @@ pub fn delete_network_profile(
     }
     database
         .delete_network_profile(&profile_id)
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+    quota_cache.clear_latest();
+    Ok(())
 }
 
 #[crate::runtime::command(async)]
@@ -314,6 +325,7 @@ pub async fn save_account_profile(
     input: AccountProfileInput,
     app: AppHandle,
     database: State<'_, WorkspaceDatabase>,
+    quota_cache: State<'_, QuotaCache>,
 ) -> Result<AccountProfile, String> {
     let requested_agent_type = account::validate_agent_type(&input.agent_type)?.to_owned();
     let profile_id = account::validate_profile_id(&input.id)?.to_owned();
@@ -359,6 +371,10 @@ pub async fn save_account_profile(
     database
         .save_account_profile(&profile)
         .map_err(|error| error.to_string())?;
+    if let Some(previous) = existing.as_ref() {
+        quota_cache.forget_account(previous);
+    }
+    quota_cache.forget_account(&profile);
     profile =
         crate::runtime::async_runtime::spawn_blocking(move || account::refresh_status(profile))
             .await
@@ -366,10 +382,57 @@ pub async fn save_account_profile(
     Ok(profile)
 }
 
+/// A diagnostic probe never writes login state or invalidates quota caches.
+#[crate::runtime::command]
+pub async fn check_account_login(
+    profile_id: String,
+    database: State<'_, WorkspaceDatabase>,
+) -> Result<AccountProfile, String> {
+    let profile = database
+        .find_account_profile(&profile_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "common.unavailable".to_owned())?;
+    crate::runtime::async_runtime::spawn_blocking(move || account::refresh_status(profile))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+/// When no proxy is configured, report TCP reachability, never an authenticated
+/// provider request. The client cannot supply a URL or a port.
+#[crate::runtime::command]
+pub async fn check_direct_network(agent_type: Option<String>) -> Result<NetworkTestResult, String> {
+    let host = match agent_type.as_deref() {
+        Some("codex") => "api.openai.com",
+        Some("grok") => "api.x.ai",
+        Some("kimi") => "api.moonshot.ai",
+        Some("antigravity") => "generativelanguage.googleapis.com",
+        _ => "api.anthropic.com",
+    };
+    let start = std::time::Instant::now();
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        tokio::net::TcpStream::connect((host, 443)),
+    )
+    .await;
+    let (healthy, message) = match result {
+        Ok(Ok(_)) => (true, String::new()),
+        Ok(Err(error)) => (false, error.to_string()),
+        Err(_) => (false, "quota.failure.timeout".to_string()),
+    };
+    Ok(NetworkTestResult {
+        profile_id: String::new(),
+        healthy,
+        target: format!("{host}:443"),
+        message,
+        latency_ms: start.elapsed().as_millis(),
+    })
+}
+
 #[crate::runtime::command]
 pub async fn refresh_account_profile(
     profile_id: String,
     database: State<'_, WorkspaceDatabase>,
+    quota_cache: State<'_, QuotaCache>,
 ) -> Result<AccountProfile, String> {
     let profile = database
         .find_account_profile(&profile_id)
@@ -387,6 +450,7 @@ pub async fn refresh_account_profile(
         .ok_or_else(|| "账号 Profile 不存在。".to_owned())?;
     current.authenticated = refreshed.authenticated;
     current.diagnostic = refreshed.diagnostic;
+    quota_cache.forget_account(&current);
     Ok(current)
 }
 
@@ -399,6 +463,7 @@ pub async fn copy_account_configuration(
     source_profile_id: String,
     target_profile_id: String,
     database: State<'_, WorkspaceDatabase>,
+    quota_cache: State<'_, QuotaCache>,
 ) -> Result<Vec<String>, String> {
     let find = |profile_id: &str| {
         database
@@ -408,11 +473,14 @@ pub async fn copy_account_configuration(
     };
     let source = find(&source_profile_id)?;
     let target = find(&target_profile_id)?;
-    crate::runtime::async_runtime::spawn_blocking(move || {
+    let target_for_cache = target.clone();
+    let copied = crate::runtime::async_runtime::spawn_blocking(move || {
         account::copy_configuration(&source, &target)
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())??;
+    quota_cache.forget_account(&target_for_cache);
+    Ok(copied)
 }
 
 #[crate::runtime::command(async)]
@@ -420,6 +488,7 @@ pub fn delete_account_profile(
     profile_id: String,
     app: AppHandle,
     database: State<'_, WorkspaceDatabase>,
+    quota_cache: State<'_, QuotaCache>,
 ) -> Result<(), String> {
     let profile = database
         .find_account_profile(&profile_id)
@@ -431,6 +500,7 @@ pub fn delete_account_profile(
     database
         .delete_account_profile(&profile_id)
         .map_err(|error| error.to_string())?;
+    quota_cache.forget_account(&profile);
     if let Ok(data_directory) = crate::platform::app_data_dir(&app) {
         account::forget_managed_account(&profile, &data_directory);
     }

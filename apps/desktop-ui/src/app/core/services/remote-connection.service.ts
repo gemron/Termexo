@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, Injectable, signal } from '@angular/core';
 
 import { RemoteConnectionState } from '../models/remote-access.models';
 import { getRemoteClient } from './backend-bridge';
@@ -24,6 +24,14 @@ export class RemoteConnectionService {
   private establishedReadOnly: boolean | undefined;
 
   readonly state = this.stateValue.asReadonly();
+  readonly disconnected = computed(() => this.mode === 'remote' && this.state() !== 'ready');
+  readonly lastSyncAt = signal<number | null>(null);
+  readonly connectionEpoch = signal(0);
+  readonly reconnectNow = () => {
+    if (this.mode === 'remote' && this.state() !== 'unauthorized') {
+      void this.client().then(client => client.reconnectNow());
+    }
+  };
   readonly error = this.errorValue.asReadonly();
   readonly hasStoredToken = this.storedTokenValue.asReadonly();
   readonly readOnly = signal(false);
@@ -36,7 +44,12 @@ export class RemoteConnectionService {
     // Resolving here strips a token carried in the URL as early as possible, before any component
     // can render an address bar screenshot or a shareable link with it still attached.
     this.storedTokenValue.set(Boolean(resolveRemoteToken()));
+    window.addEventListener('online', this.reconnectNow);
     void this.client();
+  }
+
+  ngOnDestroy(): void {
+    if (this.mode === 'remote') window.removeEventListener('online', this.reconnectNow);
   }
 
   /** Resolve once after authentication, including manual entry and rejected-token retries. */
@@ -68,6 +81,7 @@ export class RemoteConnectionService {
   /** Forgets the token and drops the connection, sending the user back to the token gate. */
   forget(): void {
     clearRemoteToken();
+    this.lastSyncAt.set(null);
     this.storedTokenValue.set(false);
     void this.client().then((client) => client.forget());
   }
@@ -118,6 +132,10 @@ export class RemoteConnectionService {
   }
 
   private applyState(state: RemoteConnectionState, error: string | null): void {
+    if (this.stateValue() === 'ready' && state !== 'ready') {
+      this.connectionEpoch.update(epoch => epoch + 1);
+      this.lastSyncAt.set(Date.now());
+    }
     this.stateValue.set(state);
     if (state !== 'ready') this.agentNetwork.set(false);
     this.errorValue.set(error);

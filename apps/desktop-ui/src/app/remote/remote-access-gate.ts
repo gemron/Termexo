@@ -1,4 +1,7 @@
-import { Component, computed, effect, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, ElementRef, inject, output, signal, viewChild } from '@angular/core';
+import '../core/i18n/reconnect.i18n';
+import '../core/i18n/attention.i18n';
+import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import { I18nService } from '../core/i18n/i18n.service';
@@ -19,9 +22,17 @@ registerRemoteTranslations();
  */
 @Component({
   selector: 'app-remote-access-gate',
-  imports: [FormsModule, IconComponent, TranslatePipe],
+  imports: [DatePipe, FormsModule, IconComponent, TranslatePipe],
   template: `
-    @if (connection.state() !== 'ready') {
+    @if (connection.disconnected() && connection.lastSyncAt() && connection.state() !== 'unauthorized') {
+      <div class="remote-offline" role="status">
+        <span>{{ 'recovery.offline' | t:{time:((connection.lastSyncAt() | date:'HH:mm:ss') ?? '—')} }}</span>
+        <button type="button" class="btn btn-sm" (click)="connection.reconnectNow()">{{ 'recovery.now' | t }}</button>
+        @if (!connection.readOnly()) {
+          <button type="button" class="btn btn-sm btn-ghost" (click)="diagnose.emit()">{{ 'attention.diagnose' | t }}</button>
+        }
+      </div>
+    } @else if (connection.state() !== 'ready') {
       <div class="remote-gate" role="dialog" aria-modal="true" aria-labelledby="remote-gate-title">
         <section class="remote-gate-card">
           <span class="remote-gate-icon"><app-icon name="devices" [size]="20" /></span>
@@ -71,6 +82,7 @@ registerRemoteTranslations();
   styleUrl: './remote-access-gate.scss',
 })
 export class RemoteAccessGateComponent {
+  readonly diagnose = output<void>();
   protected readonly headless = remoteRuntimeInfo()?.headless === true;
   protected readonly connection = inject(RemoteConnectionService);
   private readonly i18n = inject(I18nService);

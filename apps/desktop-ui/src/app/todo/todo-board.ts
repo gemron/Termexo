@@ -1,4 +1,10 @@
-import { DatePipe } from '@angular/common';
+import { MemoryAttachPickerComponent } from '../shared/memory-attach-picker';
+import { MemoryEditorDialogComponent } from '../shared/memory-editor-dialog';
+import { PersonalMemoryService } from '../core/services/personal-memory.service';
+import type { MemoryAttachment } from '../core/models/personal-memory.models';
+import { approvedTask } from '../project/task-acceptance';
+import '../core/i18n/personal-memory.i18n';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -47,6 +53,13 @@ import {
   type Workspace,
 } from '../core/models/workspace.models';
 import { DirectoryPickerService } from '../core/services/directory-picker.service';
+import { RemoteConnectionService } from '../core/services/remote-connection.service';
+import { TaskRunnerService } from '../core/services/task-runner.service';
+import type { RecoveredBoard } from '../core/services/todo-recovery';
+import { serializeTodoExport } from '../core/services/todo-transfer';
+import { TaskSplitDialogComponent } from './task-split-dialog';
+import { TaskFamilyPanelComponent } from './task-family-panel';
+import type { TodoChildRef } from '../core/models/todo.models';
 import { TodoService } from '../core/services/todo.service';
 import { taskItem, type WorkItem } from '../core/models/work-center';
 import { invoke } from '../core/services/backend-bridge';
@@ -55,7 +68,7 @@ import { IconComponent } from '../shared/icon/icon';
 
 registerTodoBoardTranslations();
 
-interface ModelOption {
+export interface ModelOption {
   key: string;
   agentType: TodoTask['agentType'];
   profileId: string;
@@ -126,7 +139,12 @@ function formatRunDuration(elapsedMs: number, i18n: I18nService): string {
 @Component({
   selector: 'app-todo-board',
   imports: [
+    MemoryAttachPickerComponent,
+    MemoryEditorDialogComponent,
+    TaskSplitDialogComponent,
+    TaskFamilyPanelComponent,
     DatePipe,
+    NgTemplateOutlet,
     ModalFocusDirective,
     AnchoredMenuDirective,
     FormsModule,
@@ -151,16 +169,66 @@ export class TodoBoardComponent {
 
   readonly workspace = input<Workspace | null>(null);
 
-  protected async exportTasks(): Promise<void> {
+  protected readonly runner = inject(TaskRunnerService);
+  protected readonly remote = inject(RemoteConnectionService);
+  protected readonly recoveryOpen = signal(false);
+  protected readonly discardedId = signal('');
+  protected readonly recoveryCopies = computed(() =>
+    this.todos.recovery.items().filter(item => item.snapshot.workspaceId === this.workspace()?.id));
+  protected readonly resending = signal<{task: TodoTask; prompt: string} | null>(null);
+
+  protected async discardCopy(id: string): Promise<void> {
+    if (this.discardedId() !== id) { this.discardedId.set(id); return; }
+    try {
+      await this.todos.recovery.discard(id);
+      if (!this.recoveryCopies().length) this.recoveryOpen.set(false);
+    } catch (error) {
+      this.transferMessage.set(String(error));
+    }
+    this.discardedId.set('');
+  }
+
+  protected reviewTarget(task: TodoTask): string | undefined {
+    const terminal = this.terminals().find(t => t.id === (task.reviewTerminalId ?? task.terminalId));
+    if (!terminal || ['STOPPED','DISCONNECTED','FAILED'].includes(terminal.status)) return;
+    if (!task.reviewTerminalId && task.promptRuntimeRevision != null &&
+        task.promptRuntimeRevision !== (terminal.runtimeRevision ?? 0)) return;
+    return terminal.id;
+  }
+
+  protected async checkDelivery(task: TodoTask): Promise<void> {
+    const target = this.reviewTarget(task) ?? await this.runner.restoreForReview(task.id);
+    if (target) {
+      this.closeTaskDetail();
+      this.terminalRequested.emit(target);
+    }
+  }
+
+  protected async resendConfirmed(): Promise<void> {
+    const pending = this.resending();
+    if (!pending) return;
+    this.resending.set(null);
+    try {
+      await this.runner.resend(pending.task.id, pending.task.promptOperationId, pending.prompt);
+    } catch (error) {
+      this.transferMessage.set(String(error));
+    }
+  }
+
+  protected busy(task: TodoTask): boolean {
+    return task.promptDeliveryState === 'sending' || this.remote.disconnected() || this.busyTaskId() === task.id || this.runner.busyTaskIds().has(task.id);
+  }
+
+  protected async exportTasks(copy?: RecoveredBoard): Promise<void> {
     const workspace = this.workspace();
     if (!workspace) return;
     this.transferBusy.set(true);
     this.transferMessage.set('');
     try {
-      const contents = this.todos.exportWorkspace(workspace.id);
+      const contents = copy ? serializeTodoExport(copy.snapshot) : this.todos.exportWorkspace(workspace.id);
       const safeName =
         workspace.name.replace(/[^\p{L}\p{N}._-]+/gu, '-').slice(0, 48) || 'workspace';
-      const filename = `termexo-tasks-${safeName}.json`;
+      const filename = `termexo-tasks-${safeName}${copy ? "-"+copy.savedAt : ""}.json`;
       if (isTauriRuntime()) {
         const path = await save({
           defaultPath: filename,
@@ -212,6 +280,19 @@ export class TodoBoardComponent {
   readonly kimiAvailable = input(false);
   readonly ampAvailable = input(false);
   readonly busyTaskId = input<string | null>(null);
+  readonly lessonRequested = output<TodoTask>();
+  private readonly personalMemory = inject(PersonalMemoryService);
+  protected readonly attachment = signal<MemoryAttachment|null>(null);
+  protected readonly remoteLesson = signal<TodoTask|null>(null);
+  protected recordLesson(task:TodoTask):void {
+    if (!this.canDispatch() || !approvedTask(task) || this.remote.readOnly()) return;
+    if (this.remote.mode === 'remote') this.remoteLesson.set(task);
+    else this.lessonRequested.emit(task);
+  }
+  protected readonly approvedTask = approvedTask;
+  readonly familyRequested = output<TodoChildRef>();
+  readonly canDispatch = input(true);
+  protected readonly splitting = signal(false);
   readonly detailRequest = input<WorkItem | null>(null);
   readonly detailHandled = output<boolean>();
   /** Terminals whose startup dialogs are still being answered before the prompt is sent. */
@@ -261,6 +342,7 @@ export class TodoBoardComponent {
 
   protected closeTaskDetail(): void {
     this.restoreTaskFocus(this.detailTaskId());
+    this.splitting.set(false);
     this.detailTaskId.set(null);
   }
 
@@ -293,6 +375,7 @@ export class TodoBoardComponent {
    * inline-translate them.
    */
   protected readonly moreActionsFor = (task: TodoTask): readonly TaskMoreAction[] => {
+    if (task.promptDeliveryState === 'unconfirmed' || task.promptDeliveryState === 'sending' || task.childRefs?.length || task.cancelledAt) return [];
     // Stop and resume are first-class actions that stay on the row; everything else collapses
     // into the "more" menu. "Delete" sits at the end of every menu because the card no longer
     // exposes a dedicated trash button — the drawer is the read-only path, the more menu is
@@ -662,6 +745,7 @@ export class TodoBoardComponent {
    * different colours; collapsing them here means one card can only ever make one claim.
    */
   protected runRailState(task: TodoTask): 'active' | 'waiting' | 'failed' | 'done' {
+    if (task.promptDeliveryState === 'unconfirmed') return 'waiting';
     if (task.stage === 'completed') return 'done';
     if (task.promptDeliveryState === 'failed' || task.executionState === 'failed') return 'failed';
     if (task.executionState === 'waiting') return 'waiting';
@@ -774,6 +858,7 @@ export class TodoBoardComponent {
   /** Opens the dialog on fields the caller has already filled in, and takes their baseline. */
   private openTaskDialog(taskId: string | null): void {
     this.editingTaskId.set(taskId);
+    this.attachment.set(taskId ? this.personalMemory.selection(taskId,this.taskProjectId()) ?? null : null);
     this.deleteConfirmTaskId.set(null);
     this.directoryError.set('');
     this.taskDiscardPending.set(false);
@@ -802,6 +887,7 @@ export class TodoBoardComponent {
   private finishClosingTaskDialog(): void {
     this.restoreTaskFocus(this.editingTaskId());
     this.taskDialogOpen.set(false);
+    this.attachment.set(null);
     this.editingTaskId.set(null);
     this.taskDiscardPending.set(false);
     this.taskDeletePending.set(false);
@@ -910,6 +996,7 @@ export class TodoBoardComponent {
   }
 
   protected saveTask(executeAfterSave = false): void {
+    if (executeAfterSave && this.remote.disconnected()) return;
     const workspace = this.workspace();
     const editingTask = this.editingTask();
     if (!workspace || !this.canSaveTask()) return;
@@ -963,6 +1050,10 @@ export class TodoBoardComponent {
       ? this.todos.updateTask(taskId, draft)
       : this.todos.createTask(workspace.id, draft);
     if (!savedTask) return;
+    if (!this.taskExecutionLocked()) {
+      const selected = this.attachment();
+      this.personalMemory.select(savedTask.id, selected?.projectId === savedTask.projectId ? selected : null);
+    }
     this.finishClosingTaskDialog();
     if (!taskId && executeAfterSave) this.executionRequested.emit(savedTask.id);
   }
@@ -974,7 +1065,7 @@ export class TodoBoardComponent {
       return;
     }
     const taskId = this.editingTaskId();
-    if (taskId) this.todos.deleteTask(taskId);
+    if (taskId) { this.personalMemory.select(taskId); this.todos.deleteTask(taskId); }
     this.finishClosingTaskDialog();
   }
 
@@ -994,8 +1085,9 @@ export class TodoBoardComponent {
    * interrupt the agent, and deleting the task takes that binding with it.
    */
   protected confirmTaskDeletion(task: TodoTask): void {
+    if (this.busy(task)) return;
     if (task.stage === 'executing') this.stopRequested.emit(task.id);
-    this.todos.deleteTask(task.id);
+    if (this.todos.deleteTask(task.id)) this.personalMemory.select(task.id);
     this.deleteConfirmTaskId.set(null);
   }
 
@@ -1012,7 +1104,7 @@ export class TodoBoardComponent {
 
   /** Whether the quick strip can start this routine task right now. */
   protected canRunRoutine(task: TodoTask): boolean {
-    return !this.busyTaskId() && (task.stage === 'todo' || canRestartTodoTask(task));
+    return !this.busy(task) && (task.stage === 'todo' || canRestartTodoTask(task));
   }
 
   /**
@@ -1023,7 +1115,7 @@ export class TodoBoardComponent {
    */
   protected runRoutine(task: TodoTask): void {
     const startable = canRestartTodoTask(task) ? this.todos.restartTask(task.id) : task;
-    if (!startable || startable.stage !== 'todo' || this.busyTaskId()) return;
+    if (!startable || startable.stage !== 'todo' || this.busy(task)) return;
     this.executionRequested.emit(startable.id);
   }
 
@@ -1257,7 +1349,7 @@ export class TodoBoardComponent {
   }
 
   protected canDragTask(task: TodoTask): boolean {
-    return task.stage !== 'verified' || canRestartTodoTask(task);
+    return !task.childRefs?.length && !task.cancelledAt && task.promptDeliveryState !== 'unconfirmed' && task.promptDeliveryState !== 'sending' && (task.stage !== 'verified' || canRestartTodoTask(task));
   }
 
   protected canDropStage(stage: TodoStage): boolean {
@@ -1282,6 +1374,7 @@ export class TodoBoardComponent {
   }
 
   private canTransition(task: TodoTask, stage: TodoStage): boolean {
+    if (!this.canDragTask(task) || (stage === 'executing' && this.busy(task))) return false;
     return (
       (canRestartTodoTask(task) && stage === 'todo') ||
       (task.stage === 'todo' && stage === 'executing') ||
@@ -1291,6 +1384,7 @@ export class TodoBoardComponent {
   }
 
   protected requestExecution(task: TodoTask): void {
+    if (this.busy(task)) return;
     this.executionRequested.emit(task.id);
   }
 
@@ -1336,6 +1430,7 @@ export class TodoBoardComponent {
   }
 
   protected continueAfterFailure(): void {
+    if (this.remote.disconnected()) return;
     const taskId = this.validationTaskId();
     if (!taskId || !this.validationFeedback().trim()) return;
     const request: TodoContinuationRequest = {
@@ -1394,6 +1489,9 @@ export class TodoBoardComponent {
   }
 
   protected executionLabel(task: TodoTask): string {
+    if (task.cancelledAt) return this.i18n.t('split.cancelled');
+    if (task.childRefs?.length && task.stage === 'executing') return this.i18n.t('split.pending');
+    if (task.promptDeliveryState === 'unconfirmed') return this.i18n.t('delivery.pending');
     if (task.promptDeliveryState === 'pending') {
       return this.i18n.t(
         task.terminalId && this.awaitingTerminalIds().includes(task.terminalId)

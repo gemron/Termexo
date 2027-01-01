@@ -298,6 +298,8 @@
           {{ 'project.save' | t }}
         </button>
       </footer>
+    } @else if (page() === 'personal') {
+      <app-personal-memory-editor [projects]="memoryProjects()" [lesson]="lesson()" />
     } @else if (page() === 'notes') {
       @if (notes().length) {
         <div class="actions">

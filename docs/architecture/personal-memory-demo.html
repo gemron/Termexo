@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>Termexo · 跨工作区终端与个人记忆库交互样稿</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --base:#101821; --panel:#1c2835; --field:#121d28; --edge:#344454;
+      --text:#ebf2fa; --dim:#a4b5c6; --accent:#89deca; --gold:#f6c571;
+    }
+    * {box-sizing:border-box}
+    [hidden] {display:none!important}
+    body {margin:0;background:var(--base);color:var(--text);font:14px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+    h1,h2,p,pre {margin:0}
+    h1 {font-size:clamp(21px,3vw,28px);letter-spacing:.01em;font-weight:650;line-height:1.35}
+    h2 {font-size:15px}
+    p,small {color:var(--dim)}
+    small {font-size:12px}
+    button,input,textarea,select {font:inherit;color:inherit;border:1px solid var(--edge);border-radius:8px;padding:8px 12px;background:var(--field);min-width:0}
+    button,select {cursor:pointer}
+    button {font-size:13px;font-weight:600;min-height:38px}
+    button:hover:not(:disabled),button[aria-pressed=true]{background:#233f43;border-color:#427b77;color:var(--accent)}
+    .primary,.primary:hover:not(:disabled){background:var(--accent);color:#0f2d29;border-color:var(--accent)}
+    .primary:hover:not(:disabled){filter:brightness(1.08)}
+    button:disabled {opacity:.4;cursor:default}
+    :focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+    main {width:min(1160px,calc(100% - 30px));margin:auto;padding-bottom:40px}
+    header,nav,.row,.tools,.file {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    header {border-bottom:1px solid var(--edge);padding:18px 0;margin-bottom:28px}
+    header strong {font-size:18px;display:flex;align-items:center;gap:9px}
+    header strong::before {content:'›_';font:bold 17px/30px monospace;display:inline-block;width:30px;text-align:center;border-radius:8px;background:var(--accent);color:var(--field)}
+    header small {margin-right:auto}
+    nav {gap:4px;background:var(--field);padding:4px;border-radius:10px}
+    nav button {border-color:transparent;color:var(--dim)}
+    .intro {margin:0 0 20px}
+    .intro p {margin-top:6px}
+    .layout {display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+    article {background:var(--panel);border:1px solid var(--edge);border-radius:14px;overflow:hidden;min-width:0}
+    .row,.tools {padding:14px 18px}
+    .row {border-bottom:1px solid var(--edge)}
+    .row h2,.tools span:first-child {margin-right:auto}
+    .tag {display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--accent);background:#203e42;padding:3px 9px;border-radius:6px}
+    .amber {color:var(--gold);background:#3b3428}
+    .mono,pre {font:13px/1.8 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+    .mono {background:#0d161f;padding:20px;color:#cdddde;min-height:255px}
+    .mono i {color:var(--accent);font-style:normal}
+    .mono em {color:#f5a292;font-style:normal}
+    .tools {border-top:1px solid var(--edge)}
+    .tools span {color:var(--dim);font-size:12px}
+    .pane {padding:18px;display:grid;gap:12px}
+    .pane p {font-size:13px}
+    .note {display:flex;align-items:baseline;gap:12px;margin-top:18px;padding:15px 18px;border-radius:8px;background:#18242f;color:var(--dim);font-size:13px}
+    .note b {color:var(--accent);flex:none}
+    .memory {grid-template-columns:minmax(220px,.8fr) minmax(0,2fr)}
+    #rules {display:grid;gap:4px;padding:9px}
+    #rules button {display:grid;gap:3px;width:100%;text-align:left;background:transparent;border-color:transparent;overflow-wrap:anywhere}
+    #rules button[aria-pressed=true],#rules button:hover {background:#263d45}
+    #rules button[aria-pressed=true] {border-color:#3e706e}
+    label {display:grid;gap:5px;font-weight:600;font-size:13px;min-width:0}
+    label input,label select,label textarea {width:100%;font-weight:400}
+    textarea {resize:vertical;min-height:94px}
+    .pair {display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .path {color:var(--dim);font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere}
+    .file {background:#14202b;padding:12px 18px;color:var(--accent);border-bottom:1px solid var(--edge)}
+    pre {padding:18px;min-height:228px;background:var(--field)}
+    #target {grid-template-columns:minmax(0,.85fr) minmax(0,1.65fr)}
+    #review {border-top:1px solid var(--edge);padding:16px 18px;background:#182330}
+    #review p {color:var(--text);margin-top:8px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+    #review #previous {color:var(--dim)}
+    #extra {display:flex;align-items:start;gap:8px;font-size:13px;font-weight:500}
+    #extra input {width:16px;height:16px;margin:3px 0;accent-color:var(--accent)}
+    .caption {display:flex;justify-content:space-between;gap:16px;margin-top:20px;align-items:center}
+    #feedback {color:var(--accent)}
+    .caption button {flex:none;background:transparent;color:var(--dim)}
+    @media(max-width:780px) {
+      .layout,#target,.pair {grid-template-columns:minmax(0,1fr)}
+      header {margin-bottom:20px}
+      nav {width:100%}
+      nav button {flex:1;padding-inline:4px;font-size:12px}
+      .mono {min-height:0;padding:14px;font-size:12px}
+      .note {display:grid;gap:4px}
+      .pane,.row,.tools {padding:13px}
+      #rules {max-height:200px;overflow:auto}
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <strong>Termexo</strong>
+      <small>交互样稿 · 仅演示数据</small>
+      <nav aria-label="演示场景">
+        <button data-page="terminal" aria-pressed="true">跨工作区终端</button>
+        <button data-page="memory" aria-pressed="false">个人记忆库</button>
+        <button data-page="reader" aria-pressed="false">Agent 视角</button>
+      </nav>
+    </header>
+    <section id="terminal">
+      <div class="intro">
+        <h1>留在桌面项目，查看接口测试</h1>
+        <p>点「在这里看」打开接口终端。核对失败原因后，可以把这次教训整理成两个项目都能用的规则。</p>
+      </div>
+      <div class="layout">
+        <article>
+          <div class="row"><h2>Termexo · Codex</h2><span class="tag">当前工作区</span></div>
+          <div class="mono"><i>~/work/termexo  ·  feat/session</i>
+
+› 兼容旧版会话的客户端
+
+<i>✓</i> 已保留旧版字段的读取逻辑
+<i>✓</i> 本地单元测试 32 / 32
+
+等待接口侧回归结果…</div>
+          <div class="pane"><label>当前草稿<input value="核对接口返回值，确认兼容旧客户端。" /></label><small>切换或关闭外部终端视图时，当前草稿保持原样。</small></div>
+        </article>
+        <article>
+          <div class="row"><h2 id="remote-title">工作中心 · 待办</h2><span id="mode" class="tag amber">1 项失败</span></div>
+          <div id="queue" class="pane">
+            <strong>API 网关 / 兼容性测试</strong>
+            <p>Claude Code · 测试失败 · 2 分钟前</p>
+            <button class="primary" id="peek">在这里看 →</button>
+          </div>
+          <div id="remote" hidden>
+            <div class="mono"><i>~/work/api  ·  Claude Code</i>
+
+$ test sessions --compat
+
+<em>FAIL</em> 旧客户端恢复会话
+expected  session_id
+received  sessionId
+
+<i>原因</i> 接口移除了旧版字段。</div>
+            <div class="tools">
+              <span id="owner">只读快照 · 不接收键盘输入</span>
+              <button id="control">模拟接管</button><button id="leave">关闭视图</button>
+            </div>
+            <div class="pane">
+              <label hidden id="remote-draft">输入目标 · API 网关 / Claude Code<input placeholder="仅演示焦点，不会执行任何命令" /></label>
+              <button class="primary" id="collect">整理为项目规则 →</button>
+            </div>
+          </div>
+        </article>
+      </div>
+      <div class="note"><b>设计要点</b>查看时不改变来源终端的尺寸。接管时明确输入目标，同一时刻仅一个视图可输入。关闭视图保留来源进程。</div>
+    </section>
+    <section id="memory" hidden>
+      <div class="intro"><h1>把项目经验整理成自己的规则</h1><p>手动更正内容，设定适用项目。只有确认发布的版本会进入 Agent 可读的总文件。</p></div>
+      <div class="layout memory">
+        <article>
+          <div class="row"><h2>我的规则</h2><button id="create">＋ 新建</button></div>
+          <div id="rules"></div>
+        </article>
+        <article>
+          <div class="row"><h2 id="heading">编辑规则</h2><span id="state" class="tag"></span></div>
+          <div class="pane">
+            <div class="path" id="source"></div>
+            <label>规则名称<input id="name" maxlength="46" /></label>
+            <label>希望 Agent 怎么做<textarea id="rule" maxlength="500"></textarea></label>
+            <div class="pair">
+              <label>适用项目<select id="scope">
+                <option value="personal">我的通用偏好</option>
+                <option value="desktop">仅 Termexo</option>
+                <option value="api">仅 API 网关</option>
+                <option value="both">共同约定 · 这两个项目</option>
+              </select></label>
+              <label>例外情况<input id="exception" maxlength="140" placeholder="没有例外可留空" /></label>
+            </div>
+            <p id="recipients"></p>
+          </div>
+          <div id="review" hidden>
+            <h2>确认本次变更</h2>
+            <p id="previous"></p>
+            <p id="upcoming"></p>
+          </div>
+          <div class="tools">
+            <span id="revision"></span><button id="withdraw">暂停共享</button>
+            <button id="inspect" class="primary">预览变更 →</button>
+            <button id="cancel" hidden>返回修改</button>
+            <button id="publish" class="primary" hidden>确认发布并预览 →</button>
+          </div>
+        </article>
+      </div>
+      <div class="note"><b>发布前</b>候选内容和未保存的更改只对本人可见。确认前请移除私人信息。通过 Termexo 分享规则不会自动开通终端权限。</div>
+    </section>
+    <section id="reader" hidden>
+      <div class="intro"><h1>下一位 Agent 会读到什么</h1><p>切换接收方，对照本人的完整总览与不同项目的发布版本。</p></div>
+      <div class="layout" id="target">
+        <article>
+          <div class="row"><h2>接收范围</h2></div>
+          <div class="pane">
+            <label>查看身份<select id="viewer"><option value="desktop">Codex · Termexo</option><option value="api">Claude Code · API 网关</option><option value="me">本人 · 全部项目</option></select></label>
+            <label id="extra"><input type="checkbox" id="include" /><span id="more"></span></label>
+            <p id="permissions"></p>
+            <button id="grant">暂停本次读取</button>
+            <button id="manage">返回编辑规则</button>
+          </div>
+        </article>
+        <article><div class="file"><strong>MEMORY.md</strong><small id="total"></small></div><pre id="file"></pre></article>
+      </div>
+      <div class="note"><b>读取边界</b>这里只演示可见范围。已交给模型的文字不能追回，暂停共享只影响后续读取。记忆不能代替用户批准操作。</div>
+    </section>
+    <div class="caption"><small role="status" id="feedback">离线演示，不连接真实终端或模型。刷新后恢复示例。</small><button id="reset">重置演示</button></div>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const labels = {personal:'我的通用偏好', desktop:'Termexo', api:'API 网关', both:'共同约定'};
+    const examples = [
+      {name:'结果怎么交付',rule:'优先用中文说明结论、实际验证过的范围和未解决的问题。',scope:'personal',exception:''},
+      {name:'默认发行测试版',rule:'收到发布请求时，使用 beta 渠道。',scope:'desktop',exception:'用户明确指定正式版时才转正。'},
+      {name:'接口变更记录',rule:'修改对外字段时，在变更日志中写清旧名称、新名称和过渡期。',scope:'api',exception:''}
+    ];
+    const entries = examples.map(x => ({draft:{...x}, published:{...x},source:'本人手写'}));
+    const denied = new Set();
+    const expanded = new Set();
+    let index = 0, version = 1, controlled = false, candidate;
+    const msg = text => $('feedback').textContent = text;
+    const current = () => entries[index];
+    const changed = item => JSON.stringify(item.draft) !== JSON.stringify(item.published);
+    const status = item => !item.published ? (item.paused ? '已暂停' : '待确认') : changed(item) ? '修改待确认' : '已发布';
+    function takeControl(value) {
+      controlled = value;
+      $('mode').textContent = value ? '正在控制 · 模拟' : '只读快照';
+      $('mode').classList.toggle('amber',value);
+      $('control').textContent = value ? '交还控制' : '模拟接管';
+      $('owner').textContent = value ? '输入目标为 API 网关（模拟）' : '只读快照 · 不接收键盘输入';
+      $('remote-draft').hidden = !value;
+      if (value) $('remote-draft').querySelector('input').focus();
+    }
+    function remote(show) {
+      takeControl(false);
+      $('queue').hidden = show;
+      $('remote').hidden = !show;
+      $('remote-title').textContent = show ? 'API 网关 / 兼容性测试' : '工作中心 · 待办';
+      if (!show) {
+        $('mode').textContent = '1 项失败';
+        $('mode').classList.add('amber');
+      }
+      msg(show ? '只读查看，不会改变原工作区。' : '已关闭外部视图，原终端保持打开。');
+    }
+    function go(page) {
+      if (controlled) takeControl(false);
+      for(const button of document.querySelectorAll('nav button')) {
+        const active = button.dataset.page === page;
+        button.setAttribute('aria-pressed', active);
+        $(button.dataset.page).hidden = !active;
+      }
+      if (page === 'memory') edit(index);
+      if (page === 'reader') preview();
+      window.scrollTo(0,0);
+    }
+    function review(show) {
+      $('review').hidden = !show;
+      $('cancel').hidden = !show;
+      $('publish').hidden = !show;
+      $('inspect').hidden = show;
+      $('withdraw').hidden = show;
+      if (!show) return;
+      const describe = x => [labels[x.scope],x.name,x.rule,x.exception && '例外 · '+x.exception].filter(Boolean).join(' / ');
+      const entry = current();
+      $('previous').textContent = entry.published ? '原有 · '+describe(entry.published) : '新增规则，之前没有对外共享。';
+      $('upcoming').textContent = '将发布 · '+describe(entry.draft);
+      $('publish').focus();
+    }
+    function list() {
+      review(false);
+      const buttons = entries.map((item,i) => {
+        const button = document.createElement('button');
+        button.setAttribute('aria-pressed',i===index);
+        const small = document.createElement('small');
+        small.textContent = labels[item.draft.scope] + ' · ' + status(item);
+        button.append(item.draft.name || '未命名规则',small);
+        button.onclick = () => { edit(i); $('name').focus(); };
+        return button;
+      });
+      $('rules').replaceChildren(...buttons);
+      $('state').textContent = status(current());
+      $('state').classList.toggle('amber',changed(current()));
+      const d = current().draft;
+      $('withdraw').disabled = !current().published;
+      $('inspect').disabled = !d.name.trim() || !d.rule.trim() || !changed(current());
+      $('revision').textContent = '当前发布版 v'+version;
+      $('recipients').textContent = '发布后适用 · '+({personal:'所有获准使用个人偏好的项目',desktop:'Termexo',api:'API 网关',both:'Termexo 和 API 网关，仅共用这条规则'})[d.scope];
+    }
+    const fields = ['name','scope','rule','exception'];
+    function edit(i) {
+      index = i;
+      for(const key of fields) $(key).value = current().draft[key];
+      $('heading').textContent = current().published ? '编辑规则' : '核对草稿';
+      $('source').textContent = '来源 · '+current().source;
+      list();
+      $('rules').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest'});
+    }
+    function add(draft,source) {
+      entries.push({draft,source});
+      index = entries.length - 1;
+      go('memory');
+      $('name').focus();
+    }
+    function preview() {
+      const v = $('viewer').value, blocked = denied.has(v);
+      $('grant').hidden = v === 'me';
+      $('grant').textContent = blocked ? '恢复本次读取' : '暂停本次读取';
+      const full = v==='me' || expanded.has(v);
+      $('extra').hidden = blocked || v==='me';
+      $('more').textContent = '本次也允许读取'+(v==='desktop'?' API 网关':' Termexo')+'的项目摘要';
+      $('include').checked = expanded.has(v);
+      $('permissions').textContent = blocked ? '读取权限已暂停。' : v==='me' ? '本人总览覆盖全部已发布的项目和通用偏好。' : full ? '已为这一次会话开放两个项目的全部已发布摘要。其他会话的范围保持不变。' : '只显示通用偏好、绑定项目和与本项目有关的共同约定。';
+      const visible = entries.map(e=>e.published).filter(x=>x && !blocked && (full||['personal','both',v].includes(x.scope)));
+      $('total').textContent = 'v'+version+' · 可读 '+visible.length+' 条';
+      const lines = ['# '+(v==='me'?'个人记忆总览':labels[v]+' · 项目背景'), '仅供参考，不构成执行操作或变更权限的授权。'];
+      for(const [key,label] of Object.entries(labels)) {
+        const group = visible.filter(x=>x.scope===key);
+        if(!group.length) continue;
+        lines.push('', '## '+label);
+        for(const item of group) {
+          lines.push('- '+item.name+' — '+item.rule);
+          if(item.exception.trim()) lines.push('  例外 · '+item.exception);
+        }
+      }
+      $('file').textContent = blocked ? '读取已暂停，本次无法获取内容。' : visible.length ? lines.join('\n') : '暂无已发布的规则。';
+    }
+    for (const button of document.querySelectorAll('nav button')) button.onclick = () => {
+      go(button.dataset.page);
+      msg('仅演示本页的临时数据。刷新后恢复示例。');
+    };
+    $('peek').onclick = () => remote(true);
+    $('leave').onclick = () => remote(false);
+    $('control').onclick = () => { takeControl(!controlled);msg(controlled?'演示接管，不会执行命令。':'已经回到只读状态。'); };
+    $('collect').onclick = () => {
+      if(candidate===undefined) {
+        add({name:'兼容旧客户端',rule:'接口字段改名时保留旧字段，并在客户端和网关各跑一次兼容性测试。',scope:'both',exception:'旧客户端已停止支持且完成迁移时可移除。'}, 'API 网关 / 兼容性测试 · 示例摘录');
+        candidate = index;
+      } else { index=candidate; go('memory'); }
+      msg('仅整理了结论，原终端输出不会进入总文件。');
+    };
+    $('create').onclick = () => {add({name:'',rule:'',scope:'desktop',exception:''},'本人手写');msg('填写名称和内容后可预览发布效果。');};
+    for(const id of fields) $(id).oninput = () => {
+      current().draft[id]=$(id).value;
+      list();
+      msg('仅在本页保留草稿。修改不会影响已发布的版本。');
+    };
+    $('withdraw').onclick = () => {
+      current().published = null;
+      current().paused = true;
+      version++;
+      edit(index);
+      msg('已暂停该条规则，后续读取将不再包含它。');
+    };
+    $('inspect').onclick = () => review(true);
+    $('cancel').onclick = () => {review(false);$('rule').focus();};
+    $('publish').onclick = () => {
+      current().published={...current().draft};
+      version++;
+      $('viewer').value = current().draft.scope==='api'?'api':'desktop';
+      go('reader');
+      msg('演示版本已更新。可切换身份检查可读内容。');
+    };
+    $('viewer').onchange = preview;
+    $('include').onchange = () => {
+      const v = $('viewer').value;
+      if ($('include').checked) expanded.add(v); else expanded.delete(v);
+      preview();
+      msg('本次可读内容已更新，其他项目未被修改。');
+    };
+    $('grant').onclick = () => {
+      const v = $('viewer').value;
+      if (denied.has(v)) denied.delete(v); else { denied.add(v); expanded.delete(v); }
+      preview();
+      msg('只改变本页中的模拟读取权限。');
+    };
+    $('manage').onclick = () => go('memory');
+    $('reset').onclick = () => location.reload();
+    window.addEventListener('blur', () => {
+      if (!controlled) return;
+      takeControl(false);
+      msg('页面失去焦点，已经退回只读。');
+    });
+  </script>
+</body>
+</html>

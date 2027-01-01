@@ -20,6 +20,9 @@ use crate::pty::{LiveTerminal, PtyManager, ScrollbackRequest, TerminalScrollback
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalStartRequest {
+    /// Created by the host only, never accepted over IPC. Dropped by the exit watcher.
+    #[serde(skip)]
+    pub(crate) instruction_file: Option<tempfile::NamedTempFile>,
     /// Literal overrides for this process only; never applied to the Termexo process.
     #[serde(default)]
     pub environment: HashMap<String, String>,
@@ -104,6 +107,7 @@ pub fn create_terminal(
         let launch = match request.agent_type.as_deref() {
             Some("codex") => Some(prepare_codex_launch(
                 PrepareCodexLaunchRequest {
+                    personal_memory: None,
                     terminal_id: request.terminal_id.clone(),
                     workspace_id: request.workspace_id.clone(),
                     session_id: request.native_session_id.clone(),
@@ -152,8 +156,17 @@ pub fn create_terminal(
         .map_err(|error| error.to_string())?;
     let from_prepared_launch = prepared_environment.is_some();
     let mut one_shot_arguments = None;
+    let mut instructions = None;
     let mut environment = match prepared_environment {
         Some(prepared) => {
+            if let Some(memory) = prepared.memory {
+                if request.account_login {
+                    return Err("memory.launchChanged".into());
+                }
+                instructions =
+                    Some(memory.stage(request.agent_type.as_deref(), request.command.as_deref())?);
+                request.hide_initial_command = true;
+            }
             if let Some((base, arguments)) = prepared.one_shot_arguments {
                 if request.command.as_deref() == Some(base.as_str()) {
                     one_shot_arguments = Some(arguments);
@@ -242,6 +255,12 @@ pub fn create_terminal(
     #[cfg(feature = "desktop")]
     app.state::<std::sync::Arc<crate::mcp::McpManager>>()
         .prepare_agent_launch(&mut request, &mut environment)?;
+    request.instruction_file = instructions.map(|(suffix, file)| {
+        if let Some(command) = &mut request.command {
+            command.push_str(&suffix);
+        }
+        file
+    });
     if let (Some(command), Some(arguments)) = (&mut request.command, one_shot_arguments) {
         // MCP and agent configuration add CLI options to the base command. Keep the
         // initial prompt last so positional parsers never interpret those options as input.
@@ -405,10 +424,11 @@ pub fn get_pty_backend() -> PtyBackendInfo {
 pub fn write_terminal(
     terminal_id: String,
     data: String,
+    runtime_revision: Option<u64>,
     manager: State<'_, PtyManager>,
 ) -> Result<(), String> {
     manager
-        .write(&terminal_id, data.as_bytes())
+        .write_for_launch(&terminal_id, runtime_revision, data.as_bytes())
         .map_err(|error| error.to_string())
 }
 

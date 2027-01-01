@@ -1,0 +1,235 @@
+<div class="split-layer">
+  <section
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="split-title"
+    appModal
+    (dismissModal)="close()"
+  >
+    <header>
+      <div>
+        <h2 id="split-title">{{ (reviewing() ? 'split.preview' : 'split.title') | t }}</h2>
+        <p>{{ parent().title }} · {{ rows().length }} {{ 'split.results' | t }}</p>
+      </div>
+      <button
+        type="button"
+        class="btn btn-square btn-ghost btn-sm"
+        [attr.aria-label]="'common.close' | t"
+        (click)="close()"
+        [disabled]="sending()"
+      >
+        <app-icon name="x" [size]="16" />
+      </button>
+    </header>
+    <div class="split-scroll" #scroller>
+      <p class="review-note" tabindex="-1">
+        {{ (reviewing() ? 'split.reviewHint' : 'split.intro') | t }}
+      </p>
+      @if (!options().length) {
+        <p role="alert">{{ 'taskBoard.taskDialog.noModelProfiles' | t }}</p>
+      }
+      @for (row of rows(); track row.id; let index = $index) {
+        @let preview = previews()[index];
+        <article>
+          <div class="row-title" [class.editing]="!reviewing()">
+            <span class="ordinal">{{ index + 1 }}</span>
+            @if (reviewing()) {
+              <strong>{{ preview.draft.title }}</strong>
+              <span class="required">{{
+                (row.required ? 'split.required' : 'split.optional') | t
+              }}</span>
+            } @else {
+              <label class="row-caption" [attr.for]="'split-name-' + row.id">{{
+                'split.rowTitle' | t
+              }}</label>
+              <input
+                [id]="'split-name-' + row.id"
+                class="row-name"
+                type="text"
+                [placeholder]="'split.rowTitle' | t"
+                [attr.aria-label]="'split.rowTitle' | t"
+                [ngModel]="row.title"
+                (ngModelChange)="change(row, { title: $event })"
+              />
+              <label class="required"
+                ><input
+                  type="checkbox"
+                  [ngModel]="row.required"
+                  (ngModelChange)="change(row, { required: $event })"
+                />{{ 'split.required' | t }}</label
+              >
+              @if (rows().length > 1) {
+                <button
+                  type="button"
+                  class="btn btn-square btn-ghost btn-sm"
+                  [attr.aria-label]="'common.delete' | t"
+                  (click)="remove(row)"
+                >
+                  <app-icon name="x" [size]="13" />
+                </button>
+              }
+            }
+          </div>
+          @if (!reviewing()) {
+            <div class="fields">
+              <label
+                >{{ 'split.workspace' | t }}
+                <select
+                  required
+                  [attr.aria-invalid]="problem() && !preview.workspace ? 'true' : null"
+                  [ngModel]="row.workspaceId"
+                  (ngModelChange)="change(row, { workspaceId: $event })"
+                >
+                  @for (workspace of targets(); track workspace.id) {
+                    <option [value]="workspace.id">{{ workspace.name }}</option>
+                  }
+                </select>
+              </label>
+              <label
+                >{{ 'taskBoard.taskDialog.projectLabel' | t }}
+                <select
+                  required
+                  [attr.aria-invalid]="problem() && !preview.draft.workingDirectory ? 'true' : null"
+                  [ngModel]="row.projectId"
+                  (ngModelChange)="change(row, { projectId: $event })"
+                >
+                  @for (project of todos.projectsFor(row.workspaceId); track project.id) {
+                    <option [value]="project.id">{{ project.name }}</option>
+                  }
+                </select>
+              </label>
+              <label
+                >{{ 'taskBoard.taskDialog.modelLabel' | t }}
+                <select
+                  required
+                  [attr.aria-invalid]="problem() && !preview.option ? 'true' : null"
+                  [ngModel]="row.model"
+                  (ngModelChange)="change(row, { model: $event })"
+                >
+                  @for (model of options(); track model.key) {
+                    <option [value]="model.key">{{ model.label }}</option>
+                  }
+                </select>
+              </label>
+              @if (accounts(row).length) {
+                <label
+                  >{{ 'split.account' | t }}
+                  <select
+                    [ngModel]="preview.draft.accountProfileId"
+                    (ngModelChange)="change(row, { account: $event })"
+                  >
+                    @for (account of accounts(row); track account.id) {
+                      <option [value]="account.id">{{ account.name }}</option>
+                    }
+                  </select>
+                </label>
+              }
+            </div>
+          } @else {
+            <p class="route">
+              {{ preview.workspace?.name }} · {{ preview.option?.label }} ·
+              {{ preview.account || ('split.default' | t) }}
+            </p>
+            <p class="policy">
+              {{
+                'approval.launch' | t: { level: ('approval.short.' + approval.defaultLevel() | t) }
+              }}
+              <span [class.warn]="preview.quota?.reading?.state === 'exhausted'">
+                {{ 'attention.balance' | t }} ·
+                {{ preview.quota?.reading?.stateKey ?? 'quota.state.unknown' | t }}
+              </span>
+            </p>
+          }
+          <code>{{ preview.draft.workingDirectory }}</code>
+          @if (preview.conflict) {
+            <p class="warn">
+              <app-icon name="triangle-alert" [size]="13" /> {{ 'split.conflict' | t }}
+            </p>
+          }
+          @if (reviewing()) {
+            @if (preview.memory && preview.method === 'instructions') {
+              <p>{{ 'memory.instructions' | t }}</p>
+              <pre tabindex="0">{{ preview.memory }}</pre>
+            }
+            <pre tabindex="0">{{ preview.delivery }}</pre>
+          } @else {
+            <div class="fields text">
+              <label
+                >{{ 'split.prompt' | t }} *
+                <textarea
+                  rows="3"
+                  required
+                  [attr.aria-invalid]="problem() && !preview.draft.description ? 'true' : null"
+                  [ngModel]="row.description"
+                  (ngModelChange)="change(row, { description: $event })"
+                ></textarea>
+              </label>
+              <label
+                >{{ 'taskBoard.detail.acceptance' | t }} *
+                <textarea
+                  rows="3"
+                  required
+                  [attr.aria-invalid]="
+                    problem() && !preview.draft.acceptanceCriteria ? 'true' : null
+                  "
+                  [ngModel]="row.acceptance"
+                  (ngModelChange)="change(row, { acceptance: $event })"
+                ></textarea>
+              </label>
+            </div>
+            <app-memory-attach-picker
+              [projectId]="row.projectId"
+              [workspaceId]="row.workspaceId"
+              [agent]="preview.draft.agentType"
+              [hasTask]="true"
+              [attachment]="row.attachment ?? null"
+              (attachmentChange)="change(row, { attachment: $event })"
+            />
+          }
+        </article>
+      }
+      @if (!reviewing()) {
+        <button type="button" class="btn btn-sm btn-ghost" (click)="add(true)">
+          <app-icon name="plus" [size]="14" />{{ 'split.add' | t }}
+        </button>
+      }
+    </div>
+    <footer>
+      @if (problem() || remote.disconnected()) {
+        <p role="alert">{{ problem() || ('workbench.offline' | t) }}</p>
+      }
+      @if (reviewing()) {
+        <button
+          type="button"
+          class="btn btn-sm"
+          [disabled]="sending()"
+          (click)="edit(); scroller.scrollTop = 0"
+        >
+          {{ 'taskBoard.detail.edit' | t }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          data-testid="split-send"
+          [disabled]="sending() || remote.disconnected()"
+          (click)="send()"
+        >
+          {{ sending() ? ('common.loading' | t) : ('split.send' | t: { count: rows().length }) }}
+        </button>
+      } @else {
+        <button type="button" class="btn btn-sm" (click)="close()">
+          {{ 'common.cancel' | t }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          data-testid="split-preview"
+          [disabled]="!options().length"
+          (click)="review() && (scroller.scrollTop = 0)"
+        >
+          {{ 'split.preview' | t }} <app-icon name="arrow-right" [size]="13" />
+        </button>
+      }
+    </footer>
+  </section>
+</div>

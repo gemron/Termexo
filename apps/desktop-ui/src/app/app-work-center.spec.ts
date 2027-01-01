@@ -2,6 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { globalNoticeKey } from './core/models/terminal-notifications';
+import { AgentService } from './core/services/agent.service';
+import { RemoteConnectionService } from './core/services/remote-connection.service';
+import { TerminalGatewayService } from './core/services/terminal-gateway.service';
 import { AppStateService } from './core/services/app-state.service';
 import { TodoService } from './core/services/todo.service';
 import { WorkspaceRepository } from './core/services/workspace.repository';
@@ -65,6 +68,70 @@ describe('desktop work center integration', () => {
     localStorage.clear();
   });
 
+  it('does not finish a paste or send Enter after a quick reconnect', async () => {
+    const remote = TestBed.inject(RemoteConnectionService);
+    const gateway = TestBed.inject(TerminalGatewayService);
+    const write = vi.spyOn(gateway, 'write').mockImplementation(async () => {
+      remote.connectionEpoch.update((epoch) => epoch + 1);
+    });
+    await expect(app['writeTerminalSequence']('two', ['draft', '\r'])).rejects.toMatchObject({
+      completedWrites: 1,
+      notSent: true,
+    });
+    expect(write).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'two' }), 'draft', {
+      guardRuntimeRevision: true,
+    });
+  });
+
+  it.each(['directory', 'workspace', 'connection'])(
+    'drops a prepared memory launch after a %s change',
+    async (what) => {
+      const before = state
+        .workspaces()
+        .flatMap((workspace) => workspace.terminals.map((tab) => tab.id));
+      app['selectedTerminalDirectory'].set('D:/one');
+      const prepare = vi
+        .spyOn(TestBed.inject(AgentService), 'prepareLaunch')
+        .mockImplementation(async () => {
+          if (what === 'directory') app['selectedTerminalDirectory'].set('D:/other');
+          if (what === 'workspace')
+            app['selectSidebarTerminal']({ workspaceId: target, terminalId: 'three' });
+          if (what === 'connection')
+            TestBed.inject(RemoteConnectionService).connectionEpoch.update((e) => e + 1);
+          return { command: 'claude', executablePath: 'claude' };
+        });
+      await app['launchClaude']({ name: 'Memory test', personalMemory: 'Only in the origin' });
+      expect(prepare).toHaveBeenCalledOnce();
+      expect(
+        state.workspaces().flatMap((workspace) => workspace.terminals.map((tab) => tab.id)),
+      ).toEqual(before);
+      expect(app['launchingClaude']()).toBe(false);
+    },
+  );
+
+  it('returns from a successful diagnosis to the exact cross-workspace task and ignores stale terminal IDs', () => {
+    const task = createTask();
+    const originTask = { kind: 'task', workspaceId: target, id: task.id } as const;
+    app['openDiagnostics']({
+      source: 'work-center',
+      returnTo: originTask,
+      focusChecks: ['account', 'network'],
+    });
+    expect(app['settingsInitialTab']()).toBe('diagnostics');
+    expect(app['diagnosticContext']()?.returnTo).toEqual(originTask);
+    app['returnToIssue'](originTask);
+    TestBed.tick();
+    expect(app['settingsOpen']()).toBe(false);
+    expect(state.activeWorkspace()?.id).toBe(target);
+    expect(app['workDetailRequest']()?.destination).toEqual({ kind: 'task', id: task.id });
+    const open = vi.spyOn(
+      app as unknown as { openTodoTerminal(id: string): void },
+      'openTodoTerminal',
+    );
+    app['returnToIssue']({ kind: 'terminal', workspaceId: target, id: 'one' });
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('reads only the prompt visited from the sidebar and retires it when Claude resumes', () => {
     const center = app['workCenter'];
     state.updateTerminalStatus('three', 'WAITING_APPROVAL');
@@ -87,8 +154,10 @@ describe('desktop work center integration', () => {
     vi.spyOn(state, 'initialize').mockResolvedValue(undefined);
     vi.spyOn(state, 'isAdoptedTerminal').mockImplementation((id) => id === 'one');
     const stopped = new Error('Stop at task board loading');
-    vi.spyOn(app as unknown as { loadTaskBoards(): Promise<void> }, 'loadTaskBoards')
-      .mockRejectedValueOnce(stopped);
+    vi.spyOn(
+      app as unknown as { loadTaskBoards(): Promise<void> },
+      'loadTaskBoards',
+    ).mockRejectedValueOnce(stopped);
     await expect(app['startWorkbench']()).rejects.toBe(stopped);
     expect(entry('one')).toMatchObject({ status: 'STARTING', group: 'running' });
     expect(entry('three')).toMatchObject({ status: 'WAITING_RESTORE', group: 'other' });
@@ -238,7 +307,9 @@ describe('desktop work center integration', () => {
     state.updateTerminalStatus('four', 'WAITING_APPROVAL');
     expect(center.unreadCount()).toBe(2);
     expect(center.count()).toBe(1);
-    const completion = app['globalTerminalNotices']().find((notice) => notice.terminalId === 'three')!;
+    const completion = app['globalTerminalNotices']().find(
+      (notice) => notice.terminalId === 'three',
+    )!;
     app['openGlobalTerminalNotice'](completion);
     TestBed.tick();
     expect(center.unreadTerminalIds()).toEqual(new Set(['four']));
@@ -415,6 +486,20 @@ describe('desktop work center integration', () => {
     todos.verifyTask(task.id);
     expect(app['workCenter'].resolve(review)).toBeUndefined();
     expect(app['workCenter'].count()).toBe(0);
+  });
+
+  it('keeps rows in other workspaces stable when one workspace changes', () => {
+    const task = createTask();
+    todos.markCompleted(task.id);
+    const review = entry(task.id);
+    const terminal = entry('one');
+    state.updateTerminalStatus('one', 'WAITING_INPUT');
+    expect(entry('one')).not.toBe(terminal);
+    expect(entry(task.id)).toBe(review);
+    const question = entry('one');
+    todos.verifyTask(task.id);
+    expect(entry(task.id)).toBeUndefined();
+    expect(entry('one')).toBe(question);
   });
 
   it('does not recalculate the overview or clear a question on background output', () => {

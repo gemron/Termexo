@@ -402,6 +402,8 @@ pub fn build_kimi_launch_command(options: KimiLaunchOptions) -> Result<AgentLaun
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepareClaudeLaunchRequest {
+    #[serde(default)]
+    pub personal_memory: Option<String>,
     pub terminal_id: String,
     pub workspace_id: Option<String>,
     pub session_id: Option<String>,
@@ -439,6 +441,8 @@ pub struct PrepareClaudeLaunchRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepareCodexLaunchRequest {
+    #[serde(default)]
+    pub personal_memory: Option<String>,
     pub terminal_id: String,
     pub workspace_id: Option<String>,
     pub session_id: Option<String>,
@@ -485,6 +489,8 @@ pub struct PrepareOpenCodeLaunchRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PreparePiLaunchRequest {
+    #[serde(default)]
+    pub personal_memory: Option<String>,
     pub terminal_id: String,
     pub workspace_id: Option<String>,
     pub session_id: Option<String>,
@@ -500,6 +506,8 @@ pub struct PreparePiLaunchRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepareGrokLaunchRequest {
+    #[serde(default)]
+    pub personal_memory: Option<String>,
     pub terminal_id: String,
     pub workspace_id: Option<String>,
     pub session_id: Option<String>,
@@ -609,6 +617,7 @@ fn validate_claude_permission(
 }
 
 /// Stash an initial prompt only when this CLI advertises the required syntax.
+#[allow(clippy::too_many_arguments)]
 fn record_agent_launch(
     store: &LaunchEnvironmentStore,
     terminal_id: String,
@@ -617,6 +626,7 @@ fn record_agent_launch(
     help_arguments: &[&str],
     prompt_argument: &str,
     once_flag: Option<&str>,
+    personal_memory: Option<(&'static str, String)>,
 ) -> Result<AgentLaunchSpec, String> {
     let mut one_shot_arguments = None;
     if let Some(base) = spec.base_command.take() {
@@ -644,8 +654,14 @@ fn record_agent_launch(
             one_shot_arguments.get_or_insert_with(|| (spec.command.clone(), String::new()));
         suffix.insert_str(0, &format!(" {flag}"));
     }
+    let memory = match personal_memory {
+        Some((agent, text)) => {
+            crate::agent::memory::Instructions::prepare(agent, &spec, Some(text))?
+        }
+        None => None,
+    };
     store
-        .put_launch(terminal_id, environment, one_shot_arguments)
+        .put_with_memory(terminal_id, environment, one_shot_arguments, memory)
         .map_err(|error| error.to_string())?;
     Ok(spec)
 }
@@ -782,6 +798,7 @@ pub fn prepare_claude_launch(
         &[],
         "[prompt]",
         once_skip,
+        request.personal_memory.map(|text| ("claude", text)),
     )
 }
 
@@ -995,6 +1012,7 @@ pub fn prepare_codex_launch(
         help_arguments,
         "[PROMPT]",
         None,
+        request.personal_memory.map(|text| ("codex", text)),
     )
 }
 
@@ -1083,6 +1101,7 @@ pub fn prepare_opencode_launch(
         spec,
         &[],
         "--prompt",
+        None,
         None,
     )
 }
@@ -1340,8 +1359,10 @@ pub fn prepare_pi_launch(
             extension_path: Some(extension_path),
         })
         .map_err(|error| error.to_string())?;
+    let memory =
+        crate::agent::memory::Instructions::prepare("pi", &launch, request.personal_memory)?;
     launch_environment
-        .put(request.terminal_id, environment)
+        .put_with_memory(request.terminal_id, environment, None, memory)
         .map_err(|error| error.to_string())?;
     Ok(launch)
 }
@@ -1396,8 +1417,10 @@ pub fn prepare_grok_launch(
             .then_some(crate::agent::GROK_AUTO_CONFIRM),
     };
     crate::agent::verify_permission(&spec, verified_flag)?;
+    let memory =
+        crate::agent::memory::Instructions::prepare("grok", &spec, request.personal_memory)?;
     launch_environment
-        .put(request.terminal_id, environment)
+        .put_with_memory(request.terminal_id, environment, None, memory)
         .map_err(|error| error.to_string())?;
     Ok(spec)
 }
@@ -1678,6 +1701,7 @@ pub fn prepare_antigravity_launch(
         spec,
         &[],
         "--prompt-interactive",
+        None,
         None,
     )
 }
@@ -2460,6 +2484,7 @@ mod tests {
                 &[],
                 "[prompt]",
                 flag,
+                None,
             )
             .unwrap();
             assert_eq!(spec.command, base);

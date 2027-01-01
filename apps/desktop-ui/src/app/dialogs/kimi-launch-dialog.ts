@@ -27,6 +27,7 @@ export interface KimiLaunchDialogValue {
   imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
+      [workspaceId]="workspaceId()"
       [icon]="agentIcon"
       [heading]="'launch.newKimi' | t"
       [detecting]="'launch.detectingKimi' | t"
@@ -38,6 +39,7 @@ export interface KimiLaunchDialogValue {
       (launched)="submit()"
       (cancelled)="cancelled.emit()"
       (installRequested)="installRequested.emit()"
+      (directoryEdited)="directoryEdited.emit($event)"
       (directoryChangeRequested)="directoryChangeRequested.emit()"
     >
       <div class="form-grid">
@@ -112,8 +114,10 @@ export interface KimiLaunchDialogValue {
 export class KimiLaunchDialogComponent {
   readonly installRequested = output<void>();
   readonly directoryChangeRequested = output<void>();
+  readonly directoryEdited = output<string>();
   readonly installation = input<AgentInstallation | null>(null);
   readonly accountProfiles = input<AccountProfile[]>([]);
+  readonly workspaceId = input<string>();
   readonly workingDirectory = input('');
   readonly launching = input(false);
   readonly launched = output<KimiLaunchDialogValue>();

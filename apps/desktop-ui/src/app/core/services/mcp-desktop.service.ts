@@ -27,6 +27,7 @@ import { AgentService } from './agent.service';
 import { AppStateService } from './app-state.service';
 import { invoke, listen, type UnlistenFn } from './backend-bridge';
 import { runtimeMode } from './tauri-runtime';
+import { TaskRunnerService } from './task-runner.service';
 import { TerminalGatewayService } from './terminal-gateway.service';
 import { TodoService } from './todo.service';
 import { WorkspaceRepository } from './workspace.repository';
@@ -82,10 +83,10 @@ export interface McpDesktopActions {
   terminalCreated(workspaceId: string, terminalId: string): void;
   terminalClosed(terminalId: string): void;
   selectTaskWorkspace(workspaceId: string): void;
-  taskLaunchBusy(): boolean;
-  executeTask(taskId: string): Promise<void>;
-  stopTask(taskId: string): Promise<void>;
-  resumeTask(taskId: string): Promise<void>;
+  taskLaunchBusy?(): boolean;
+  executeTask?(taskId: string): Promise<void>;
+  stopTask?(taskId: string): Promise<void>;
+  resumeTask?(taskId: string): Promise<void>;
   getPreferences(): DesktopPreferences;
   updatePreferences(patch: Partial<DesktopPreferences>): void;
 }
@@ -103,6 +104,7 @@ export class McpDesktopService {
   private readonly wechat = inject(WechatNotificationsService);
   private readonly agents = inject(AgentService);
   private readonly todos = inject(TodoService);
+  private readonly taskRunner = inject(TaskRunnerService);
   private readonly gateway = inject(TerminalGatewayService);
   private readonly repository = inject(WorkspaceRepository);
   private readonly destroyRef = inject(DestroyRef);
@@ -380,6 +382,8 @@ export class McpDesktopService {
       case 'task_execute':
       case 'task_resume': {
         const task = this.task(String(args['taskId']));
+        if (task.promptDeliveryState === 'unconfirmed') throw new Error('Check delivery in the original terminal before resending');
+        if (task.childRefs?.length) throw new Error('Execute a child task instead');
         if (name === 'task_execute' && task.stage !== 'todo' && task.executionState !== 'failed') {
           throw new Error(
             'Only pending or failed tasks can be executed; use task_resume for stopped tasks',
@@ -389,10 +393,20 @@ export class McpDesktopService {
           throw new Error('Only stopped tasks can be resumed');
         }
         const attempts = task.attempts;
-        if (actions.taskLaunchBusy()) throw new Error('Another task launch is in progress');
+        const launchBusy = actions.taskLaunchBusy
+          ? actions.taskLaunchBusy()
+          : this.taskRunner.busyTaskIds().has(task.id);
+        if (launchBusy) throw new Error('Another task launch is in progress');
         actions.selectTaskWorkspace(task.workspaceId);
-        if (name === 'task_resume') await actions.resumeTask(task.id);
-        else await actions.executeTask(task.id);
+        if (name === 'task_resume') {
+          await (actions.resumeTask
+            ? actions.resumeTask(task.id)
+            : this.taskRunner.resumeTask(task.id));
+        } else {
+          await (actions.executeTask
+            ? actions.executeTask(task.id)
+            : this.taskRunner.executeTask(task.id));
+        }
         const result = this.task(task.id);
         await this.todos.flush();
         if (result.executionState === 'failed')
@@ -407,7 +421,9 @@ export class McpDesktopService {
         const task = this.task(String(args['taskId']));
         if (task.stage !== 'executing' || task.executionState === 'stopped')
           throw new Error('Task is not running');
-        await actions.stopTask(task.id);
+        await (actions.stopTask
+          ? actions.stopTask(task.id)
+          : this.taskRunner.interruptTask(task.id));
         await this.todos.flush();
         return this.task(task.id);
       }
@@ -415,7 +431,7 @@ export class McpDesktopService {
         const task = this.task(String(args['taskId']));
         if (task.stage !== 'executing')
           throw new Error('Only executing tasks can be marked completed');
-        if (task.promptDeliveryState === 'pending' || task.promptDeliveryState === 'sending') {
+        if (task.promptDeliveryState === 'pending' || task.promptDeliveryState === 'sending' || task.promptDeliveryState === 'unconfirmed') {
           throw new Error(
             'Wait for task instructions to reach the agent before marking it completed',
           );

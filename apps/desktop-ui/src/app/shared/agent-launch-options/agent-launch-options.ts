@@ -211,11 +211,15 @@ interface AgentLaunchGroup {
     }
 
     .compact {
-      grid-template-columns: minmax(0, 1fr) 38px minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    }
+
+    .compact > button {
+      min-height: 44px;
     }
 
     .compact > [data-action='shell-directory'] {
-      min-height: 40px;
+      min-height: 44px;
     }
 
     .compact > :is([data-agent='shell'], [data-action='preview']) {

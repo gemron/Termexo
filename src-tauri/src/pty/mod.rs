@@ -75,6 +75,8 @@ const DEFAULT_ROWS: u16 = 24;
 #[serde(rename_all = "camelCase")]
 pub struct LiveTerminal {
     pub terminal_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instance_id: Option<String>,
     pub runtime_revision: u64,
 }
 
@@ -141,6 +143,9 @@ pub enum ScrollbackRequest {
 #[derive(Debug, Default, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalScrollback {
+    /// Independent of revision counters that can be reused after restarting a host.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instance_id: Option<String>,
     /// ANSI redraw, missed output when delta is set, or plain text for the history reader.
     pub data: String,
     /// Sequence of the last chunk contained in `data`.
@@ -720,6 +725,7 @@ struct PtyProcess {
     /// Which launch of this terminal is running. A reconnect with a newer revision must replace
     /// the process rather than attach to the previous one.
     runtime_revision: u64,
+    instance_id: Option<String>,
     history: Arc<Mutex<OutputHistory>>,
     /// A unique handle per launch. Plain text pastes never create a directory.
     clipboard_images: Arc<Mutex<Option<tempfile::TempDir>>>,
@@ -856,6 +862,7 @@ impl PtyManager {
             .map(|(terminal_id, session)| LiveTerminal {
                 terminal_id: terminal_id.clone(),
                 runtime_revision: session.runtime_revision,
+                instance_id: session.instance_id.clone(),
             })
             .collect())
     }
@@ -877,18 +884,24 @@ impl PtyManager {
         terminal_id: &str,
         request: Option<ScrollbackRequest>,
     ) -> Result<TerminalScrollback, PtyError> {
-        let (history, runtime_revision) = {
+        let (history, runtime_revision, instance_id) = {
             let sessions = lock_recovering(&self.sessions);
             let Some(session) = sessions.get(terminal_id) else {
                 return Ok(TerminalScrollback::empty());
             };
-            (session.history.clone(), session.runtime_revision)
+            (
+                session.history.clone(),
+                session.runtime_revision,
+                session.instance_id.clone(),
+            )
         };
         let mut history = lock_recovering(&history);
-        Ok(match request {
-            None => history.snapshot(runtime_revision),
+        let mut snapshot = match request {
+            None => return Ok(history.snapshot(runtime_revision)),
             Some(request) => history.read(runtime_revision, Some(request)),
-        })
+        };
+        snapshot.instance_id = instance_id;
+        Ok(snapshot)
     }
 
     /// Starts the terminal's process, or reports `false` when one is already running under this id.
@@ -1020,6 +1033,7 @@ impl PtyManager {
             self.hub.clone(),
             child,
             stop_requested.clone(),
+            request.instruction_file,
             #[cfg(unix)]
             session_leader.clone(),
         );
@@ -1036,6 +1050,7 @@ impl PtyManager {
                 killer,
                 stop_requested,
                 runtime_revision: request.runtime_revision,
+                instance_id: termexo_relay_protocol::secret::random_base64url(16).ok(),
                 history,
                 clipboard_images: Arc::default(),
                 // Whoever launched the terminal is working in it, so it starts out theirs.
@@ -1054,10 +1069,6 @@ impl PtyManager {
             },
         );
         Ok(true)
-    }
-
-    pub fn write(&self, terminal_id: &str, data: &[u8]) -> Result<(), PtyError> {
-        self.write_for_launch(terminal_id, None, data)
     }
 
     pub(crate) fn write_for_launch(
@@ -1387,6 +1398,7 @@ fn spawn_exit_watcher(
     hub: Arc<RemoteEventHub>,
     mut child: Box<dyn Child + Send>,
     stop_requested: Arc<AtomicBool>,
+    instruction_file: Option<tempfile::NamedTempFile>,
     #[cfg(unix)] session_leader: Option<Arc<AtomicU32>>,
 ) {
     thread::spawn(move || {
@@ -1397,6 +1409,7 @@ fn spawn_exit_watcher(
                 (-1, false)
             }
         };
+        drop(instruction_file);
         #[cfg(unix)]
         if let Some(leader) = session_leader {
             leader.store(0, Ordering::Release);
@@ -1753,6 +1766,7 @@ mod tests {
             killer: Box::new(killer),
             stop_requested: Arc::new(AtomicBool::new(false)),
             runtime_revision: 0,
+            instance_id: Some("test-process".into()),
             history: Arc::new(Mutex::new(OutputHistory::new(80, 24))),
             clipboard_images: Arc::default(),
             active_viewport: None,
@@ -2069,6 +2083,7 @@ mod tests {
                 killer: Box::new(AttachmentKiller),
                 stop_requested: Arc::new(AtomicBool::new(false)),
                 runtime_revision: 0,
+                instance_id: Some("test-process".into()),
                 history: Arc::new(Mutex::new(history)),
                 clipboard_images: Arc::default(),
                 // Disconnecting the driving viewer releases ownership, but does not resize the PTY.
@@ -2284,6 +2299,9 @@ mod tests {
                 include_scrollback: false,
             }),
         );
+        assert_eq!(screen.runtime_revision, 3);
+        assert_eq!(screen.sequence, 1);
+        assert_eq!((history.cols, history.rows), (20, 3));
         assert_eq!(screen.history_rows, Some(2));
         assert_eq!(
             serde_json::to_value(&screen).unwrap()["grid"],

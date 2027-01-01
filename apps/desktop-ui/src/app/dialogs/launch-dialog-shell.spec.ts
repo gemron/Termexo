@@ -69,6 +69,45 @@ describe('LaunchDialogShellComponent', () => {
     expect(launches).toHaveLength(0);
   });
 
+  it('commits directory edits without launching, including after IME composition', () => {
+    const dirs: string[] = [];
+    fixture.componentInstance.directoryEdited.subscribe((value) => dirs.push(value));
+    const field = root.querySelector<HTMLInputElement>('.launch-directory-input')!;
+    expect(field.tabIndex).toBe(0);
+    field.focus();
+    field.value = '  D:/项目二  ';
+    field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }),
+    );
+    expect(dirs).toEqual([]);
+    expect(document.activeElement).toBe(field);
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(dirs).toEqual(['D:/项目二']);
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe('D:/项目二');
+    expect(launches).toHaveLength(0);
+    fixture.componentRef.setInput('workingDirectory', dirs[0]);
+    fixture.detectChanges();
+    field.focus();
+    field.value = 'D:/third';
+    field.blur();
+    expect(dirs).toEqual(['D:/项目二', 'D:/third']);
+    expect(launches).toHaveLength(0);
+  });
+
+  it('leaves Enter on the approval picker to its native select', () => {
+    const select = root.querySelector<HTMLSelectElement>('[data-testid="approval-level-select"]')!;
+    select.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(launches).toHaveLength(0);
+  });
+
+  it('keeps Escape with the candidate list when the browser reports legacy IME key 229', () => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    Object.defineProperty(event, 'keyCode', { value: 229 });
+    sessionNameInput().dispatchEvent(event);
+    expect(cancels).toBe(0);
+  });
+
   it('closes on Escape', () => {
     pressKey('Escape');
 

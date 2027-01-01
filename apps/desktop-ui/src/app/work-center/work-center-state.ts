@@ -1,11 +1,27 @@
 import { computed, linkedSignal } from '@angular/core';
 import type { TodoWorkspaceSnapshot } from '../core/models/todo.models';
-import { collectWork, isUnreadWorkItem, type WorkItem, type WorkOverview } from '../core/models/work-center';
+import type { Workspace } from '../core/models/workspace.models';
+import {
+  collectWork,
+  orderedWork,
+  isUnreadWorkItem,
+  type StatusOccurrence,
+  type WorkItem,
+  type WorkOverview,
+} from '../core/models/work-center';
 import type { AppStateService } from '../core/services/app-state.service';
 import type { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import type { TodoService } from '../core/services/todo.service';
 
 type Boards = Readonly<Record<string, TodoWorkspaceSnapshot>>;
+interface WorkspaceSlice {
+  workspace: Workspace;
+  board?: TodoWorkspaceSnapshot;
+  unavailable: boolean;
+  occurrences: (StatusOccurrence | undefined)[];
+  restores: ReturnType<TerminalRestoreService['state']>[];
+  items: WorkItem[];
+}
 
 /** Output tails change on every PTY write. Ignore edits to fields that are
  * never shown here, so a streaming task cannot rebuild or reorder the list. */
@@ -34,6 +50,10 @@ function sameWork(boards: Boards, next: Boards): boolean {
           a.terminalId === b.terminalId &&
           a.nativeSessionId === b.nativeSessionId &&
           a.executionState === b.executionState &&
+          a.promptDeliveryState === b.promptDeliveryState &&
+          a.promptOperationId === b.promptOperationId &&
+          a.childRefs === b.childRefs &&
+          a.validations === b.validations &&
           a.attempts === b.attempts &&
           a.runCount === b.runCount &&
           a.startedAt === b.startedAt &&
@@ -52,21 +72,58 @@ export class WorkCenterState {
   ) {}
 
   private readonly boards = computed(() => this.todos.snapshots(), { equal: sameWork });
-  readonly overview = computed(() =>
-    collectWork(
-      this.state.workspaces(),
-      this.boards(),
-      (id) => this.state.statusOccurrence(id),
-      this.todos.unavailableBoards(),
-      (terminal) => {
-        const state = this.restore.state(terminal);
-        // Preparation may wait on a session choice before the terminal panel can start its PTY.
-        if (state === 'waiting' || state === 'preparing') return 'WAITING_RESTORE';
-        if (state === 'failed') return 'RESTORE_FAILED';
-        return undefined;
-      },
-    ),
-  );
+  private slices = new Map<string, WorkspaceSlice>();
+  readonly overview = computed(() => {
+    const boards = this.boards();
+    const unavailable = this.todos.unavailableBoards();
+    const next = new Map<string, WorkspaceSlice>();
+    const items: WorkItem[] = [];
+    const missing: string[] = [];
+    for (const workspace of this.state.workspaces()) {
+      const { id, terminals } = workspace;
+      const board = boards[id];
+      const blocked = unavailable.has(id) || (!!board && board.workspaceId !== id);
+      if (blocked) missing.push(workspace.name);
+      // Read every restore signal even on a cache hit. A restored process can
+      // become actionable before its workspace snapshot changes.
+      const restores = terminals.map((t) => this.restore.state(t));
+      const occurrences = terminals.map((t) => this.state.statusOccurrence(t.id));
+      let slice = this.slices.get(id);
+      if (
+        !slice ||
+        slice.workspace !== workspace ||
+        slice.board !== board ||
+        slice.unavailable !== blocked ||
+        restores.some((value, i) => value !== slice!.restores[i]) ||
+        occurrences.some((value, i) => value !== slice!.occurrences[i])
+      ) {
+        const overview = collectWork(
+          [workspace],
+          boards,
+          (key) => this.state.statusOccurrence(key),
+          unavailable,
+          (terminal) => {
+            const state = this.restore.state(terminal);
+            if (state === 'waiting' || state === 'preparing') return 'WAITING_RESTORE';
+            if (state === 'failed') return 'RESTORE_FAILED';
+            return undefined;
+          },
+        );
+        slice = {
+          workspace,
+          board,
+          unavailable: blocked,
+          restores,
+          occurrences,
+          items: overview.items,
+        };
+      }
+      next.set(id, slice);
+      for (const item of slice.items) items.push(item);
+    }
+    this.slices = next;
+    return orderedWork(items, missing);
+  });
   readonly count = computed(() => this.overview().attention + this.overview().review);
   readonly viewed = linkedSignal<WorkOverview, ReadonlySet<string>>({
     source: this.overview,
@@ -79,9 +136,14 @@ export class WorkCenterState {
     return this.overview().items.filter((item) => isUnreadWorkItem(item, viewed));
   });
   readonly unreadCount = computed(() => this.unread().length);
-  readonly unreadTerminalIds = computed(() => new Set(
-    this.unread().filter((row) => row.destination.kind === 'terminal').map((row) => row.destination.id),
-  ));
+  readonly unreadTerminalIds = computed(
+    () =>
+      new Set(
+        this.unread()
+          .filter((row) => row.destination.kind === 'terminal')
+          .map((row) => row.destination.id),
+      ),
+  );
 
   /** Only mark occurrences from the rendered list. A newer prompt in the same terminal stays unread. */
   markRead(keys: readonly string[]): number {

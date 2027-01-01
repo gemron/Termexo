@@ -250,6 +250,15 @@ section {
   }
 }
 
+.stat-kpi.stale b, .section-count.stale {
+  color: var(--text-secondary);
+}
+.stat-kpi small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .stat-kpi {
   gap: 2px;
   padding: 6px 8px 7px;
@@ -379,6 +388,11 @@ button.stat {
   background: color-mix(in oklab, var(--surface-raised) 72%, var(--surface-1));
   font: 600 var(--ui-text-9-5)/1 var(--mono);
   font-variant-numeric: tabular-nums;
+
+  &.stale {
+    border-style: dashed;
+    white-space: nowrap;
+  }
 
   &.alerting {
     border-color: color-mix(in srgb, var(--color-warning) 36%, transparent);
@@ -780,6 +794,50 @@ button.stat {
   &.unavailable > header {
     background: transparent;
   }
+
+  &.stale {
+    border-style: dashed;
+
+    .quota-entry {
+      opacity: 0.72;
+    }
+
+    .quota-entry-amount b {
+      color: var(--text-muted);
+    }
+
+    .quota-meter span {
+      background: var(--text-muted);
+    }
+  }
+
+  &.exhausted {
+    border-color: color-mix(in oklab, var(--color-warning) 44%, var(--border));
+
+    .quota-entry-amount b {
+      color: var(--color-warning);
+    }
+
+    .quota-meter span {
+      background: linear-gradient(90deg, var(--color-warning), color-mix(in srgb, var(--color-warning) 75%, white));
+    }
+  }
+}
+
+.quota-state-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--ui-text-10);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-muted);
+  background: var(--surface-2);
+
+  &[data-state='exhausted'] {
+    color: var(--color-warning);
+    background: color-mix(in srgb, var(--color-warning) 16%, transparent);
+  }
 }
 
 .quota-provider-mark {
@@ -924,6 +982,7 @@ button.stat {
 }
 
 .quota-unavailable,
+.quota-stale-notice,
 .quota-checked {
   display: flex;
   align-items: flex-start;
@@ -940,8 +999,15 @@ button.stat {
   }
 }
 
-.quota-unavailable {
+.quota-unavailable,
+.quota-stale-notice {
   color: var(--text-muted);
+}
+
+.quota-stale-notice {
+  border-top: 1px dashed var(--border);
+  background: var(--surface-0);
+  font-variant-numeric: tabular-nums;
 }
 
 .quota-row .quota-checked {
@@ -1087,3 +1153,6 @@ button.stat {
   font-size: var(--ui-text-11);
   text-align: center;
 }
+
+.quota-diagnose {justify-self:start;color:var(--accent);font-size:var(--ui-text-11);}
+@media(max-width:640px) {.quota-diagnose{min-height:44px;min-width:44px;}}

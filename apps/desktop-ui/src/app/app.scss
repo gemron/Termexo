@@ -896,11 +896,12 @@ app-inspector-panel {
       > button {
         grid-template-columns: 24px minmax(0, 1fr) 26px;
         gap: 0 5px;
-        min-height: 42px;
+        min-height: 44px;
         padding: 6px;
         background: var(--surface-1);
       }
 
+      > button[role='menuitem'] strong { grid-column: 2 / -1; }
       app-icon { height: 24px; }
       small {
         grid-column: 2;
@@ -3331,7 +3332,7 @@ app-inspector-panel {
   }
   .tab-bar > app-dock-tabs {
     position: absolute;
-    inset: auto 5px 0;
+    inset: auto var(--tabs-right, 5px) 0 var(--tabs-left, 5px);
     height: var(--tab-row-height);
   }
   .tab-row-brand { min-width: 0; flex-shrink: 1; }
@@ -3375,4 +3376,19 @@ app-inspector-panel {
   &.view-hidden {
     display: none;
   }
+}
+
+:host:has(app-remote-access-gate.connection-lost) {
+  display:flex;flex-direction:column;
+  app-remote-access-gate {order:-1;flex:none;}
+  .app-shell, app-remote-read-only-view {flex:1 1 auto;min-height:0;}
+}
+
+.app-shell[hidden], app-remote-read-only-view[hidden] {display:none !important;}
+:host:has(app-remote-access-gate.connection-lost) app-mobile-attention-home {flex:1;min-height:0;}
+.phone-inbox {
+  position:relative;display:grid;place-items:center;min-height:44px;min-width:44px;
+  border:0;background:transparent;color:var(--text);cursor:pointer;
+  b {position:absolute;top:2px;right:2px;background:var(--accent);color:var(--color-primary-content);
+    min-width:16px;line-height:16px;font-size:10px;border-radius:10px;}
 }

@@ -1,0 +1,182 @@
+<div class="top">
+  <div class="choices">
+    <button type="button" [attr.aria-pressed]="!projectView()" (click)="select(false)">
+      {{ 'memory.me' | t }}
+    </button>
+    @if (projectId()) {
+      <button type="button" [attr.aria-pressed]="projectView()" (click)="select(true)">
+        {{ 'memory.project' | t }}
+      </button>
+    }
+  </div>
+  @if (projectView() && projects().length > 1) {
+    <select
+      class="select select-sm"
+      [attr.aria-label]="'memory.project' | t"
+      #target
+      [value]="projectId()"
+      (change)="select(true, target.value); target.value = projectId() || ''"
+    >
+      @for (project of projects(); track project.id) {
+        <option [value]="project.id">{{ project.name }}</option>
+      }
+    </select>
+  }
+  @if (reading(); as location) {
+    <div class="path">
+      <code [title]="location.directory"
+        >{{ location.directory
+        }}{{ projectView() ? '/projects/' + projectId() + '.md' : '/ME.md' }}</code
+      >
+      @if (memory.mode === 'desktop') {
+        <button
+          class="btn btn-ghost btn-sm"
+          type="button"
+          (click)="open()"
+          [attr.aria-label]="'common.openInExplorer' | t"
+          [title]="'common.openInExplorer' | t"
+        >
+          <app-icon name="folder" [size]="14" />
+        </button>
+      }
+    </div>
+  }
+</div>
+<div class="notices" aria-live="polite">
+  @if (memory.mode === 'preview') {
+    <span>{{ 'memory.previewOnly' | t }}</span>
+  }
+  @if (reading()?.insideGitRepo) {
+    <span class="warn">{{ 'memory.git' | t }}</span>
+  }
+  @if (due()) {
+    <span class="warn">{{ 'memory.due' | t }} · {{ doc()?.reviewOn }}</span>
+  }
+  @for (warning of doc()?.warnings ?? []; track $index) {
+    <span class="warn"
+      >{{ 'memory.line' | t: { line: warning.line } }} · {{ warning.message | t }}</span
+    >
+  }
+  @if (summary().sensitive) {
+    <span class="warn">{{ 'memory.sensitive' | t }}</span>
+  }
+  @if (summary().overLimit) {
+    <span class="warn">{{ 'memory.long' | t }}</span>
+  }
+  @if (issue() || remote.disconnected()) {
+    <span role="alert"
+      >{{ (remote.disconnected() ? 'workbench.offline' : issue()) | t }}
+      <button
+        type="button"
+        class="btn btn-sm"
+        [disabled]="remote.disconnected() || loading()"
+        (click)="refresh()"
+      >
+        {{ 'common.retry' | t }}
+      </button>
+    </span>
+  } @else if (loading() && !reading()) {
+    <span>{{ 'common.loading' | t }}</span>
+  }
+</div>
+@if (conflict(); as other) {
+  <section
+    class="compare"
+    #comparison
+    tabindex="-1"
+    role="alertdialog"
+    aria-labelledby="memory-compare"
+  >
+    <strong id="memory-compare">{{ 'memory.conflict' | t }}</strong>
+    <div class="columns">
+      <div>
+        <b>{{ 'memory.mine' | t }}</b>
+        <pre tabindex="0">{{ text() }}</pre>
+      </div>
+      <div>
+        <b>{{ 'memory.disk' | t }}</b>
+        <pre tabindex="0">{{
+          other.diskHash === null ? ('memory.deleted' | t) : other.diskContent
+        }}</pre>
+      </div>
+    </div>
+    <div class="buttons">
+      <button
+        class="btn btn-ghost btn-sm"
+        type="button"
+        [disabled]="saving() || loading()"
+        (click)="continueEditing()"
+      >
+        {{ 'memory.write' | t }}
+      </button>
+      <button
+        class="btn btn-sm"
+        type="button"
+        [disabled]="saving() || loading() || remote.disconnected()"
+        (click)="reloadDisk()"
+      >
+        {{ 'memory.reload' | t }}
+      </button>
+      <button
+        class="btn btn-sm btn-primary"
+        type="button"
+        [disabled]="!editable() || loading() || remote.disconnected()"
+        (click)="save(true)"
+      >
+        {{ 'memory.overwrite' | t }}
+      </button>
+    </div>
+  </section>
+} @else if (doc()) {
+  <div class="editor">
+    @if (preview()) {
+      <div #rendered class="rendered" tabindex="0" [innerHTML]="markdown()"></div>
+    } @else {
+      <textarea
+        #field
+        [readOnly]="!editable()"
+        [ngModel]="text()"
+        (ngModelChange)="text.set($event); saved.set(false)"
+        [attr.aria-label]="(projectView() ? 'memory.project' : 'memory.me') | t"
+        spellcheck="false"
+        [placeholder]="template()"
+        (keydown.control.s)="$event.preventDefault(); save()"
+        (keydown.meta.s)="$event.preventDefault(); save()"
+      ></textarea>
+    }
+  </div>
+  <div class="buttons">
+    <span role="status"
+      >{{ 'memory.chars' | t: { count: summary().length } }}
+      @if (dirty()) {
+        · {{ 'memory.dirty' | t }}
+      } @else if (saved() && memory.mode !== 'preview') {
+        · {{ 'memory.saved' | t }}
+      }
+    </span>
+    @if (!text() && editable()) {
+      <button type="button" class="btn btn-ghost btn-sm" (click)="insert()">
+        {{ 'memory.template' | t }}
+      </button>
+    }
+    <button
+      type="button"
+      class="btn btn-sm"
+      [disabled]="!text() && !preview()"
+      (click)="preview.set(!preview())"
+    >
+      {{ (preview() ? 'memory.write' : 'memory.preview') | t }}
+    </button>
+    @if (!remote.readOnly()) {
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        data-testid="memory-save"
+        [disabled]="!dirty() || saving() || loading() || remote.disconnected()"
+        (click)="save()"
+      >
+        {{ (saving() ? 'common.loading' : 'memory.save') | t }}
+      </button>
+    }
+  </div>
+}

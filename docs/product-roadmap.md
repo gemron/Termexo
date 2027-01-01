@@ -4,6 +4,8 @@
 
 **2026-12-27 开发进度**　六个阶段的核心路径已接通并发布 **[v0.31.0-beta.1 测试版](./releases/v0.31.0-beta.1.md)**（另提供 [QuickMark 端到端示例](../examples/quickmark/README.cn.md)）。[阶段 1 验收记录](./work-center.md)和[阶段 2 至 6 使用与验证记录](./roadmap-validation.md)分别说明实测、模拟和仍待真机核对的部分。
 
+**后续设计**　[工作中心四阶段 · 第二版](./architecture/workbench-four-stages-v2.md)从 v0.31.1-beta.2 接着规划，第一阶段走 0.31.x 补丁线，二至四期对应 0.32–0.34。[第一版评审稿](./architecture/workbench-four-stages.md)和[离线交互样稿](./architecture/workbench-four-stages-demo.html)保留作背景。
+
 **先做全局 AI 工作中心。** 让同时运行多个 Agent 的开发者一眼看清谁在等自己、哪里出了问题、哪些结果可以验收。第一版只需一台电脑，用户可以继续使用原来的终端和工作区。
 
 优先服务同时维护多个项目的个人开发者和开源维护者。他们每天都要切换会话、核对进度、处理提问。先把这个过程做顺，再把同一套处理方式扩展到手机和多台主机。

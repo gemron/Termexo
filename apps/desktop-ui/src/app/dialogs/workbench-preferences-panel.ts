@@ -1,3 +1,4 @@
+import '../core/i18n/mobile-attention.i18n';
 import { Component, inject, signal } from '@angular/core';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { MAX_REFRESH_SECONDS, WorkbenchPreferencesService } from '../core/services/workbench-preferences.service';
@@ -8,6 +9,16 @@ import { IconComponent } from '../shared/icon/icon';
   imports: [TranslatePipe, IconComponent],
   template: `
     @let prefs = preferences.settings();
+    <section class="settings-list">
+      <label>
+        <span>{{ 'mobile.start' | t }}</span>
+        <select class="select select-sm" data-testid="phone-home" [value]="prefs.phoneHome"
+          (change)="preferences.update({phoneHome:$any($event.target).value})">
+          <option value="attention">{{ 'mobile.title' | t }}</option>
+          <option value="terminal">{{ 'mobile.terminal' | t }}</option>
+        </select>
+      </label>
+    </section>
     <section aria-labelledby="preview-settings-title">
       <h3 id="preview-settings-title"><app-icon name="file-text" [size]="16" />{{ 'workPrefs.files' | t }}</h3>
       <p>{{ 'workPrefs.explain' | t }}</p>

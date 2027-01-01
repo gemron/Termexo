@@ -130,6 +130,7 @@ export class AgentService {
   private readonly mcpProfileItems = signal<McpProfile[]>([]);
   private readonly networkProfileItems = signal<NetworkProfile[]>([]);
   private readonly accountProfileItems = signal<AccountProfile[]>([]);
+  private quotaRequest = 0;
   private readonly providerQuotaItems = signal<ProviderQuota[]>([]);
   private readonly quotaLoadingState = signal(false);
   private readonly busyState = signal(false);
@@ -266,6 +267,10 @@ export class AgentService {
   }
 
   /** Independent results keep one failed CLI probe from hiding the agents that are ready. */
+  async checkInstallation(agentType: ManagedAgentType): Promise<AgentInstallation> {
+    return hasBackend() ? invoke<AgentInstallation>(DETECTION_COMMANDS[agentType]) : this.browserInstallation(agentType);
+  }
+
   detectAgent(agentType: ManagedAgentType): Promise<void> {
     const pending = this.pendingDetections.get(agentType);
     if (pending) return pending;
@@ -273,9 +278,7 @@ export class AgentService {
     this.detectionState.update((states) => ({ ...states, [agentType]: { status: 'checking' } }));
     const operation = this.run(async () => {
       try {
-        const installation = hasBackend()
-          ? await invoke<AgentInstallation>(DETECTION_COMMANDS[agentType])
-          : this.browserInstallation(agentType);
+        const installation = await this.checkInstallation(agentType);
         this.setInstallation(installation);
       } catch (error) {
         this.detectionState.update((states) => ({
@@ -1153,19 +1156,34 @@ export class AgentService {
           entries: [],
           checkedAt: Date.now(),
           diagnostic: this.i18n.t('quota.browserUnavailable'),
+          status: 'unknown' as const,
+          failure: 'unsupported' as const,
         })),
       );
       return;
     }
+    const request = ++this.quotaRequest;
     this.quotaLoadingState.set(true);
     try {
-      this.providerQuotaItems.set(
-        await invoke<ProviderQuota[]>('get_provider_quotas', { workspaceId, force }),
-      );
+      const quotas = await invoke<ProviderQuota[]>('get_provider_quotas', { workspaceId, force });
+      if (request === this.quotaRequest) this.providerQuotaItems.set(quotas);
     } catch (error) {
+      if (request !== this.quotaRequest) return;
+      const checkedAt = Date.now();
+      const failure = /timeout|timed out|超时/i.test(String(error)) ? 'timeout' : 'network';
+      this.providerQuotaItems.update(previous => {
+        const rows = previous.length ? previous : this.modelProfileItems().map<ProviderQuota>(profile => ({
+          profileId: profile.id, profileName: profile.name, provider: profile.provider, official: true, entries: [], checkedAt,
+        }));
+        return rows.map(row => ({
+          ...row, failure, checkedAt, diagnostic: undefined,
+          status: row.entries.length ? 'stale' : 'unknown',
+          lastSuccessAt: row.entries.length ? row.lastSuccessAt ?? row.checkedAt : undefined,
+        }));
+      });
       console.warn('Unable to read provider quotas.', error);
     } finally {
-      this.quotaLoadingState.set(false);
+      if (request === this.quotaRequest) this.quotaLoadingState.set(false);
     }
   }
 
