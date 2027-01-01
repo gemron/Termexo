@@ -60,6 +60,7 @@ import {
   MessageSquareText,
   MonitorSmartphone,
   Minimize2,
+  Newspaper,
   Minus,
   MoreHorizontal,
   PanelLeftClose,
@@ -219,6 +220,7 @@ const ICONS: Record<string, IconNode> = {
   message: MessageSquareText,
   devices: MonitorSmartphone,
   minimize: Minimize2,
+  newspaper: Newspaper,
   // Window controls follow the Windows title bar glyphs: a rule, a frame, and stacked frames.
   'window-minimize': Minus,
   'window-restore': Copy,

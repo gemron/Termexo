@@ -238,6 +238,7 @@
   </ng-template>
   <ng-template #appTools>
     @defer (on immediate) {
+      <app-daily-briefing-button (opened)="dailyBriefingOpen.set(true)" />
       <app-topbar-overflow-menu
         [phoneLayout]="phoneLayout()"
         [showInspector]="phoneLayout() && hasVisibleTerminal() && !terminalFocusMode()"
@@ -2018,5 +2019,11 @@
         (dismissed)="projectPanel.set(null)"
       />
     }
+  }
+}
+
+@defer (when dailyBriefingOpen()) {
+  @if (dailyBriefingOpen()) {
+    <app-daily-briefing-panel (closed)="dailyBriefingOpen.set(false)" />
   }
 }
