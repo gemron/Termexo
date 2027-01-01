@@ -224,6 +224,8 @@ import { AgentLaunchOptionsComponent } from './shared/agent-launch-options/agent
 import { AnchoredMenuDirective } from './shared/anchored-menu.directive';
 import { IconComponent } from './shared/icon/icon';
 import { TopbarOverflowMenuComponent } from './shared/topbar-overflow-menu/topbar-overflow-menu';
+import { DailyBriefingButtonComponent } from './daily-briefing/daily-briefing-button';
+import { DailyBriefingPanelComponent } from './daily-briefing/daily-briefing-panel';
 import { WorkspaceOnboardingComponent } from './workspace/workspace-onboarding';
 import {
   DEFAULT_TERMINAL_FONT_NAME,
@@ -434,6 +436,8 @@ function readStoredWorkspaceTools(): OpenWorkspaceTool[] {
     IconComponent,
     InspectorPanelComponent,
     TopbarOverflowMenuComponent,
+    DailyBriefingButtonComponent,
+    DailyBriefingPanelComponent,
     WorkspaceOnboardingComponent,
     MergeWorkspaceDialogComponent,
     AccountSwitchDialogComponent,
@@ -967,6 +971,7 @@ export class App {
   protected readonly ampLaunchOpen = signal(false);
   protected readonly launchingAmp = signal(false);
   protected readonly remoteHostsOpen = signal(false);
+  protected readonly dailyBriefingOpen = signal(false);
   // Pin the library to what the user opened. A background switch must never retarget a paste.
   protected readonly promptLibraryOpen = signal<{
     workspaceId: string;

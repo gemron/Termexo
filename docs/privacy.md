@@ -42,6 +42,11 @@ project script.
 - **Model catalog:** the application fetches public model metadata from
   `https://models.dev/api.json` at initialization and refreshes expired cached data.
   The catalog request does not include project files, prompts, API keys, or account credentials.
+- **Daily briefing:** the topbar briefing button checks the public archive index at
+  `https://www.termexo.com/daily/` once at startup so it can mark a new issue, and opening
+  the briefing drawer fetches the selected issue page from the same directory. The last read
+  issue date and a cached copy of the latest issue stay in local storage. The requests carry
+  no project files, prompts, API keys, or account credentials.
 - **Agents, models, authentication, and quota:** installed agents and configured
   providers may contact their respective services. Requests can use account or API
   credentials and carry prompts or project content according to the user's actions,
