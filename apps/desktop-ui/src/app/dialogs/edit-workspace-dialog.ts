@@ -1,4 +1,5 @@
-import { Component, effect, inject, input, output, signal } from '@angular/core';
+import { Component, effect, inject, input, output, signal, viewChild } from '@angular/core';
+import { WorkspaceTagEditorComponent } from '../workspace/workspace-tag-editor';
 import { FormsModule } from '@angular/forms';
 
 import { I18nService } from '../core/i18n/i18n.service';
@@ -24,7 +25,13 @@ export interface WorkspaceAppearanceValue {
 
 @Component({
   selector: 'app-edit-workspace-dialog',
-  imports: [ModalFocusDirective, FormsModule, IconComponent, TranslatePipe],
+  imports: [
+    WorkspaceTagEditorComponent,
+    ModalFocusDirective,
+    FormsModule,
+    IconComponent,
+    TranslatePipe,
+  ],
   template: `
     <div class="backdrop modal modal-open" (mousedown)="cancelled.emit()">
       <section
@@ -107,17 +114,11 @@ export interface WorkspaceAppearanceValue {
           </span>
         </div>
 
-        <label class="tag-field">
+        <div class="tag-field">
           <span>{{ 'workspace.tags' | t }}</span>
-          <input
-            type="text"
-            class="input input-bordered input-sm"
-            [ngModel]="tagsText()"
-            (ngModelChange)="tagsText.set($event)"
-            [placeholder]="'workspace.tagsHint' | t"
-          />
-          <small>{{ 'workspace.tagsHelp' | t }}</small>
-        </label>
+          <app-workspace-tag-editor [tags]="tags()" [available]="availableTags()" />
+          <small>{{ 'organization.tagHelp' | t }}</small>
+        </div>
 
         <fieldset class="workspace-icon-fieldset">
           <legend>{{ 'workspace.icon' | t }}</legend>
@@ -180,7 +181,8 @@ export class EditWorkspaceDialogComponent {
   protected readonly themeColor = signal(normalizeWorkspaceThemeColor(undefined));
   protected readonly themePresets = WORKSPACE_THEME_PRESETS;
   protected readonly iconOptions = WORKSPACE_ICON_OPTIONS.filter((icon) => icon !== 'folder');
-  protected readonly tagsText = signal('');
+  readonly availableTags = input<string[]>([]);
+  private readonly tagEditor = viewChild.required(WorkspaceTagEditorComponent);
   protected readonly selectedIcon = signal<string | null>(null);
   private initializedWorkspaceId: string | null = null;
 
@@ -191,7 +193,6 @@ export class EditWorkspaceDialogComponent {
         this.initializedWorkspaceId = workspace.id;
         this.name.set(workspace.name);
         this.themeColor.set(normalizeWorkspaceThemeColor(workspace.themeColor));
-        this.tagsText.set(this.tags().join(', '));
         this.selectedIcon.set(this.customIcon());
       }
     });
@@ -229,14 +230,7 @@ export class EditWorkspaceDialogComponent {
       workspaceId: this.workspace().id,
       name: this.name().trim(),
       themeColor: normalizeWorkspaceThemeColor(this.themeColor()),
-      tags: [
-        ...new Set(
-          this.tagsText()
-            .split(',')
-            .map((tag) => tag.trim())
-            .filter(Boolean),
-        ),
-      ],
+      tags: this.tagEditor().value(),
       icon: this.selectedIcon(),
     });
   }

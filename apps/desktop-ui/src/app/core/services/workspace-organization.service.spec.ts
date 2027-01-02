@@ -174,4 +174,74 @@ describe('WorkspaceOrganizationService', () => {
     expect(service.entryFor('one').folderId).toBeNull();
     expect(service.entryFor('two').folderId).toBeNull();
   });
+  it('moves a folder between workspace rows and back without losing its descendants', () => {
+    const service = new WorkspaceOrganizationService();
+    const rows = [workspace('one', 0), workspace('two', 1), workspace('child', 2)];
+    service.initialize(rows);
+    const group = service.createFolder('Group')!;
+    const nested = service.createFolder('Nested', group.id)!;
+    service.moveWorkspaceToFolder('child', nested.id);
+    const moved = { kind: 'folder' as const, id: group.id };
+    const target = { kind: 'workspace' as const, id: 'two' };
+    expect(service.reorderEntry({ moved, target, position: 'before' })).toBe(true);
+    expect(service.orderWorkspaces(rows).map((w) => w.id)).toEqual(['one', 'child', 'two']);
+    expect(
+      service.reorderEntry({ moved, target: { ...target, id: 'child' }, position: 'after' }),
+    ).toBe(false);
+    expect(service.reorderEntry({ moved, target, position: 'before' })).toBe(false);
+    expect(service.reorderEntry({ moved: target, target: moved, position: 'before' })).toBe(true);
+    expect(service.entryFor('two').folderId).toBeNull();
+    expect(service.moveWorkspace('two', 1, rows)).toBe(true);
+    const reloaded = new WorkspaceOrganizationService();
+    reloaded.initialize(rows);
+    expect(reloaded.orderWorkspaces(rows).map((w) => w.id)).toEqual(['one', 'child', 'two']);
+    expect(reloaded.entryFor('child').folderId).toBe(nested.id);
+  });
+
+  it('changes the view without erasing manual order, including numeric names and nested folders', () => {
+    const service = new WorkspaceOrganizationService();
+    const rows = [workspace('demo10', 0), workspace('demo2', 1), workspace('child', 2)];
+    service.initialize(rows);
+    const group = service.createFolder('ZZ')!;
+    service.moveWorkspaceToFolder('child', group.id);
+    const manual = service.organization().workspaces;
+    const order = () => service.orderWorkspaces(rows).map((w) => w.id);
+    service.setSortMode('folders-first');
+    expect(order()).toEqual(['child', 'demo10', 'demo2']);
+    expect(
+      service.reorderEntry({
+        moved: { kind: 'folder', id: group.id },
+        target: { kind: 'workspace', id: 'demo2' },
+        position: 'after',
+      }),
+    ).toBe(false);
+    service.setSortMode('name');
+    expect(order()).toEqual(['demo2', 'demo10', 'child']);
+    expect(service.moveWorkspace('demo2', 1, rows)).toBe(false);
+    expect(service.organization().workspaces).toEqual(manual);
+    const reloaded = new WorkspaceOrganizationService();
+    reloaded.initialize(rows);
+    expect(reloaded.organization().sortMode).toBe('name');
+    reloaded.setSortMode('manual');
+    expect(reloaded.orderWorkspaces(rows).map((w) => w.id)).toEqual(['demo10', 'demo2', 'child']);
+  });
+
+  it('respects same-name conflicts and appends new entries even with gaps in the saved order', () => {
+    const service = new WorkspaceOrganizationService();
+    const rows = [workspace('one', 8)];
+    service.initialize(rows);
+    const group = service.createFolder('Group')!;
+    expect(group.sortOrder).toBeGreaterThan(8);
+    const child = service.createFolder('Child', group.id)!;
+    service.createFolder('child');
+    expect(
+      service.reorderEntry({
+        moved: { kind: 'folder', id: child.id },
+        target: { kind: 'workspace', id: 'one' },
+        position: 'before',
+      }),
+    ).toBe(false);
+    service.ensureWorkspaces([...rows, workspace('next', 0)]);
+    expect(service.entryFor('next').sortOrder).toBeGreaterThan(group.sortOrder);
+  });
 });

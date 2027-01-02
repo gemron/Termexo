@@ -19,7 +19,16 @@ export interface WorkspaceOrganizationEntry {
   sortOrder: number;
 }
 
+export type WorkspaceSortMode = 'manual' | 'folders-first' | 'name';
+export type WorkspaceRef = { kind: 'workspace' | 'folder'; id: string };
+export interface WorkspacePlacement {
+  moved: WorkspaceRef;
+  target: WorkspaceRef;
+  position: 'before' | 'after';
+}
+
 export interface WorkspaceOrganizationData {
+  sortMode?: WorkspaceSortMode;
   version: 1;
   folders: WorkspaceFolder[];
   workspaces: Record<string, WorkspaceOrganizationEntry>;
@@ -29,6 +38,7 @@ export interface WorkspaceTreeEntry {
   kind: 'folder' | 'workspace';
   id: string;
   level: number;
+  count?: number;
   folder?: WorkspaceFolder;
   workspace?: Workspace;
 }
@@ -118,7 +128,9 @@ function normalizeOrganization(value: unknown): WorkspaceOrganizationData {
       }
     }
   }
-  return { version: 1, folders, workspaces };
+  const sortMode =
+    raw.sortMode === 'name' || raw.sortMode === 'folders-first' ? raw.sortMode : 'manual';
+  return { version: 1, folders, workspaces, sortMode };
 }
 
 function createFolderId(): string {
@@ -141,11 +153,80 @@ export function hasSiblingFolderName(
   );
 }
 
+export function workspaceTagCounts(data: WorkspaceOrganizationData) {
+  const counts = new Map<string, number>();
+  for (const entry of Object.values(data.workspaces)) {
+    for (const tag of entry.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+  }
+  return [...counts]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => byName.compare(a.name, b.name));
+}
+
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+/** Keep the stored manual order separate from the order currently shown in each folder. */
+export function workspaceChildren(data: WorkspaceOrganizationData, workspaces: Workspace[]) {
+  type Child = { sortOrder: number; id: string } & (
+    { kind: 'folder'; folder: WorkspaceFolder } | { kind: 'workspace'; workspace: Workspace }
+  );
+  const groups = new Map<string | null, Child[]>();
+  const add = (parentId: string | null, child: Child) => {
+    const group = groups.get(parentId);
+    if (group) group.push(child);
+    else groups.set(parentId, [child]);
+  };
+  for (const folder of data.folders) {
+    add(folder.parentId, { kind: 'folder', id: folder.id, sortOrder: folder.sortOrder, folder });
+  }
+  for (const workspace of workspaces) {
+    const meta = data.workspaces[workspace.id];
+    add(meta?.folderId ?? null, {
+      kind: 'workspace',
+      id: workspace.id,
+      sortOrder: meta?.sortOrder ?? workspace.sortOrder ?? 0,
+      workspace,
+    });
+  }
+  const name = (item: Child) => (item.kind === 'folder' ? item.folder.name : item.workspace.name);
+  for (const group of groups.values()) {
+    group.sort((a, b) => {
+      if (data.sortMode === 'folders-first' && a.kind !== b.kind)
+        return a.kind === 'folder' ? -1 : 1;
+      if (data.sortMode === 'name')
+        return byName.compare(name(a), name(b)) || a.sortOrder - b.sortOrder;
+      return a.sortOrder - b.sortOrder;
+    });
+  }
+  return groups;
+}
+
+export function canParentFolder(
+  folders: WorkspaceFolder[],
+  folder: WorkspaceFolder,
+  parentId: string | null,
+): boolean {
+  if (hasSiblingFolderName(folders, folder.name, parentId, folder.id)) return false;
+  const seen = new Set([folder.id]);
+  let ancestor = parentId;
+  while (ancestor) {
+    if (seen.has(ancestor)) return false;
+    seen.add(ancestor);
+    const parent = folders.find((item) => item.id === ancestor);
+    if (!parent) return false;
+    ancestor = parent.parentId;
+  }
+  return true;
+}
+
 @Injectable({ providedIn: 'root' })
 export class WorkspaceOrganizationService {
   private readonly organizationState = signal<WorkspaceOrganizationData>(emptyOrganization());
   readonly organization = this.organizationState.asReadonly();
   readonly folders = computed(() => this.organizationState().folders);
+  readonly tags = computed(() =>
+    workspaceTagCounts(this.organizationState()).map((tag) => tag.name),
+  );
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -191,28 +272,21 @@ export class WorkspaceOrganizationService {
     );
   }
 
-  orderWorkspaces(workspaces: Workspace[]): Workspace[] {
+  setSortMode(sortMode: WorkspaceSortMode): void {
     const current = this.organizationState();
-    const byId = new Map(workspaces.map((workspace) => [workspace.id, workspace]));
+    if (current.sortMode !== sortMode) this.commit({ ...current, sortMode });
+  }
+
+  orderWorkspaces(workspaces: Workspace[]): Workspace[] {
+    const groups = workspaceChildren(this.organizationState(), workspaces);
     const ordered: Workspace[] = [];
-    const visited = new Set<string>();
     const visit = (parentId: string | null): void => {
-      for (const item of this.siblingItems(current, parentId)) {
-        if (item.kind === 'folder') {
-          visit(item.id);
-        } else {
-          const workspace = byId.get(item.id);
-          if (workspace) {
-            visited.add(item.id);
-            ordered.push(workspace);
-          }
-        }
+      for (const item of groups.get(parentId) ?? []) {
+        if (item.kind === 'folder') visit(item.id);
+        else ordered.push(item.workspace);
       }
     };
     visit(null);
-    for (const workspace of workspaces) {
-      if (!visited.has(workspace.id)) ordered.push(workspace);
-    }
     return ordered;
   }
 
@@ -235,9 +309,10 @@ export class WorkspaceOrganizationService {
     const current = this.organizationState();
     let changed = false;
     const entries = { ...current.workspaces };
-    workspaces.forEach((workspace, index) => {
+    let nextOrder = (this.siblingItems(current, null).at(-1)?.sortOrder ?? -1) + 1;
+    workspaces.forEach((workspace) => {
       if (!(workspace.id in entries)) {
-        entries[workspace.id] = normalizeEntry(undefined, workspace.sortOrder ?? index);
+        entries[workspace.id] = normalizeEntry(undefined, nextOrder++);
         changed = true;
       }
     });
@@ -275,7 +350,7 @@ export class WorkspaceOrganizationService {
       id: createFolderId(),
       name: normalizedName,
       parentId,
-      sortOrder: siblings.length,
+      sortOrder: (siblings.at(-1)?.sortOrder ?? -1) + 1,
       collapsed: false,
     };
     this.commit(
@@ -336,19 +411,7 @@ export class WorkspaceOrganizationService {
   }
 
   moveWorkspaceToFolder(workspaceId: string, folderId: string | null): boolean {
-    const current = this.organizationState();
-    if (!current.workspaces[workspaceId]) return false;
-    if (folderId && !current.folders.some((folder) => folder.id === folderId)) return false;
-    const entry = this.entryFor(workspaceId);
-    if (entry.folderId === folderId) return false;
-    const workspaces = {
-      ...current.workspaces,
-      [workspaceId]: { ...entry, folderId, sortOrder: this.siblingItems(current, folderId).length },
-    };
-    const afterSource = this.renumberParent({ ...current, workspaces }, entry.folderId);
-    const next = this.renumberParent(afterSource, folderId);
-    this.commit(this.expandAncestors(next, folderId));
-    return true;
+    return this.place({ kind: 'workspace', id: workspaceId }, folderId);
   }
 
   reorderWorkspace(
@@ -357,54 +420,31 @@ export class WorkspaceOrganizationService {
     position: 'before' | 'after',
     allWorkspaces: Workspace[],
   ): boolean {
-    if (workspaceId === targetWorkspaceId) return false;
-    const current = this.organizationState();
-    const moved = this.entryFor(workspaceId);
-    const target = current.workspaces[targetWorkspaceId];
-    if (!target || !allWorkspaces.some((workspace) => workspace.id === targetWorkspaceId))
-      return false;
-    const nextData =
-      moved.folderId === target.folderId
-        ? current
-        : {
-            ...current,
-            workspaces: {
-              ...current.workspaces,
-              [workspaceId]: { ...moved, folderId: target.folderId },
-            },
-          };
-    let next = this.reorderSibling(
-      nextData,
-      target.folderId,
-      'workspace',
-      workspaceId,
-      targetWorkspaceId,
+    if (!allWorkspaces.some((w) => w.id === targetWorkspaceId)) return false;
+    return this.reorderEntry({
+      moved: { kind: 'workspace', id: workspaceId },
+      target: { kind: 'workspace', id: targetWorkspaceId },
       position,
-    );
-    if (next === nextData && moved.folderId === target.folderId) return false;
-    if (moved.folderId !== target.folderId) {
-      next = this.renumberParent(next, moved.folderId);
-    }
-    this.commit(next);
-    return true;
+    });
   }
 
   moveWorkspace(workspaceId: string, direction: -1 | 1, allWorkspaces: Workspace[]): boolean {
     const current = this.organizationState();
-    const entry = this.entryFor(workspaceId);
-    const siblings = this.siblingItems(current, entry.folderId).filter(
-      (item) =>
-        item.kind === 'workspace' && allWorkspaces.some((workspace) => workspace.id === item.id),
+    const entry = current.workspaces[workspaceId];
+    if (!entry) return false;
+    const siblings = (workspaceChildren(current, allWorkspaces).get(entry.folderId) ?? []).filter(
+      (item) => current.sortMode !== 'folders-first' || item.kind === 'workspace',
     );
-    const index = siblings.findIndex((item) => item.id === workspaceId);
+    const index = siblings.findIndex(
+      (item) => item.kind === 'workspace' && item.id === workspaceId,
+    );
     const target = siblings[index + direction];
     if (index < 0 || !target) return false;
-    return this.reorderWorkspace(
-      workspaceId,
-      target.id,
-      direction < 0 ? 'before' : 'after',
-      allWorkspaces,
-    );
+    return this.reorderEntry({
+      moved: { kind: 'workspace', id: workspaceId },
+      target,
+      position: direction < 0 ? 'before' : 'after',
+    });
   }
 
   moveFolder(
@@ -412,33 +452,77 @@ export class WorkspaceOrganizationService {
     targetFolderId: string | null,
     position?: 'before' | 'after',
   ): boolean {
-    const current = this.organizationState();
-    const moved = current.folders.find((folder) => folder.id === folderId);
-    if (!moved || targetFolderId === folderId) return false;
-    if (targetFolderId && !current.folders.some((folder) => folder.id === targetFolderId))
-      return false;
-    const target = current.folders.find((folder) => folder.id === targetFolderId);
-    const parentId = target && position ? target.parentId : targetFolderId;
+    const moved = { kind: 'folder' as const, id: folderId };
+    return targetFolderId && position
+      ? this.reorderEntry({ moved, target: { kind: 'folder', id: targetFolderId }, position })
+      : this.place(moved, targetFolderId);
+  }
+
+  reorderEntry(placement: WorkspacePlacement): boolean {
+    const { moved, target } = placement;
+    const data = this.organizationState();
     if (
-      parentId === folderId ||
-      (parentId && this.isDescendant(current.folders, folderId, parentId))
+      data.sortMode === 'name' ||
+      (data.sortMode === 'folders-first' && moved.kind !== target.kind)
     )
       return false;
-    if (hasSiblingFolderName(current.folders, moved.name, parentId, folderId)) return false;
-    if (moved.parentId === parentId && !position) return false;
+    const parentId = this.parentOf(data, target);
+    return parentId !== undefined && this.place(moved, parentId, placement);
+  }
 
-    const folders = current.folders.map((folder) =>
-      folder.id === folderId
-        ? { ...folder, parentId, sortOrder: this.siblingItems(current, parentId).length }
-        : folder,
-    );
-    let next = { ...current, folders };
-    if (target && position) {
-      next = this.reorderSibling(next, parentId, 'folder', folderId, target.id, position);
+  private parentOf(data: WorkspaceOrganizationData, item: WorkspaceRef): string | null | undefined {
+    return item.kind === 'folder'
+      ? data.folders.find((folder) => folder.id === item.id)?.parentId
+      : data.workspaces[item.id]?.folderId;
+  }
+
+  /** Resolve a drop against the original siblings before changing either parent's order. */
+  private place(
+    moved: WorkspaceRef,
+    parentId: string | null,
+    placement?: WorkspacePlacement,
+  ): boolean {
+    const current = this.organizationState();
+    const from = this.parentOf(current, moved);
+    if (from === undefined || (!placement && from === parentId)) return false;
+    if (parentId && !current.folders.some((f) => f.id === parentId)) return false;
+    if (moved.kind === 'folder') {
+      const folder = current.folders.find((f) => f.id === moved.id)!;
+      if (!canParentFolder(current.folders, folder, parentId)) return false;
     }
-    next = this.renumberParent(next, moved.parentId);
-    next = this.renumberParent(next, parentId);
-    this.commit(this.expandAncestors(next, parentId));
+    const siblings = this.siblingItems(current, parentId);
+    const oldIndex = siblings.findIndex((item) => item.kind === moved.kind && item.id === moved.id);
+    if (oldIndex >= 0) siblings.splice(oldIndex, 1);
+    let index = siblings.length;
+    if (placement) {
+      const { target, position } = placement;
+      const anchor = siblings.findIndex(
+        (item) => item.kind === target.kind && item.id === target.id,
+      );
+      if (anchor < 0) return false;
+      index = anchor + (position === 'after' ? 1 : 0);
+    }
+    if (oldIndex === index) return false;
+    siblings.splice(index, 0, { kind: moved.kind, id: moved.id, sortOrder: index });
+    let next = current;
+    if (from !== parentId) {
+      const { folders, workspaces } = current;
+      next =
+        moved.kind === 'folder'
+          ? {
+              ...current,
+              folders: folders.map((f) => (f.id === moved.id ? { ...f, parentId } : f)),
+            }
+          : {
+              ...current,
+              workspaces: {
+                ...workspaces,
+                [moved.id]: { ...workspaces[moved.id], folderId: parentId },
+              },
+            };
+      next = this.renumberParent(next, from);
+    }
+    this.commit(this.expandAncestors(this.applySiblingOrder(next, parentId, siblings), parentId));
     return true;
   }
 
@@ -464,47 +548,11 @@ export class WorkspaceOrganizationService {
     return this.moveFolder(folderId, null);
   }
 
-  private reorderSibling(
-    data: WorkspaceOrganizationData,
-    parentId: string | null,
-    targetKind: 'folder' | 'workspace',
-    movedId: string,
-    targetId: string,
-    position: 'before' | 'after',
-  ): WorkspaceOrganizationData {
-    const siblings = this.siblingItems(data, parentId).filter(
-      (item) => !(item.kind === targetKind && item.id === movedId),
-    );
-    const targetIndex = siblings.findIndex(
-      (item) => item.kind === targetKind && item.id === targetId,
-    );
-    if (targetIndex < 0) return data;
-    siblings.splice(targetIndex + (position === 'after' ? 1 : 0), 0, {
-      kind: targetKind,
-      id: movedId,
-      sortOrder: 0,
-    });
-    const before = this.siblingItems(data, parentId);
-    if (
-      siblings.every(
-        (item, index) => item.kind === before[index]?.kind && item.id === before[index]?.id,
-      )
-    ) {
-      return data;
-    }
-    return this.applySiblingOrder(data, parentId, siblings);
-  }
-
   private renumberParent(
     data: WorkspaceOrganizationData,
     parentId: string | null,
-    appendMovedFolders = false,
   ): WorkspaceOrganizationData {
-    let siblings = this.siblingItems(data, parentId);
-    if (appendMovedFolders) {
-      siblings = siblings.sort((left, right) => left.sortOrder - right.sortOrder);
-    }
-    return this.applySiblingOrder(data, parentId, siblings);
+    return this.applySiblingOrder(data, parentId, this.siblingItems(data, parentId));
   }
 
   private applySiblingOrder(
@@ -540,19 +588,6 @@ export class WorkspaceOrganizationService {
         .filter(([, entry]) => entry.folderId === parentId)
         .map(([id, entry]) => ({ kind: 'workspace' as const, id, sortOrder: entry.sortOrder })),
     ].sort((left, right) => left.sortOrder - right.sortOrder);
-  }
-
-  private isDescendant(folders: WorkspaceFolder[], parentId: string, candidateId: string): boolean {
-    let current = folders.find((folder) => folder.id === candidateId);
-    const visited = new Set<string>();
-    while (current && !visited.has(current.id)) {
-      if (current.parentId === parentId) return true;
-      visited.add(current.id);
-      current = current.parentId
-        ? folders.find((folder) => folder.id === current!.parentId)
-        : undefined;
-    }
-    return false;
   }
 
   private commit(next: WorkspaceOrganizationData): void {

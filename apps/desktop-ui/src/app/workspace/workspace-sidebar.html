@@ -1,4 +1,8 @@
-<aside id="workspace-sidebar" class="workspace-sidebar bg-base-200" [attr.aria-label]="'workspace.section' | t">
+<aside
+  id="workspace-sidebar"
+  class="workspace-sidebar bg-base-200"
+  [attr.aria-label]="'workspace.section' | t"
+>
   <header class="sidebar-heading" data-tauri-drag-region="deep">
     <ng-content select="[workspace-brand]" />
     <div class="sidebar-heading-actions">
@@ -46,7 +50,7 @@
       [attr.aria-label]="'workspace.newFolder' | t"
       (click)="beginFolderCreate()"
     >
-      <app-icon name="folder" [size]="15" />
+      <app-icon name="folder-plus" [size]="16" />
     </button>
     <button
       class="icon-button btn btn-square btn-ghost btn-sm"
@@ -59,23 +63,137 @@
     </button>
   </div>
 
-  <nav [attr.aria-label]="'workspace.section' | t" (scroll)="hideAgentTitle()">
-    @if (tagFilters().length) {
-      <div class="tag-filters" [attr.aria-label]="'workspace.filterByTag' | t">
-        @for (tag of tagFilters(); track tag.name) {
+  @if (tagFilters().length || organization().folders.length || workspaces().length > 1) {
+    <div class="organize-bar" [class.expanded]="tagsOpen()">
+      @if (canDropOnRoot()) {
+        <button
+          type="button"
+          class="root-drop-target"
+          (dragover)="dropTarget.set(null); $event.preventDefault()"
+          (drop)="dropOnRoot($event)"
+        >
+          <app-icon name="folder-tree" [size]="13" />{{ 'workspace.moveToRoot' | t }}
+        </button>
+      }
+
+      @if (tagFilters().length) {
+        @if (tagsOpen()) {
+          <span class="filter-title">
+            {{
+              selectedTags().length
+                ? ('organization.selected' | t: { count: selectedTags().length })
+                : ('workspace.tags' | t)
+            }}
+          </span>
+        }
+        @if (!summarizeTags()) {
+          <div
+            class="tag-filters"
+            [style.--columns]="visibleTags().length"
+            role="group"
+            [attr.aria-label]="'workspace.filterByTag' | t"
+          >
+            @for (tag of visibleTags(); track tag.name) {
+              @let selected = selectedTags().includes(tag.name);
+              <button
+                type="button"
+                class="tag-filter"
+                [class.selected]="selected"
+                [title]="tag.name"
+                [attr.aria-pressed]="selected"
+                [attr.aria-label]="'organization.tagCount' | t: { tag: tag.name, count: tag.count }"
+                (click)="toggleTag(tag.name)"
+              >
+                <app-icon [name]="selected ? 'check' : 'tag'" [size]="11" />
+                <span class="tag-name">{{ tag.name }}</span>
+                <span class="tag-count">{{ tag.count }}</span>
+              </button>
+            }
+          </div>
+        }
+        @if (tagFilters().length > tagLimit()) {
           <button
             type="button"
-            class="tag-filter"
-            [class.selected]="selectedTags().includes(tag.name)"
-            [attr.aria-pressed]="selectedTags().includes(tag.name)"
-            (click)="toggleTag(tag.name)"
+            class="tag-more icon-button"
+            [class.summary]="summarizeTags()"
+            [attr.aria-expanded]="tagsOpen()"
+            [attr.aria-label]="
+              summarizeTags()
+                ? ('organization.selected' | t: { count: selectedTags().length })
+                : ((tagsOpen() ? 'organization.lessTags' : 'organization.allTags') | t)
+            "
+            [title]="
+              summarizeTags()
+                ? selectedTags().join(' · ')
+                : ((tagsOpen() ? 'organization.lessTags' : 'organization.allTags') | t)
+            "
+            (click)="tagsExpanded.set(!tagsExpanded())"
           >
-            {{ tag.name }} <span>{{ tag.count }}</span>
+            @if (summarizeTags()) {
+              <app-icon name="tag" [size]="12" />
+              <span>{{ 'organization.selected' | t: { count: selectedTags().length } }}</span>
+              <app-icon name="chevron-down" [size]="11" />
+            } @else if (tagsOpen()) {
+              <app-icon name="chevron-up" [size]="14" />
+            } @else {
+              +{{ tagFilters().length - tagLimit() }}
+            }
           </button>
         }
-      </div>
-    }
+      } @else {
+        <span class="sort-label">{{ 'organization.' + sortMode() | t }}</span>
+      }
+      @if (filtering()) {
+        <button
+          type="button"
+          class="icon-button clear-filters"
+          [title]="'organization.clear' | t"
+          [attr.aria-label]="'organization.clear' | t"
+          (click)="clearFilters()"
+        >
+          <app-icon name="x" [size]="13" />
+        </button>
+      }
+      <button
+        #sortButton
+        type="button"
+        class="icon-button sort-toggle"
+        aria-haspopup="menu"
+        [class.selected]="sortMode() !== 'manual'"
+        [attr.aria-expanded]="sortMenuOpen()"
+        [title]="('organization.sort' | t) + ' · ' + ('organization.' + sortMode() | t)"
+        [attr.aria-label]="'organization.sort' | t"
+        (click)="showSortMenu()"
+      >
+        <app-icon name="sort-order" [size]="14" />
+      </button>
+      @if (sortMenuOpen()) {
+        <div
+          class="workspace-actions sort-options"
+          role="menu"
+          [appAnchoredMenu]="sortButton"
+          [attr.aria-label]="'organization.sort' | t"
+          (dismissed)="sortMenuOpen.set(false)"
+        >
+          @for (mode of sortModes; track mode) {
+            <button
+              type="button"
+              role="menuitemradio"
+              [attr.aria-checked]="sortMode() === mode"
+              (click)="selectSort(mode, sortButton)"
+            >
+              <span>{{ 'organization.' + mode | t }}</span>
+              @if (sortMode() === mode) {
+                <app-icon name="check" [size]="14" />
+              }
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
 
+  <nav [attr.aria-label]="'workspace.section' | t" (scroll)="hideAgentTitle()">
     @if (folderEditor(); as editor) {
       <form class="folder-editor" (submit)="$event.preventDefault(); submitFolderEditor()">
         <strong>{{
@@ -108,7 +226,9 @@
                 (change)="updateFolderParent($event)"
                 [attr.aria-label]="'workspace.parentFolder' | t"
               >
-                <option value="" [selected]="!editor.parentId">{{ 'workspace.topLevel' | t }}</option>
+                <option value="" [selected]="!editor.parentId">
+                  {{ 'workspace.topLevel' | t }}
+                </option>
                 @for (option of folderOptions(); track option.id) {
                   <option [value]="option.id" [selected]="editor.parentId === option.id">
                     {{ option.label }}
@@ -137,33 +257,29 @@
       </form>
     }
 
-    @if (draggedEntry()) {
-      <button
-        type="button"
-        class="root-drop-target"
-        (dragover)="$event.preventDefault()"
-        (drop)="dropOnRoot($event)"
-      >
-        <app-icon name="folder" [size]="13" />{{ 'workspace.moveToRoot' | t }}
-      </button>
+    @if (filtering() && !treeEntries().length) {
+      <div class="filter-empty" role="status">
+        <app-icon name="search" [size]="18" />
+        <span>{{ 'organization.empty' | t }}</span>
+        <button type="button" (click)="clearFilters()">{{ 'organization.clear' | t }}</button>
+      </div>
     }
-
-    <ul class="workspace-list menu menu-sm">
+    <ul class="workspace-list" [style.--drop-level]="dropIndent()">
       @for (entry of treeEntries(); track entry.kind + ':' + entry.id) {
         @if (entry.kind === 'folder' && entry.folder; as folder) {
           <li
             class="workspace-entry folder-entry"
+            [style.--level]="entry.level"
+            [attr.data-key]="entry.id"
+            [class.nested]="entry.level > 0"
+            (dragleave)="leaveEntry($event)"
             [class.dragging]="draggedEntry()?.kind === 'folder' && draggedEntry()?.id === folder.id"
             [class.drop-before]="
               dropTarget()?.kind === 'folder' &&
               dropTarget()?.id === folder.id &&
               dropTarget()?.position === 'before'
             "
-            [class.drop-after]="
-              dropTarget()?.kind === 'folder' &&
-              dropTarget()?.id === folder.id &&
-              dropTarget()?.position === 'after'
-            "
+            [class.drop-after]="dropAfterRow() === entry"
             [class.drop-inside]="
               dropTarget()?.kind === 'folder' &&
               dropTarget()?.id === folder.id &&
@@ -172,27 +288,42 @@
             (dragover)="dragOverEntry($event, 'folder', folder.id)"
             (drop)="dropOnFolder($event, folder.id)"
           >
+            @let collapsed = isCollapsed(folder);
             <button
+              #folderButton
+              [attr.data-id]="folder.id"
               type="button"
               class="folder-item"
               draggable="true"
-              [style.padding-inline-start.px]="8 + entry.level * 14"
-              [attr.aria-expanded]="!folder.collapsed || search() || selectedTags().length"
-              (click)="folderToggleRequested.emit(folder.id)"
+              [title]="folder.name"
+              [attr.aria-expanded]="!collapsed"
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End"
+              (keydown)="moveWithKeyboard($event, entry)"
+              (click)="toggleFolder(folder.id)"
               (dragstart)="startEntryDrag($event, 'folder', folder.id)"
               (dragend)="endDrag()"
             >
-              <span class="folder-caret" [class.collapsed]="folder.collapsed">
+              <span class="folder-caret" [class.collapsed]="collapsed">
                 <app-icon name="chevron-down" [size]="12" />
               </span>
-              <app-icon class="folder-mark" name="folder" [size]="15" />
+              <app-icon
+                class="folder-mark"
+                [name]="collapsed ? 'tree-folder' : 'tree-folder-open'"
+                [size]="15"
+              />
               <strong>{{ folder.name }}</strong>
+              <span
+                class="folder-count"
+                [attr.aria-label]="'organization.count' | t: { count: entry.count ?? 0 }"
+                >{{ entry.count }}</span
+              >
             </button>
             <button
               #folderMoreBtn
               class="workspace-more folder-more"
               type="button"
-              [attr.aria-label]="'workspace.more' | t"
+              [title]="'organization.folderActions' | t"
+              [attr.aria-label]="('organization.folderActions' | t) + ' · ' + folder.name"
               [attr.aria-expanded]="openFolderActions() === folder.id"
               (click)="toggleFolderActions(folder.id)"
             >
@@ -229,9 +360,15 @@
                     <span class="action-label">{{ 'workspace.renameFolder' | t }}</span>
                   </button>
                 </div>
+                <ng-container
+                  *ngTemplateOutlet="
+                    orderControls;
+                    context: { $implicit: entry, button: folderButton }
+                  "
+                />
                 <label class="workspace-move">
                   <span class="workspace-move-label">
-                    <app-icon name="folder" [size]="11" />
+                    <app-icon name="tree-folder" [size]="12" />
                     {{ 'workspace.moveToFolder' | t }}
                   </span>
                   <span class="workspace-select-wrap">
@@ -293,10 +430,8 @@
                 }
               </div>
             }
-            @if (
-              !folder.collapsed && folderIsEmpty(folder.id) && !search() && !selectedTags().length
-            ) {
-              <p class="folder-empty" [style.padding-inline-start.px]="28 + entry.level * 14">
+            @if (!collapsed && !children().get(folder.id)?.length && !filtering()) {
+              <p class="folder-empty">
                 {{ 'workspace.emptyFolder' | t }}
               </p>
             }
@@ -304,6 +439,10 @@
         } @else if (entry.kind === 'workspace' && entry.workspace; as workspace) {
           <li
             class="workspace-entry"
+            [style.--level]="entry.level"
+            [attr.data-key]="entry.id"
+            [class.nested]="entry.level > 0"
+            (dragleave)="leaveEntry($event)"
             [class.dragging]="
               draggedEntry()?.kind === 'workspace' && draggedEntry()?.id === workspace.id
             "
@@ -312,11 +451,7 @@
               dropTarget()?.id === workspace.id &&
               dropTarget()?.position === 'before'
             "
-            [class.drop-after]="
-              dropTarget()?.kind === 'workspace' &&
-              dropTarget()?.id === workspace.id &&
-              dropTarget()?.position === 'after'
-            "
+            [class.drop-after]="dropAfterRow() === entry"
             [style.--workspace-color]="workspaceColor(workspace)"
             (dragover)="dragOverEntry($event, 'workspace', workspace.id)"
             (drop)="dropOnWorkspace($event, workspace.id)"
@@ -325,34 +460,58 @@
               class="workspace-card"
               [class.active]="workspace.id === activeWorkspaceId()"
               [class.menu-open]="openActions() === workspace.id"
-              [style.--workspace-indent]="(8 + entry.level * 14) + 'px'"
               (click)="selectWorkspaceFromCard($event, workspace.id)"
             >
-              <button
-                type="button"
-                class="workspace-item"
-                draggable="true"
-                [class.active]="workspace.id === activeWorkspaceId()"
-                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                (click)="openActions.set(null); workspaceSelected.emit(workspace.id)"
-                (keydown)="moveWorkspaceWithKeyboard($event, workspace.id)"
-                (dragstart)="startEntryDrag($event, 'workspace', workspace.id)"
-                (dragend)="endDrag()"
-              >
-                <span class="workspace-glyph">
-                  <app-icon [name]="workspaceIcon(workspace)" [size]="15" />
-                </span>
-                <span class="workspace-copy">
-                  <strong>{{ workspace.name }}</strong>
-                  @if (workspaceTags(workspace).length) {
-                    <span class="workspace-tags">
-                      @for (tag of workspaceTags(workspace); track tag) {
-                        <span>{{ tag }}</span>
-                      }
-                    </span>
-                  }
-                </span>
-              </button>
+              <div class="workspace-summary">
+                <button
+                  #workspaceButton
+                  type="button"
+                  class="workspace-item"
+                  [title]="workspace.name"
+                  draggable="true"
+                  [class.active]="workspace.id === activeWorkspaceId()"
+                  aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+Home Alt+End"
+                  (click)="openActions.set(null); workspaceSelected.emit(workspace.id)"
+                  (keydown)="moveWithKeyboard($event, entry)"
+                  (dragstart)="startEntryDrag($event, 'workspace', workspace.id)"
+                  (dragend)="endDrag()"
+                >
+                  <span class="workspace-glyph">
+                    <app-icon [name]="workspaceIcon(workspace)" [size]="15" />
+                  </span>
+                  <span class="workspace-copy">
+                    <strong>{{ workspace.name }}</strong>
+                  </span>
+                </button>
+                @let labels = workspaceTags(workspace);
+                @if (labels.length) {
+                  @let limit = tagLimit() > 2 ? 2 : 1;
+                  @let preview = previewTags(labels, limit);
+                  <div class="workspace-tags">
+                    @for (tag of preview.slice(0, limit); track tag) {
+                      <button
+                        type="button"
+                        [title]="('workspace.filterByTag' | t) + ' · ' + tag"
+                        [attr.aria-pressed]="selectedTags().includes(tag)"
+                        (click)="toggleTag(tag)"
+                      >
+                        <app-icon name="tag" [size]="10" /><span>{{ tag }}</span>
+                      </button>
+                    }
+                    @if (labels.length > limit) {
+                      <button
+                        type="button"
+                        class="extra-tags"
+                        [title]="preview.slice(limit).join(' · ')"
+                        [attr.aria-label]="'organization.editTags' | t"
+                        (click)="editTags(workspace.id)"
+                      >
+                        +{{ labels.length - limit }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
               @let agents = agentTerminals(workspace);
               @if (agents.length) {
                 <div class="workspace-agent-statuses">
@@ -360,10 +519,13 @@
                     <button
                       type="button"
                       class="workspace-agent-status"
-                      [attr.data-status]="restore.state(terminal) === 'failed' ? 'FAILED' : terminal.status"
+                      [attr.data-status]="
+                        restore.state(terminal) === 'failed' ? 'FAILED' : terminal.status
+                      "
                       [attr.aria-current]="
                         terminal.id === activeTerminalId() && workspace.id === activeWorkspaceId()
-                          ? 'true' : null
+                          ? 'true'
+                          : null
                       "
                       [attr.title]="agentTitle()?.id === terminal.id ? null : terminal.name"
                       [attr.aria-label]="
@@ -377,7 +539,10 @@
                         $event.stopPropagation();
                         hideAgentTitle();
                         closeMenus();
-                        terminalSelected.emit({ workspaceId: workspace.id, terminalId: terminal.id })
+                        terminalSelected.emit({
+                          workspaceId: workspace.id,
+                          terminalId: terminal.id,
+                        })
                       "
                     >
                       <app-icon [name]="agentIcons[terminal.agentType]" [size]="15" />
@@ -405,93 +570,135 @@
                 data-tauri-drag-region="false"
                 [appAnchoredMenu]="workspaceMoreBtn"
                 appAnchoredMenuAlign="end"
-                (dismissed)="openActions.set(null)"
+                (dismissed)="closeMenus()"
                 (click)="$event.stopPropagation()"
               >
-                <div class="workspace-actions-list">
-                  <button
-                    type="button"
-                    class="workspace-action favorite"
-                    [class.selected]="workspace.favorite"
-                    [title]="
-                      workspace.favorite ? ('workspace.unfavorite' | t) : ('workspace.favorite' | t)
-                    "
-                    [attr.aria-label]="
-                      workspace.favorite ? ('workspace.unfavorite' | t) : ('workspace.favorite' | t)
-                    "
-                    (click)="openActions.set(null); favoriteToggled.emit(workspace.id)"
-                  >
-                    <span class="action-icon"><app-icon name="star" [size]="13" /></span>
-                    <span class="action-label">{{
-                      (workspace.favorite ? 'workspace.unfavorite' : 'workspace.favorite') | t
-                    }}</span>
-                    @if (workspace.favorite) {
-                      <span class="action-badge" aria-hidden="true"></span>
-                    }
-                  </button>
-                  <button
-                    type="button"
-                    class="workspace-action edit"
-                    [title]="'workspace.edit' | t"
-                    [attr.aria-label]="'workspace.edit' | t"
-                    (click)="openActions.set(null); editRequested.emit(workspace.id)"
-                  >
-                    <span class="action-icon"><app-icon name="edit" [size]="13" /></span>
-                    <span class="action-label">{{ 'workspace.edit' | t }}</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="workspace-action"
-                    [disabled]="!canOpenDirectory()"
-                    [title]="'common.openInExplorer' | t"
-                    [attr.aria-label]="'common.openInExplorer' | t"
-                    (click)="openActions.set(null); directoryOpenRequested.emit(workspace.projectPath)"
-                  >
-                    <span class="action-icon"><app-icon name="folder" [size]="13" /></span>
-                    <span class="action-label">{{ 'common.openInExplorer' | t }}</span>
-                  </button>
-                </div>
-                <label class="workspace-move" (click)="$event.stopPropagation()">
-                  <span class="workspace-move-label">
-                    <app-icon name="folder" [size]="11" />
-                    {{ 'workspace.moveToFolder' | t }}
-                  </span>
-                  <span class="workspace-select-wrap">
-                    <select
-                      [value]="organization().workspaces[workspace.id]?.folderId ?? ''"
-                      [attr.aria-label]="'workspace.moveToFolder' | t"
-                      (change)="moveWorkspaceFromMenu(workspace.id, $event)"
-                    >
-                      <option
-                        value=""
-                        [selected]="!organization().workspaces[workspace.id]?.folderId"
+                @if (tagEditorOpen()) {
+                  <div class="quick-tags">
+                    <strong>{{ 'organization.editTags' | t }}</strong>
+                    <app-workspace-tag-editor [tags]="labels" [available]="availableTags()" />
+                    <small>{{ 'organization.tagHelp' | t }}</small>
+                    <div class="folder-editor-actions">
+                      <button type="button" class="btn btn-ghost btn-xs" (click)="closeMenus()">
+                        {{ 'common.cancel' | t }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-primary btn-xs"
+                        (click)="saveTags(workspace.id)"
                       >
-                        {{ 'workspace.topLevel' | t }}
-                      </option>
-                      @for (option of folderOptions(); track option.id) {
-                        <option
-                          [value]="option.id"
-                          [selected]="organization().workspaces[workspace.id]?.folderId === option.id"
-                        >
-                          {{ option.label }}
-                        </option>
+                        {{ 'dialog.saveChanges' | t }}
+                      </button>
+                    </div>
+                  </div>
+                } @else {
+                  <div class="workspace-actions-list">
+                    <button
+                      type="button"
+                      class="workspace-action favorite"
+                      [class.selected]="workspace.favorite"
+                      [title]="
+                        workspace.favorite
+                          ? ('workspace.unfavorite' | t)
+                          : ('workspace.favorite' | t)
+                      "
+                      [attr.aria-label]="
+                        workspace.favorite
+                          ? ('workspace.unfavorite' | t)
+                          : ('workspace.favorite' | t)
+                      "
+                      (click)="openActions.set(null); favoriteToggled.emit(workspace.id)"
+                    >
+                      <span class="action-icon"><app-icon name="star" [size]="13" /></span>
+                      <span class="action-label">{{
+                        (workspace.favorite ? 'workspace.unfavorite' : 'workspace.favorite') | t
+                      }}</span>
+                      @if (workspace.favorite) {
+                        <span class="action-badge" aria-hidden="true"></span>
                       }
-                    </select>
-                    <app-icon class="select-chevron" name="chevron-down" [size]="12" />
-                  </span>
-                </label>
-                <div class="workspace-actions-danger">
-                  <button
-                    type="button"
-                    class="workspace-action delete"
-                    [title]="'workspace.delete' | t"
-                    [attr.aria-label]="'workspace.delete' | t"
-                    (click)="openActions.set(null); deleteRequested.emit(workspace.id)"
-                  >
-                    <span class="action-icon"><app-icon name="trash" [size]="13" /></span>
-                    <span class="action-label">{{ 'workspace.delete' | t }}</span>
-                  </button>
-                </div>
+                    </button>
+                    <button
+                      type="button"
+                      class="workspace-action edit"
+                      [title]="'workspace.edit' | t"
+                      [attr.aria-label]="'workspace.edit' | t"
+                      (click)="openActions.set(null); editRequested.emit(workspace.id)"
+                    >
+                      <span class="action-icon"><app-icon name="edit" [size]="13" /></span>
+                      <span class="action-label">{{ 'workspace.edit' | t }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="workspace-action edit-tags"
+                      (click)="editTags(workspace.id)"
+                    >
+                      <span class="action-icon"><app-icon name="tag" [size]="13" /></span>
+                      <span class="action-label">{{ 'organization.editTags' | t }}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="workspace-action"
+                      [disabled]="!canOpenDirectory()"
+                      [title]="'common.openInExplorer' | t"
+                      [attr.aria-label]="'common.openInExplorer' | t"
+                      (click)="
+                        openActions.set(null); directoryOpenRequested.emit(workspace.projectPath)
+                      "
+                    >
+                      <span class="action-icon"><app-icon name="folder" [size]="13" /></span>
+                      <span class="action-label">{{ 'common.openInExplorer' | t }}</span>
+                    </button>
+                  </div>
+                  <ng-container
+                    *ngTemplateOutlet="
+                      orderControls;
+                      context: { $implicit: entry, button: workspaceButton }
+                    "
+                  />
+                  <label class="workspace-move" (click)="$event.stopPropagation()">
+                    <span class="workspace-move-label">
+                      <app-icon name="tree-folder" [size]="12" />
+                      {{ 'workspace.moveToFolder' | t }}
+                    </span>
+                    <span class="workspace-select-wrap">
+                      <select
+                        [value]="organization().workspaces[workspace.id]?.folderId ?? ''"
+                        [attr.aria-label]="'workspace.moveToFolder' | t"
+                        (change)="moveWorkspaceFromMenu(workspace.id, $event)"
+                      >
+                        <option
+                          value=""
+                          [selected]="!organization().workspaces[workspace.id]?.folderId"
+                        >
+                          {{ 'workspace.topLevel' | t }}
+                        </option>
+                        @for (option of folderOptions(); track option.id) {
+                          <option
+                            [value]="option.id"
+                            [selected]="
+                              organization().workspaces[workspace.id]?.folderId === option.id
+                            "
+                          >
+                            {{ option.label }}
+                          </option>
+                        }
+                      </select>
+                      <app-icon class="select-chevron" name="chevron-down" [size]="12" />
+                    </span>
+                  </label>
+                  <div class="workspace-actions-danger">
+                    <button
+                      type="button"
+                      class="workspace-action delete"
+                      [title]="'workspace.delete' | t"
+                      [attr.aria-label]="'workspace.delete' | t"
+                      (click)="openActions.set(null); deleteRequested.emit(workspace.id)"
+                    >
+                      <span class="action-icon"><app-icon name="trash" [size]="13" /></span>
+                      <span class="action-label">{{ 'workspace.delete' | t }}</span>
+                    </button>
+                  </div>
+                }
               </div>
             }
           </li>
@@ -506,7 +713,9 @@
       aria-hidden="true"
       [style.left.px]="hint.x"
       [style.top.px]="hint.y"
-    >{{ hint.label }}</div>
+    >
+      {{ hint.label }}
+    </div>
   }
 
   @if (appVersion()) {
@@ -515,3 +724,26 @@
     </footer>
   }
 </aside>
+
+<ng-template #orderControls let-item let-button="button">
+  @if (manualPlacement()) {
+    <div class="order-controls" role="group" [attr.aria-label]="'organization.sort' | t">
+      @for (move of moves; track move.dir) {
+        <button
+          type="button"
+          class="icon-button"
+          [disabled]="!placement(item, move.dir)"
+          [attr.aria-label]="'organization.' + move.dir | t"
+          [title]="'organization.' + move.dir | t"
+          (click)="shiftItem(item, move.dir, button)"
+        >
+          <app-icon [name]="move.icon" [size]="14" />
+        </button>
+      }
+    </div>
+  } @else {
+    <p class="order-hint">
+      {{ (filtering() ? 'organization.filterHint' : 'organization.sortHint') | t }}
+    </p>
+  }
+</ng-template>

@@ -288,6 +288,9 @@
         (editRequested)="openWorkspaceEditor($event)"
         (mergeRequested)="openWorkspaceMerge($event)"
         (deleteRequested)="openWorkspaceDelete($event)"
+        (sortRequested)="state.setWorkspaceSort($event)"
+        (placementRequested)="state.reorderWorkspaceEntry($event)"
+        (tagsRequested)="state.updateWorkspaceTags($event.workspaceId, $event.tags)"
         (moveRequested)="state.moveWorkspace($event.workspaceId, $event.direction)"
         (reorderRequested)="
           state.reorderWorkspace($event.workspaceId, $event.targetWorkspaceId, $event.position)
@@ -1588,6 +1591,7 @@
     <app-edit-workspace-dialog
       [workspace]="workspace"
       [tags]="state.organization().workspaces[workspace.id]?.tags ?? []"
+      [availableTags]="state.workspaceTags()"
       [customIcon]="state.organization().workspaces[workspace.id]?.icon ?? null"
       (saved)="saveWorkspaceAppearance($event)"
       (cancelled)="editingWorkspaceId.set(null)"

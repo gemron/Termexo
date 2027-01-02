@@ -34,7 +34,11 @@ import { TerminalGatewayService } from './terminal-gateway.service';
 import { TerminalRestoreService } from './terminal-restore.service';
 import { hasBackend, runtimeMode, workbenchWindowId } from './tauri-runtime';
 import { WorkspaceRepository } from './workspace.repository';
-import { WorkspaceOrganizationService } from './workspace-organization.service';
+import {
+  WorkspaceOrganizationService,
+  type WorkspacePlacement,
+  type WorkspaceSortMode,
+} from './workspace-organization.service';
 
 // The host resolves its own default, including when this page is a remote browser.
 const DEFAULT_SHELL = '';
@@ -140,6 +144,7 @@ export class AppStateService {
 
   readonly workspaces = this.workspaceItems.asReadonly();
   readonly organization = this.workspaceOrganization.organization;
+  readonly workspaceTags = this.workspaceOrganization.tags;
   readonly activeWorkspace = computed(
     () => this.workspaceItems().find((item) => item.id === this.activeWorkspaceId()) ?? null,
   );
@@ -212,7 +217,9 @@ export class AppStateService {
     // Reconcile live terminals before picking which duplicate owns the saved action.
     const orderedWorkspaces = this.normalizeWorkspaceOrder(initialWorkspaces.map(withUniqueActions));
     this.workspaceOrganization.initialize(orderedWorkspaces);
-    this.workspaceItems.set(orderedWorkspaces);
+    this.workspaceItems.set(
+      this.normalizeWorkspaceOrder(this.workspaceOrganization.orderWorkspaces(orderedWorkspaces)),
+    );
     const firstWorkspace = orderedWorkspaces[0];
     this.activeWorkspaceId.set(firstWorkspace?.id ?? null);
     this.setActiveTerminal(
@@ -544,6 +551,21 @@ export class AppStateService {
     return moved;
   }
 
+  setWorkspaceSort(mode: WorkspaceSortMode): void {
+    this.workspaceOrganization.setSortMode(mode);
+    this.applyWorkspaceOrganizationOrder();
+  }
+
+  reorderWorkspaceEntry(placement: WorkspacePlacement): void {
+    if (this.workspaceOrganization.reorderEntry(placement)) this.applyWorkspaceOrganizationOrder();
+  }
+
+  updateWorkspaceTags(workspaceId: string, tags: string[]): void {
+    if (this.workspaceItems().some((workspace) => workspace.id === workspaceId)) {
+      this.workspaceOrganization.updateWorkspace(workspaceId, { tags });
+    }
+  }
+
   moveWorkspaceToFolder(workspaceId: string, folderId: string | null): boolean {
     const moved = this.workspaceOrganization.moveWorkspaceToFolder(workspaceId, folderId);
     if (moved) this.applyWorkspaceOrganizationOrder();
@@ -555,7 +577,9 @@ export class AppStateService {
   }
 
   renameWorkspaceFolder(folderId: string, name: string): boolean {
-    return this.workspaceOrganization.renameFolder(folderId, name);
+    const renamed = this.workspaceOrganization.renameFolder(folderId, name);
+    if (renamed && this.organization().sortMode === 'name') this.applyWorkspaceOrganizationOrder();
+    return renamed;
   }
 
   deleteWorkspaceFolder(folderId: string): boolean {
@@ -599,6 +623,7 @@ export class AppStateService {
     this.replaceWorkspace(updatedWorkspace);
     void this.repository.save(updatedWorkspace);
     this.workspaceOrganization.updateWorkspace(workspaceId, { tags, icon });
+    if (this.organization().sortMode === 'name') this.applyWorkspaceOrganizationOrder();
     return true;
   }
 

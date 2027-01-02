@@ -59,7 +59,7 @@ describe('WorkspaceSidebarComponent', () => {
     expect(rows[0].classList.contains('drop-before')).toBe(false);
   });
 
-  it('keeps keyboard ordering when the menu no longer has move buttons', () => {
+  it('offers the same keyboard and menu ordering without selecting another workspace', () => {
     const moved: unknown[] = [];
     fixture.componentInstance.moveRequested.subscribe((value) => moved.push(value));
     const row = root.querySelectorAll<HTMLElement>('.workspace-item')[1];
@@ -70,7 +70,10 @@ describe('WorkspaceSidebarComponent', () => {
     expect(moved).toEqual([{ workspaceId: 'second', direction: -1 }]);
     root.querySelectorAll<HTMLButtonElement>('.workspace-more')[1].click();
     fixture.detectChanges();
-    expect(root.querySelector('.workspace-order-action')).toBeNull();
+    const controls = root.querySelectorAll<HTMLButtonElement>('.order-controls button');
+    expect(controls).toHaveLength(4);
+    controls[2].click();
+    expect(moved[1]).toEqual({ workspaceId: 'second', direction: 1 });
   });
 
   function folderOrganization(): WorkspaceOrganizationData {
@@ -220,6 +223,217 @@ describe('WorkspaceSidebarComponent', () => {
     ).toEqual(['third']);
   });
 
+  function drag(from: string, to: string, y: number) {
+    const row = root.querySelector<HTMLElement>(to)!;
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ top: 0, height: 40 } as DOMRect);
+    root.querySelector(from)!.dispatchEvent(new Event('dragstart', { bubbles: true }));
+    const over = new MouseEvent('dragover', { cancelable: true, clientY: y });
+    row.dispatchEvent(over);
+    fixture.detectChanges();
+    return { over, drop: () => row.dispatchEvent(new Event('drop', { cancelable: true })) };
+  }
+
+  it('drops across folder and workspace rows and shows the after line below expanded children', () => {
+    fixture.componentRef.setInput('organization', folderOrganization());
+    fixture.detectChanges();
+    const placements: unknown[] = [];
+    fixture.componentInstance.placementRequested.subscribe((value) => placements.push(value));
+    const onWorkspace = drag('.folder-item', '[data-key="second"]', 4);
+    expect(onWorkspace.over.defaultPrevented).toBe(true);
+    onWorkspace.drop();
+    fixture.detectChanges();
+    const afterGroup = drag('.workspace-item', '[data-key="projects"]', 39);
+    expect(root.querySelector('.drop-after')?.getAttribute('data-key')).toBe('research');
+    afterGroup.drop();
+    expect(placements).toEqual([
+      {
+        moved: { kind: 'folder', id: 'projects' },
+        target: { kind: 'workspace', id: 'second' },
+        position: 'before',
+      },
+      {
+        moved: { kind: 'workspace', id: 'first' },
+        target: { kind: 'folder', id: 'projects' },
+        position: 'after',
+      },
+    ]);
+  });
+
+  it('rejects a move into a descendant and disables misleading edges in name order', () => {
+    fixture.componentRef.setInput('organization', folderOrganization());
+    fixture.detectChanges();
+    expect(drag('.folder-item', '[data-key="research"]', 20).over.defaultPrevented).toBe(false);
+    expect(root.querySelector('.drop-inside')).toBeNull();
+    fixture.componentRef.setInput('organization', { ...folderOrganization(), sortMode: 'name' });
+    fixture.detectChanges();
+    expect(drag('.folder-item', '[data-key="second"]', 4).over.defaultPrevented).toBe(false);
+    expect(root.querySelector('.drop-before')).toBeNull();
+    const inside = drag('.workspace-item', '[data-key="projects"]', 4);
+    expect(inside.over.defaultPrevented).toBe(true);
+    expect(root.querySelector('.drop-inside')).not.toBeNull();
+  });
+
+  it('moves folders by keyboard and switches ordering from the sort menu', () => {
+    fixture.componentRef.setInput('organization', folderOrganization());
+    fixture.detectChanges();
+    const requests: unknown[] = [];
+    fixture.componentInstance.placementRequested.subscribe((value) => requests.push(value));
+    fixture.componentInstance.sortRequested.subscribe((value) => requests.push(value));
+    root
+      .querySelector('.folder-item')!
+      .dispatchEvent(new KeyboardEvent('keydown', { altKey: true, key: 'End' }));
+    expect(requests[0]).toEqual({
+      moved: { id: 'projects', kind: 'folder' },
+      target: { id: 'third', kind: 'workspace' },
+      position: 'after',
+    });
+    root.querySelector<HTMLButtonElement>('.sort-toggle')!.click();
+    fixture.detectChanges();
+    root.querySelectorAll<HTMLButtonElement>('.sort-options button')[1].click();
+    expect(requests[1]).toBe('folders-first');
+    expect(document.activeElement).toBe(root.querySelector('.sort-toggle'));
+  });
+
+  it('keeps numeric tag names separate from counts and restores filtering and collapse state', () => {
+    const org = folderOrganization();
+    org.folders[0].collapsed = true;
+    org.workspaces['first'] = {
+      folderId: 'research',
+      icon: null,
+      tags: ['111', 'UI'],
+      sortOrder: 0,
+    };
+    org.workspaces['second'] = { folderId: null, icon: null, tags: ['ops'], sortOrder: 1 };
+    fixture.componentRef.setInput('organization', org);
+    fixture.detectChanges();
+    const click = (selector: string) => {
+      root.querySelector<HTMLButtonElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    expect(root.querySelector('.tag-name')?.textContent).toBe('111');
+    expect(root.querySelector('.tag-count')?.textContent).toBe('1');
+    expect(root.querySelector('.folder-count')?.textContent?.trim()).toBe('1');
+    expect(root.querySelector('.folder-item')?.getAttribute('aria-expanded')).toBe('false');
+    click('.tag-filter');
+    expect(root.querySelector('.folder-item')?.getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelectorAll('.workspace-item')).toHaveLength(1);
+    click('.folder-item');
+    expect(root.querySelector('.workspace-item')).toBeNull();
+    click('.folder-item');
+    click('.tag-more');
+    const ops = Array.from(root.querySelectorAll<HTMLButtonElement>('.tag-filter')).find(
+      (b) => b.title === 'ops',
+    )!;
+    ops.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.filter-empty')).not.toBeNull();
+    click('.filter-empty button');
+    expect(root.querySelector('.folder-item')?.getAttribute('aria-expanded')).toBe('false');
+    expect(root.querySelectorAll('.workspace-item')).toHaveLength(2);
+  });
+
+  it('keeps selected filters accessible when the sidebar shrinks and expands again', () => {
+    let resize!: (width: number) => void;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          resize = (width) =>
+            callback([{ contentRect: { width } } as ResizeObserverEntry], this as ResizeObserver);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    try {
+      const sidebar = TestBed.createComponent(WorkspaceSidebarComponent);
+      const element = sidebar.nativeElement as HTMLElement;
+      const org = folderOrganization();
+      org.workspaces['first'] = {
+        folderId: null,
+        icon: null,
+        tags: ['111', 'API', 'Dev', 'Web'],
+        sortOrder: 0,
+      };
+      sidebar.componentRef.setInput('workspaces', workspaces);
+      sidebar.componentRef.setInput('organization', org);
+      sidebar.detectChanges();
+      resize(352);
+      sidebar.detectChanges();
+      const filters = () => element.querySelectorAll<HTMLButtonElement>('.tag-filter');
+      expect(filters()).toHaveLength(3);
+      filters()[0].click();
+      sidebar.detectChanges();
+      filters()[1].click();
+      sidebar.detectChanges();
+      resize(152);
+      sidebar.detectChanges();
+      expect(element.querySelector('.tag-more.summary')?.textContent).toContain('2');
+      expect(element.querySelector('.clear-filters')).not.toBeNull();
+      resize(280);
+      sidebar.detectChanges();
+      expect(filters()).toHaveLength(2);
+      expect(element.querySelectorAll('.tag-filter[aria-pressed=true]')).toHaveLength(2);
+      sidebar.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('summarizes an active selection beyond the visible limit and shows it when expanded', () => {
+    const org = folderOrganization();
+    org.workspaces['first'] = {
+      folderId: null,
+      icon: null,
+      tags: ['one', 'two', 'three', 'four'],
+      sortOrder: 0,
+    };
+    fixture.componentRef.setInput('organization', org);
+    fixture.detectChanges();
+    const expand = () => {
+      root.querySelector<HTMLButtonElement>('.tag-more')!.click();
+      fixture.detectChanges();
+    };
+    expand();
+    for (const tag of Array.from(root.querySelectorAll<HTMLButtonElement>('.tag-filter')).slice(
+      0,
+      3,
+    )) {
+      tag.click();
+      fixture.detectChanges();
+    }
+    expand();
+    expect(root.querySelector('.summary')?.textContent).toContain('3');
+    expand();
+    expect(root.querySelectorAll('.tag-filter[aria-pressed=true]')).toHaveLength(3);
+  });
+
+  it('filters from a workspace chip and drops removed filters when a quick edit saves', () => {
+    const org = folderOrganization();
+    org.workspaces['first'] = { folderId: null, icon: null, tags: ['111'], sortOrder: 1 };
+    fixture.componentRef.setInput('organization', org);
+    fixture.detectChanges();
+    const changed: unknown[] = [];
+    fixture.componentInstance.tagsRequested.subscribe((value) => changed.push(value));
+    fixture.componentInstance.workspaceSelected.subscribe((value) => changed.push(value));
+    const click = (selector: string) => {
+      root.querySelector<HTMLButtonElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    click('.workspace-tags button');
+    expect(root.querySelectorAll('.workspace-item')).toHaveLength(1);
+    click('.workspace-more:not(.folder-more)');
+    click('.edit-tags');
+    click('.tag-box .chip');
+    click('.quick-tags .btn-primary');
+    expect(changed).toEqual([{ workspaceId: 'first', tags: [] }]);
+    fixture.componentRef.setInput('organization', folderOrganization());
+    fixture.detectChanges();
+    expect(root.querySelector('.clear-filters')).toBeNull();
+    expect(root.querySelectorAll('.workspace-item')).toHaveLength(3);
+  });
+
   it('updates agent status indicators for an inactive workspace', () => {
     const agent: Workspace['terminals'][number] = {
       id: 'agent-1',
@@ -305,8 +519,14 @@ describe('WorkspaceSidebarComponent', () => {
 
   it('selects the exact agent window independently of the workspace button', () => {
     const codex: Workspace['terminals'][number] = {
-      id: 'review', name: 'Codex', agentType: 'codex', status: 'IDLE',
-      workingDirectory: workspaces[1].projectPath, shell: 'pwsh', model: '', branch: 'main',
+      id: 'review',
+      name: 'Codex',
+      agentType: 'codex',
+      status: 'IDLE',
+      workingDirectory: workspaces[1].projectPath,
+      shell: 'pwsh',
+      model: '',
+      branch: 'main',
     };
     const workspace = {
       ...workspaces[1],
@@ -323,7 +543,8 @@ describe('WorkspaceSidebarComponent', () => {
     expect(icons).toHaveLength(2);
     icons[1].click();
     expect(terminalSelected).toHaveBeenCalledExactlyOnceWith({
-      workspaceId: workspace.id, terminalId: 'implement',
+      workspaceId: workspace.id,
+      terminalId: 'implement',
     });
     expect(workspaceSelected).not.toHaveBeenCalled();
 

@@ -636,6 +636,32 @@ describe('AppStateService', () => {
     expect(repository.saveAll).not.toHaveBeenCalled();
   });
 
+  it('keeps the sidebar, workspace navigation and local tags aligned without saving terminal rows', async () => {
+    await service.initialize();
+    repository.saveAll.mockClear();
+    repository.save.mockClear();
+    const ids = service.workspaces().map((w) => w.id);
+    const active = service.activeWorkspace()?.id;
+    service.createWorkspaceFolder('Clients');
+    const group = service.organization().folders[0].id;
+    service.moveWorkspaceToFolder(ids[2], group);
+    service.updateWorkspaceTags(ids[2], ['UI', 'UI', ' 111 ']);
+    expect(service.workspaceTags()).toEqual(['111', 'UI']);
+    service.setWorkspaceSort('folders-first');
+    expect(service.workspaces().map((w) => w.id)).toEqual([ids[2], ids[0], ids[1]]);
+    service.setWorkspaceSort('manual');
+    expect(service.workspaces().map((w) => w.id)).toEqual(ids);
+    service.reorderWorkspaceEntry({
+      moved: { kind: 'folder', id: group },
+      target: { kind: 'workspace', id: ids[0] },
+      position: 'after',
+    });
+    expect(service.workspaces().map((w) => w.id)).toEqual([ids[0], ids[2], ids[1]]);
+    expect(service.activeWorkspace()?.id).toBe(active);
+    expect(repository.saveAll).not.toHaveBeenCalled();
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
   it('deletes a workspace and selects a remaining workspace', async () => {
     await service.initialize();
     const deletedWorkspace = service.activeWorkspace()!;

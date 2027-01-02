@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -5,6 +6,7 @@ import {
   ElementRef,
   HostListener,
   inject,
+  linkedSignal,
   input,
   output,
   signal,
@@ -23,15 +25,22 @@ import {
   WorkspaceOrganizationData,
   WorkspaceTreeEntry,
   hasSiblingFolderName,
+  workspaceChildren,
+  workspaceTagCounts,
+  canParentFolder,
+  type WorkspacePlacement,
+  type WorkspaceRef,
+  type WorkspaceSortMode,
 } from '../core/services/workspace-organization.service';
 import { AppearancePreferencesService } from '../core/services/appearance-preferences.service';
 import { WorkbenchShortcutsService } from '../core/services/workbench-shortcuts.service';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { TranslatePipe } from '../core/i18n/translate.pipe';
 import { AnchoredMenuDirective } from '../shared/anchored-menu.directive';
+import { WorkspaceTagEditorComponent } from './workspace-tag-editor';
 import { IconComponent } from '../shared/icon/icon';
 
-type DragEntry = { kind: 'folder' | 'workspace'; id: string };
+type MoveDirection = 'first' | 'up' | 'down' | 'last';
 type FolderEditor = {
   mode: 'create' | 'rename';
   parentId: string | null;
@@ -41,7 +50,13 @@ type FolderEditor = {
 
 @Component({
   selector: 'app-workspace-sidebar',
-  imports: [AnchoredMenuDirective, IconComponent, TranslatePipe],
+  imports: [
+    NgTemplateOutlet,
+    WorkspaceTagEditorComponent,
+    AnchoredMenuDirective,
+    IconComponent,
+    TranslatePipe,
+  ],
   templateUrl: './workspace-sidebar.html',
   styleUrl: './workspace-sidebar.scss',
 })
@@ -69,6 +84,9 @@ export class WorkspaceSidebarComponent {
   readonly canOpenDirectory = input(false);
   readonly mergeRequested = output<string>();
   readonly deleteRequested = output<string>();
+  readonly placementRequested = output<WorkspacePlacement>();
+  readonly sortRequested = output<WorkspaceSortMode>();
+  readonly tagsRequested = output<{ workspaceId: string; tags: string[] }>();
   readonly moveRequested = output<{ workspaceId: string; direction: -1 | 1 }>();
   readonly reorderRequested = output<{
     workspaceId: string;
@@ -90,8 +108,13 @@ export class WorkspaceSidebarComponent {
 
   protected readonly openActions = signal<string | null>(null);
   protected readonly openFolderActions = signal<string | null>(null);
-  protected readonly agentTitle = signal<{ id: string; label: string; x: number; y: number } | null>(null);
-  protected readonly draggedEntry = signal<DragEntry | null>(null);
+  protected readonly agentTitle = signal<{
+    id: string;
+    label: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  protected readonly draggedEntry = signal<WorkspaceRef | null>(null);
   protected readonly dropTarget = signal<{
     kind: 'folder' | 'workspace';
     id: string;
@@ -101,9 +124,82 @@ export class WorkspaceSidebarComponent {
   protected readonly folderPendingDeletion = signal<string | null>(null);
   private readonly folderNameInput = viewChild<ElementRef<HTMLInputElement>>('folderNameInput');
   protected readonly search = signal('');
-  protected readonly selectedTags = signal<string[]>([]);
+  protected readonly sortMenuOpen = signal(false);
+  protected readonly tagEditorOpen = signal(false);
+  protected readonly tagsExpanded = signal(false);
+  protected readonly tagLimit = signal(2);
+  protected readonly sortModes = ['manual', 'folders-first', 'name'] as const;
+  protected readonly moves = [
+    { dir: 'first', icon: 'move-first' },
+    { dir: 'up', icon: 'arrow-up' },
+    { dir: 'down', icon: 'arrow-down' },
+    { dir: 'last', icon: 'move-last' },
+  ] as const;
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly tagEditor = viewChild(WorkspaceTagEditorComponent);
+  protected readonly sortMode = computed(() => this.organization().sortMode ?? 'manual');
+  protected readonly children = computed(() =>
+    workspaceChildren(this.organization(), this.workspaces()),
+  );
+  protected readonly dropIndent = computed(() => {
+    const target = this.dropTarget();
+    return target
+      ? (this.treeEntries().find((row) => row.id === target.id && row.kind === target.kind)
+          ?.level ?? 0)
+      : 0;
+  });
+  protected readonly tagFilters = computed(() => workspaceTagCounts(this.organization()));
+  protected readonly availableTags = computed(() => this.tagFilters().map((tag) => tag.name));
+  protected readonly selectedTags = linkedSignal<string[], string[]>({
+    source: this.availableTags,
+    computation: (available, previous) =>
+      (previous?.value ?? []).filter((tag) => available.includes(tag)),
+  });
+  protected readonly tagsOpen = computed(
+    () => this.tagsExpanded() && this.tagFilters().length > this.tagLimit(),
+  );
+  protected readonly summarizeTags = computed(
+    () => !this.tagsOpen() && this.selectedTags().length > this.tagLimit(),
+  );
+  protected readonly visibleTags = computed(() => {
+    const tags = this.tagFilters();
+    if (this.tagsOpen() || tags.length <= this.tagLimit()) return tags;
+    const selected = this.selectedTags();
+    const chosen = tags.filter((tag) => selected.includes(tag.name));
+    const available = tags.filter((tag) => !selected.includes(tag.name));
+    return [...chosen, ...available].slice(0, this.tagLimit());
+  });
+  protected readonly canDropOnRoot = computed(() => {
+    const item = this.draggedEntry();
+    if (!item || !this.parentId(item)) return false;
+    if (item.kind === 'workspace') return true;
+    const folder = this.organization().folders.find((f) => f.id === item.id);
+    return !!folder && this.canMoveFolderTo(folder, null);
+  });
+  protected readonly filtering = computed(
+    () => !!this.search().trim() || !!this.selectedTags().length,
+  );
+  protected readonly manualPlacement = computed(
+    () => !this.filtering() && this.sortMode() !== 'name',
+  );
+  private readonly searchCollapsed = linkedSignal({
+    source: () => [this.search(), this.selectedTags()],
+    computation: () => new Set<string>(),
+  });
 
   constructor() {
+    effect(() => this.tagEditor()?.focus());
+    effect((cleanup) => {
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver(([entry]) => {
+        const width = entry.contentRect.width;
+        // Reserve the expand, clear and sort controls even before a tag is selected.
+        // Keeping the same number of slots prevents the buttons jumping under the pointer.
+        this.tagLimit.set(Math.max(1, Math.min(5, Math.floor((width - 96) / 80))));
+      });
+      observer.observe(this.host.nativeElement);
+      cleanup(() => observer.disconnect());
+    });
     effect(() => {
       const input = this.folderNameInput()?.nativeElement;
       input?.focus();
@@ -114,7 +210,11 @@ export class WorkspaceSidebarComponent {
   protected showAgentTitle(event: FocusEvent | PointerEvent, terminal: TerminalSession): void {
     const target = event.currentTarget;
     if (!(target instanceof HTMLElement)) return;
-    if (event.type === 'focus' ? !target.matches(':focus-visible') : (event as PointerEvent).pointerType !== 'mouse') {
+    if (
+      event.type === 'focus'
+        ? !target.matches(':focus-visible')
+        : (event as PointerEvent).pointerType !== 'mouse'
+    ) {
       return;
     }
     const bounds = target.getBoundingClientRect();
@@ -132,18 +232,13 @@ export class WorkspaceSidebarComponent {
   }
 
   protected readonly folderOptions = computed(() => {
-    const folders = this.organization().folders;
     const options: { id: string; label: string }[] = [];
-    const visited = new Set<string>();
     const walk = (parentId: string | null, path: string[]): void => {
-      for (const folder of folders
-        .filter((item) => item.parentId === parentId)
-        .sort((a, b) => a.sortOrder - b.sortOrder)) {
-        if (visited.has(folder.id)) continue;
-        visited.add(folder.id);
-        const names = [...path, folder.name];
-        options.push({ id: folder.id, label: names.join(' / ') });
-        walk(folder.id, names);
+      for (const item of this.children().get(parentId) ?? []) {
+        if (item.kind !== 'folder') continue;
+        const names = [...path, item.folder.name];
+        options.push({ id: item.id, label: names.join(' / ') });
+        walk(item.id, names);
       }
     };
     walk(null, []);
@@ -163,27 +258,8 @@ export class WorkspaceSidebarComponent {
       : null;
   });
 
-  protected folderIsEmpty(folderId: string): boolean {
-    const organization = this.organization();
-    return (
-      !organization.folders.some((folder) => folder.parentId === folderId) &&
-      !this.workspaces().some(
-        (workspace) => organization.workspaces[workspace.id]?.folderId === folderId,
-      )
-    );
-  }
-
   protected canMoveFolderTo(folder: WorkspaceFolder, parentId: string | null): boolean {
-    if (hasSiblingFolderName(this.organization().folders, folder.name, parentId, folder.id))
-      return false;
-    let ancestor = parentId;
-    const visited = new Set<string>();
-    while (ancestor && !visited.has(ancestor)) {
-      if (ancestor === folder.id) return false;
-      visited.add(ancestor);
-      ancestor = this.organization().folders.find((item) => item.id === ancestor)?.parentId ?? null;
-    }
-    return true;
+    return canParentFolder(this.organization().folders, folder, parentId);
   }
 
   protected moveFolderFromMenu(folderId: string, event: Event): void {
@@ -217,6 +293,7 @@ export class WorkspaceSidebarComponent {
   }
 
   protected toggleWorkspaceActions(workspaceId: string): void {
+    this.tagEditorOpen.set(false);
     this.openFolderActions.set(null);
     this.folderPendingDeletion.set(null);
     this.openActions.update((id) => (id === workspaceId ? null : workspaceId));
@@ -226,7 +303,7 @@ export class WorkspaceSidebarComponent {
   protected closeMenusOnOutsidePointer(event: PointerEvent): void {
     if (
       event.target instanceof Element &&
-      !event.target.closest('.workspace-actions, .workspace-more')
+      !event.target.closest('.workspace-actions, .workspace-more, .sort-toggle')
     ) {
       this.closeMenus();
     }
@@ -234,105 +311,114 @@ export class WorkspaceSidebarComponent {
 
   @HostListener('document:keydown.escape')
   protected closeMenus(): void {
+    this.sortMenuOpen.set(false);
+    this.tagEditorOpen.set(false);
     this.openActions.set(null);
     this.openFolderActions.set(null);
     this.folderPendingDeletion.set(null);
   }
 
-  protected readonly tagFilters = computed(() => {
-    const counts = new Map<string, number>();
-    for (const workspace of this.workspaces()) {
-      for (const tag of this.organization().workspaces[workspace.id]?.tags ?? []) {
-        counts.set(tag, (counts.get(tag) ?? 0) + 1);
-      }
+  protected showSortMenu(): void {
+    const open = !this.sortMenuOpen();
+    this.closeMenus();
+    this.sortMenuOpen.set(open);
+  }
+
+  protected selectSort(mode: WorkspaceSortMode, button: HTMLButtonElement): void {
+    this.closeMenus();
+    this.sortRequested.emit(mode);
+    button.focus();
+  }
+
+  protected clearFilters(): void {
+    this.search.set('');
+    this.selectedTags.set([]);
+    this.tagsExpanded.set(false);
+  }
+
+  protected saveTags(workspaceId: string): void {
+    const editor = this.tagEditor();
+    if (!editor) return;
+    this.tagsRequested.emit({ workspaceId, tags: editor.value() });
+    this.closeMenus();
+  }
+
+  protected toggleFolder(folderId: string): void {
+    if (!this.filtering()) {
+      this.folderToggleRequested.emit(folderId);
+      return;
     }
-    return [...counts.entries()]
-      .map(([name, count]) => ({ name, count }))
-      .sort((left, right) => left.name.localeCompare(right.name));
-  });
+    // Search expansion is temporary. Do not change the user's saved collapse state.
+    this.searchCollapsed.update((set) => {
+      const next = new Set(set);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      return next;
+    });
+  }
 
-  protected readonly treeEntries = computed<WorkspaceTreeEntry[]>(() => {
-    const workspaces = this.workspaces();
-    const organization = this.organization();
-    const folders = organization.folders;
+  protected isCollapsed(folder: WorkspaceFolder): boolean {
+    return this.filtering() ? this.searchCollapsed().has(folder.id) : folder.collapsed;
+  }
+
+  protected readonly treeEntries = computed(() => {
     const query = this.search().trim().toLocaleLowerCase();
-    const selectedTags = this.selectedTags();
-    const filtering = Boolean(query || selectedTags.length);
-    const folderPath = (folderId: string | null): string[] => {
-      const path: string[] = [];
-      const visited = new Set<string>();
-      let current = folderId ? folders.find((folder) => folder.id === folderId) : undefined;
-      while (current && !visited.has(current.id)) {
-        visited.add(current.id);
-        path.unshift(current.name);
-        current = current.parentId
-          ? folders.find((folder) => folder.id === current!.parentId)
-          : undefined;
-      }
-      return path;
-    };
-    const workspaceMatches = (workspace: Workspace, forceTextMatch: boolean): boolean => {
-      const entry = organization.workspaces[workspace.id];
-      const tags = entry?.tags ?? [];
-      return (
-        selectedTags.every((tag) => tags.includes(tag)) &&
-        (!query ||
-          forceTextMatch ||
-          `${workspace.name} ${workspace.projectPath} ${tags.join(' ')} ${folderPath(entry?.folderId ?? null).join(' ')}`
-            .toLocaleLowerCase()
-            .includes(query))
-      );
-    };
-
+    const tags = this.selectedTags();
+    const children = this.children();
     const walk = (
-      parentId: string | null,
+      parent: string | null,
       level: number,
-      forceTextMatch = false,
-    ): WorkspaceTreeEntry[] => {
-      const children = [
-        ...folders
-          .filter((folder) => folder.parentId === parentId)
-          .map((folder) => ({
-            kind: 'folder' as const,
-            id: folder.id,
-            sortOrder: folder.sortOrder,
-            folder,
-          })),
-        ...workspaces
-          .filter(
-            (workspace) => (organization.workspaces[workspace.id]?.folderId ?? null) === parentId,
-          )
-          .map((workspace) => ({
-            kind: 'workspace' as const,
-            id: workspace.id,
-            sortOrder: organization.workspaces[workspace.id]?.sortOrder ?? workspace.sortOrder ?? 0,
-            workspace,
-          })),
-      ].sort((left, right) => left.sortOrder - right.sortOrder);
-      const result: WorkspaceTreeEntry[] = [];
-
-      for (const child of children) {
+      path: string,
+    ): { rows: WorkspaceTreeEntry[]; count: number } => {
+      const rows: WorkspaceTreeEntry[] = [];
+      let count = 0;
+      for (const child of children.get(parent) ?? []) {
         if (child.kind === 'workspace') {
-          if (!workspaceMatches(child.workspace, forceTextMatch)) continue;
-          result.push({ kind: 'workspace', id: child.id, level, workspace: child.workspace });
+          const workspace = child.workspace;
+          const labels = this.workspaceTags(workspace);
+          if (!tags.every((tag) => labels.includes(tag))) continue;
+          if (
+            query &&
+            ![workspace.name, workspace.projectPath, ...labels, path]
+              .join(' ')
+              .toLocaleLowerCase()
+              .includes(query)
+          )
+            continue;
+          rows.push({ kind: 'workspace', id: child.id, level, workspace });
+          count++;
           continue;
         }
-
-        const path = [...folderPath(child.folder.parentId), child.folder.name];
-        const folderMatches = Boolean(query && path.join(' ').toLocaleLowerCase().includes(query));
-        const forceChildren = forceTextMatch || folderMatches;
-        const includeChildren = !child.folder.collapsed || filtering || forceChildren;
-        const descendants = includeChildren ? walk(child.id, level + 1, forceChildren) : [];
-        if (!filtering || forceTextMatch || folderMatches || descendants.length > 0) {
-          result.push({ kind: 'folder', id: child.id, level, folder: child.folder });
-          result.push(...descendants);
-        }
+        const folder = child.folder;
+        const fullPath = (path + ' ' + folder.name).trim();
+        const nested = walk(child.id, level + 1, fullPath);
+        if (tags.length && !nested.count) continue;
+        if (query && !nested.rows.length && !fullPath.toLocaleLowerCase().includes(query)) continue;
+        rows.push({ kind: 'folder', id: child.id, level, folder, count: nested.count });
+        count += nested.count;
+        if (!this.isCollapsed(folder)) rows.push(...nested.rows);
       }
-      return result;
+      return { rows, count };
     };
-
-    return walk(null, 0);
+    return walk(null, 0, '').rows;
   });
+
+  protected readonly dropAfterRow = computed(() => {
+    const target = this.dropTarget();
+    if (!target || target.position !== 'after') return null;
+    const rows = this.treeEntries();
+    let i = rows.findIndex((row) => row.id === target.id && row.kind === target.kind);
+    if (i < 0) return null;
+    const level = rows[i].level;
+    while (i + 1 < rows.length && rows[i + 1].level > level) i++;
+    return rows[i];
+  });
+
+  protected editTags(workspaceId: string): void {
+    this.closeMenus();
+    this.openActions.set(workspaceId);
+    this.tagEditorOpen.set(true);
+  }
 
   protected workspaceColor(workspace: Workspace): string {
     const color = normalizeWorkspaceThemeColor(workspace.themeColor);
@@ -347,6 +433,15 @@ export class WorkspaceSidebarComponent {
     return this.organization().workspaces[workspace.id]?.tags ?? [];
   }
 
+  protected previewTags(tags: string[], limit: number): string[] {
+    const selected = this.selectedTags();
+    if (!selected.length || tags.length <= limit) return tags;
+    return [
+      ...tags.filter((tag) => selected.includes(tag)),
+      ...tags.filter((tag) => !selected.includes(tag)),
+    ];
+  }
+
   protected agentTerminals(workspace: Workspace): TerminalSession[] {
     return workspace.terminals.filter((terminal) => terminal.agentType !== 'shell');
   }
@@ -359,8 +454,7 @@ export class WorkspaceSidebarComponent {
   }
 
   protected startEntryDrag(event: DragEvent, kind: 'folder' | 'workspace', id: string): void {
-    this.openActions.set(null);
-    this.openFolderActions.set(null);
+    this.closeMenus();
     this.draggedEntry.set({ kind, id });
     this.dropTarget.set(null);
     if (event.dataTransfer) {
@@ -375,24 +469,35 @@ export class WorkspaceSidebarComponent {
       this.dropTarget.set(null);
       return;
     }
+    const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const ratio = (event.clientY - bounds.top) / (bounds.height || 1);
+    const allowEdge =
+      this.manualPlacement() && (this.sortMode() !== 'folders-first' || kind === dragged.kind);
+    const inside = kind === 'folder' && (!allowEdge || (ratio >= 0.28 && ratio <= 0.72));
+    const parent = inside ? id : this.parentId({ kind, id });
+    const source = this.organization().folders.find((folder) => folder.id === dragged.id);
+    if (
+      (!inside && !allowEdge) ||
+      (dragged.kind === 'folder' && (!source || !this.canMoveFolderTo(source, parent)))
+    ) {
+      this.dropTarget.set(null);
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
+      return;
+    }
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-    const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    const ratio = (event.clientY - bounds.top) / bounds.height;
     this.dropTarget.set({
       kind,
       id,
-      position:
-        kind === 'folder'
-          ? dragged.kind === 'workspace' || (ratio >= 0.25 && ratio <= 0.75)
-            ? 'inside'
-            : ratio < 0.25
-              ? 'before'
-              : 'after'
-          : ratio < 0.5
-            ? 'before'
-            : 'after',
+      position: inside ? 'inside' : ratio < 0.5 ? 'before' : 'after',
     });
+  }
+
+  protected leaveEntry(event: DragEvent): void {
+    const row = event.currentTarget as HTMLElement;
+    if (row.dataset['key'] !== this.dropTarget()?.id) return;
+    if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+    this.dropTarget.set(null);
   }
 
   protected dropOnWorkspace(event: DragEvent, targetWorkspaceId: string): void {
@@ -401,7 +506,6 @@ export class WorkspaceSidebarComponent {
     this.endDrag();
     if (
       !dragged ||
-      dragged.kind !== 'workspace' ||
       !target ||
       target.kind !== 'workspace' ||
       target.position === 'inside' ||
@@ -410,6 +514,14 @@ export class WorkspaceSidebarComponent {
       return;
     }
     event.preventDefault();
+    if (dragged.kind === 'folder') {
+      this.placementRequested.emit({
+        moved: dragged,
+        target: { kind: 'workspace', id: targetWorkspaceId },
+        position: target.position,
+      });
+      return;
+    }
     this.reorderRequested.emit({
       workspaceId: dragged.id,
       targetWorkspaceId,
@@ -424,7 +536,15 @@ export class WorkspaceSidebarComponent {
     if (!dragged || !target || target.kind !== 'folder' || target.id !== folderId) return;
     event.preventDefault();
     if (dragged.kind === 'workspace') {
-      this.workspaceFolderRequested.emit({ workspaceId: dragged.id, folderId });
+      if (target.position === 'inside')
+        this.workspaceFolderRequested.emit({ workspaceId: dragged.id, folderId });
+      else
+        this.placementRequested.emit({
+          moved: dragged,
+          target: { kind: 'folder', id: folderId },
+          position: target.position,
+        });
+
       return;
     }
     this.folderMoveRequested.emit({
@@ -435,6 +555,7 @@ export class WorkspaceSidebarComponent {
   }
 
   protected dropOnRoot(event: DragEvent): void {
+    if (!this.canDropOnRoot()) return;
     event.preventDefault();
     const dragged = this.draggedEntry();
     this.endDrag();
@@ -491,21 +612,79 @@ export class WorkspaceSidebarComponent {
       this.folderRenameRequested.emit({ folderId: editor.folderId, name });
     }
     this.folderEditor.set(null);
-    // A newly created group must be visible even when the previous search excluded it.
-    this.search.set('');
-    this.selectedTags.set([]);
+    this.clearFilters();
+    requestAnimationFrame(() => {
+      const saved = this.organization().folders.find(
+        (folder) => folder.parentId === editor.parentId && folder.name === name,
+      );
+      if (!saved) return;
+      const button = Array.from(
+        this.host.nativeElement.querySelectorAll<HTMLButtonElement>('.folder-item'),
+      ).find((item) => item.dataset['id'] === saved.id);
+      button?.focus({ preventScroll: true });
+      button?.closest('.folder-entry')?.scrollIntoView?.({ block: 'nearest' });
+    });
   }
 
   protected cancelFolderEditor(): void {
     this.folderEditor.set(null);
   }
 
-  protected moveWorkspaceWithKeyboard(event: KeyboardEvent, workspaceId: string): void {
-    if (!event.altKey || event.ctrlKey || event.metaKey) return;
-    const direction = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : null;
+  private parentId(item: WorkspaceRef): string | null {
+    const data = this.organization();
+    return item.kind === 'workspace'
+      ? (data.workspaces[item.id]?.folderId ?? null)
+      : (data.folders.find((f) => f.id === item.id)?.parentId ?? null);
+  }
+
+  protected placement(item: WorkspaceRef, direction: MoveDirection): WorkspacePlacement | null {
+    if (!this.manualPlacement()) return null;
+    const siblings = (this.children().get(this.parentId(item)) ?? []).filter(
+      (peer) => this.sortMode() !== 'folders-first' || peer.kind === item.kind,
+    );
+    const index = siblings.findIndex((peer) => peer.kind === item.kind && peer.id === item.id);
+    const destination =
+      direction === 'first'
+        ? 0
+        : direction === 'last'
+          ? siblings.length - 1
+          : index + (direction === 'up' ? -1 : 1);
+    const target = siblings[destination];
+    if (index < 0 || !target || destination === index) return null;
+    return {
+      moved: { kind: item.kind, id: item.id },
+      target: { kind: target.kind, id: target.id },
+      position: destination < index ? 'before' : 'after',
+    };
+  }
+
+  protected shiftItem(item: WorkspaceRef, direction: MoveDirection, button: HTMLElement): void {
+    const placement = this.placement(item, direction);
+    if (!placement) return;
+    this.closeMenus();
+    if (item.kind === 'workspace' && (direction === 'up' || direction === 'down')) {
+      this.moveRequested.emit({ workspaceId: item.id, direction: direction === 'up' ? -1 : 1 });
+    } else this.placementRequested.emit(placement);
+    requestAnimationFrame(() => {
+      if (!button.isConnected) return;
+      button.focus({ preventScroll: true });
+      button.scrollIntoView?.({ block: 'nearest' });
+    });
+  }
+
+  protected moveWithKeyboard(event: KeyboardEvent, item: WorkspaceRef): void {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const keys: Record<string, MoveDirection> = {
+      ArrowUp: 'up',
+      ArrowDown: 'down',
+      Home: 'first',
+      End: 'last',
+    };
+    const direction = keys[event.key];
     if (!direction) return;
     event.preventDefault();
-    this.moveRequested.emit({ workspaceId, direction });
+    event.stopPropagation();
+    this.shiftItem(item, direction, event.currentTarget as HTMLElement);
   }
 
   protected requestActiveWorkspaceMerge(): void {
