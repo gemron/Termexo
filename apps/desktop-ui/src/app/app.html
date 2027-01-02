@@ -280,6 +280,7 @@
         [activeWorkspaceId]="state.activeWorkspace()?.id ?? null"
         [activeTerminalId]="workspaceView() === 'terminal' ? activeTerminalId() : null"
         [appVersion]="appVersion()"
+        (aboutRequested)="openSettings('about')"
         [canOpenDirectory]="canOpenDirectory"
         (directoryOpenRequested)="openProjectDirectory($event)"
         (workspaceSelected)="selectSidebarWorkspace($event)"

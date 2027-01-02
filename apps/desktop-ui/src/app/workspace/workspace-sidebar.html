@@ -720,7 +720,11 @@
 
   @if (appVersion()) {
     <footer>
-      <span class="app-version">v{{ appVersion() }}</span>
+      <button type="button" class="app-version" [title]="'about.title' | t"
+        [attr.aria-label]="('about.title' | t) + ' · v' + appVersion()" (click)="aboutRequested.emit()">
+        v{{ appVersion() }}
+        <app-icon name="info" [size]="12" />
+      </button>
     </footer>
   }
 </aside>

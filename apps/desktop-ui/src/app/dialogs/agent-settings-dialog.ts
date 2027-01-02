@@ -55,6 +55,7 @@ import {
   type ProviderApiModel,
 } from '../core/models/agent.models';
 import { createId } from '../core/models/identifiers';
+import { AboutPanelComponent } from './about-panel';
 import { AppUpdatePanelComponent } from './app-update-panel';
 import { AppearancePanelComponent } from './appearance-panel';
 import { ApprovalSettingsPanelComponent } from './approval-settings-panel';
@@ -82,6 +83,7 @@ export type SettingsTab =
   | 'approval'
   | 'window'
   | 'updates'
+  | 'about'
   | 'cli'
   | 'accounts'
   | 'models'
@@ -142,6 +144,7 @@ const DEFAULT_ALERT_THRESHOLD = 80;
     StoragePanelComponent,
     McpServerPanelComponent,
     AgentInstallPanelComponent,
+    AboutPanelComponent,
     AppUpdatePanelComponent,
     AppearancePanelComponent,
     ApprovalSettingsPanelComponent,
@@ -382,6 +385,9 @@ const DEFAULT_ALERT_THRESHOLD = 80;
                 </details>
                 }
               </section>
+            }
+            @case ('about') {
+              <app-about-panel [installedVersion]="installedVersion()" (updatesRequested)="categoryQuery.set(''); selectTab('updates')" />
             }
             @case ('updates') {
               <app-update-panel [installedVersion]="installedVersion()" />
@@ -1525,6 +1531,7 @@ export class AgentSettingsDialogComponent {
       section: 'settings.sectionTools',
       tabs: [
         { id: 'updates', label: 'update.section', icon: 'download', keywords: 'update.check' },
+        { id: 'about', label: 'about.title', icon: 'info', keywords: 'about.keywords' },
         { id: 'diagnostics', label: 'settings.tabDiagnostics', icon: 'activity', keywords: 'settings.tabDiagnostics' },
         { id: 'storage', label: 'settings.tabStorage', icon: 'boxes', keywords: 'settings.tabStorage' },
         { id: 'mcp', label: 'settings.tabMcp', icon: 'link', keywords: 'settings.tabMcp' },

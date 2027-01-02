@@ -1,3 +1,4 @@
+import '../core/i18n/about.i18n';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -75,6 +76,7 @@ export class WorkspaceSidebarComponent {
   readonly activeTerminalId = input<string | null>(null);
   /** Empty in browser preview, where the footer is left out entirely. */
   readonly appVersion = input('');
+  readonly aboutRequested = output<void>();
 
   readonly workspaceSelected = output<string>();
   readonly terminalSelected = output<{ workspaceId: string; terminalId: string }>();

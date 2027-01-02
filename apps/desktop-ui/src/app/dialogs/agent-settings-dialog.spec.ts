@@ -57,6 +57,23 @@ describe('AgentSettingsDialogComponent', () => {
     root = fixture.nativeElement as HTMLElement;
   });
 
+  it('shows the running version on About and navigates to application updates', async () => {
+    fixture.componentRef.setInput('initialTab', 'about');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const panel = root.querySelector('app-about-panel')!;
+    expect(panel.querySelector('code')).toBeNull();
+    expect(panel.textContent).toContain('暂时无法读取版本号');
+    fixture.componentRef.setInput('installedVersion', '0.31.2-beta.4');
+    fixture.detectChanges();
+    expect(panel.querySelector('code')?.textContent).toBe('v0.31.2-beta.4');
+    expect(panel.querySelectorAll('app-project-links a')).toHaveLength(2);
+    expect(panel.querySelectorAll('li')).toHaveLength(3);
+    panel.querySelector<HTMLButtonElement>('.updates')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector('app-update-panel')).toBeTruthy();
+  });
+
   it('keeps project URLs with the version and leaves other settings free of a persistent footer', async () => {
     fixture.componentRef.setInput('initialTab', 'updates');
     fixture.componentRef.setInput('installedVersion', '1.2.3');
@@ -196,7 +213,7 @@ describe('AgentSettingsDialogComponent', () => {
     setQuery('xyzxyzxyz');
     expect(root.querySelector('.settings-navigation [role="status"]')).toBeTruthy();
     const options = Array.from(root.querySelectorAll<HTMLOptionElement>('.settings-category-select option'));
-    expect(options).toHaveLength(16);
+    expect(options).toHaveLength(17);
     expect(options.map((option) => option.value)).toEqual(expect.arrayContaining(['workbench', 'shortcuts']));
     expect(options.map((option) => option.value)).toContain('approval');
     expect(options.map((option) => option.value)).toContain('email');
