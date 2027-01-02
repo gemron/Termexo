@@ -15,6 +15,16 @@ export interface BriefingArchiveEntry {
   /** Issue date, `YYYY-MM-DD`; also the page name under the base URL. */
   readonly date: string;
   readonly headline: string;
+  /** English headline from the archive's English link, '' when the archive gives none. */
+  readonly headlineEn: string;
+}
+
+/** The briefing is published in Chinese and English; the app picks by interface language. */
+export type BriefingLanguage = 'zh' | 'en';
+
+/** Chinese interfaces read the Chinese issue; every other language reads the English one. */
+export function briefingLanguageFor(appLanguage: string): BriefingLanguage {
+  return appLanguage === 'zh-CN' ? 'zh' : 'en';
 }
 
 /** A run of briefing text. `href` is set only for links the parser accepted. */
@@ -45,9 +55,9 @@ export interface BriefingIssue {
 const ISSUE_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ISSUE_HREF_PATTERN = /^(\d{4}-\d{2}-\d{2})\.html$/;
 
-/** The page URL for one issue date. */
-export function briefingIssueUrl(date: string): string {
-  return `${DAILY_BRIEFING_BASE_URL}${date}.html`;
+/** The page URL for one issue date in the given briefing language. */
+export function briefingIssueUrl(date: string, language: BriefingLanguage = 'zh'): string {
+  return `${DAILY_BRIEFING_BASE_URL}${date}${language === 'en' ? '.en' : ''}.html`;
 }
 
 function parseDocument(html: string): Document {
@@ -76,7 +86,12 @@ export function parseBriefingArchive(html: string): BriefingArchiveEntry[] {
     if (!ISSUE_DATE_PATTERN.test(date) || seen.has(date)) continue;
     if (ISSUE_HREF_PATTERN.exec(href)?.[1] !== date) continue;
     seen.add(date);
-    entries.push({ date, headline: cleanText(link?.textContent) });
+    const englishLink = item.querySelector(`a[href="${date}.en.html"]`);
+    entries.push({
+      date,
+      headline: cleanText(link?.textContent),
+      headlineEn: cleanText(englishLink?.getAttribute('data-headline')),
+    });
   }
   return entries.sort((a, b) => b.date.localeCompare(a.date));
 }

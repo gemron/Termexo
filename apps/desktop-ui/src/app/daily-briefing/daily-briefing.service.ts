@@ -1,7 +1,11 @@
-import { Injectable, signal } from '@angular/core';
+import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+
+import { I18nService } from '../core/i18n/i18n.service';
 
 import {
   briefingIssueUrl,
+  briefingLanguageFor,
+  type BriefingLanguage,
   DAILY_BRIEFING_BASE_URL,
   parseBriefingArchive,
   parseBriefingIssue,
@@ -9,11 +13,12 @@ import {
   type BriefingIssue,
 } from './daily-briefing';
 
-const CACHE_KEY = 'termexo.dailyBriefing.cache.v1';
+const CACHE_KEY = 'termexo.dailyBriefing.cache.v2';
 const LAST_READ_KEY = 'termexo.dailyBriefing.lastReadDate';
 const FETCH_TIMEOUT_MS = 15_000;
 
 interface BriefingCache {
+  readonly language: BriefingLanguage;
   readonly archive: readonly BriefingArchiveEntry[];
   readonly issue: BriefingIssue;
   /** When the cached copy was fetched, epoch milliseconds. */
@@ -21,15 +26,22 @@ interface BriefingCache {
 }
 
 /** Only restore a complete, renderable issue from local storage. A bad copy can be fetched again. */
-function isBriefingCache(cache: Partial<BriefingCache>): cache is BriefingCache {
+function isBriefingCache(
+  cache: Partial<BriefingCache>,
+  language: BriefingLanguage,
+): cache is BriefingCache {
   const { archive, issue, fetchedAt } = cache;
   if (
+    cache.language !== language ||
     typeof fetchedAt !== 'number' ||
     !Number.isFinite(new Date(fetchedAt).getTime()) ||
     !Array.isArray(archive) ||
     !archive.length ||
     !archive.every(
-      (entry) => /^\d{4}-\d{2}-\d{2}$/.test(entry?.date) && typeof entry.headline === 'string',
+      (entry) =>
+        /^\d{4}-\d{2}-\d{2}$/.test(entry?.date) &&
+        typeof entry.headline === 'string' &&
+        typeof entry.headlineEn === 'string',
     ) ||
     !issue ||
     issue.date !== archive[0].date ||
@@ -55,14 +67,14 @@ function isBriefingCache(cache: Partial<BriefingCache>): cache is BriefingCache 
   return true;
 }
 
-function readCache(): BriefingCache | null {
+function readCache(language: BriefingLanguage): BriefingCache | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
     const cache = parsed as Partial<BriefingCache>;
-    return isBriefingCache(cache) ? cache : null;
+    return isBriefingCache(cache, language) ? cache : null;
   } catch {
     return null;
   }
@@ -99,6 +111,11 @@ async function fetchText(url: string, request?: AbortSignal): Promise<string> {
  */
 @Injectable({ providedIn: 'root' })
 export class DailyBriefingService {
+  private readonly i18n = inject(I18nService);
+  /** Chinese interfaces read the Chinese issue; every other language reads the English one. */
+  readonly language = computed<BriefingLanguage>(() =>
+    briefingLanguageFor(this.i18n.activeLanguage()),
+  );
   readonly archive = signal<readonly BriefingArchiveEntry[]>([]);
   readonly issue = signal<BriefingIssue | null>(null);
   readonly loading = signal(false);
@@ -111,18 +128,38 @@ export class DailyBriefingService {
   readonly fetchedAt = signal<number | null>(null);
   readonly unread = signal(false);
 
-  private cache: BriefingCache | null = readCache();
+  private cache: BriefingCache | null = null;
   private archiveCheck: Promise<void> | null = null;
   private pendingArchive: Promise<void> | null = null;
   private request?: AbortController;
 
   constructor() {
+    this.cache = readCache(this.language());
     if (this.cache) {
       this.archive.set(this.cache.archive);
       this.issue.set(this.cache.issue);
       this.fetchedAt.set(this.cache.fetchedAt);
     }
     void this.checkForNewIssue();
+    // Switching the interface language swaps the briefing edition with it.
+    let first = true;
+    effect(() => {
+      const language = this.language();
+      if (first) {
+        first = false;
+        return;
+      }
+      untracked(() => {
+        this.cache = readCache(language);
+        this.archiveCheck = null;
+        const date = this.issue()?.date;
+        this.issue.set(this.cache?.issue ?? null);
+        this.fetchedAt.set(this.cache?.fetchedAt ?? null);
+        if (this.cache) this.archive.set(this.cache.archive);
+        void this.checkForNewIssue();
+        if (date) void this.openIssue(date === this.archive()[0]?.date ? undefined : date);
+      });
+    });
   }
 
   /** Refreshes the archive list once and lights the unread dot for an unread latest issue. */
@@ -173,7 +210,7 @@ export class DailyBriefingService {
       if (request.signal.aborted) return;
       const target = date ?? this.archive()[0]?.date;
       if (!this.archive().some((entry) => entry.date === target)) throw new Error('Unknown issue');
-      const html = await fetchText(briefingIssueUrl(target), request.signal);
+      const html = await fetchText(briefingIssueUrl(target, this.language()), request.signal);
       if (request.signal.aborted) return;
       const issue = parseBriefingIssue(html, target);
       if (!issue) throw new Error('Unrecognized briefing page');
@@ -181,7 +218,7 @@ export class DailyBriefingService {
       this.issue.set(issue);
       this.fetchedAt.set(fetchedAt);
       if (target === this.archive()[0]?.date) {
-        this.cache = { archive: this.archive(), issue, fetchedAt };
+        this.cache = { language: this.language(), archive: this.archive(), issue, fetchedAt };
         this.persistCache();
         this.markRead(target);
       }

@@ -4,8 +4,8 @@ import { registerTranslations, type TranslationBundle } from './i18n.service';
  * Wording for the daily briefing button and drawer.
  *
  * The button sits in the deferred topbar tools and the drawer only renders on demand, so the
- * strings ship in that lazy chunk. The briefing body itself is published in Chinese on the
- * website and is shown as published, whatever the interface language.
+ * strings ship in that lazy chunk. The briefing body is published in Chinese and English on
+ * the website; Chinese interfaces read the Chinese edition, other languages the English one.
  */
 export const DAILY_BRIEFING_TRANSLATIONS: TranslationBundle = {
   en: {
@@ -23,7 +23,6 @@ export const DAILY_BRIEFING_TRANSLATIONS: TranslationBundle = {
     'dailyBriefing.original': 'Read on termexo.com',
     'dailyBriefing.archive': 'Past issues',
     'dailyBriefing.latest': 'Latest',
-    'dailyBriefing.publishedInChinese': 'The briefing is published in Chinese.',
   },
   'zh-CN': {
     'dailyBriefing.open': '每日简报',
@@ -40,7 +39,6 @@ export const DAILY_BRIEFING_TRANSLATIONS: TranslationBundle = {
     'dailyBriefing.original': '查看原文',
     'dailyBriefing.archive': '往期',
     'dailyBriefing.latest': '最新',
-    'dailyBriefing.publishedInChinese': '简报以中文发布。',
   },
   es: {
     'dailyBriefing.open': 'Resumen diario',
@@ -57,7 +55,6 @@ export const DAILY_BRIEFING_TRANSLATIONS: TranslationBundle = {
     'dailyBriefing.original': 'Leer en termexo.com',
     'dailyBriefing.archive': 'Ediciones anteriores',
     'dailyBriefing.latest': 'Última',
-    'dailyBriefing.publishedInChinese': 'El resumen se publica en chino.',
   },
   fr: {
     'dailyBriefing.open': 'Briefing quotidien',
@@ -74,7 +71,6 @@ export const DAILY_BRIEFING_TRANSLATIONS: TranslationBundle = {
     'dailyBriefing.original': 'Lire sur termexo.com',
     'dailyBriefing.archive': 'Numéros précédents',
     'dailyBriefing.latest': 'Dernier',
-    'dailyBriefing.publishedInChinese': 'Le briefing est publié en chinois.',
   },
   de: {
     'dailyBriefing.open': 'Tägliches Briefing',
@@ -91,7 +87,6 @@ export const DAILY_BRIEFING_TRANSLATIONS: TranslationBundle = {
     'dailyBriefing.original': 'Auf termexo.com lesen',
     'dailyBriefing.archive': 'Frühere Ausgaben',
     'dailyBriefing.latest': 'Neueste',
-    'dailyBriefing.publishedInChinese': 'Das Briefing wird auf Chinesisch veröffentlicht.',
   },
   ja: {
     'dailyBriefing.open': 'デイリーブリーフィング',
@@ -108,7 +103,6 @@ export const DAILY_BRIEFING_TRANSLATIONS: TranslationBundle = {
     'dailyBriefing.original': '原文を読む',
     'dailyBriefing.archive': 'バックナンバー',
     'dailyBriefing.latest': '最新',
-    'dailyBriefing.publishedInChinese': 'ブリーフィングは中国語で公開されています。',
   },
   ko: {
     'dailyBriefing.open': '데일리 브리핑',
@@ -125,7 +119,6 @@ export const DAILY_BRIEFING_TRANSLATIONS: TranslationBundle = {
     'dailyBriefing.original': '원문 보기',
     'dailyBriefing.archive': '지난 호',
     'dailyBriefing.latest': '최신',
-    'dailyBriefing.publishedInChinese': '브리핑은 중국어로 발행됩니다.',
   },
 };
 

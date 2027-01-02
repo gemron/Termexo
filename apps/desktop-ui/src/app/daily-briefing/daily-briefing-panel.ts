@@ -61,14 +61,16 @@ export class DailyBriefingPanelComponent implements OnInit, OnDestroy {
     const date = this.issueDate();
     // A cached issue may have rolled off the remote archive.
     return date && !archive.some((entry) => entry.date === date)
-      ? [...archive, { date, headline: '' }]
+      ? [...archive, { date, headline: '', headlineEn: '' }]
       : archive;
   });
 
   protected readonly article = computed(() => {
     const issue = this.briefing.issue();
     if (!issue) return null;
-    const headline = this.briefing.archive().find((entry) => entry.date === issue.date)?.headline;
+    const entry = this.briefing.archive().find((candidate) => candidate.date === issue.date);
+    const headline =
+      this.briefing.language() === 'en' ? entry?.headlineEn || undefined : entry?.headline;
     // The archive often uses the first clause of the lead as its headline.
     const rest =
       headline && issue.lead.startsWith(headline) ? issue.lead.slice(headline.length) : null;
@@ -79,7 +81,7 @@ export class DailyBriefingPanelComponent implements OnInit, OnDestroy {
     return {
       headline,
       lead,
-      url: briefingIssueUrl(issue.date),
+      url: briefingIssueUrl(issue.date, this.briefing.language()),
       sections: issue.sections.map((section) => ({
         ...section,
         items: section.items.map(articleLines),

@@ -31,7 +31,7 @@
             @for (entry of entries(); track entry.date; let first = $first) {
               <option [value]="entry.date" [selected]="entry.date === date">
                 {{ entry.date }}{{ first ? ' · ' + ('dailyBriefing.latest' | t) : '' }}
-                {{ entry.headline ? ' — ' + entry.headline : '' }}
+                {{ (briefing.language() === 'en' ? entry.headlineEn : entry.headline) ? ' — ' + (briefing.language() === 'en' ? entry.headlineEn : entry.headline) : '' }}
               </option>
             }
           </select>
@@ -143,9 +143,6 @@
     <footer class="briefing-footer">
       @if (linkFailed()) {
         <span role="alert">{{ 'projectLinks.openFailed' | t }}</span>
-      }
-      @if (i18n.activeLanguage() !== 'zh-CN') {
-        <span>{{ 'dailyBriefing.publishedInChinese' | t }}</span>
       }
       <a
         appExternalLink

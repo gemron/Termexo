@@ -33,7 +33,7 @@ describe('DailyBriefingService', () => {
     stubFetch(async () => new Response(ARCHIVE_HTML, { status: 200 }));
     const service = TestBed.inject(DailyBriefingService);
     await service.checkForNewIssue();
-    expect(service.archive()).toEqual([{ date: '2027-01-01', headline: '首期' }]);
+    expect(service.archive()).toEqual([{ date: '2027-01-01', headline: '首期', headlineEn: '' }]);
     expect(service.unread()).toBe(true);
   });
 
@@ -49,7 +49,7 @@ describe('DailyBriefingService', () => {
     expect(service.unread()).toBe(false);
     expect(service.showingCache()).toBe(false);
     expect(localStorage.getItem('termexo.dailyBriefing.lastReadDate')).toBe('2027-01-01');
-    expect(localStorage.getItem('termexo.dailyBriefing.cache.v1')).toContain('2027-01-01');
+    expect(localStorage.getItem('termexo.dailyBriefing.cache.v2')).toContain('2027-01-01');
   });
 
   it('keeps showing the cached issue when the website cannot be reached', async () => {
@@ -119,7 +119,7 @@ describe('DailyBriefingService', () => {
   it('ignores late results and keeps the latest issue unread when opening a past issue', async () => {
     let finish!: (response: Response) => void;
     stubFetch(async (url) => {
-      if (url.endsWith('2027-01-01.html'))
+      if (url.includes('2027-01-01'))
         return new Promise<Response>((resolve) => (finish = resolve));
       return new Response(url.endsWith('.html') ? ISSUE_HTML : TWO_ISSUES);
     });
@@ -132,7 +132,7 @@ describe('DailyBriefingService', () => {
     await pending;
     expect(service.issue()?.date).toBe('2026-12-31');
     expect(service.unread()).toBe(true);
-    expect(localStorage.getItem('termexo.dailyBriefing.cache.v1')).toBeNull();
+    expect(localStorage.getItem('termexo.dailyBriefing.cache.v2')).toBeNull();
   });
 
   it('does not fetch or mark the issue read if closed during the archive check', async () => {
@@ -150,9 +150,9 @@ describe('DailyBriefingService', () => {
 
   it('discards an incomplete cache and replaces it with the next successful response', async () => {
     localStorage.setItem(
-      'termexo.dailyBriefing.cache.v1',
+      'termexo.dailyBriefing.cache.v2',
       JSON.stringify({
-        archive: [{ date: '2027-01-01', headline: '损坏的简报' }],
+        archive: [{ date: '2027-01-01', headline: '损坏的简报', headlineEn: '' }],
         issue: { date: '2027-01-01', sections: [{}] },
         fetchedAt: 1,
       }),
@@ -162,7 +162,7 @@ describe('DailyBriefingService', () => {
     expect(service.issue()).toBeNull();
     await service.openIssue();
     expect(service.issue()?.lead).toBe('头条。');
-    expect(localStorage.getItem('termexo.dailyBriefing.cache.v1')).toContain('头条。');
+    expect(localStorage.getItem('termexo.dailyBriefing.cache.v2')).toContain('头条。');
   });
 
   it('restores an existing v1 cache on a fresh offline launch', async () => {

@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseBriefingArchive, parseBriefingIssue } from './daily-briefing';
+import {
+  briefingIssueUrl,
+  briefingLanguageFor,
+  parseBriefingArchive,
+  parseBriefingIssue,
+} from './daily-briefing';
 
 const ARCHIVE_HTML = `<!DOCTYPE html><html><body><main>
 <ul class="archive">
-<li><time datetime="2027-01-02">2027-01-02</time><a href="2027-01-02.html">第二期头条</a><span class="headline">摘要</span></li>
+<li><time datetime="2027-01-02">2027-01-02</time><a href="2027-01-02.html">第二期头条</a><span class="headline">摘要</span><a href="2027-01-02.en.html" data-headline="Second issue headline">English</a></li>
 </ul>
 <ul class="archive">
 <li><time datetime="2027-01-02">2027-01-02</time><a href="2027-01-02.html">重复的最新一期</a></li>
@@ -27,8 +32,8 @@ const ISSUE_HTML = `<!DOCTYPE html><html><body><main><div class="shell">
 describe('Daily briefing parsing', () => {
   it('reads the archive newest first, deduplicated, skipping malformed rows', () => {
     expect(parseBriefingArchive(ARCHIVE_HTML)).toEqual([
-      { date: '2027-01-02', headline: '第二期头条' },
-      { date: '2027-01-01', headline: '首期：Codex 新年全量重置' },
+      { date: '2027-01-02', headline: '第二期头条', headlineEn: 'Second issue headline' },
+      { date: '2027-01-01', headline: '首期：Codex 新年全量重置', headlineEn: '' },
     ]);
   });
 
@@ -47,6 +52,18 @@ describe('Daily briefing parsing', () => {
     ]);
     expect(segments.some((segment) => segment.text.includes('坏链接') && !segment.href)).toBe(true);
     expect(segments.some((segment) => segment.muted && segment.breakBefore)).toBe(true);
+  });
+
+  it('picks the Chinese edition only for Chinese interfaces', () => {
+    expect(briefingLanguageFor('zh-CN')).toBe('zh');
+    expect(briefingLanguageFor('en')).toBe('en');
+    expect(briefingLanguageFor('ja')).toBe('en');
+    expect(briefingIssueUrl('2027-01-02', 'zh')).toBe(
+      'https://www.termexo.com/daily/2027-01-02.html',
+    );
+    expect(briefingIssueUrl('2027-01-02', 'en')).toBe(
+      'https://www.termexo.com/daily/2027-01-02.en.html',
+    );
   });
 
   it('rejects a page that is not a briefing issue', () => {
