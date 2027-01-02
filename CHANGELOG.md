@@ -2,6 +2,10 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.2-beta.1
+
+- **Daily briefing in your language.** The briefing is now published in Chinese and English at termexo.com/daily, and the in-app drawer picks the edition by interface language: Chinese interfaces read the Chinese issue, every other language reads the English one. Switching the app language switches the briefing, date picker and headlines with it, and offline caches stay separate per language. [Release notes](docs/releases/v0.31.2-beta.1.md)
+
 ## V0.31.1
 
 - **Lower startup memory, smoother close and crash recovery.** Desktop defaults to on-demand terminal restore, moves PTY and Git watcher cleanup off the UI thread (fixing Windows `git.exe (0xc0000142)` shutdown popups), adds WebView2 renderer crash recovery, and cuts hidden-terminal and idle background work without sacrificing floating-widget animation smoothness. [Release notes](docs/releases/v0.31.1.md)
