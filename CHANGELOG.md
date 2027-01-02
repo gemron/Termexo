@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.2-beta.4
+
+- **Choose reasoning effort and Fast per terminal.** Available controls depend on the agent and model. Set them at launch or resume an idle session with new settings from the toolbar.
+- **About Termexo.** Click the sidebar version to copy it, explore the main features and open the website, GitHub or App updates. [Release notes](docs/releases/v0.31.2-beta.4.md)
+
 ## V0.31.2-beta.3
 
 - **Three ways to sort the workspace sidebar.** Switch between manual order, folders first and sorting by name. Drop an item in the middle of a folder to group it, or at an edge to reorder it. Returning to manual order restores your arrangement.

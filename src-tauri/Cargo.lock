@@ -6321,7 +6321,7 @@ dependencies = [
 
 [[package]]
 name = "termexo"
-version = "0.31.2-beta.3"
+version = "0.31.2-beta.4"
 dependencies = [
  "aes-gcm 0.10.3",
  "arboard",
