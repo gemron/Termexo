@@ -42,7 +42,7 @@ One developer, multiple AI agents, shipping continuously from anywhere. Let Clau
 
 *The 16-second workbench tour follows Claude Code and Codex in a split workspace. On the homepage you can also select a close-up of the handoff or watch the floating HUD in action.*
 
-**Explore v0.31.1 with QuickMark.** [Watch the QuickMark interactive tour & 1080p walkthrough](https://www.termexo.com/quickmark.html) or [run the zero-dependency QuickMark repo locally](./examples/quickmark/) to see Global Work Center, Project Memory, Mobile Host Queue, GitHub Issue Delivery, and Portable Workflows working together.
+**Explore Termexo with QuickMark.** [Watch the QuickMark interactive tour & 1080p walkthrough](https://www.termexo.com/quickmark.html) or [run the zero-dependency QuickMark repo locally](./examples/quickmark/) to see Global Work Center, Project Memory, Mobile Host Queue, GitHub Issue Delivery, and Portable Workflows working together.
 
 **Would you trust two reports that both say 37?** [Find the two missing orders in your browser](https://www.termexo.com/order-audit.html?lang=en) or [run the checks in two terminals](./examples/order-audit/). See how to answer the agent from your phone in this [44-second walkthrough](https://www.termexo.com/#orders).
 
@@ -194,7 +194,7 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers (v0.31.1)](https://github.com/gemron/Termexo/releases/latest)** · [What's new in v0.31.1](docs/releases/v0.31.1.md) · [Full changelog](CHANGELOG.md)
+**[Stable release and installers (v0.31.2)](https://github.com/gemron/Termexo/releases/latest)** · [What's new in v0.31.2](docs/releases/v0.31.2.md) · [Full changelog](CHANGELOG.md)
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
 Found a problem? [Open an issue](https://github.com/gemron/Termexo/issues) with your operating system, CPU architecture and reproduction steps.

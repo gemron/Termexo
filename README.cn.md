@@ -42,7 +42,7 @@ npx termexo@latest
 
 *16 秒工作台实录展示了如何在分屏中切换 Claude Code 和 Codex。官网还可以单独播放会话交接的近景和桌面悬浮窗的操作。*
 
-**v0.31.1 正式版实景演示。** [打开 QuickMark 交互式导览与双语 1080p 演示视频](https://www.termexo.com/quickmark.html)，或[在本地运行零依赖 QuickMark 示例仓库](./examples/quickmark/README.cn.md)，完整体验工作中心、项目记忆、手机主机队列、Issue 交付与可分享工作流。
+**QuickMark 实景演示。** [打开 QuickMark 交互式导览与双语 1080p 演示视频](https://www.termexo.com/quickmark.html)，或[在本地运行零依赖 QuickMark 示例仓库](./examples/quickmark/README.cn.md)，完整体验工作中心、项目记忆、手机主机队列、Issue 交付与可分享工作流。
 
 **两份报表都是 37 笔，哪一份敢交给财务？** [直接在网页找出漏掉的两单](https://www.termexo.com/order-audit.html?lang=zh)，也可以[开两个终端跑一遍](./examples/order-audit/README.cn.md)。再用 [44 秒看看怎样从手机接回原终端](https://www.termexo.com/#orders)。
 
@@ -182,7 +182,7 @@ MCP 是 AI 与 Termexo 之间的连接。**你用日常语言提出要求，不�
 
 ## 最新版本
 
-**[最新稳定版和安装包（v0.31.1）](https://github.com/gemron/Termexo/releases/latest)** · [查看 v0.31.1 发布说明](docs/releases/v0.31.1.md) · [完整更新记录](CHANGELOG.cn.md)
+**[最新稳定版和安装包（v0.31.2）](https://github.com/gemron/Termexo/releases/latest)** · [查看 v0.31.2 发布说明](docs/releases/v0.31.2.md) · [完整更新记录](CHANGELOG.cn.md)
 
 如果 Termexo 帮到了你，欢迎 **给仓库点一个 Star**，帮助更多开发者发现它。
 遇到问题请 [提交 Issue](https://github.com/gemron/Termexo/issues)，附上操作系统、芯片架构和复现步骤。

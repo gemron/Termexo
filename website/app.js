@@ -223,9 +223,9 @@ const translations = {
     "zoomImage": "100%",
     "fitImage": "Fit",
     "closeImage": "Close",
-    "betaEyebrow": "v0.31.1 Stable · End-to-end developer workflow",
-    "betaTitle": "From GitHub Issue to beta release, without losing your place.",
-    "betaLead": "Follow an indie developer’s afternoon fixing a real QuickMark issue with follow-up comments across Global Work Center, Project Memory, Mobile Host Queue, Fleet Acceptance, and Portable Workflows.",
+    "betaEyebrow": "v0.31.2 Stable · Terminal controls",
+    "betaTitle": "See the active model in each terminal.",
+    "betaLead": "Change the model, reasoning effort or Fast in Codex and the toolbar follows. Each pane keeps its own settings. Explore a multi-agent workflow in the QuickMark tour.",
     "betaPreviewAlt": "QuickMark interactive walkthrough preview showing Work Center, Issue Delivery, and Mobile Host Queue",
     "betaPreviewCap": "Interactive tour + bilingual 1080p walkthrough (ZH / EN)",
     "betaOpenTour": "Open tour ↗",
@@ -242,9 +242,10 @@ const translations = {
     "betaCard6Title": "Fleet Multi-Node Acceptance",
     "betaCard6Body": "Verify clean-commit receipts across Windows, macOS, and Linux nodes, compare historical agent pass rates and spend, and switch Fleet between English and Chinese.",
     "betaWatchCta": "Open QuickMark interactive tour",
-    "betaNotesLink": "Read v0.31.1 release notes",
+    "betaWorkflowStory": "Watch the 36s workflow demo",
+    "betaNotesLink": "Read v0.31.2 release notes",
     "betaRepoLink": "Run QuickMark locally on GitHub",
-    "betaTryHint": "Install v0.31.1 with npx termexo@latest or choose a desktop installer below."
+    "betaTryHint": "Install v0.31.2 with npx termexo@latest or choose a desktop installer below."
   },
   "zh": {
     "caseJump": "看短片 · 消失的 37 笔订单",
@@ -470,9 +471,9 @@ const translations = {
     "zoomImage": "原图",
     "fitImage": "适应",
     "closeImage": "关闭",
-    "betaEyebrow": "v0.31.1 正式版 · 完整研发交付闭环",
-    "betaTitle": "从一条 GitHub Issue 到测试版发布，全程不丢现场。",
-    "betaLead": "跟随独立开发者的一个下午，看 QuickMark 如何用全局工作中心、项目记忆、手机主机队列、Fleet 多机验收与可分享工作流修完带追加评论的 Bug 并准备 Beta。",
+    "betaEyebrow": "v0.31.2 正式版 · 终端设置",
+    "betaTitle": "每个终端用什么模型，一眼看清。",
+    "betaLead": "在 Codex 里切换模型、思考强度或 Fast，当前窗格的工具条会跟着更新。通过 QuickMark 实景导览，了解多个 Agent 如何协作完成一次发布。",
     "betaPreviewAlt": "QuickMark 全功能交互导览预览，展示全局工作中心、Issue 交付与手机主机队列",
     "betaPreviewCap": "交互式沙盒 + 中英双语 1080p 有声演示",
     "betaOpenTour": "打开交互导览 ↗",
@@ -489,9 +490,10 @@ const translations = {
     "betaCard6Title": "Fleet 多机同提交验收",
     "betaCard6Body": "核对多台节点同一干净提交的验收回执，对照不同 Agent 的历史通过率与耗时实付，并支持 Fleet 界面一键中英切换。",
     "betaWatchCta": "打开 QuickMark 全功能交互导览",
-    "betaNotesLink": "查看 v0.31.1 正式版发布说明",
+    "betaWorkflowStory": "看 36 秒多 Agent 协作演示",
+    "betaNotesLink": "查看 v0.31.2 正式版发布说明",
     "betaRepoLink": "在 GitHub 获取 QuickMark 示例仓库",
-    "betaTryHint": "运行 npx termexo@latest 或在下方下载安装包，即可使用 v0.31.1 正式版。"
+    "betaTryHint": "运行 npx termexo@latest 或在下方下载安装包，即可使用 v0.31.2 正式版。"
   }
 };
 
@@ -515,6 +517,9 @@ function setLanguage(language) {
   });
   document.querySelectorAll("[data-order-lab]").forEach((link) => {
     link.href = "order-audit.html?lang=" + activeLanguage;
+  });
+  document.querySelectorAll("[data-workflow-story]").forEach((link) => {
+    link.href = activeLanguage === "zh" ? "updates/0.31.1/" : "updates/0.31.1/en.html";
   });
   document.querySelectorAll("[data-quickmark-tour]").forEach((link) => {
     link.href = "quickmark.html?lang=" + activeLanguage;

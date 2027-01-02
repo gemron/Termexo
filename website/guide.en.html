@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="Guide navigation">
           <a href="./">Home</a>
-          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.1-en.pdf">Download PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.2-en.pdf">Download PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="Guide language">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English" aria-current="page" class="active">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　Data &amp; security</a>
           <a href="#versions">Feature version reference</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.31.1 · English</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.31.2 · English</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="en">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>User guide</h1>
           <p class="guide-lead">Start with your first workspace. Keep your terminals, Agents and project progress together.</p>
-          <p class="guide-meta">For V0.31.1 · Updated 2027-01-01 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
+          <p class="guide-meta">For V0.31.2 · Updated 2027-01-02 · Windows x64 / macOS Apple Silicon and Intel / Linux x64 and ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.1-en.pdf">Download English guide · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.2-en.pdf">Download English guide · PDF</a>
             <a class="button secondary" href="#quick-start">Start reading ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>The English PDF matches this page and works offline. Labels and button locations may vary by app language or version. The workbench screenshot shows the Chinese interface.</p>
@@ -123,6 +123,7 @@
           <ul>
             <li>Use New on the tab bar to start a regular shell, Claude Code, Codex, OpenCode, Pi Agent, Antigravity, Grok Build, Kimi Code CLI or Amp CLI. Choose a local working folder.</li>
             <li>Open several tabs, select the terminals to display, and adjust the grid. Choose 1 to 6 rows/columns or maximize a terminal. Drag tabs to reorder them.</li>
+            <li>Choose manual order, folders first or name sorting in the sidebar. In manual order, drop on a folder’s center to group or its edge to reorder. Click a tag to filter.</li>
             <li>Each terminal runs a separate real process. Agents editing the same folder can affect each other's work. Use separate directories or Git worktrees when changes need isolation.</li>
           </ul>
           <p><strong>Compact tab bar (v0.13.0+).</strong> New opens a two-column launcher for all eight Agents, plain shells and content previews; Common Actions, Tasks, Git, Session Center and Project Memory are grouped in Work Center (<code>Ctrl+Shift+K</code>). Settings and remote tools live under More, and the top-bar newspaper button opens the AI Agent Daily Briefing. Maximize terminal hides the sidebars and tabs. Fill layout keeps the workbench controls visible. Press <code>Shift+Esc</code> to restore the layout.</p>
@@ -190,6 +191,8 @@
           </ol>
           <p>API keys are stored in Windows Credential Manager, macOS Keychain or Linux Secret Service. The allowance panel shows reported quota for supported profiles, with Antigravity queried directly through its HTTP Quota endpoint. Grok Build's usage card recognizes an exhausted free allowance; an unavailable percentage is shown as unavailable, not as 0% used. Values marked as estimates or unavailable are not official billing data.</p>
           <p>Switch Claude Code or Codex models from the terminal header (v0.13.0+). In Settings → Models, choose Fetch available models to query an Anthropic or OpenAI-compatible <code>/v1/models</code> endpoint using the current workspace proxy (v0.16.0+).</p>
+          <p>Choose reasoning effort or Fast at launch where supported. Use the toolbar next to the model or open “…” in narrow windows. Controls are read-only while busy. Applying changes when idle restarts that CLI and resumes the session. Fast may cost extra.</p>
+          <p>Confirm a model, effort or Fast change in Codex and the toolbar in that pane updates without restarting. Claude Code, Pi and Antigravity sync the model and effort they report. Otherwise the toolbar keeps the last confirmed or launch settings.</p>
           <p>In Terminal tools, choose Switch models across terminals. Select an Agent and workspace, review the checked terminals and confirm. Busy terminals are skipped by default.</p>
           <h3>Antigravity's models and status feed</h3>
           <p>Antigravity does not use Termexo's model profiles. Its model and reasoning effort are chosen in the new-terminal dialog, from what the agy on this machine offers.</p>
@@ -283,7 +286,7 @@
             <li>Reconnect or restart that AI app, then send the example above. Copied configuration includes your access token; keep it private. After changing the port or regenerating the token, copy again and update manual configuration.</li>
           </ol>
           <p>AI control (MCP) lets AI operate Termexo; MCP profiles connect AI to other external tools. They are separate. Automatic connection for Grok and Antigravity adds a user-level entry; disabling automatic connection or the server and applying removes Termexo-owned entries.</p>
-          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.1/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
+          <p class="guide-callout">Remote workbench access and MCP use separate connections. MCP listens on this computer by default. Enable LAN access explicitly if needed. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.2/docs/mcp-server.md">MCP user guide</a> for the tool list and technical reference.</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -316,7 +319,7 @@
           <h3 id="headless">Run Termexo on a headless server</h3>
           <ol>
             <li>Choose the standalone archive for your host in <a href="https://www.termexo.com/#download">Downloads</a>. Extract it, open <code>artifacts/server</code> and run <code>./termexo-server serve</code> as an unprivileged user. On Windows use <code>.\termexo-server.exe</code>.</li>
-            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.1/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
+            <li>By default only the host can connect. Run <code>./termexo-server token</code> in another terminal as the same user. Verify the certificate and sign in at <code>https://127.0.0.1:7420/</code>. See the <a href="https://github.com/gemron/Termexo/blob/v0.31.2/docs/headless.md">deployment examples</a> for LAN access, relay setup and startup at boot.</li>
             <li>Closing the browser leaves terminals running. Restarting the service stops them, so save your work before upgrading.</li>
           </ol>
           <p>On your phone, open the Termexo Server host queue and choose a saved non-interactive action. Check the command and Git revision before queuing it. If you disconnect, the job continues. Reconnect to see its exit code and recent output. After a server restart, review interrupted jobs before rerunning them.</p>
@@ -606,11 +609,18 @@
             <li>Top-bar AI Agent Daily Briefing drawer (archive, refresh and offline cache) and opt-in Personal memory with full preview</li>
             <li>Fuzzy/regex/exclusion file search, resizable panes, direct desktop editing with 3-second auto-save, code folding and window geometry restore</li>
           </ul>
+          <h3>v0.31.2</h3>
+          <ul>
+            <li>Per-terminal reasoning effort and Fast controls with automatic toolbar updates when supported</li>
+            <li>Folder sorting, drag-and-drop grouping and tag filters in the sidebar</li>
+            <li>Restored Codex terminals clear stale failure badges when ready</li>
+            <li>Separate English and Chinese briefing caches and a sidebar version link to About Termexo</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.31.1</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.1-en.pdf">Download PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo User Guide · V0.31.2</span><a href="#guide-content">Back to top ↑</a><a href="downloads/termexo-user-guide-en.pdf" download="Termexo-User-Guide-v0.31.2-en.pdf">Download PDF</a></div>
       <div class="shell site-counter">
         <p>Website visits (PV): <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>Third-party website statistics only; “-” means unavailable.</p>

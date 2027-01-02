@@ -2,6 +2,12 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.2
+
+- **Terminal toolbars follow the session.** Confirm a model, effort or Fast change in Codex to update just that pane. Claude Code, Pi and Antigravity sync the model and effort they report. Choose supported settings at launch or in an idle terminal.
+- **Organize workspaces.** Switch between manual, folders-first and name sorting, drag workspaces into folders and filter by tag. Restored Codex sessions now clear stale failure badges when ready.
+- **Briefings and version details.** The daily briefing follows the interface language and caches Chinese and English separately. Click the sidebar version to open About Termexo. [Release notes](docs/releases/v0.31.2.md)
+
 ## V0.31.2-beta.4
 
 - **Choose reasoning effort and Fast per terminal.** Available controls depend on the agent and model. Set them at launch or resume an idle session with new settings from the toolbar.

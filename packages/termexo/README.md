@@ -42,7 +42,7 @@ You can also run without a global installation:
 npx termexo@latest
 ```
 
-Run `npx termexo@latest` for the stable release or `npx termexo@0.31.1` for this exact version.
+Run `npx termexo@latest` for the stable release or `npx termexo@0.31.2` for this exact version.
 
 ### GitHub Packages
 
@@ -96,6 +96,13 @@ directory. `--help` and `--version` work without a display.
 
 Linux desktop and npm distribution are available in v0.12.1. For source builds and
 local package validation, see the [Linux guide](https://github.com/gemron/Termexo/blob/main/docs/linux.md).
+
+## Version 0.31.2
+
+- Each terminal follows confirmed Codex model, effort and Fast changes. Claude Code, Pi and Antigravity sync the settings they report.
+- Choose supported effort and Fast settings at launch or from the toolbar when idle. Fast may cost extra.
+- Sort workspaces, drag them into folders and filter by tag. A restored Codex terminal clears its previous failure badge when ready.
+- Read the daily briefing in English or Chinese. Click the sidebar version to open About Termexo.
 
 ## Version 0.31.1
 
@@ -304,7 +311,7 @@ local package validation, see the [Linux guide](https://github.com/gemron/Termex
 - File links that continue across terminal output lines and a Git commit graph filter for local or locally tracked remote branches.
 
 GitHub Actions builds and publishes the combined npm package and the Windows EXE/MSI,
-macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.31.1)
+macOS DMG and Linux `.deb` installers. See the [release notes](https://github.com/gemron/Termexo/releases/tag/v0.31.2)
 and [full changelog](https://github.com/gemron/Termexo/blob/main/CHANGELOG.md).
 
 ## Let one AI operate another through MCP

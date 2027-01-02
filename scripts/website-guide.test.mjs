@@ -123,7 +123,10 @@ test('both feature version references cover the same releases', () => {
     .map(([, release, items]) => [release, [...items.matchAll(/<li>/g)].length]);
   const chinese = entries(guides.zh);
   assert.deepEqual(entries(guides.en), chinese);
-  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 88);
+  assert.equal(chinese.reduce((count, [, items]) => count + items, 0), 92);
+  assert.deepEqual(chinese.at(-1), ['v0.31.2', 4]);
+  assert.ok(guides.zh.includes('在 Codex 中确认更改模型、思考强度或 Fast'));
+  assert.ok(guides.en.includes('Confirm a model, effort or Fast change in Codex'));
   assert.ok(guides.zh.includes('将文件树固定到内容区左侧'));
   assert.ok(guides.en.includes('Pin the tree on the left'));
   assert.ok(guides.zh.includes('直接添加与修改常用操作'));
