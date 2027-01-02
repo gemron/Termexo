@@ -33,7 +33,7 @@
         </a>
         <nav aria-label="文档导航">
           <a href="./">返回官网</a>
-          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.1.pdf">下载 PDF</a>
+          <a class="guide-download" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.2.pdf">下载 PDF</a>
         </nav>
         <div class="language-switch" role="group" aria-label="文档语言">
           <a href="guide.en.html" data-lang="en" lang="en" hreflang="en" aria-label="Read in English">EN</a>
@@ -57,16 +57,16 @@
           <a href="#privacy">09　数据与安全</a>
           <a href="#versions">功能版本速查</a>
         </nav>
-        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.31.1 · 简体中文</p>
+        <p class="guide-sidebar-note">Windows / macOS / Linux<br />V0.31.2 · 简体中文</p>
       </aside>
       <article id="guide-content" class="guide-content" lang="zh-CN">
         <header class="guide-intro">
           <p class="guide-label">TERMEXO / USER GUIDE</p>
           <h1>使用说明</h1>
           <p class="guide-lead">从第一个工作空间开始，把终端、Agent 和项目进度放在一起。</p>
-          <p class="guide-meta">适用版本 V0.31.1 · 更新日期 2027-01-01 · Windows x64 / macOS Apple Silicon、Intel / Linux x64、ARM64</p>
+          <p class="guide-meta">适用版本 V0.31.2 · 更新日期 2027-01-02 · Windows x64 / macOS Apple Silicon、Intel / Linux x64、ARM64</p>
           <div class="guide-actions" data-pdf-skip>
-            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.1.pdf">下载使用说明 · PDF</a>
+            <a class="button primary" href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.2.pdf">下载使用说明 · PDF</a>
             <a class="button secondary" href="#quick-start">开始阅读 ↓</a>
           </div>
           <p class="guide-note" data-pdf-skip>PDF 与本页内容同步，可离线阅读。本文以中文界面为例；其他版本的按钮位置可能略有不同。</p>
@@ -123,6 +123,7 @@
           <ul>
             <li>从标签栏「新建」启动普通 Shell、Claude Code、Codex、OpenCode、Pi Agent、Antigravity、Grok Build、Kimi Code CLI 或 Amp CLI。工作目录请选择本机文件夹。</li>
             <li>打开多个标签后，选择要显示的终端，再调整网格行列；支持 1 至 6 行/列以及最大化查看。拖动标签可以调整顺序。</li>
+            <li>在侧栏选择手动排序、文件夹优先或按名称排序。手动排序时，拖到文件夹中间归组，拖到边缘调整位置。点击标签即可筛选。</li>
             <li>每个终端运行独立的真实进程。多个 Agent 在同一目录中修改文件会相互影响；需要隔离改动时，请使用不同目录或 Git worktree。</li>
           </ul>
           <p><strong>紧凑标签栏（v0.13.0+）。</strong>「新建」以双列卡片快速启动 8 款 Agent、普通终端与内容预览；常用操作、任务、Git、会话中心和项目记忆集中收在「工作中心」（<code>Ctrl+Shift+K</code>）。设置与远程工具位于「…」菜单，顶栏报纸图标可打开 AI Agent 每日简报。终端标题栏的「最大化终端」隐藏侧栏与标签栏，「占满布局」保留工作台栏位，按 <code>Shift+Esc</code> 恢复。</p>
@@ -180,22 +181,24 @@
         <section id="profiles" class="guide-section">
           <h2>04 / 账号、模型与网络</h2>
           <h3>登录账号</h3>
-          <p>在设置中管理隔离的登录账号，按对应 CLI 的提示完成授权。启动终端时选定账号；终端标题栏会显示当前账号。切换标题栏账号会重启该终端并开始新会话，先保存或交接当前工作。</p>
-          <p>从 v0.16.0 起，可在「设置 → 账号管理」为 OpenCode、Pi Agent 和 Grok Build 创建隔离账号。启动时选择账号、按账号扫描历史会话，或在终端标题栏切换。Termexo 会优先尝试原生续聊，必要时使用交接上下文（v0.18.0+）。</p>
+          <p>在设置中按 CLI 提示授权隔离账号。启动时选择账号，标题栏会显示当前账号。切换账号可能重启终端并新建会话，请先保存或交接工作。</p>
+          <p>自 v0.16.0 起，「设置 → 账号管理」支持 OpenCode、Pi Agent 和 Grok Build 隔离账号。可按账号扫描历史会话。标题栏切换账号时优先原生续聊，必要时交接上下文（v0.18.0+）。</p>
           <h3>模型 Profile</h3>
           <ol>
-            <li>打开模型配置，创建 Profile，填写名称、模型标识、Endpoint 和 API Key。按供应商提供的真实参数填写，不要使用文档示例当作凭据。</li>
-            <li>确认协议与所选 Agent 相匹配。Claude Code 的兼容后端需要支持相应 Anthropic 接口；不是任意模型地址都能直接使用。</li>
-            <li>保存后，在启动或恢复终端时选择 Profile，先发起一条简短请求验证。切换现有终端前，阅读界面提示并确认当前任务可以中断。</li>
+            <li>创建模型 Profile，按供应商提供的参数填写名称、模型标识、Endpoint 和 API Key。请勿用示例值作凭据。</li>
+            <li>确认接口协议匹配 Agent。Claude Code 需要兼容 Anthropic 的接口。</li>
+            <li>启动或恢复时选择已保存的 Profile，先发送简短请求验证。切换前确认可以中断当前任务。</li>
           </ol>
-          <p>API Key 由 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service保存。余量面板按 Profile 显示支持查询的额度，Antigravity 的余量直接通过 HTTP Quota 接口查询。Grok Build 用量卡片可识别免费额度已用尽；若没有可用百分比，会显示无法查询，不会把未知额度当成 0% 已使用。界面标为估算或不可用的数据，不应当作官方账单。</p>
-          <p>可从终端标题栏切换 Claude Code 或 Codex 的模型（v0.13.0+）。在「设置 → 模型」点击「从 API 拉取可用模型」，通过当前工作区代理查询 Anthropic 或 OpenAI 兼容接口的 <code>/v1/models</code>（v0.16.0+）。</p>
-          <p>从终端工具选择「批量切换模型」，选定 Agent 和工作区，核对勾选的终端后确认。忙碌终端默认跳过。</p>
+          <p>API Key 保存在 Windows 凭据管理器、macOS 钥匙串或 Linux Secret Service。余量面板按 Profile 查询额度，Antigravity 使用 HTTP Quota 接口。Grok Build 可识别免费额度耗尽，缺少百分比时显示无法查询。估算值仅供参考，请以官方账单为准。</p>
+          <p>标题栏可切换 Claude Code 或 Codex 模型（v0.13.0+）。在「设置 → 模型」点击「从 API 拉取可用模型」，通过工作区代理查询 Anthropic 或 OpenAI 兼容接口的 <code>/v1/models</code>（v0.16.0+）。</p>
+          <p>新建时或在顶部模型旁选择思考强度和 Fast，窄窗口下点「…」。忙时只读，空闲时应用会重启当前 CLI 并恢复会话。Fast 可能多耗额度。</p>
+          <p>在 Codex 中确认更改模型、思考强度或 Fast 后，当前工具条自动同步，无需重启。Claude Code、Pi 和 Antigravity 同步已报告的模型与强度，否则保留上次确认值或启动设置。</p>
+          <p>在终端工具中选择「批量切换模型」，选定 Agent 和工作区，核对终端后确认。默认跳过忙碌终端。</p>
           <h3>Antigravity 的模型与状态回传</h3>
-          <p>Antigravity 不使用 Termexo 的模型 Profile。它的模型与推理强度在新建终端的对话框里选择，可选项由本机的 agy 自己提供。</p>
+          <p>Antigravity 由本机 agy 提供模型和推理强度选项，新建时可选，无需模型 Profile。</p>
           <p>状态回传默认启用。启动或重连 Antigravity 终端时，Termexo 自动刷新配置，用于识别思考、运行工具和等待回答等状态（v0.17.1+）。支持 <code>--settings</code> 的 Antigravity CLI 使用会话专属配置，同时保留你已有的状态栏命令（v0.19.0+）。</p>
           <h3>代理与 npm 网络</h3>
-          <p>需要代理时，在网络配置中创建全局或工作空间 Profile，按实际环境填写代理和 npm registry，测试连接后再启动终端或安装 CLI。工作空间配置优先于全局配置；调整后应重新启动相关终端，使新环境生效。</p>
+          <p>在网络配置中填写代理和 npm registry，工作区配置优先于全局。测试连接后再启动终端或安装 CLI。配置变更后重启相关终端。</p>
         </section>
 
         <section id="tasks" class="guide-section">
@@ -283,7 +286,7 @@
             <li>重新连接或重启该 AI 应用，发送上面的测试消息。复制内容已包含访问令牌，请妥善保管；修改端口或重新生成令牌后，手动配置需重新复制并更新。</li>
           </ol>
           <p>「AI 操控（MCP）」让 AI 操作 Termexo；「MCP Profile」给 AI 接入其他外部工具，两者独立。Grok 和 Antigravity 的自动连接会添加用户级配置条目，关闭自动连接或服务并应用后会移除 Termexo 自己添加的条目。</p>
-          <p class="guide-callout">桌面远程访问与 MCP 使用不同的连接方式。MCP 默认只监听本机，需要时可显式开启局域网访问。完整工具列表与技术参考见 <a href="https://github.com/gemron/Termexo/blob/v0.31.1/docs/mcp-server.md">MCP 使用指南</a>。</p>
+          <p class="guide-callout">桌面远程访问与 MCP 使用不同的连接方式。MCP 默认只监听本机，需要时可显式开启局域网访问。完整工具列表与技术参考见 <a href="https://github.com/gemron/Termexo/blob/v0.31.2/docs/mcp-server.md">MCP 使用指南</a>。</p>
         </section>
 
         <section id="remote" class="guide-section">
@@ -316,7 +319,7 @@
           <h3 id="headless">在无界面服务器上运行 Termexo</h3>
           <ol>
             <li>从<a href="https://www.termexo.com/#download">官网下载区</a>选择目标主机的独立服务包。解压后进入 <code>artifacts/server</code>，用普通账号运行 <code>./termexo-server serve</code>。Windows 下使用 <code>.\termexo-server.exe</code>。</li>
-            <li>默认仅本机可访问。同一账号另开终端执行 <code>./termexo-server token</code>，核对证书后在 <code>https://127.0.0.1:7420/</code> 登录。局域网绑定、中继和开机启动见<a href="https://github.com/gemron/Termexo/blob/v0.31.1/docs/headless.md">部署指南</a>。</li>
+            <li>默认仅本机可访问。同一账号另开终端执行 <code>./termexo-server token</code>，核对证书后在 <code>https://127.0.0.1:7420/</code> 登录。局域网绑定、中继和开机启动见<a href="https://github.com/gemron/Termexo/blob/v0.31.2/docs/headless.md">部署指南</a>。</li>
             <li>关闭浏览器后终端继续运行。重启服务会结束它管理的终端，升级前请先保存进度。</li>
           </ol>
           <p>在手机上打开 Termexo Server 主机队列，选一个已保存的非交互操作。提交前检查命令和 Git 版本。断线后操作会继续，重新连接可查看退出码和日志末尾。服务重启后，先核对中断的操作再决定是否重新运行。</p>
@@ -606,11 +609,18 @@
             <li>顶栏新增应用内 AI Agent 每日简报抽屉（含往期、刷新与离线缓存）以及按需预览的个人记忆</li>
             <li>项目文件模糊/正则/排除搜索、拖动调宽、直接编辑 3 秒自动保存、代码折叠与主窗口尺寸恢复</li>
           </ul>
+          <h3>v0.31.2</h3>
+          <ul>
+            <li>每个终端可单独设置思考强度和 Fast，工具条跟随助手报告的设置更新</li>
+            <li>侧栏支持文件夹排序、拖放归组和标签筛选</li>
+            <li>Codex 恢复就绪后清除上次运行的失败标记</li>
+            <li>中英文每日简报分别缓存，点击侧栏版本号可打开「关于 Termexo」</li>
+          </ul>
         </section>
       </article>
     </main>
     <footer class="guide-footer">
-      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.31.1</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.1.pdf">下载 PDF</a></div>
+      <div class="shell guide-footer-links"><span>Termexo 使用说明 · V0.31.2</span><a href="#guide-content">回到顶部 ↑</a><a href="downloads/termexo-user-guide.pdf" download="Termexo-使用说明-v0.31.2.pdf">下载 PDF</a></div>
       <div class="shell site-counter">
         <p><span>官网累计访问量（PV）：</span> <span id="busuanzi_value_site_pv" class="site-counter-value">—</span></p>
         <p>第三方统计仅记录官网访问；“-”表示暂不可用。</p>
