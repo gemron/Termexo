@@ -265,6 +265,7 @@ export interface ProviderQuota {
 }
 
 export interface ClaudeLaunchRequest {
+  fastMode?: boolean;
   personalMemory?: string;
   terminalId: string;
   workspaceId?: string;
@@ -309,6 +310,7 @@ export interface ClaudeBackgroundSession {
 }
 
 export interface CodexLaunchRequest {
+  fastMode?: boolean;
   personalMemory?: string;
   terminalId: string;
   workspaceId?: string;
@@ -354,6 +356,7 @@ export interface OpenCodeLaunchRequest {
 }
 
 export interface PiLaunchRequest {
+  effort?: string;
   personalMemory?: string;
   terminalId: string;
   workspaceId?: string;
@@ -365,6 +368,7 @@ export interface PiLaunchRequest {
 }
 
 export interface GrokLaunchRequest {
+  effort?: string;
   personalMemory?: string;
   terminalId: string;
   workspaceId?: string;
@@ -378,6 +382,8 @@ export interface GrokLaunchRequest {
 }
 
 export interface AmpLaunchRequest {
+  effort?: string;
+  fastMode?: boolean;
   terminalId: string;
   workspaceId?: string;
   sessionId?: string;
@@ -388,6 +394,7 @@ export interface AmpLaunchRequest {
 }
 
 export interface KimiLaunchRequest {
+  effort?: string;
   terminalId: string;
   workspaceId?: string;
   sessionId?: string;

@@ -417,6 +417,8 @@ export class AgentService {
           : mode ? ' --permission-mode ' + mode : '';
       const baseCommand = `claude${flag}${
         request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : ''
+      }${!request.attachShortId && request.effort ? ' --effort ' + shellQuote(request.effort) : ''}${
+        !request.attachShortId && request.fastMode !== undefined ? ' --settings ' + shellQuote(JSON.stringify({fastMode: request.fastMode})) : ''
       }`;
       const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
       return {
@@ -481,7 +483,11 @@ export class AgentService {
               : request.autoConfirm
                 ? ' --approve-for-me'
                 : '';
-      const baseCommand = `codex${approvalFlag}${
+      const config = [
+        ...(request.reasoningEffort ? ['model_reasoning_effort=' + JSON.stringify(request.reasoningEffort)] : []),
+        ...(request.fastMode !== undefined ? ['service_tier=' + JSON.stringify(request.fastMode ? 'priority' : 'default')] : []),
+      ].map(item => ' -c ' + shellQuote(item)).join('');
+      const baseCommand = `codex${config}${approvalFlag}${
         request.sessionId ? ` resume ${shellQuote(request.sessionId)}` : ''
       }${request.model ? ` --model ${shellQuote(request.model)}` : ''}`;
       const prompt = request.initialPrompt?.trim().replace(/\s+/g, ' ');
@@ -543,7 +549,7 @@ export class AgentService {
   async preparePiLaunch(request: PiLaunchRequest): Promise<AgentLaunchSpec> {
     if (!hasBackend()) {
       return {
-        command: `pi${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}`,
+        command: `pi${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${request.effort ? ' --thinking ' + shellQuote(request.effort) : ''}`,
         executablePath: 'pi',
       };
     }
@@ -563,7 +569,7 @@ export class AgentService {
                 ? ' --always-approve'
                 : '';
       return {
-        command: `grok${request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : request.newSessionId ? ` --session-id ${shellQuote(request.newSessionId)}` : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${approvalFlag}`,
+        command: `grok${request.sessionId ? ` --resume ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : request.newSessionId ? ` --session-id ${shellQuote(request.newSessionId)}` : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${approvalFlag}${request.effort ? ' --reasoning-effort ' + shellQuote(request.effort) : ''}`,
         executablePath: 'grok',
       };
     }
@@ -583,7 +589,7 @@ export class AgentService {
                 ? ' --auto'
                 : '';
       return {
-        command: `kimi${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${approvalFlag}`,
+        command: `kimi${request.sessionId ? ` --session ${shellQuote(request.sessionId)}` : request.continueLast ? ' --continue' : ''}${request.model ? ` --model ${shellQuote(request.model)}` : ''}${approvalFlag}${request.effort === 'on' ? ' --thinking' : request.effort === 'off' ? ' --no-thinking' : ''}`,
         executablePath: 'kimi',
       };
     }
@@ -600,6 +606,10 @@ export class AgentService {
     else if (request.pickThread) command += ' threads continue';
     else if (model) {
       command += (model.includes('/') ? ' --model ' : ' --mode ') + shellQuote(model);
+    }
+    if (!id && !request.continueLast && !request.pickThread) {
+      if (model?.includes('/') && request.effort) command += ' --effort ' + shellQuote(request.effort);
+      if (request.fastMode) command += ' --fast';
     }
     return { command, executablePath: 'amp' };
   }

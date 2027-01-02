@@ -1,4 +1,6 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { AgentTuningFieldsComponent } from '../shared/agent-tuning-fields';
+import { tuningOptions } from '../core/models/agent-tuning';
+import { Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { I18nService } from '../core/i18n/i18n.service';
@@ -6,7 +8,6 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
   AccountProfile,
   AgentInstallation,
-  CLAUDE_EFFORT_LEVELS,
   isNativeModel,
   profileModel,
   profileServes,
@@ -34,6 +35,7 @@ export interface ClaudeLaunchDialogValue {
   /** Overrides the profile's settings for this launch only; omitted keeps what it stores. */
   context1m?: boolean;
   effort?: string;
+  fastMode?: boolean;
 }
 
 /**
@@ -45,7 +47,7 @@ const CONTEXT_1M_OFF = 'off';
 
 @Component({
   selector: 'app-claude-launch-dialog',
-  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
+  imports: [AgentTuningFieldsComponent, FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [workspaceId]="workspaceId()"
@@ -146,19 +148,7 @@ const CONTEXT_1M_OFF = 'off';
             }
           </select>
         </label>
-        <label class="effort-field">
-          <span>{{ 'settings.effortLevel' | t }}</span>
-          <select
-            class="select select-bordered select-sm"
-            [ngModel]="effort()"
-            (ngModelChange)="effort.set($event)"
-          >
-            <option value="">{{ 'launch.followProfile' | t }}</option>
-            @for (level of effortLevels; track level) {
-              <option [value]="level">{{ level }}</option>
-            }
-          </select>
-        </label>
+        <app-agent-tuning-fields [options]="tuning()" />
         <label class="context-field">
           <span>{{ 'settings.context1m' | t }}</span>
           <select
@@ -213,6 +203,11 @@ export class ClaudeLaunchDialogComponent {
 
   constructor() { effect(() => { if (this.installation()?.healthy) void this.catalog.refresh(); }); }
 
+  private readonly fields = viewChild(AgentTuningFieldsComponent);
+  protected readonly tuning = computed(() => {
+    const profile = this.claudeProfiles().find(p => p.id === this.resolvedProfileId());
+    return tuningOptions('claude', officialModelId(this.resolvedProfileId()) || profile?.claudeModel, null, profile);
+  });
   protected readonly name = signal('');
   protected readonly profileId = signal('');
   protected readonly mcpProfileId = signal('');
@@ -221,9 +216,7 @@ export class ClaudeLaunchDialogComponent {
     customAnthropicEndpoint(this.claudeProfiles().find(profile => profile.id === this.resolvedProfileId())?.claudeBaseUrl),
   );
   protected readonly approvalLevel = signal<ApprovalLevel>(this.approvalSettings.defaultLevel());
-  protected readonly effort = signal('');
   protected readonly context1m = signal('');
-  protected readonly effortLevels = CLAUDE_EFFORT_LEVELS;
   protected readonly contextOn = CONTEXT_1M_ON;
   protected readonly contextOff = CONTEXT_1M_OFF;
   protected readonly claudeAccounts = computed(() =>
@@ -280,7 +273,7 @@ export class ClaudeLaunchDialogComponent {
       accountProfileId: this.resolvedAccountProfileId() || undefined,
       approvalLevel: this.approvalLevel(),
       context1m: this.selectedContext1m(),
-      effort: this.effort() || undefined,
+      ...this.fields()?.value(),
     });
   }
 

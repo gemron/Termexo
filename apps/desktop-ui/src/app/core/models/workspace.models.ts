@@ -137,6 +137,7 @@ export interface TerminalSession {
   mcpProfileId?: string;
   accountProfileId?: string;
   effort?: string;
+  fastMode?: boolean;
   context1m?: boolean;
   mcpProfileIds?: string[];
   approvalLevel?: ApprovalLevel;
@@ -179,6 +180,7 @@ export interface CreateTerminalInput {
   mcpProfileId?: string;
   accountProfileId?: string;
   effort?: string;
+  fastMode?: boolean;
   context1m?: boolean;
   mcpProfileIds?: string[];
   approvalLevel?: ApprovalLevel;

@@ -256,6 +256,13 @@ impl AgentAdapter for GrokBuildAdapter {
             command.push_str(" --model ");
             command.push_str(&shell_quote(model));
         }
+        let effort = options.effort.as_deref().filter(|v| {
+            matches!(
+                *v,
+                "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+            )
+        });
+        super::cli::append_option(&mut command, "--reasoning-effort", effort);
         match options.approval_level {
             Some(super::ApprovalLevel::Full) => {
                 command.push(' ');
@@ -305,6 +312,7 @@ mod tests {
         let adapter = GrokBuildAdapter::with_paths(executable, root.join("home"));
         let launch = adapter
             .build_launch_command(&GrokLaunchOptions {
+                effort: None,
                 session_id: Some("id'quoted".into()),
                 new_session_id: None,
                 model: Some("grok-build".into()),
@@ -320,6 +328,7 @@ mod tests {
             .contains("--model 'grok-build' --always-approve"));
         let fresh = adapter
             .build_launch_command(&GrokLaunchOptions {
+                effort: Some("high".into()),
                 session_id: None,
                 new_session_id: Some("123e4567-e89b-12d3-a456-426614174000".into()),
                 model: None,
@@ -328,6 +337,7 @@ mod tests {
                 approval_level: None,
             })
             .unwrap();
+        assert!(fresh.command.contains("--reasoning-effort 'high'"));
         assert!(fresh
             .command
             .contains("--session-id '123e4567-e89b-12d3-a456-426614174000'"));

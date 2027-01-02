@@ -1,4 +1,6 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { AgentTuningFieldsComponent } from '../shared/agent-tuning-fields';
+import { tuningOptions } from '../core/models/agent-tuning';
+import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import '../core/i18n/amp.i18n';
@@ -12,14 +14,14 @@ import { LaunchDialogShellComponent } from './launch-dialog-shell';
 
 export interface AmpLaunchDialogValue extends Pick<
   AmpLaunchRequest,
-  'model' | 'continueLast' | 'pickThread' | 'approvalLevel'
+  'model' | 'continueLast' | 'pickThread' | 'approvalLevel' | 'effort' | 'fastMode'
 > {
   name: string;
 }
 
 @Component({
   selector: 'app-amp-launch-dialog',
-  imports: [FormsModule, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
+  imports: [AgentTuningFieldsComponent, FormsModule, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [workspaceId]="workspaceId()"
@@ -82,6 +84,7 @@ export interface AmpLaunchDialogValue extends Pick<
             </datalist>
             <small>{{ 'launch.ampModelHelp' | t }}</small>
           </label>
+          <app-agent-tuning-fields [options]="tuning()" [newThread]="true" />
         }
         <app-approval-level-picker
           agent="amp"
@@ -110,6 +113,8 @@ export class AmpLaunchDialogComponent {
   private readonly approvalSettings = inject(ApprovalSettingsService);
   protected readonly agentIcon = AGENT_ICONS.amp;
   protected readonly modes = ['low', 'medium', 'high', 'ultra', 'claude-code'];
+  private readonly fields = viewChild(AgentTuningFieldsComponent);
+  protected readonly tuning = computed(() => tuningOptions('amp', this.model()));
   protected readonly name = signal('');
   protected readonly model = signal('');
   protected readonly thread = signal<'new' | 'last' | 'pick'>('new');
@@ -126,6 +131,7 @@ export class AmpLaunchDialogComponent {
       model: this.thread() === 'new' ? this.model().trim() || undefined : undefined,
       continueLast: this.thread() === 'last',
       pickThread: this.thread() === 'pick',
+      ...(this.thread() === 'new' && this.fields()?.value()),
       approvalLevel: this.approvalLevel(),
     });
   }

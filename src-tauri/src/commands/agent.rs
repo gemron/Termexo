@@ -403,6 +403,8 @@ pub fn build_kimi_launch_command(options: KimiLaunchOptions) -> Result<AgentLaun
 #[serde(rename_all = "camelCase")]
 pub struct PrepareClaudeLaunchRequest {
     #[serde(default)]
+    pub fast_mode: Option<bool>,
+    #[serde(default)]
     pub personal_memory: Option<String>,
     pub terminal_id: String,
     pub workspace_id: Option<String>,
@@ -441,6 +443,8 @@ pub struct PrepareClaudeLaunchRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepareCodexLaunchRequest {
+    #[serde(default)]
+    pub fast_mode: Option<bool>,
     #[serde(default)]
     pub personal_memory: Option<String>,
     pub terminal_id: String,
@@ -490,6 +494,8 @@ pub struct PrepareOpenCodeLaunchRequest {
 #[serde(rename_all = "camelCase")]
 pub struct PreparePiLaunchRequest {
     #[serde(default)]
+    pub effort: Option<String>,
+    #[serde(default)]
     pub personal_memory: Option<String>,
     pub terminal_id: String,
     pub workspace_id: Option<String>,
@@ -506,6 +512,8 @@ pub struct PreparePiLaunchRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepareGrokLaunchRequest {
+    #[serde(default)]
+    pub effort: Option<String>,
     #[serde(default)]
     pub personal_memory: Option<String>,
     pub terminal_id: String,
@@ -535,6 +543,8 @@ pub struct PrepareAmpLaunchRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrepareKimiLaunchRequest {
+    #[serde(default)]
+    pub effort: Option<String>,
     pub terminal_id: String,
     pub workspace_id: Option<String>,
     pub session_id: Option<String>,
@@ -681,7 +691,7 @@ pub fn prepare_claude_launch(
         profile.claude_enabled
     });
     let runtime = hooks
-        .prepare_claude_runtime(&request.terminal_id)
+        .prepare_claude_runtime_with_speed(&request.terminal_id, request.fast_mode)
         .map_err(|error| error.to_string())?;
     let selected_mcp_ids =
         collect_mcp_profile_ids(request.mcp_profile_id.as_deref(), &request.mcp_profile_ids);
@@ -853,6 +863,14 @@ pub async fn stop_claude_background_session(short_id: String) -> Result<(), Stri
     .map_err(|error| error.to_string())?
 }
 
+fn codex_speed_config(fast: Option<bool>) -> Option<&'static str> {
+    match fast {
+        Some(true) => Some("service_tier=\"priority\""),
+        Some(false) => Some("service_tier=\"default\""),
+        None => None,
+    }
+}
+
 #[crate::runtime::command(async)]
 pub fn prepare_codex_launch(
     request: PrepareCodexLaunchRequest,
@@ -942,6 +960,9 @@ pub fn prepare_codex_launch(
             "model_reasoning_effort={}",
             toml_literal(&reasoning_effort).map_err(|error| error.to_string())?
         ));
+    }
+    if let Some(tier) = codex_speed_config(request.fast_mode) {
+        provider_configs.push(tier.to_owned());
     }
     if !request.mcp_profile_ids.is_empty() {
         let servers = load_mcp_profile_servers(&database, &request.mcp_profile_ids)?;
@@ -1353,6 +1374,7 @@ pub fn prepare_pi_launch(
     }
     let launch = adapter
         .build_launch_command(&PiLaunchOptions {
+            effort: request.effort,
             session_id: request.session_id,
             model: request.model,
             continue_last: request.continue_last,
@@ -1388,6 +1410,7 @@ pub fn prepare_grok_launch(
             .map_err(|error| error.to_string())?,
     );
     let build_grok = |approval_level: Option<ApprovalLevel>| GrokLaunchOptions {
+        effort: request.effort.clone(),
         session_id: request.session_id.clone(),
         new_session_id: request.new_session_id.clone(),
         model: request.model.clone(),
@@ -1493,6 +1516,7 @@ pub fn prepare_kimi_launch(
     }
     let spec = KimiAdapter::new()
         .build_launch_command(&KimiLaunchOptions {
+            effort: request.effort,
             session_id: request.session_id,
             model: request.model,
             continue_last: request.continue_last,
@@ -2689,6 +2713,19 @@ mod tests {
         assert_eq!(model["default_reasoning_level"], "high");
         assert_eq!(model["truncation_policy"]["limit"], 10000);
         assert_eq!(model["input_modalities"], json!(["text", "image"]));
+    }
+
+    #[test]
+    fn codex_speed_supports_an_explicit_standard_tier_and_inheritance() {
+        assert_eq!(codex_speed_config(None), None);
+        assert_eq!(
+            codex_speed_config(Some(false)),
+            Some("service_tier=\"default\"")
+        );
+        assert_eq!(
+            codex_speed_config(Some(true)),
+            Some("service_tier=\"priority\"")
+        );
     }
 
     #[test]

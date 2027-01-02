@@ -1,4 +1,6 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { AgentTuningFieldsComponent } from '../shared/agent-tuning-fields';
+import { tuningOptions } from '../core/models/agent-tuning';
+import { Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { I18nService } from '../core/i18n/i18n.service';
@@ -6,7 +8,6 @@ import { TranslatePipe } from '../core/i18n/translate.pipe';
 import {
   AccountProfile,
   AgentInstallation,
-  CODEX_REASONING_EFFORT_LEVELS,
   isNativeModel,
   profileModel,
   profileServes,
@@ -18,7 +19,7 @@ import { ApprovalSettingsService } from '../core/services/approval-settings.serv
 import { IconComponent } from '../shared/icon/icon';
 import { ApprovalLevelPickerComponent } from './approval-level-picker';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
-import { CodexModelCatalogService } from '../core/services/codex-model-catalog.service';
+import { CodexModelCatalogService, type CodexModelCatalog } from '../core/services/codex-model-catalog.service';
 import { launchProfileId, officialModelId, OFFICIAL_MODEL_PREFIX } from '../core/models/launch-model-choice';
 
 export interface CodexLaunchDialogValue {
@@ -30,11 +31,12 @@ export interface CodexLaunchDialogValue {
   approvalLevel?: ApprovalLevel;
   /** Overrides the profile's reasoning depth for this launch only; omitted keeps what it stores. */
   reasoningEffort?: string;
+  fastMode?: boolean;
 }
 
 @Component({
   selector: 'app-codex-launch-dialog',
-  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
+  imports: [AgentTuningFieldsComponent, FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [workspaceId]="workspaceId()"
@@ -142,19 +144,7 @@ export interface CodexLaunchDialogValue {
           <button type="button" class="btn btn-xs btn-ghost" (click)="refreshModels()" [disabled]="modelsLoading()">{{ (modelsLoading() ? 'launch.loadingModels' : 'launch.refreshModels') | t }}</button>
           @if (modelsError()) { <small role="status">{{ modelsError() | t }}</small> }
         </label>
-        <label class="effort-field">
-          <span>{{ 'settings.effortLevel' | t }}</span>
-          <select
-            class="select select-bordered select-sm"
-            [ngModel]="effort()"
-            (ngModelChange)="effort.set($event)"
-          >
-            <option value="">{{ 'launch.followProfile' | t }}</option>
-            @for (level of effortLevels; track level) {
-              <option [value]="level">{{ level }}</option>
-            }
-          </select>
-        </label>
+        <app-agent-tuning-fields [options]="tuning()" />
         <app-approval-level-picker
           agent="codex"
           [level]="approvalLevel()"
@@ -193,6 +183,8 @@ export class CodexLaunchDialogComponent {
   private readonly i18n = inject(I18nService);
   private readonly approvalSettings = inject(ApprovalSettingsService);
 
+  private readonly fields = viewChild(AgentTuningFieldsComponent);
+  protected readonly tuning = computed(() => tuningOptions('codex', this.resolvedModel(), this.catalog(), this.codexProfiles().find(p => p.id === this.resolvedProfileId())));
   protected readonly name = signal('');
   protected readonly model = signal('');
   protected readonly profileId = signal('');
@@ -203,6 +195,7 @@ export class CodexLaunchDialogComponent {
   protected readonly modelsLoading = signal(false);
   protected readonly modelsError = signal('');
   private catalogGeneration = 0;
+  private readonly catalog = signal<CodexModelCatalog | null>(null);
   protected readonly configuredDefault = signal('');
   protected readonly officialModels = computed(() => {
     const selected = officialModelId(this.resolvedProfileId());
@@ -216,18 +209,18 @@ export class CodexLaunchDialogComponent {
   protected async refreshModels(): Promise<void> {
     const account = this.resolvedAccountProfileId(), directory = this.workingDirectory();
     const generation = ++this.catalogGeneration;
+    this.catalog.set(null);
     this.modelsLoading.set(true); this.modelsError.set(''); this.modelSuggestions.set([]); this.configuredDefault.set('');
     try {
       const catalog = await this.catalogs.load(account, directory, true);
       if (generation !== this.catalogGeneration) return;
+      this.catalog.set(catalog);
       this.modelSuggestions.set(catalog.models.map(model => model.id));
       this.configuredDefault.set(catalog.configuredDefault || catalog.models.find(model => model.isDefault)?.id || '');
     } catch {
       if (generation === this.catalogGeneration) this.modelsError.set('launch.codexCatalogError');
     } finally { if (generation === this.catalogGeneration) this.modelsLoading.set(false); }
   }
-  protected readonly effort = signal('');
-  protected readonly effortLevels = CODEX_REASONING_EFFORT_LEVELS;
   protected readonly codexAccounts = computed(() =>
     this.accountProfiles().filter((profile) => profile.agentType === 'codex'),
   );
@@ -309,7 +302,8 @@ export class CodexLaunchDialogComponent {
       profileId: launchProfileId(this.resolvedProfileId()),
       accountProfileId: this.resolvedAccountProfileId() || undefined,
       approvalLevel: this.approvalLevel(),
-      reasoningEffort: this.effort() || undefined,
+      reasoningEffort: this.fields()?.value().effort,
+      fastMode: this.fields()?.value().fastMode,
     });
   }
 }

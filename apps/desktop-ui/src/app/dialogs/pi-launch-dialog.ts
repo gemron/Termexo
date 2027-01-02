@@ -1,4 +1,6 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { AgentTuningFieldsComponent } from '../shared/agent-tuning-fields';
+import { tuningOptions } from '../core/models/agent-tuning';
+import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import {
@@ -19,13 +21,14 @@ export interface PiLaunchDialogValue {
   name: string;
   model?: string;
   accountProfileId?: string;
+  effort?: string;
   continueLast?: boolean;
   approvalLevel?: ApprovalLevel;
 }
 
 @Component({
   selector: 'app-pi-launch-dialog',
-  imports: [FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
+  imports: [AgentTuningFieldsComponent, FormsModule, IconComponent, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [workspaceId]="workspaceId()"
@@ -104,6 +107,7 @@ export interface PiLaunchDialogValue {
             ><strong>{{ 'launch.piContinue' | t }}</strong></span
           >
         </label>
+        <app-agent-tuning-fields [options]="tuning()" />
         <app-approval-level-picker
           agent="pi"
           [level]="approvalLevel()"
@@ -129,6 +133,8 @@ export class PiLaunchDialogComponent {
 
   private readonly approvalSettings = inject(ApprovalSettingsService);
   protected readonly agentIcon = AGENT_ICONS.pi;
+  private readonly fields = viewChild(AgentTuningFieldsComponent);
+  protected readonly tuning = computed(() => tuningOptions('pi', this.model()));
   protected readonly name = signal('');
   protected readonly model = signal('');
   protected readonly accountProfileId = signal('');
@@ -162,6 +168,7 @@ export class PiLaunchDialogComponent {
       model: this.model().trim() || undefined,
       accountProfileId: this.resolvedAccountProfileId() || undefined,
       continueLast: this.continueLast(),
+      ...(this.fields()?.value().effort && { effort: this.fields()?.value().effort }),
       approvalLevel: this.approvalLevel(),
     });
   }

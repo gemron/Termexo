@@ -126,6 +126,7 @@ fn create_terminal_blocking(
                     auto_confirm: false,
                     approval_level: request.approval_level,
                     reasoning_effort: None,
+                    fast_mode: None,
                     initial_prompt: None,
                 },
                 app.state(),

@@ -209,6 +209,13 @@ impl AgentAdapter for PiAdapter {
             command.push_str(" --continue");
         }
         append_option(&mut command, "--model", options.model.as_deref());
+        let effort = options.effort.as_deref().filter(|v| {
+            matches!(
+                *v,
+                "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+            )
+        });
+        append_option(&mut command, "--thinking", effort);
         append_option(
             &mut command,
             "--extension",
@@ -426,6 +433,7 @@ mod tests {
         let spec = fixture
             .adapter
             .build_launch_command(&PiLaunchOptions {
+                effort: Some("xhigh".into()),
                 session_id: Some("session-id".into()),
                 model: Some("provider/model's".into()),
                 continue_last: true,
@@ -440,6 +448,7 @@ mod tests {
         assert!(spec
             .command
             .contains("--extension 'C:/Termexo''s data/pi.mjs'"));
+        assert!(spec.command.contains("--thinking 'xhigh'"));
         assert!(!spec.command.contains("--continue"));
         assert!(!spec.command.contains("--auto"));
     }
@@ -450,6 +459,7 @@ mod tests {
         let spec = fixture
             .adapter
             .build_launch_command(&PiLaunchOptions {
+                effort: None,
                 session_id: None,
                 model: None,
                 continue_last: true,
@@ -460,6 +470,7 @@ mod tests {
         assert!(!spec.command.contains("--model"));
         assert!(matches!(
             fixture.adapter.build_launch_command(&PiLaunchOptions {
+                effort: None,
                 session_id: Some("missing".into()),
                 model: None,
                 continue_last: false,

@@ -22,6 +22,7 @@ describe('Antigravity session restore and resume', () => {
   let app: {
     refreshRestoredNativeModelLaunches(agentType: 'grok' | 'pi' | 'antigravity'): Promise<void>;
     resumeAgent(value: ResumeSessionValue): Promise<boolean>;
+    switchTerminalTuning(request: { terminalId: string; effort?: string; fastMode?: boolean }): Promise<void>;
     switchTerminalApprovalLevel(request: { terminalId: string; level: ApprovalLevel }): Promise<void>;
     openTerminalHandoff(terminalId: string): void;
     confirmTerminalHandoff(value: ResumeSessionValue): Promise<void>;
@@ -555,6 +556,35 @@ describe('Antigravity session restore and resume', () => {
     expect(state.activeTerminal()).toMatchObject({ approvalLevel: level, nativeSessionId: 'saved', command });
   });
 
+  it('resumes only the chosen Codex session and preserves approvals when changing speed', async () => {
+    vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'codex', model: 'gpt-6.3-astra', nativeSessionId: 'saved',
+      effort: 'high', fastMode: true, mcpProfileIds: ['mcp-task'], approvalLevel: 'manual',
+    })!;
+    const change = { terminalId: terminal.id, effort: 'xhigh', fastMode: false };
+    await app.switchTerminalTuning(change);
+    expect(prepareCodexLaunch).not.toHaveBeenCalled();
+    state.updateTerminalStatus(terminal.id, 'IDLE');
+    await app.switchTerminalTuning(change);
+    expect(prepareCodexLaunch).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'saved', requireSession: true, reasoningEffort: 'xhigh', fastMode: false,
+      approvalLevel: 'manual', mcpProfileIds: ['mcp-task'], model: 'gpt-6.3-astra',
+    }));
+    expect(state.activeTerminal()).toMatchObject({
+      approvalLevel: 'manual', nativeSessionId: 'saved', effort: 'xhigh', fastMode: false,
+    });
+  });
+
+  it('never closes a session without a resume ID to change the effort', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({ agentType: 'codex', effort: 'medium' })!;
+    state.updateTerminalStatus(terminal.id, 'IDLE');
+    await app.switchTerminalTuning({ terminalId: terminal.id, effort: 'high' });
+    expect(close).not.toHaveBeenCalled();
+    expect(prepareCodexLaunch).not.toHaveBeenCalled();
+  });
+
   it('requires the original Codex transcript and preserves launch settings', async () => {
     vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
     const terminal = state.createTerminal({
@@ -597,6 +627,24 @@ describe('Antigravity session restore and resume', () => {
     expect(updated.approvalLevel).toBe('auto');
     expect(updated.nativeSessionId).toBe('conv-live');
     expect(updated.command).toBe("agy --conversation 'conv-live' --mode accept-edits");
+  });
+
+  it('saves queued tuning for restore and does not touch the PTY', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'codex', nativeSessionId: 'saved', model: 'gpt-6.3-astra',
+      approvalLevel: 'manual', effort: 'high', fastMode: true,
+    })!;
+    const restore = (app as unknown as { restore: { inactive(session: unknown): boolean } }).restore;
+    vi.spyOn(restore, 'inactive').mockReturnValue(true);
+    prepareCodexLaunch.mockResolvedValueOnce({ command: 'codex resume saved', executablePath: 'codex' });
+    await app.switchTerminalTuning({terminalId: terminal.id});
+    const updated = state.activeTerminal()!;
+    expect(updated.command).toBe('codex resume saved');
+    expect(updated.fastMode).toBeUndefined();
+    expect(updated.effort).toBeUndefined();
+    expect(updated.approvalLevel).toBe('manual');
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('updates an inactive queued terminal approval level and command without closing a PTY', async () => {

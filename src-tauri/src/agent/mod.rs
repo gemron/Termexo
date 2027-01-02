@@ -220,6 +220,8 @@ pub struct OpenCodeLaunchOptions {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PiLaunchOptions {
+    #[serde(default)]
+    pub effort: Option<String>,
     pub session_id: Option<String>,
     pub model: Option<String>,
     #[serde(default)]
@@ -230,6 +232,8 @@ pub struct PiLaunchOptions {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GrokLaunchOptions {
+    #[serde(default)]
+    pub effort: Option<String>,
     pub session_id: Option<String>,
     pub new_session_id: Option<String>,
     pub model: Option<String>,
@@ -244,6 +248,8 @@ pub struct GrokLaunchOptions {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KimiLaunchOptions {
+    #[serde(default)]
+    pub effort: Option<String>,
     pub session_id: Option<String>,
     pub model: Option<String>,
     #[serde(default)]

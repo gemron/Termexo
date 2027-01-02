@@ -24,6 +24,36 @@ function mount(overrides: Partial<TerminalSession> = {}) {
 }
 
 describe('Terminal session toolbar', () => {
+  it('edits tuning explicitly, locks busy sessions and hides unsupported controls', async () => {
+    const { fixture, root, controls, update } = mount({ model: 'gpt-6.3-astra', effort: 'high', fastMode: true });
+    const changes = vi.fn();
+    controls.tuningChanged.subscribe(changes);
+    const button = (s: string) => root.querySelector<HTMLButtonElement>(s)!;
+    expect(button('.tuning-trigger').textContent).toContain('Fast');
+    button('.tuning-trigger').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(button('[data-testid="apply-tuning"]').disabled).toBe(true);
+    button('[data-speed="standard"]').click();
+    const select = root.querySelector<HTMLSelectElement>('.effort-field select')!;
+    select.value = 'xhigh';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    button('[data-testid="apply-tuning"]').click();
+    fixture.detectChanges();
+    expect(changes).toHaveBeenCalledWith({ terminalId: 'a', effort: 'xhigh', fastMode: false });
+    update({ agentType: 'kimi', status: 'RUNNING', effort: 'on' });
+    button('.tuning-trigger').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector<HTMLSelectElement>('.effort-field select')?.disabled).toBe(true);
+    expect(root.querySelector('.fast-field')).toBeNull();
+    expect(root.querySelector('[data-testid="apply-tuning"]')).toBeNull();
+    update({ id: 's', agentType: 'shell' });
+    expect(root.querySelector('.tuning-trigger')).toBeNull();
+    expect(root.querySelector('.tuning-popover')).toBeNull();
+  });
+
   it('replaces the idle status only on the receiving tab and restores it when delivery ends', () => {
     const { fixture, root, update } = mount();
     const startup = TestBed.inject(AgentStartupService);

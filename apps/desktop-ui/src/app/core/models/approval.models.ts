@@ -1,3 +1,4 @@
+import { terminalTuning } from './agent-tuning';
 import type { AgentType, TerminalSession } from './workspace.models';
 import type { ModelProfile } from './agent.models';
 import { CLI_NATIVE_PROFILE_ID } from './launch-model-choice';
@@ -326,16 +327,15 @@ export function claudeApprovalProfile(profiles: readonly ModelProfile[], id?: st
 }
 
 /** Old workspace snapshots only stored per-launch overrides in the generated command. */
-export function launchOverrides(terminal: TerminalSession) {
+export function launchOverrides(terminal: TerminalSession, tuning = terminalTuning(terminal)) {
   const command = terminal.command ?? '';
-  const effort = terminal.effort ?? (terminal.agentType === 'codex'
-    ? /\bmodel_reasoning_effort=['"]*([a-z]+)\b/i.exec(command)?.[1]
-    : /(?:^|\s)--effort\s+['"]?([a-z]+)\b/i.exec(command)?.[1]);
+  const { effort, fastMode } = tuning;
   const context1m = terminal.context1m ??
     (terminal.agentType === 'claude' && /--model\s+['"]?[\w.:/-]+\[1m\]/i.test(command) ? true : undefined);
   return {
     ...(effort !== undefined && (terminal.agentType === 'codex' ? { reasoningEffort: effort } : { effort })),
     ...(context1m !== undefined && { context1m }),
+    ...(fastMode !== undefined && { fastMode }),
     ...(terminal.mcpProfileIds?.length && { mcpProfileIds: terminal.mcpProfileIds }),
   };
 }

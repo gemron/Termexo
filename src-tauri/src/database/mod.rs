@@ -148,6 +148,8 @@ pub struct TerminalSession {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast_mode: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context1m: Option<bool>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mcp_profile_ids: Vec<String>,
@@ -2133,6 +2135,7 @@ mod tests {
                 auto_confirm: false,
                 claude_permission_mode: None,
                 effort: Some("high".into()),
+                fast_mode: Some(false),
                 context1m: Some(false),
                 mcp_profile_ids: vec!["mcp-tasks".into()],
             }],
@@ -2152,6 +2155,7 @@ mod tests {
 
         assert_eq!(stored[0].session_approvals["claude:history"], "manual");
         assert_eq!(stored[0].terminals[0].effort.as_deref(), Some("high"));
+        assert_eq!(stored[0].terminals[0].fast_mode, Some(false));
         assert_eq!(stored[0].terminals[0].context1m, Some(false));
         assert_eq!(stored[0].terminals[0].mcp_profile_ids, ["mcp-tasks"]);
         assert!(stored[0].terminals[0].account_login);

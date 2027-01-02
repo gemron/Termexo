@@ -1,3 +1,4 @@
+import type { AgentTuning } from '../models/agent-tuning';
 import { launchOverrides } from '../models/approval.models';
 import type { AgentLaunchSpec } from '../models/agent.models';
 import type { BatchChoice, BatchTarget } from '../models/batch-model-switch';
@@ -11,11 +12,12 @@ export function prepareModelLaunch(
   choice: BatchChoice,
   sessionId?: string,
   initialPrompt?: string,
+  tuning?: AgentTuning,
 ): Promise<AgentLaunchSpec> {
   const { terminal, workspaceId } = target;
   const shared = {
     terminalId: terminal.id,
-    ...launchOverrides(terminal),
+    ...launchOverrides(terminal, tuning),
     workspaceId,
     sessionId,
     model:

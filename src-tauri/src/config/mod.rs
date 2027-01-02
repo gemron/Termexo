@@ -77,7 +77,17 @@ pub struct ModelProfile {
 pub const CLAUDE_EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 /// Levels Codex accepts for `model_reasoning_effort`, weakest first.
-pub const CODEX_REASONING_EFFORT_LEVELS: [&str; 5] = ["minimal", "low", "medium", "high", "xhigh"];
+pub const CODEX_REASONING_EFFORT_LEVELS: [&str; 9] = [
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+    "ultra",
+    "persistent",
+];
 
 /// Suffix that asks Claude Code for a model's 1M-token context window.
 const CLAUDE_1M_CONTEXT_SUFFIX: &str = "[1m]";
@@ -361,9 +371,15 @@ mod tests {
     fn keeps_only_effort_levels_the_cli_publishes() {
         assert_eq!(normalized_effort("XHigh", &CLAUDE_EFFORT_LEVELS), "xhigh");
         assert_eq!(normalized_effort(" max ", &CLAUDE_EFFORT_LEVELS), "max");
-        // Each CLI has its own ladder: `max` is Claude-only and `minimal` is Codex-only, so a
-        // level carried across would fail the launch rather than be ignored.
-        assert_eq!(normalized_effort("max", &CODEX_REASONING_EFFORT_LEVELS), "");
+        // Modern Codex models share max with Claude and may offer deeper levels.
+        assert_eq!(
+            normalized_effort("max", &CODEX_REASONING_EFFORT_LEVELS),
+            "max"
+        );
+        assert_eq!(
+            normalized_effort("invalid", &CODEX_REASONING_EFFORT_LEVELS),
+            ""
+        );
         assert_eq!(normalized_effort("minimal", &CLAUDE_EFFORT_LEVELS), "");
         assert_eq!(normalized_effort("", &CLAUDE_EFFORT_LEVELS), "");
     }

@@ -76,6 +76,33 @@ describe('CodexLaunchDialogComponent', () => {
     await fixture.whenStable();
   });
 
+  it('uses model capabilities and clears Fast when switching to a custom provider', async () => {
+    catalogs.load.mockResolvedValue({ source: 'codex-app-server', configuredDefault: 'gpt-a', models: [
+      { id: 'gpt-a', isDefault: true, supportsFast: true, supportedReasoningEfforts: ['medium', 'max'] },
+    ] });
+    await component['refreshModels']();
+    fixture.detectChanges();
+    const choose = (selector: string, value: string) => {
+      const element = root.querySelector<HTMLSelectElement>(selector)!;
+      element.value = value;
+      element.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    choose('.profile-field select', 'official:gpt-a');
+    expect(Array.from(root.querySelectorAll<HTMLOptionElement>('.effort-field option'), o => o.value)).toEqual(['', 'medium', 'max']);
+    choose('.effort-field select', 'max');
+    const launches: CodexLaunchDialogValue[] = [];
+    component.launched.subscribe(value => launches.push(value));
+    root.querySelector<HTMLButtonElement>('[data-speed="fast"]')!.click();
+    root.querySelector<HTMLButtonElement>('footer .primary')!.click();
+    expect(launches[0]).toMatchObject({ reasoningEffort: 'max', fastMode: true });
+    choose('.profile-field select', 'minimax');
+    expect(root.querySelector('.fast-field')).toBeNull();
+    root.querySelector<HTMLButtonElement>('footer .primary')!.click();
+    expect(launches[1].fastMode).toBeUndefined();
+    expect(launches[1].reasoningEffort).toBeUndefined();
+  });
+
   it('shows the model supplied by the selected profile before launch', () => {
     expect(root.querySelector<HTMLInputElement>('.model-field input')?.value).toBe('MiniMax-M3');
   });

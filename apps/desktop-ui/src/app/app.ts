@@ -131,6 +131,8 @@ import { GitService } from './core/services/git.service';
 import { PromptAssetService } from './core/services/prompt-asset.service';
 import { AgentStartupService } from './core/services/agent-startup.service';
 import { ApprovalSettingsService } from './core/services/approval-settings.service';
+import { CodexModelCatalogService } from './core/services/codex-model-catalog.service';
+import { terminalTuning, tuningForModel, type AgentTuning, type TuningChange } from './core/models/agent-tuning';
 import { isApprovalFor, launchOverrides, resolveTerminalApprovalLevel } from './core/models/approval.models';
 import { AgentPermissionsService } from './core/services/agent-permissions.service';
 import { CodexUpdateService } from './core/services/codex-update.service';
@@ -480,6 +482,7 @@ export class App {
   private pendingCommonActionLaunch: string | null = null;
   private readonly pendingCodexPastes = new Map<string, CodexPromptPaste>();
   private readonly returnToCommonActionReview = signal<{ workspaceId: string; requestId: string } | null>(null);
+  private readonly codexCatalog = inject(CodexModelCatalogService);
   protected readonly agents = inject(AgentService);
   private readonly loginFeedback = inject(AccountLoginFeedbackService);
   protected readonly modelCatalog = inject(ModelCatalogService);
@@ -2518,6 +2521,7 @@ export class App {
         workspaceId: workspace.id,
         model: value.model,
         accountProfileId: value.accountProfileId,
+        effort: value.effort,
         newSessionId,
         continueLast: value.continueLast,
         approvalLevel,
@@ -2531,6 +2535,7 @@ export class App {
         model: value.model || 'Grok Build',
         nativeSessionId: newSessionId,
         accountProfileId: value.accountProfileId,
+        effort: value.effort,
         workingDirectory,
         approvalLevel,
       });
@@ -2588,6 +2593,8 @@ export class App {
           name: name || undefined,
           command: launch.command,
           model: value.model || AGENT_LABELS.amp,
+          effort: value.effort,
+          fastMode: value.fastMode,
           workingDirectory,
           approvalLevel,
         },
@@ -2643,6 +2650,7 @@ export class App {
         workspaceId: workspace.id,
         model: value.model,
         accountProfileId: value.accountProfileId,
+        effort: value.effort,
         continueLast: value.continueLast,
         approvalLevel,
       });
@@ -2654,6 +2662,7 @@ export class App {
         command: launch.command,
         model: value.model || KIMI_DEFAULT_MODEL,
         accountProfileId: value.accountProfileId,
+        effort: value.effort,
         workingDirectory,
         approvalLevel,
       });
@@ -2707,6 +2716,7 @@ export class App {
         workspaceId: workspace.id,
         model: value.model,
         accountProfileId: value.accountProfileId,
+        effort: value.effort,
         continueLast: value.continueLast,
         approvalLevel,
       });
@@ -2718,6 +2728,7 @@ export class App {
         command: launch.command,
         model: value.model || 'Pi Agent',
         accountProfileId: value.accountProfileId,
+        effort: value.effort,
         workingDirectory,
         approvalLevel,
       });
@@ -2777,6 +2788,7 @@ export class App {
         model: value.model,
         profileId: value.profileId,
         accountProfileId: value.accountProfileId,
+        fastMode: value.fastMode,
         approvalLevel,
         reasoningEffort: value.reasoningEffort,
       });
@@ -2797,6 +2809,7 @@ export class App {
         workingDirectory,
         profileId: value.profileId,
         accountProfileId: value.accountProfileId,
+        fastMode: value.fastMode,
         effort: value.reasoningEffort,
         approvalLevel,
       });
@@ -2850,6 +2863,7 @@ export class App {
         profileId: value.profileId,
         mcpProfileId: value.mcpProfileId,
         accountProfileId: value.accountProfileId,
+        fastMode: value.fastMode,
         approvalLevel,
         context1m: value.context1m,
         effort: value.effort,
@@ -2865,6 +2879,7 @@ export class App {
         profileId: value.profileId,
         mcpProfileId: value.mcpProfileId,
         accountProfileId: value.accountProfileId,
+        fastMode: value.fastMode,
         effort: value.effort,
         context1m: value.context1m,
         approvalLevel,
@@ -5466,6 +5481,17 @@ export class App {
     terminalId: string;
     level: ApprovalLevel;
   }): Promise<void> {
+    return this.restartTerminalSettings(request);
+  }
+
+  protected async switchTerminalTuning({terminalId, effort, fastMode}: TuningChange): Promise<void> {
+    return this.restartTerminalSettings({terminalId, tuning: {effort, fastMode}});
+  }
+
+  private async restartTerminalSettings(request:
+    | {terminalId: string; level: ApprovalLevel; tuning?: never}
+    | {terminalId: string; tuning: AgentTuning; level?: never}
+  ): Promise<void> {
     if (this.remoteConnection.readOnly() || this.switchingApprovalTerminalId()) {
       return;
     }
@@ -5474,7 +5500,11 @@ export class App {
     const { workspace, terminal } = located;
     if (terminal.agentType === 'shell' || terminal.accountLogin || terminal.commonActionId ||
         (terminal.agentType === 'claude' && /\sattach\s+/.test(terminal.command ?? ''))) return;
-    if (!isApprovalFor(terminal.agentType, request.level) ||
+    if (request.tuning) {
+      if (terminal.agentType === 'amp' || terminal.agentType === 'opencode') return;
+      const current = terminalTuning(terminal);
+      if (current.effort === request.tuning.effort && current.fastMode === request.tuning.fastMode) return;
+    } else if (!isApprovalFor(terminal.agentType, request.level) ||
         this.agentPermissions.alreadyApplied(terminal, request.level)) return;
 
     const original = { ...terminal };
@@ -5486,13 +5516,14 @@ export class App {
       !this.switchingAccount() && !this.batchProgress() &&
       this.restore.state(current) !== 'preparing' &&
       !this.agentStartup.awaitingTerminalIds().includes(current.id) &&
-      (queued || !['RUNNING', 'THINKING', 'WAITING_INPUT', 'WAITING_APPROVAL'].includes(current.status));
+      (queued || ((!request.tuning || current.status !== 'STARTING') &&
+        !['RUNNING', 'THINKING', 'WAITING_INPUT', 'WAITING_APPROVAL'].includes(current.status)));
     if (!queued && !sourceSessionId) {
       this.showToast(this.i18n.t('approval.noSession'), 'attention');
       return;
     }
     if (!canRestart(terminal)) {
-      this.showToast(this.i18n.t('approval.busy'), 'attention');
+      this.showToast(this.i18n.t(request.tuning ? 'tuning.busy' : 'approval.busy'), 'attention');
       return;
     }
     const valid = (afterClose = false) => {
@@ -5506,13 +5537,16 @@ export class App {
           terminal: afterClose ? { ...live.terminal, status: original.status } : live.terminal,
         });
     };
-    const overrides = launchOverrides(original);
+    const overrides = launchOverrides(original, request.tuning);
+    const policy = request.level ? {approvalLevel: request.level}
+      : original.approvalLevel ? {approvalLevel: original.approvalLevel}
+      : {autoConfirm: original.autoConfirm, claudePermissionMode: original.claudePermissionMode};
     const explicitNonProfileModel = (model: string, placeholder: string): string | undefined =>
       model && model !== placeholder ? model : undefined;
 
     this.switchingApprovalTerminalId.set(original.id);
     try {
-      const prepareLaunch = async (level: ApprovalLevel) => {
+      const prepareLaunch = async () => {
         switch (agentType) {
           case 'claude': {
             const profile =
@@ -5532,7 +5566,7 @@ export class App {
               profileId: original.profileId,
               mcpProfileId: original.mcpProfileId,
               accountProfileId: original.accountProfileId,
-              approvalLevel: level,
+              ...policy,
             });
           }
           case 'codex':
@@ -5545,7 +5579,7 @@ export class App {
               model: explicitCliModel(original.model),
               profileId: original.profileId,
               accountProfileId: original.accountProfileId,
-              approvalLevel: level,
+              ...policy,
             });
           case 'antigravity':
             return this.agents.prepareAntigravityLaunch({
@@ -5555,7 +5589,7 @@ export class App {
               ...overrides,
               sessionId: sourceSessionId,
               model: explicitNonProfileModel(original.model, ANTIGRAVITY_DEFAULT_MODEL),
-              approvalLevel: level,
+              ...policy,
             });
           case 'opencode':
             return this.agents.prepareOpenCodeLaunch({
@@ -5565,34 +5599,37 @@ export class App {
               sessionId: sourceSessionId,
               model: explicitNonProfileModel(original.model, OPENCODE_DEFAULT_MODEL),
               accountProfileId: original.accountProfileId,
-              approvalLevel: level,
+              ...policy,
             });
           case 'grok':
             return this.agents.prepareGrokLaunch({
+              ...overrides,
               terminalId: original.id,
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
               model: explicitNonProfileModel(original.model, 'Grok Build'),
               accountProfileId: original.accountProfileId,
-              approvalLevel: level,
+              ...policy,
             });
           case 'kimi':
             return this.agents.prepareKimiLaunch({
+              ...overrides,
               terminalId: original.id,
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
               model: explicitNonProfileModel(original.model, KIMI_DEFAULT_MODEL),
               accountProfileId: original.accountProfileId,
-              approvalLevel: level,
+              ...policy,
             });
           case 'pi':
             return this.agents.preparePiLaunch({
+              ...overrides,
               terminalId: original.id,
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
               model: explicitNonProfileModel(original.model, 'Pi Agent'),
               accountProfileId: original.accountProfileId,
-              approvalLevel: level,
+              ...policy,
             });
           case 'amp':
             return this.agents.prepareAmpLaunch({
@@ -5600,20 +5637,27 @@ export class App {
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
               model: explicitNonProfileModel(original.model, AGENT_LABELS.amp),
-              approvalLevel: level,
+              ...policy,
             });
           default:
             return null;
         }
       };
 
-      const launch = await prepareLaunch(request.level);
+      const launch = await prepareLaunch();
       if (!launch) return;
       if (!valid()) throw new Error(this.i18n.t('approval.changed'));
 
       // If this terminal is queued for on-demand restore and has no live process yet, persist
       // the chosen level and rebuilt command, leaving startup to the restore queue.
       if (queued) {
+        if (request.tuning) {
+          if (!this.state.updateQueuedTuning(workspace.id, original.id, launch.baseCommand ?? launch.command, request.tuning)) {
+            throw new Error(this.i18n.t('approval.changed'));
+          }
+          this.showToast(this.i18n.t('tuning.saved'), 'success');
+          return;
+        }
         this.state.updateTerminalApprovalLevel(
           original.id,
           request.level,
@@ -5649,7 +5693,7 @@ export class App {
             profileId: original.profileId,
             mcpProfileId: original.agentType === 'claude' ? original.mcpProfileId : undefined,
             accountProfileId: original.accountProfileId,
-            approvalLevel: request.level,
+            ...(request.tuning ? {tuning: request.tuning} : {approvalLevel: request.level}),
             preserveNativeSessionId: sourceSessionId,
           },
           workspace.id,
@@ -5679,7 +5723,7 @@ export class App {
         this.armStartupDialogs(original.id);
       }
       this.showToast(
-        this.i18n.t('approval.switched', {
+        request.tuning ? this.i18n.t('tuning.saved') : this.i18n.t('approval.switched', {
           name: original.name,
           level: this.i18n.t(`approval.short.${request.level}`),
         }),
@@ -6025,7 +6069,9 @@ export class App {
       if (!valid()) return false;
     }
 
-    const launch = await prepareModelLaunch(this.agents, target, choice, resume, prompt);
+    const tuning = tuningForModel(terminal, choice.model, profile,
+      this.codexCatalog.cached(terminal.accountProfileId ?? '', terminal.workingDirectory));
+    const launch = await prepareModelLaunch(this.agents, target, choice, resume, prompt, tuning);
     const previous: BatchChoice = {
       agent,
       profileId: terminal.profileId,
@@ -6071,6 +6117,7 @@ export class App {
         launch.baseCommand ?? launch.command,
         {
           model,
+          tuning,
           profileId: choice.profileId,
           mcpProfileId: terminal.mcpProfileId,
           accountProfileId: terminal.accountProfileId,
@@ -6105,6 +6152,7 @@ export class App {
               original.baseCommand ?? original.command,
               {
                 model: terminal.model,
+                tuning: terminalTuning(terminal),
                 profileId: terminal.profileId,
                 mcpProfileId: terminal.mcpProfileId,
                 accountProfileId: terminal.accountProfileId,
@@ -6253,15 +6301,19 @@ export class App {
 
           const usesHandoff = Boolean(handoff && (handoff.hasTranscript || handoff.hasScrollback));
           const initialPrompt = usesHandoff && handoff ? handoff.prompt : undefined;
+          const tuning = tuningForModel(terminal, requestedModel, profile,
+            this.codexCatalog.cached(terminal.accountProfileId ?? '', terminal.workingDirectory));
           const launch = await prepareModelLaunch(
             this.agents,
             { workspaceId: workspace.id, workspaceName: workspace.name, terminal },
             value,
             nativeResumeSessionId,
             initialPrompt,
+            tuning,
           );
 
           return {
+            tuning,
             original: { ...terminal },
             nativeResumeSessionId,
             handoff,
@@ -6288,6 +6340,7 @@ export class App {
               plan.launch.baseCommand ?? plan.launch.command,
               {
                 model,
+                tuning: plan.tuning,
                 profileId: value.profileId,
                 mcpProfileId: isClaude ? plan.original.mcpProfileId : undefined,
                 preserveNativeSessionId: plan.nativeResumeSessionId,
@@ -6338,6 +6391,7 @@ export class App {
               !plan.original.command ||
               !this.state.restartTerminalWithProfile(plan.original.id, plan.original.command, {
                 model: plan.original.model,
+                tuning: terminalTuning(plan.original),
                 profileId: plan.original.profileId,
                 mcpProfileId: plan.original.mcpProfileId,
                 accountProfileId: plan.original.accountProfileId,
@@ -7908,6 +7962,7 @@ export class App {
           sessionId,
           continueLast: !sessionId,
           model: explicitModel,
+          ...launchOverrides(terminal),
         };
         const approval = terminal.approvalLevel
           ? { approvalLevel: terminal.approvalLevel }
@@ -7921,7 +7976,6 @@ export class App {
             : agentType === 'antigravity'
               ? await this.agents.prepareAntigravityLaunch({
                   ...request,
-                  ...launchOverrides(terminal),
                   workingDirectory: terminal.workingDirectory,
                   ...approval,
                 })

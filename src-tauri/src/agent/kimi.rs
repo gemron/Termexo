@@ -267,6 +267,11 @@ impl AgentAdapter for KimiAdapter {
             command.push_str(" --model ");
             command.push_str(&shell_quote(model));
         }
+        match options.effort.as_deref() {
+            Some("on") => command.push_str(" --thinking"),
+            Some("off") => command.push_str(" --no-thinking"),
+            _ => {}
+        }
         match options.approval_level {
             Some(super::ApprovalLevel::Full) => {
                 command.push(' ');
@@ -488,6 +493,7 @@ mod tests {
         for continue_last in [false, true] {
             let launch = adapter
                 .build_launch_command(&KimiLaunchOptions {
+                    effort: None,
                     session_id: None,
                     model: None,
                     continue_last,
@@ -501,6 +507,7 @@ mod tests {
         }
         let resumed = adapter
             .build_launch_command(&KimiLaunchOptions {
+                effort: None,
                 session_id: Some("sess'quoted".into()),
                 model: Some("kimi-k3-pro".into()),
                 continue_last: true,
@@ -514,6 +521,7 @@ mod tests {
 
         let continued = adapter
             .build_launch_command(&KimiLaunchOptions {
+                effort: None,
                 session_id: None,
                 model: None,
                 continue_last: true,

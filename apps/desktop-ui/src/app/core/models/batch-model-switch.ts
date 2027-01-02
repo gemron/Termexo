@@ -131,6 +131,8 @@ export function sameBatchTarget(previous: BatchTarget, current: BatchTarget): bo
     a.profileId === b.profileId &&
     a.mcpProfileId === b.mcpProfileId &&
     a.model === b.model &&
+    a.effort === b.effort &&
+    a.fastMode === b.fastMode &&
     a.workingDirectory === b.workingDirectory &&
     a.nativeSessionId === b.nativeSessionId &&
     a.branch === b.branch &&

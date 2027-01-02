@@ -79,6 +79,7 @@ const ADOPTED_TERMINAL_EVENT_GRACE_MS = 30_000;
  * does not touch them, so switching a model cannot silently drop the account or the MCP profile.
  */
 export interface TerminalRestartChanges {
+  tuning?: Pick<TerminalSession, 'effort' | 'fastMode'>;
   model: string;
   profileId?: string;
   mcpProfileId?: string;
@@ -1003,6 +1004,7 @@ export class AppStateService {
         : {
             ...terminal,
             command,
+            ...changes.tuning,
             model: changes.model,
             profileId: changes.profileId,
             mcpProfileId:
@@ -1028,6 +1030,16 @@ export class AppStateService {
         ? rememberApproval(workspace, terminal) : workspace),
       terminals,
     };
+    this.replaceWorkspace(updated);
+    void this.repository.save(updated);
+    return true;
+  }
+
+  updateQueuedTuning(workspaceId: string, terminalId: string, command: string, tuning: NonNullable<TerminalRestartChanges['tuning']>): boolean {
+    const workspace = this.workspaceItems().find(item => item.id === workspaceId);
+    if (!workspace?.terminals.some(t => t.id === terminalId)) return false;
+    const terminals = workspace.terminals.map(t => t.id === terminalId ? { ...t, ...tuning, command } : t);
+    const updated = { ...workspace, terminals };
     this.replaceWorkspace(updated);
     void this.repository.save(updated);
     return true;
@@ -1262,6 +1274,7 @@ export class AppStateService {
       mcpProfileId: input.mcpProfileId,
       accountProfileId: input.accountProfileId,
       ...(input.effort !== undefined && { effort: input.effort }),
+      ...(input.fastMode !== undefined && { fastMode: input.fastMode }),
       ...(input.context1m !== undefined && { context1m: input.context1m }),
       ...(input.mcpProfileIds?.length && { mcpProfileIds: [...input.mcpProfileIds] }),
       ...(agentType !== 'shell' && input.approvalLevel && { approvalLevel: input.approvalLevel }),

@@ -1,4 +1,6 @@
-import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import { AgentTuningFieldsComponent } from '../shared/agent-tuning-fields';
+import { tuningOptions } from '../core/models/agent-tuning';
+import { Component, computed, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import { I18nService } from '../core/i18n/i18n.service';
@@ -10,9 +12,6 @@ import { ApprovalSettingsService } from '../core/services/approval-settings.serv
 import { ApprovalLevelPickerComponent } from './approval-level-picker';
 import { LaunchDialogShellComponent } from './launch-dialog-shell';
 
-/** Reasoning depth, which the CLI takes as `--effort`. */
-const EFFORT_LEVELS = ['low', 'medium', 'high'] as const;
-
 export interface AntigravityLaunchDialogValue {
   name: string;
   model?: string;
@@ -23,7 +22,7 @@ export interface AntigravityLaunchDialogValue {
 
 @Component({
   selector: 'app-antigravity-launch-dialog',
-  imports: [FormsModule, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
+  imports: [AgentTuningFieldsComponent, FormsModule, LaunchDialogShellComponent, TranslatePipe, ApprovalLevelPickerComponent],
   template: `
     <app-launch-dialog-shell
       [workspaceId]="workspaceId()"
@@ -67,19 +66,7 @@ export interface AntigravityLaunchDialogValue {
           </select>
           <small>{{ modelHelp() }}</small>
         </label>
-        <label class="effort-field">
-          <span>{{ 'launch.antigravityEffort' | t }}</span>
-          <select
-            class="select select-bordered select-sm"
-            [ngModel]="effort()"
-            (ngModelChange)="effort.set($event)"
-          >
-            <option value="">{{ 'launch.antigravityEffortDefault' | t }}</option>
-            @for (level of effortLevels; track level) {
-              <option [value]="level">{{ level }}</option>
-            }
-          </select>
-        </label>
+        <app-agent-tuning-fields [options]="tuning()" />
         <label class="wide checkbox-control">
           <input
             type="checkbox"
@@ -122,10 +109,10 @@ export class AntigravityLaunchDialogComponent implements OnInit {
   private readonly agents = inject(AgentService);
   private readonly approvalSettings = inject(ApprovalSettingsService);
 
-  protected readonly effortLevels = EFFORT_LEVELS;
+  private readonly fields = viewChild(AgentTuningFieldsComponent);
+  protected readonly tuning = computed(() => tuningOptions('antigravity', this.model()));
   protected readonly name = signal('');
   protected readonly model = signal('');
-  protected readonly effort = signal('');
   protected readonly continueLast = signal(false);
   protected readonly approvalLevel = signal<ApprovalLevel>(this.approvalSettings.defaultLevel());
   /** Reported by the CLI rather than known here, so it is empty until it answers. */
@@ -171,7 +158,7 @@ export class AntigravityLaunchDialogComponent implements OnInit {
     this.launched.emit({
       name: this.name().trim(),
       model: this.model().trim() || undefined,
-      effort: this.effort().trim() || undefined,
+      effort: this.fields()?.value().effort,
       continueLast: this.continueLast(),
       approvalLevel: this.approvalLevel(),
     });

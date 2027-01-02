@@ -1,3 +1,6 @@
+import { terminalTuning, tuningOptions, type AgentTuning, type TuningChange } from '../core/models/agent-tuning';
+import { CodexModelCatalogService, type CodexModelCatalog } from '../core/services/codex-model-catalog.service';
+import { AgentTuningFieldsComponent } from '../shared/agent-tuning-fields';
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
 import { Component, computed, effect, inject, input, model, output, signal, type OutputEmitterRef } from '@angular/core';
 
@@ -10,7 +13,7 @@ import {
   customAnthropicEndpoint,
   type ApprovalLevel,
 } from '../core/models/approval.models';
-import { CLI_NATIVE_PROFILE_ID } from '../core/models/launch-model-choice';
+import { CLI_NATIVE_PROFILE_ID, explicitCliModel } from '../core/models/launch-model-choice';
 import { AGENT_ICONS, AGENT_LABELS, type TerminalSession } from '../core/models/workspace.models';
 import { AgentStartupService } from '../core/services/agent-startup.service';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
@@ -26,7 +29,7 @@ export type TerminalPaneLayoutAction = 'split' | 'fill' | 'restore';
 
 @Component({
   selector: 'app-terminal-tab-controls',
-  imports: [AnchoredMenuDirective, IconComponent, TranslatePipe, HandoffProgressComponent],
+  imports: [AgentTuningFieldsComponent, AnchoredMenuDirective, IconComponent, TranslatePipe, HandoffProgressComponent],
   templateUrl: './terminal-tab-controls.html',
   styleUrl: './terminal-tab-controls.scss',
 })
@@ -128,6 +131,91 @@ export class TerminalTabControlsComponent {
   readonly completionConfirmed = output<string>();
   readonly idleRequested = output<string>();
   readonly modelRequested = output<string>();
+  readonly tuningChanged = output<TuningChange>();
+  private readonly catalogs = inject(CodexModelCatalogService);
+  private readonly catalog = signal<CodexModelCatalog | null>(null);
+  protected readonly tuningAnchor = signal<HTMLButtonElement | null>(null);
+  protected readonly tuningInitial = signal<AgentTuning>({});
+  private readonly tuningTarget = computed(() => {
+    const t = this.terminal();
+    return JSON.stringify([t.id, t.agentType, t.runtimeRevision, t.model, t.profileId, t.accountProfileId]);
+  });
+  protected readonly configuredModel = computed(() => {
+    const t = this.terminal();
+    if (t.agentType !== 'codex' || explicitCliModel(t.model)) return undefined;
+    const catalog = this.catalog();
+    return catalog?.configuredDefault || catalog?.models.find(model => model.isDefault)?.id;
+  });
+  private readonly catalogKey = computed(() => {
+    const t = this.terminal();
+    return t.agentType === 'codex' && this.canSwitchApproval() ? JSON.stringify([t.accountProfileId || '', t.workingDirectory]) : null;
+  });
+  protected readonly tuning = computed(() => {
+    const t = this.terminal();
+    const profile = this.modelProfiles().find(p => p.id === t.profileId);
+    const opts = tuningOptions(t.agentType, explicitCliModel(t.model), this.catalog(), profile);
+    // Keep the current choice intact while CLI discovery is pending or offline.
+    const effort = this.selection().effort;
+    if (t.agentType === 'codex' && !this.catalog()?.models.length && effort && !opts.levels.includes(effort)) {
+      return { ...opts, levels: [...opts.levels, effort] };
+    }
+    return opts;
+  });
+  protected readonly showTuning = computed(() => this.canSwitchApproval() &&
+    (this.tuning().fast || this.tuning().levels.length > 0));
+  protected readonly selection = computed(() => terminalTuning(this.terminal()));
+  protected readonly effortLabel = computed(() => {
+    const value = this.selection().effort || this.tuning().defaultEffort;
+    if (!this.tuning().levels.length) return '';
+    if (this.terminal().agentType === 'kimi') {
+      const label = value === 'on' || value === 'off' ? 'tuning.' + value : 'tuning.auto';
+      return this.i18n.t('tuning.thinking') + ' · ' + this.i18n.t(label);
+    }
+    if (value === 'off') return this.i18n.t('tuning.off');
+    return value || this.i18n.t('tuning.auto');
+  });
+  protected readonly speedLabel = computed(() => {
+    if (!this.tuning().fast) return '';
+    const speed = this.selection().fastMode ?? this.tuning().defaultFast;
+    return speed === true ? 'Fast' : speed === false ? this.i18n.t('tuning.standard') : this.i18n.t('tuning.auto');
+  });
+  protected readonly tuningLabel = computed(() => [
+    this.terminal().agentType === 'kimi' ? this.effortLabel() :
+      this.effortLabel() && this.i18n.t('tuning.effort') + ' · ' + this.effortLabel(),
+    this.speedLabel() && this.i18n.t('tuning.speed') + ' · ' + this.speedLabel(),
+  ].filter(Boolean).join(' / '));
+  protected readonly tuningQueued = computed(() => this.restore.inactive(this.terminal()));
+  protected readonly tuningBusy = computed(() => !this.tuningQueued() &&
+    (['STARTING', 'RUNNING', 'THINKING', 'WAITING_INPUT', 'WAITING_APPROVAL'].includes(this.terminal().status)
+     || this.startup.awaitingTerminalIds().includes(this.terminal().id)));
+  protected readonly tuningLocked = computed(() => this.approvalDisabled() || this.tuningBusy() || this.terminal().agentType === 'amp');
+
+  protected openTuning(anchor: HTMLButtonElement): void {
+    if (this.tuningAnchor()) {
+      this.tuningAnchor.set(null);
+      return;
+    }
+    this.approvalMenuOpen.set(false);
+    this.menuOpen.set(false);
+    this.tuningInitial.set(this.selection());
+    this.tuningAnchor.set(anchor);
+  }
+
+  protected tuningUnchanged(value: AgentTuning): boolean {
+    return this.selection().effort === value.effort && this.selection().fastMode === value.fastMode;
+  }
+
+  protected closeTuning(): void {
+    this.tuningAnchor()?.focus({preventScroll: true});
+    this.tuningAnchor.set(null);
+  }
+
+  protected applyTuning(value: AgentTuning): void {
+    if (this.tuningLocked() || this.tuningUnchanged(value)) return;
+    this.closeTuning();
+    this.tuningChanged.emit({ terminalId: this.terminal().id, ...value });
+  }
+
   readonly accountRequested = output<string>();
   readonly layoutRequested = output<string>();
   readonly focusRequested = output<string>();
@@ -138,6 +226,21 @@ export class TerminalTabControlsComponent {
   readonly closeRequested = output<TerminalCloseRequest>();
 
   constructor() {
+    effect(cleanup => {
+      const key = this.catalogKey();
+      this.catalog.set(null);
+      if (!key) return;
+      let active = true;
+      const [account, directory] = JSON.parse(key);
+      void this.catalogs.forToolbar(account, directory).then(catalog => {
+        if (active) this.catalog.set(catalog);
+      }).catch(() => {});
+      cleanup(() => { active = false; });
+    });
+    effect(() => {
+      this.tuningTarget();
+      this.tuningAnchor.set(null);
+    });
     effect(() => {
       // Close the approval menu when switching tabs or opening the main action menu.
       this.terminal().id;

@@ -18,6 +18,8 @@ const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AmpLaunchOptions {
+    pub effort: Option<String>,
+    pub fast_mode: Option<bool>,
     pub session_id: Option<String>,
     pub model: Option<String>,
     #[serde(default)]
@@ -227,6 +229,27 @@ impl AgentAdapter for AmpAdapter {
                 "--mode"
             };
             append_option(&mut command, flag, Some(model));
+            if flag == "--model" {
+                let effort = options.effort.as_deref().filter(|v| {
+                    matches!(
+                        *v,
+                        "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra"
+                    )
+                });
+                append_option(&mut command, "--effort", effort);
+            }
+        }
+        if options.fast_mode == Some(true)
+            && !options.continue_last
+            && !options.pick_thread
+            && options
+                .session_id
+                .as_deref()
+                .unwrap_or_default()
+                .trim()
+                .is_empty()
+        {
+            command.push_str(" --fast");
         }
         Ok(AgentLaunchSpec {
             command,
@@ -309,6 +332,22 @@ mod tests {
             Some("0.0.1797350443-g96fc4e"),
         );
         assert!(AmpAdapter::parse_version("not installed").is_none());
+    }
+
+    #[test]
+    fn speed_and_effort_only_apply_to_supported_new_threads() {
+        assert_eq!(
+            launch(json!({"model":"openai/gpt", "effort":"high","fastMode":true})).unwrap(),
+            " --model 'openai/gpt' --effort 'high' --fast"
+        );
+        assert_eq!(
+            launch(json!({"model":"high","effort":"high","fastMode":false})).unwrap(),
+            " --mode 'high'"
+        );
+        assert_eq!(
+            launch(json!({"continueLast":true,"effort":"high","fastMode":true})).unwrap(),
+            " threads continue --last"
+        );
     }
 
     #[test]

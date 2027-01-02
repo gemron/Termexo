@@ -250,6 +250,14 @@ impl HookEventStore {
         &self,
         terminal_id: &str,
     ) -> Result<ClaudeRuntimeSettings, HookError> {
+        self.prepare_claude_runtime_with_speed(terminal_id, None)
+    }
+
+    pub fn prepare_claude_runtime_with_speed(
+        &self,
+        terminal_id: &str,
+        fast_mode: Option<bool>,
+    ) -> Result<ClaudeRuntimeSettings, HookError> {
         let executable = std::env::current_exe()?;
         let command = format!(
             "{} hook-event --event-file {} --terminal-id {}",
@@ -282,6 +290,9 @@ impl HookEventStore {
                 "SessionEnd": [hook()]
             }
         });
+        if let Some(fast) = fast_mode {
+            settings["fastMode"] = json!(fast);
+        }
         // On macOS the subscription allowance has no file to read, so the status line carries it.
         // A status line the user set up themselves is theirs and stays.
         #[cfg(target_os = "macos")]
@@ -2457,6 +2468,16 @@ mod tests {
         assert!(settings.pointer("/hooks/SessionStart/0").is_some());
         assert!(settings.pointer("/hooks/PermissionRequest/0").is_some());
         assert!(settings.pointer("/hooks/SessionEnd/0").is_some());
+        assert!(settings.get("fastMode").is_none());
+        for fast in [true, false] {
+            let updated = store
+                .prepare_claude_runtime_with_speed("terminal-1", Some(fast))
+                .unwrap();
+            let scoped: Value =
+                serde_json::from_str(&fs::read_to_string(updated.settings_path).unwrap()).unwrap();
+            assert_eq!(scoped["fastMode"], fast);
+            assert_eq!(scoped["hooks"], settings["hooks"]);
+        }
 
         fs::remove_dir_all(directory).unwrap();
     }

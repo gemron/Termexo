@@ -52,7 +52,12 @@ try {
   } while (cursor);
   const config = await rpc('config/read', { includeLayers: false });
   process.stdout.write(JSON.stringify({ source: 'codex-app-server', configuredDefault: config.config?.model || null,
+    configuredEffort: config.config?.model_reasoning_effort ?? null,
+    configuredTier: config.config?.service_tier ?? null,
     models: models.map(item => ({ id: item.model || item.id, displayName: item.displayName || item.model || item.id, isDefault: item.isDefault === true,
+      supportsFast: Array.isArray(item.serviceTiers) || Array.isArray(item.additionalSpeedTiers)
+        ? !!(item.serviceTiers?.some(t => ['priority', 'fast'].includes(t.id)) || item.additionalSpeedTiers?.includes('fast'))
+        : undefined,
       supportedReasoningEfforts: (item.supportedReasoningEfforts || []).map(e => e.reasoningEffort), defaultReasoningEffort: item.defaultReasoningEffort })) }));
   finish();
 } catch (error) { finish(error); }

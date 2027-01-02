@@ -1,6 +1,6 @@
 @let current = terminal();
 @let statusLabel = status().labelKey | t;
-@let modelLabel = current.model || ('common.defaultModel' | t);
+@let modelLabel = configuredModel() || current.model || ('common.defaultModel' | t);
 @let actionsLabel = ('terminal.sessionActions' | t) + ' · ' + current.name;
 
 <div class="session-bar" [class.in-pane]="inPane()" role="group" [attr.aria-label]="actionsLabel">
@@ -166,6 +166,22 @@
     </div>
   }
 
+  @if (showTuning()) {
+    <button #tuningButton type="button" class="tuning-trigger" data-testid="terminal-tuning"
+      aria-haspopup="dialog" [attr.aria-expanded]="tuningAnchor() === tuningButton"
+      [title]="tuningLabel()" [attr.aria-label]="tuningLabel()" (click)="openTuning(tuningButton)">
+      @if (effortLabel()) {
+        <span class="effort-value">{{ effortLabel() }}</span>
+      }
+      @if (speedLabel()) {
+        <span class="speed" [class.enabled]="speedLabel() === 'Fast'">
+          <app-icon name="zap" [size]="11" /><span>{{ speedLabel() === 'Fast' ? 'Fast' : speedLabel() === ('tuning.standard' | t) ? speedLabel() : 'Fast · ' + speedLabel() }}</span>
+        </span>
+      }
+      <app-icon name="chevron-down" [size]="10" />
+    </button>
+  }
+
   <div class="session-actions">
     @if (accountName(); as account) {
       <button type="button" class="account-action" aria-haspopup="dialog"
@@ -208,6 +224,35 @@
     </button>
   </div>
 </div>
+
+@if (tuningAnchor(); as anchor) {
+  <section class="tuning-popover" role="dialog" data-tauri-drag-region="false"
+    [attr.aria-label]="'tuning.title' | t" [appAnchoredMenu]="anchor"
+    (dismissed)="tuningAnchor.set(null)">
+    <header>
+      <strong>{{ 'tuning.title' | t }}</strong>
+      <button type="button" [attr.aria-label]="'common.cancel' | t" (click)="closeTuning()">
+        <app-icon name="x" [size]="14" />
+      </button>
+    </header>
+    <div class="tuning-model" [title]="modelLabel">{{ modelLabel }}</div>
+    <app-agent-tuning-fields #fields [options]="tuning()" [initial]="tuningInitial()"
+      [disabled]="tuningLocked()" [newThread]="current.agentType === 'amp'" />
+    <small>{{ 'tuning.cli' | t }}</small>
+    @if (current.agentType === 'amp') {
+      <small>{{ 'tuning.newOnly' | t }}</small>
+    } @else if (tuningBusy()) {
+      <small class="warning" role="status">{{ 'tuning.busy' | t }}</small>
+    } @else if (!approvalDisabled()) {
+      <small>{{ (tuningQueued() ? 'tuning.queued' : 'tuning.restart') | t }}</small>
+      <footer>
+        <button type="button" class="btn btn-ghost btn-xs" (click)="closeTuning()">{{ 'common.cancel' | t }}</button>
+        <button type="button" class="btn btn-primary btn-xs" [disabled]="tuningUnchanged(fields.value())"
+          data-testid="apply-tuning" (click)="applyTuning(fields.value())">{{ (tuningQueued() ? 'tuning.save' : 'tuning.apply') | t }}</button>
+      </footer>
+    }
+  </section>
+}
 
 @if (menuOpen()) {
   <div
@@ -340,6 +385,14 @@
         <span>{{ 'terminal.modelAction' | t }}</span>
         <small [title]="current.model">{{ current.model }}</small>
       </div>
+    }
+    @if (showTuning()) {
+      <button type="button" role="menuitem" class="compact-tuning" [title]="tuningLabel()"
+        (click)="openTuning(menuTrigger)">
+        <app-icon name="zap" [size]="15" />
+        <span>{{ 'tuning.title' | t }}</span>
+        <small>{{ effortLabel() }}{{ effortLabel() && speedLabel() ? ' · ' : '' }}{{ speedLabel() }}</small>
+      </button>
     }
     @if (canSetIdle()) {
       <button

@@ -676,3 +676,79 @@
     .session-actions button, .model-slot button.terminal-model { min-width: 30px; }
   }
 }
+
+.session-bar .tuning-trigger {
+  flex: none;
+  color: var(--text-secondary);
+  gap: 4px;
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  font-variant-numeric: tabular-nums;
+  .effort-value { font-weight: 600; }
+  .speed {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--text-muted);
+    &.enabled { color: var(--accent); }
+  }
+  &:hover, &[aria-expanded="true"] {
+    color: var(--text);
+    background: var(--surface-raised);
+    border-color: var(--border-strong);
+  }
+}
+.tuning-popover {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto;
+  z-index: var(--z-popover);
+  display: grid;
+  gap: 9px;
+  width: min(292px, calc(100vw - 16px));
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 26%);
+  font: var(--ui-text-12)/1.45 var(--sans);
+  white-space: normal;
+  header, footer { display: flex; align-items: center; gap: 8px; }
+  header { justify-content: space-between; }
+  header button {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    color: var(--text-muted);
+    border-radius: 6px;
+    cursor: pointer;
+    &:hover { background: var(--surface-2); color: var(--text); }
+  }
+  footer { justify-content: flex-end; padding-top: 4px; }
+  .tuning-model {
+    color: var(--accent);
+    margin-top: -7px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--ui-text-11);
+  }
+  small { color: var(--text-muted); font-size: var(--ui-text-11); }
+  .warning { color: var(--color-warning); }
+}
+.terminal-session-menu > button.compact-tuning { display: none; }
+@container terminal-session (max-width: 760px) {
+  .session-bar .tuning-trigger {
+    padding-inline: 4px;
+    .speed:not(.enabled) span { display: none; }
+  }
+  .terminal-session-menu > button.compact-tuning { display: flex; }
+}
+@container terminal-session (max-width: 510px) {
+  .session-bar .tuning-trigger { display: none; }
+}
