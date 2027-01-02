@@ -194,14 +194,7 @@ and [OpenWrt init script](deploy/openwrt/termexo).
 
 ## Latest release
 
-**[Stable release and installers (v0.31.1)](https://github.com/gemron/Termexo/releases/latest)** · [What's new in v0.31.1](docs/releases/v0.31.1.md)
-
-- **Lighter, steadier desktop and remote sessions.** On-demand terminal restore by default, off-thread PTY/Git cleanup, automatic WebView2 crash recovery, faster remote delivery with gzip caching, compact mobile controls, and automatic desktop terminal width reclaim after a phone connects.
-- **Refreshed Work Center, launcher cards and daily briefing.** Workspace tool switches (Common Actions, Tasks, Git, Session Center) now live in Work Center (`Ctrl+Shift+K`), **+ New** and **Choose an Agent** use two-column cards with official-style brand marks, and the top bar adds an in-app AI Agent Daily Briefing drawer backed by `termexo.com/daily`.
-- **Faster Work Center & cross-project workflows.** Blue unread badges with filtered bulk mark-read, delivery checks without reconnect replay, read-only cross-project **View here**, **Split and dispatch** with single-item retry, opt-in `~/TermexoMemory` sharing with preview, mobile **Needs attention** home, and Work Center P95 cut from 385.6 to 60.2 ms.
-- **Search, direct editing and code folding.** Fuzzy/whole-word/regex/exclusion search in Project files, draggable tree and Markdown split dividers, direct desktop file editing with 3-second auto-save, code folding, Ctrl+right-click open in default app, and main window geometry restore.
-
-[Full changelog](CHANGELOG.md).
+**[Stable release and installers (v0.31.1)](https://github.com/gemron/Termexo/releases/latest)** · [What's new in v0.31.1](docs/releases/v0.31.1.md) · [Full changelog](CHANGELOG.md)
 
 If Termexo helps your workflow, a **Star on this repository** helps other developers discover it.
 Found a problem? [Open an issue](https://github.com/gemron/Termexo/issues) with your operating system, CPU architecture and reproduction steps.
@@ -544,82 +537,7 @@ identifiers still use a legacy name. This does not affect the Termexo product na
 
 ## Roadmap
 
-| Version | Delivered scope | Status |
-| --- | --- | --- |
-| V0.1–0.5 | Workspaces, real terminals, native session resume, model profiles, and handoff | Released |
-| V0.6 | OpenCode, task board, and agent confirmation options | Released |
-| V0.7 | Custom window chrome, GPU terminal rendering, and account workflows | Released |
-| V0.8.0–0.8.4 | Phone access, first-run guidance, input latency and mobile scrolling improvements | Released |
-| V0.8.5 | Bundled ConPTY and WebView2 startup diagnostics | Released |
-| V0.8.6 | Screen-accurate terminal replay and reconnect stability | Released |
-| V0.8.7 | A screen parser that cannot strand a terminal | Released |
-| V0.8.8 | A storage panel, and data that can be moved | Released |
-| V0.9.0 | Antigravity as a fourth agent, and vendor installers | Released |
-| V0.10.0 | A self-hosted relay, and end-to-end encrypted remote access | Released |
-| V0.10.1 | Phone keypad, keyboard-aware remote pages, and settings that keep unsaved edits | Released |
-| V0.10.2 | Reliable agent status and notifications, and a multilingual task board | Released |
-| V0.10.3 | Clean agent prompts with several viewers, Ctrl+click links, and copying from OpenCode | Released |
-| V0.10.4 | Grok Build, reliable Git changes, quieter terminals, and workspace ordering | Released |
-| V0.10.5 | Todo board persistence and snapshot transfer, and lightweight Antigravity quota queries | Released |
-| V0.10.6 | OpenCode v2 proxy reliability and current CLI installer | Shipped |
-| V0.10.7 | Guided first run, CLI readiness and reliable project creation | Released |
-| V0.10.8 | Accurate agent status and workspace state indicators | Released |
-| V0.10.9 | Compact agent states, completion confirmation, and verified branch display | Released |
-| V0.10.10 | Local MCP control and automatic connection for five Agents | Released |
-| V0.10.11 | Agent status and launch fixes, mobile shortcuts, and clearer setup | Released |
-| V0.10.12 | Responsive terminals, Windows paste, and Codex mobile shortcuts | Released |
-| V0.10.13 | Proxy cleanup, older OpenCode scans, clean Codex titles, distinct completed tabs | Released |
-| V0.10.14 | Easier setup, Pi Agent, official Antigravity updates, persistent reminders | Released |
-| V0.10.15 | Workspace organization, login choices, model discovery, active terminal close confirmation | Released |
-| V0.11.0 | Content preview tabs, saved actions, notifications, macOS builds, automated releases | Released |
-| V0.12.1 | Remove built-in workflow engine and runtime; smaller desktop and npm packages | Released |
-| V0.12.0 | Linux, read-only links, command environments, account and mobile input improvements | Released |
-| V0.13.0 | Simpler model settings, compact workbench, terminal layout controls and saved remote hosts | Released |
-| V0.14.0 | Tab overflow, terminal tools menu, wrapped paths and Git branch history | Released |
-| V0.15.0 | App updates, China mirror downloads, notice layout and narrow-window improvements | Released |
-| V0.16.0 | Multi-account isolation for OpenCode / Pi / Grok, provider API model fetching, and login/switch fixes | Released |
-| V0.17.0 | Compact Git graph, older history, commit details, branch comparison and preview layout | Released |
-| V0.17.1 | Default Antigravity status reporting, session auto-restore and Git commit diff fix | Released |
-| V0.17.2 | Remote terminal flicker fix, per-task MCP settings and OpenCode prompt retry | Released |
-| V0.18.0 | 3D interactive floating HUD, live token telemetry, cross-agent session recovery, and proxy-aware updates | Released |
-| V0.18.1 | Refined floating HUD rotor thermal curve and restrained overdrive glow | Released |
-| V0.18.2 | Floating HUD active-agent & matched-quota flight deck, per-terminal token sparklines, edge docking, and OpenCode v2 / Grok Build live token telemetry | Released |
-| V0.18.3 | Remote terminal re-initialization & focus-fight fixes, mobile `/` slash-command suggestions, and restored mobile Work Status drawer access | Released |
-| V0.18.4 | Linux terminal IME commit fix and headless `termexo --version` | Released |
-| V0.18.5 | First-click Codex session restore, persistent workspace tool switches, and the Windows HUD edge fix | Released |
-| V0.18.6 | Live agent install/update output, no automatic timeout, and manual stop & retry | Released |
-| V0.18.7 | Resumable direct Antigravity (`agy`) downloads with live progress and Windows post-update reopen fix | Released |
-| V0.19.0 | Four color themes, interface typography and per-session Antigravity status lines | Released |
-| V0.20.0 | Full Kimi Code CLI integration, refined terminal tab strip & pane header, and workspace agent-icon switching | Released |
-| V0.21.2 | Background operation, Linux ARM64, Windows npm upgrades, and native context handoff | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
-| V0.20.1 | Proxy-auth test & npm-proxy updater fixes, fractional-DPI floating HUD fix, and docked fused tabs & sidebars | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
-| V0.21.3 | Persistent tray, visible floating widget in the background, and configurable close behavior | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
-| V0.21.9 | Session and prompt search, cross-workspace terminal switching, batch model changes, and handoff from the current terminal | [Release notes](docs/releases/v0.21.9.md) |
-| V0.24.1 | Paste images with Ctrl+V in desktop Codex terminals | [Release notes](docs/releases/v0.24.1.md) |
-| V0.25.0 | Git repository switching and AI tasks, sortable actions, faster mobile terminal loading and PixPin paste support | [Release notes](docs/releases/v0.25.0.md) |
-| V0.25.2 | Mobile terminal screen recovery, manual refresh and scrolling to the last terminal | [Release notes](docs/releases/v0.25.2.md) |
-| V0.31.1 | Lower memory & crash recovery, faster remote & mobile UI, Work Center & launcher redesign, daily briefing, direct editing & code folding | [Release notes](docs/releases/v0.31.1.md) |
-| V0.31.0 | Work Center, Project Memory, mobile host queue, Issue delivery, live previews and session approvals | [Release notes](docs/releases/v0.31.0.md) |
-| V0.31.0-beta.1 | Global AI Work Center (`Ctrl+Shift+K`), cross-agent project memory & work scenes, Termexo Server mobile host queue, GitHub Issue delivery drafts, and portable workflow templates | [Beta release notes](docs/releases/v0.31.0-beta.1.md) |
-| V0.30.0 | Shared tabs, split views, code references, remote previews, input and permission improvements, update channels | [Release notes](docs/releases/v0.30.0.md) |
-| V0.29.0 | Pinnable project tree, Windows session recovery and input fixes, and Claude permission choices | [Release notes](docs/releases/v0.29.0.md) |
-| V0.28.1 | Remote access scrolling fixes, provider allowance account routing fix, and direct MCP common-action creation & editing | [Release notes](docs/releases/v0.28.1.md) |
-| V0.28.0 | Desktop SSH setup for Termexo Server, Windows Codex self-update recovery, Kimi MCP fix, and Antigravity Task Board support | [Release notes](docs/releases/v0.28.0.md) |
-| V0.27.0 | Share a direct connection or local HTTP proxy with remote agents | [Release notes](docs/releases/v0.27.0.md) |
-| V0.26.1 | Paste file and folder paths into desktop agent terminals | [Release notes](docs/releases/v0.26.1.md) |
-| V0.26.0 | Pinned actions, gradual or on-demand startup and multiline paste without automatic submission | [Release notes](docs/releases/v0.26.0.md) |
-| V0.24.0 | Amp CLI threads, Task Board runs, automatic MCP connection and cross-agent handoff | [Release notes](docs/releases/v0.24.0.md) |
-| V0.23.1 | Fix duplicate Doubao voice input in Windows desktop terminals | [Release notes](docs/releases/v0.23.1.md) |
-| V0.23.0 | Email alerts, quick terminal replies and more reliable handoffs | [Release notes](docs/releases/v0.23.0.md) |
-| V0.22.0 | Headless servers, self-signed HTTPS hosts and remote Agent installation | [Release notes](docs/releases/v0.22.0.md) |
-| V0.21.8 | Codex main session recovery and a choice of stacked or split terminal switcher views | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
-| V0.21.7 | Layered terminal switcher animation, cyclic full-content hover previews, and updater proxy retry fallback | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
-| V0.21.6 | Vertical terminal switcher, keyboard navigation and ordering, tab pins, and Windows background window restore | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
-| V0.21.5 | Terminal previews, remote image uploads and Backspace, wrapped links, and floating widget docking improvements | See [Releases](https://github.com/gemron/Termexo/releases) for installer availability |
-| V1.0 | Stability, security hardening, and recovery experience | Planned |
-
-See [open issues](https://github.com/gemron/Termexo/issues) for ongoing work and
-[CHANGELOG.md](CHANGELOG.md) for released changes. Planned work has no promised delivery date.
+Released changes live in [CHANGELOG.md](CHANGELOG.md), installers and per-version notes in [Releases](https://github.com/gemron/Termexo/releases), and ongoing work in [open issues](https://github.com/gemron/Termexo/issues). Next milestone: **V1.0** — stability, security hardening, and recovery experience (planned, no promised date).
 
 ## Repository Layout
 
