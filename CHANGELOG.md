@@ -2,6 +2,10 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.2-beta.2
+
+- **Fixed false failure badges after workspace restore.** When Codex is ready for input, the toolbar and sidebar no longer carry over a failed status from an earlier session. New errors and approval requests during startup stay visible. [Release notes](docs/releases/v0.31.2-beta.2.md)
+
 ## V0.31.2-beta.1
 
 - **Daily briefing in your language.** The briefing is now published in Chinese and English at termexo.com/daily, and the in-app drawer picks the edition by interface language: Chinese interfaces read the Chinese issue, every other language reads the English one. Switching the app language switches the briefing, date picker and headlines with it, and offline caches stay separate per language. [Release notes](docs/releases/v0.31.2-beta.1.md)
