@@ -134,6 +134,8 @@ import { ApprovalSettingsService } from './core/services/approval-settings.servi
 import { CodexModelCatalogService } from './core/services/codex-model-catalog.service';
 import { terminalTuning, tuningForModel, type AgentTuning, type TuningChange } from './core/models/agent-tuning';
 import { isApprovalFor, launchOverrides, resolveTerminalApprovalLevel } from './core/models/approval.models';
+import { antigravityModelSlug } from './core/models/terminal-model-report';
+import { TerminalModelService } from './core/services/terminal-model.service';
 import { AgentPermissionsService } from './core/services/agent-permissions.service';
 import { CodexUpdateService } from './core/services/codex-update.service';
 import { TerminalRestoreService } from './core/services/terminal-restore.service';
@@ -547,6 +549,11 @@ export class App {
   } | null>(null);
   protected readonly agentStartup = inject(AgentStartupService);
   protected readonly approvalSettings = inject(ApprovalSettingsService);
+  protected readonly modelReports = inject(TerminalModelService);
+  protected readonly inspectorTerminal = computed(() => {
+    const active = this.state.activeTerminal();
+    return active && this.modelReports.view(active);
+  });
   private readonly agentPermissions = inject(AgentPermissionsService);
   protected readonly switchingApprovalTerminalId = signal<string | null>(null);
   private readonly codexUpdates = inject(CodexUpdateService);
@@ -860,7 +867,7 @@ export class App {
     return candidates.filter(tab => {
       const fields = tab.view === 'terminal'
         ? [tab.terminal.name, tab.workspaceName, tab.terminal.agentType, AGENT_LABELS[tab.terminal.agentType],
-          tab.terminal.model, tab.terminal.branch, tab.terminal.workingDirectory, this.terminalStatusLabel(tab.terminal)]
+          this.modelReports.model(tab.terminal), tab.terminal.branch, tab.terminal.workingDirectory, this.terminalStatusLabel(tab.terminal)]
         : [tab.view === 'preview' ? tab.preview.title() : this.i18n.t(WORKSPACE_TOOL_TABS[tab.view].label)];
       const text = fields.join(' ').toLocaleLowerCase();
       return words.every(word => text.includes(word));
@@ -1087,9 +1094,10 @@ export class App {
   protected readonly modelSwitchTerminalId = signal<string | null>(null);
   /** Agent type to preselect when the switch targets one terminal. */
   protected readonly modelSwitchAgentType = signal<AgentProtocol | null>(null);
-  protected readonly modelSwitchTerminal = computed(() =>
-    this.state.activeWorkspace()?.terminals.find(terminal => terminal.id === this.modelSwitchTerminalId()),
-  );
+  protected readonly modelSwitchTerminal = computed(() => {
+    const target = this.state.activeWorkspace()?.terminals.find(terminal => terminal.id === this.modelSwitchTerminalId());
+    return target && this.modelReports.view(target);
+  });
   protected readonly switchSettingsProfile = signal('');
   protected readonly accountSwitchOpen = signal(false);
   protected readonly switchingAccount = signal(false);
@@ -1947,6 +1955,11 @@ export class App {
   private applyAgentEvent(event: AgentEvent): void {
     if (this.state.isSupersededAgentEvent(event)) {
       return;
+    }
+    if (event.detail?.['model'] || event.detail?.['effort'] ||
+        event.detail?.['reasoning_effort'] || event.detail?.['model_reasoning_effort']) {
+      const target = this.findTerminal(event.terminalId);
+      if (target) this.modelReports.observeHook(target.terminal, event);
     }
     this.state.applyAgentEvent(event);
     this.todos.applyAgentEvent(event);
@@ -2917,7 +2930,7 @@ export class App {
         agentType: terminal.agentType,
         title: terminal.name,
         projectPath: terminal.workingDirectory,
-        modelName: terminal.model,
+        modelName: this.modelReports.model(terminal),
         accountProfileId: terminal.accountProfileId,
         branch: terminal.branch,
       },
@@ -3947,12 +3960,14 @@ export class App {
 
   /** Everything a tab cannot show at its width: where it runs, and what it responds to. */
   protected terminalTabTitle(terminal: TerminalSession): string {
+    const live = this.modelReports.view(terminal);
+    const model = [live.model, live.effort, live.fastMode && 'Fast'].filter(Boolean).join(' · ');
     const action = this.isTerminalVisible(terminal.id)
       ? this.i18n.t('terminal.activate')
       : this.i18n.t('terminal.showInLayout');
     return [
       `${terminal.name} · ${this.terminalStatusLabel(terminal)}`,
-      ...(terminal.model ? [terminal.model] : []),
+      ...(model ? [model] : []),
       terminal.workingDirectory,
       `${action} · ${this.i18n.t('terminal.tabHint')}`,
       this.i18n.t('dock.tabHint'),
@@ -5500,9 +5515,10 @@ export class App {
     const { workspace, terminal } = located;
     if (terminal.agentType === 'shell' || terminal.accountLogin || terminal.commonActionId ||
         (terminal.agentType === 'claude' && /\sattach\s+/.test(terminal.command ?? ''))) return;
+    const active = request.tuning ? this.modelReports.view(terminal) : terminal;
     if (request.tuning) {
       if (terminal.agentType === 'amp' || terminal.agentType === 'opencode') return;
-      const current = terminalTuning(terminal);
+      const current = terminalTuning(active);
       if (current.effort === request.tuning.effort && current.fastMode === request.tuning.fastMode) return;
     } else if (!isApprovalFor(terminal.agentType, request.level) ||
         this.agentPermissions.alreadyApplied(terminal, request.level)) return;
@@ -5526,8 +5542,13 @@ export class App {
       this.showToast(this.i18n.t(request.tuning ? 'tuning.busy' : 'approval.busy'), 'attention');
       return;
     }
+    // A CLI switch during asynchronous launch preparation invalidates this request.
     const valid = (afterClose = false) => {
       const live = this.findTerminal(original.id);
+      if (live && request.tuning && !afterClose) {
+        const latest = this.modelReports.view(live.terminal);
+        if (active.model !== latest.model || active.effort !== latest.effort || active.fastMode !== latest.fastMode) return false;
+      }
       return live && !this.remoteConnection.readOnly() &&
         (afterClose || (canRestart(live.terminal) && this.restore.inactive(live.terminal) === queued &&
           this.latestNativeSessionIdForTerminal(live.terminal) === sourceSessionId)) &&
@@ -5546,6 +5567,13 @@ export class App {
 
     this.switchingApprovalTerminalId.set(original.id);
     try {
+      let model = active.model;
+      if (agentType === 'antigravity' && active.model !== original.model && !explicitCliModel(active.model)) {
+        const models = await this.agents.listAntigravityModels();
+        const slug = antigravityModelSlug(models, active.model, request.tuning?.effort ?? active.effort);
+        if (!slug) throw new Error(this.i18n.t('tuning.unknownModel'));
+        model = slug;
+      }
       const prepareLaunch = async () => {
         switch (agentType) {
           case 'claude': {
@@ -5562,7 +5590,7 @@ export class App {
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
               ...overrides,
-              model: explicitCliModel(original.model),
+              model: explicitCliModel(model),
               profileId: original.profileId,
               mcpProfileId: original.mcpProfileId,
               accountProfileId: original.accountProfileId,
@@ -5576,7 +5604,7 @@ export class App {
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
               ...overrides,
-              model: explicitCliModel(original.model),
+              model: explicitCliModel(model),
               profileId: original.profileId,
               accountProfileId: original.accountProfileId,
               ...policy,
@@ -5588,7 +5616,7 @@ export class App {
               workingDirectory: original.workingDirectory,
               ...overrides,
               sessionId: sourceSessionId,
-              model: explicitNonProfileModel(original.model, ANTIGRAVITY_DEFAULT_MODEL),
+              model: explicitNonProfileModel(model, ANTIGRAVITY_DEFAULT_MODEL),
               ...policy,
             });
           case 'opencode':
@@ -5597,7 +5625,7 @@ export class App {
               terminalId: original.id,
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
-              model: explicitNonProfileModel(original.model, OPENCODE_DEFAULT_MODEL),
+              model: explicitNonProfileModel(model, OPENCODE_DEFAULT_MODEL),
               accountProfileId: original.accountProfileId,
               ...policy,
             });
@@ -5607,7 +5635,7 @@ export class App {
               terminalId: original.id,
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
-              model: explicitNonProfileModel(original.model, 'Grok Build'),
+              model: explicitNonProfileModel(model, 'Grok Build'),
               accountProfileId: original.accountProfileId,
               ...policy,
             });
@@ -5617,7 +5645,7 @@ export class App {
               terminalId: original.id,
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
-              model: explicitNonProfileModel(original.model, KIMI_DEFAULT_MODEL),
+              model: explicitNonProfileModel(model, KIMI_DEFAULT_MODEL),
               accountProfileId: original.accountProfileId,
               ...policy,
             });
@@ -5627,7 +5655,7 @@ export class App {
               terminalId: original.id,
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
-              model: explicitNonProfileModel(original.model, 'Pi Agent'),
+              model: explicitNonProfileModel(model, 'Pi Agent'),
               accountProfileId: original.accountProfileId,
               ...policy,
             });
@@ -5636,7 +5664,7 @@ export class App {
               terminalId: original.id,
               workspaceId: workspace.id,
               sessionId: sourceSessionId,
-              model: explicitNonProfileModel(original.model, AGENT_LABELS.amp),
+              model: explicitNonProfileModel(model, AGENT_LABELS.amp),
               ...policy,
             });
           default:
@@ -5689,7 +5717,7 @@ export class App {
           original.id,
           launch.baseCommand ?? launch.command,
           {
-            model: original.model,
+            model,
             profileId: original.profileId,
             mcpProfileId: original.agentType === 'claude' ? original.mcpProfileId : undefined,
             accountProfileId: original.accountProfileId,
@@ -6269,7 +6297,7 @@ export class App {
     const requestedModel = profile ? profileModel(profile, value.agent) : value.model;
     const model = requestedModel || this.i18n.t(isClaude ? 'terminal.defaultClaudeModel' : 'terminal.defaultCodexModel');
     const targets = terminals.filter(terminal =>
-      !matchesRunningModel(terminal.profileId, terminal.model, value.profileId, requestedModel),
+      !matchesRunningModel(terminal.profileId, this.modelReports.model(terminal), value.profileId, requestedModel),
     );
     if (!targets.length) {
       this.closeModelSwitch();
@@ -6301,7 +6329,7 @@ export class App {
 
           const usesHandoff = Boolean(handoff && (handoff.hasTranscript || handoff.hasScrollback));
           const initialPrompt = usesHandoff && handoff ? handoff.prompt : undefined;
-          const tuning = tuningForModel(terminal, requestedModel, profile,
+          const tuning = tuningForModel(this.modelReports.view(terminal), requestedModel, profile,
             this.codexCatalog.cached(terminal.accountProfileId ?? '', terminal.workingDirectory));
           const launch = await prepareModelLaunch(
             this.agents,

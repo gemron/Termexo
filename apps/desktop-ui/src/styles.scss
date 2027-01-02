@@ -506,7 +506,8 @@ app-terminal-panel .terminal-host .xterm-viewport {
     }
     .session-bar .approval-switch {min-width: 32px;}
     @container terminal-session (max-width: 360px) {
-      .session-bar:not(.in-pane) :is(.approval-slot, .model-slot) {display: none;}
+      .session-bar:not(.in-pane) .approval-slot,
+      .session-bar:not(.in-pane):not(:has(.tuning-trigger)) .model-slot {display: none;}
       .terminal-session-menu > .compact-approval {display: grid;}
       .terminal-session-menu > .compact-model {display: flex;}
       .terminal-session-menu button {min-height: 40px;}

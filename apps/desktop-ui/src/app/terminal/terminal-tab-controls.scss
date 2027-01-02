@@ -639,7 +639,7 @@
 }
 
 @container terminal-session (max-width: 390px) {
-  .session-bar:not(.in-pane) .model-slot {
+  .session-bar:not(.in-pane):not(:has(.tuning-trigger)) .model-slot {
     flex: none;
     min-width: 0;
     &:has(.model-readout) { display: none; }
@@ -661,7 +661,8 @@
 }
 
 @container terminal-session (max-width: 310px) {
-  .session-bar:not(.in-pane) :is(.quick-focus-btn, .model-slot, .approval-slot) { display: none; }
+  .session-bar:not(.in-pane) :is(.quick-focus-btn, .approval-slot) { display: none; }
+  .session-bar:not(.in-pane):not(:has(.tuning-trigger)) .model-slot { display: none; }
   .terminal-session-menu > .compact-approval { display: grid; }
   .session-bar.in-pane .model-slot {
     min-width: 0;
@@ -749,6 +750,31 @@
   }
   .terminal-session-menu > button.compact-tuning { display: flex; }
 }
+// Keep the live model and effort together even in a split pane. Other actions
+// remain available from the session menu when the row gets crowded.
 @container terminal-session (max-width: 510px) {
+  .session-bar:has(app-handoff-progress) .tuning-trigger { display: none; }
+  .session-bar:has(.tuning-trigger):not(:has(app-handoff-progress)) {
+    .session-name > span, .session-actions :is(.account-action, .handoff-action) { display: none; }
+    // app-icon sets its own display inline.
+    .model-chevron, .approval-chevron, .tuning-trigger > app-icon { display: none !important; }
+    .model-slot { min-width: 0; max-width: 36%; }
+    .terminal-model { padding-inline: 3px; gap: 3px; }
+    .approval-switch { max-width: 26cqi; }
+    .status-slot { max-width: 21%; }
+    .tuning-trigger {
+      gap: 3px;
+      .effort-value + .speed:not(.enabled) { display: none; }
+    }
+  }
+}
+@container terminal-session (max-width: 410px) {
+  .session-bar:has(.tuning-trigger) {
+    .quick-focus-btn, .tuning-trigger .effort-value + .speed span { display: none; }
+    .terminal-model > app-icon { display: none !important; }
+    .session-name { padding-inline: 2px; }
+  }
+}
+@container terminal-session (max-width: 260px) {
   .session-bar .tuning-trigger { display: none; }
 }

@@ -5,6 +5,7 @@ import { APPROVAL_AGENT_ORDER } from '../core/models/approval.models';
 import { CLI_NATIVE_PROFILE_ID } from '../core/models/launch-model-choice';
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
 import { I18nService } from '../core/i18n/i18n.service';
+import { TerminalModelService } from '../core/services/terminal-model.service';
 import { AgentStartupService } from '../core/services/agent-startup.service';
 import { TerminalTabControlsComponent } from './terminal-tab-controls';
 
@@ -24,6 +25,50 @@ function mount(overrides: Partial<TerminalSession> = {}) {
 }
 
 describe('Terminal session toolbar', () => {
+  it('reflects the running model and effort without submitting changes or leaking to other tabs', async () => {
+    const { fixture, controls, root, update } = mount({ model: 'gpt-6.3-astra', effort: 'high' });
+    const changes = vi.fn();
+    controls.tuningChanged.subscribe(changes);
+    const reports = TestBed.inject(TerminalModelService);
+    const report = (effort: string) => {
+      reports.observeHook(controls.terminal(), {
+        eventKey: 'live', eventType: 'agent.thinking', createdAt: Date.now(),
+        agentType: 'codex', terminalId: 'a',
+        detail: { runtime_revision: 0, model: 'gpt-6.2-sol', reasoning_effort: effort },
+      });
+      fixture.detectChanges();
+    };
+    const model = () => root.querySelector('.terminal-model')?.textContent;
+    const effort = () => root.querySelector('.effort-value')?.textContent;
+    const select = () => root.querySelector<HTMLSelectElement>('.effort-field select');
+    report('low');
+    expect(model()).toContain('gpt-6.2-sol');
+    expect(effort()).toContain('low');
+    root.querySelector<HTMLButtonElement>('.tuning-trigger')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(select()?.value).toBe('low');
+    report('medium');
+    expect(effort()).toContain('medium');
+    await fixture.whenStable();
+    expect(select()?.value).toBe('medium');
+    select()!.value = 'high';
+    select()!.dispatchEvent(new Event('change'));
+    update({ status: 'COMPLETED' });
+    await fixture.whenStable();
+    expect(select()?.value).toBe('high');
+    expect(changes).not.toHaveBeenCalled();
+    update({ id: 'another' });
+    expect(model()).toContain('gpt-6.3-astra');
+    expect(effort()).toContain('high');
+    expect(select()).toBeNull();
+    update({});
+    expect(effort()).toContain('medium');
+    update({ runtimeRevision: 1 });
+    expect(model()).toContain('gpt-6.3-astra');
+    expect(effort()).toContain('high');
+  });
+
   it('edits tuning explicitly, locks busy sessions and hides unsupported controls', async () => {
     const { fixture, root, controls, update } = mount({ model: 'gpt-6.3-astra', effort: 'high', fastMode: true });
     const changes = vi.fn();

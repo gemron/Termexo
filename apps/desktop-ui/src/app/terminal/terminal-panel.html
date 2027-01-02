@@ -100,7 +100,7 @@
           <span class="pane-auto-chip" [title]="permissionInfo.title">{{ permissionInfo.badge }}</span>
         }
         @if (canSwitchModel()) {
-          @let modelLabel = session().model || ('common.defaultModel' | t);
+          @let modelLabel = liveModel() || ('common.defaultModel' | t);
           <button
             type="button"
             class="pane-model-chip"
@@ -111,8 +111,8 @@
           >
             <span>{{ modelLabel }}</span>
           </button>
-        } @else if (session().model) {
-          <span class="pane-model-chip readonly" [title]="session().model">{{ session().model }}</span>
+        } @else if (liveModel()) {
+          <span class="pane-model-chip readonly" [title]="liveModel()">{{ liveModel() }}</span>
         }
         <div class="pane-quick-actions" (mousedown)="$event.stopPropagation()">
           @if (active()) {

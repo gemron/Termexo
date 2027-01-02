@@ -8,7 +8,7 @@ import type { AgentEvent, AgentSession, AntigravityLaunchRequest } from './core/
 import type { ApprovalLevel } from './core/models/approval.models';
 import type { HandoffProgress } from './core/models/handoff-progress';
 import { TERMINAL_INPUT_SETTLE_MS, TERMINAL_PASTE_SETTLE_MS, terminalPromptWrites } from './core/models/terminal-input';
-import { ANTIGRAVITY_DEFAULT_MODEL } from './core/models/workspace.models';
+import { ANTIGRAVITY_DEFAULT_MODEL, type TerminalSession } from './core/models/workspace.models';
 import { AgentStartupService } from './core/services/agent-startup.service';
 import { AgentPermissionsService } from './core/services/agent-permissions.service';
 import { AgentService } from './core/services/agent.service';
@@ -20,6 +20,8 @@ import type { ResumeSessionValue } from './dialogs/session-center-dialog';
 
 describe('Antigravity session restore and resume', () => {
   let app: {
+    applyAgentEvent(event: AgentEvent): void;
+    terminalTabTitle(terminal: TerminalSession): string;
     refreshRestoredNativeModelLaunches(agentType: 'grok' | 'pi' | 'antigravity'): Promise<void>;
     resumeAgent(value: ResumeSessionValue): Promise<boolean>;
     switchTerminalTuning(request: { terminalId: string; effort?: string; fastMode?: boolean }): Promise<void>;
@@ -76,6 +78,7 @@ describe('Antigravity session restore and resume', () => {
             modelProfiles: signal([]).asReadonly(),
             accountProfiles: signal([]).asReadonly(),
             prepareAntigravityLaunch,
+            listAntigravityModels: vi.fn().mockResolvedValue([]),
             prepareLaunch: vi.fn().mockResolvedValue({
               command: 'claude --permission-mode acceptEdits --resume saved', executablePath: 'claude',
             }),
@@ -554,6 +557,76 @@ describe('Antigravity session restore and resume', () => {
       mcpProfileId: 'active', model: 'glm-5.2',
     }));
     expect(state.activeTerminal()).toMatchObject({ approvalLevel: level, nativeSessionId: 'saved', command });
+  });
+
+  it('applies toolbar effort to the model selected inside Codex, even when returning to launch effort', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'codex', model: 'gpt-6.3-astra', nativeSessionId: 'saved',
+      effort: 'high', approvalLevel: 'manual',
+    })!;
+    state.updateTerminalStatus(terminal.id, 'IDLE');
+    app.applyAgentEvent({
+      terminalId: terminal.id, nativeSessionId: 'saved', agentType: 'codex', createdAt: Date.now(),
+      eventKey: 'changed', eventType: 'session.ready',
+      detail: { runtime_revision: terminal.runtimeRevision ?? 0, model: 'gpt-6.2-sol', reasoning_effort: 'low' },
+    });
+    expect(app.terminalTabTitle(terminal)).toContain('gpt-6.2-sol · low');
+    await app.switchTerminalTuning({ terminalId: terminal.id, effort: 'low' });
+    expect(close).not.toHaveBeenCalled();
+    expect(prepareCodexLaunch).not.toHaveBeenCalled();
+    expect(state.activeTerminal()).toMatchObject({ model: 'gpt-6.3-astra', effort: 'high' });
+    await app.switchTerminalTuning({ terminalId: terminal.id, effort: 'high' });
+    expect(prepareCodexLaunch).toHaveBeenCalledWith(expect.objectContaining({
+      model: 'gpt-6.2-sol', reasoningEffort: 'high', sessionId: 'saved', approvalLevel: 'manual',
+    }));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(state.activeTerminal()).toMatchObject({ model: 'gpt-6.2-sol', effort: 'high' });
+  });
+
+  it('keeps the current session open if its CLI changed models during preparation', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'codex', model: 'gpt-6.3-astra', nativeSessionId: 'saved', effort: 'high',
+    })!;
+    state.updateTerminalStatus(terminal.id, 'IDLE');
+    prepareCodexLaunch.mockImplementationOnce(async () => {
+      app.applyAgentEvent({
+        terminalId: terminal.id, nativeSessionId: 'saved', agentType: 'codex', createdAt: Date.now(),
+        eventKey: 'changed', eventType: 'session.ready',
+        detail: { runtime_revision: terminal.runtimeRevision ?? 0, model: 'gpt-6.2-sol' },
+      });
+      return { command: 'codex', executablePath: 'codex' };
+    });
+    await app.switchTerminalTuning({ terminalId: terminal.id, effort: 'medium' });
+    expect(prepareCodexLaunch).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('maps an Antigravity display name to the requested effort without falling back to the old model', async () => {
+    const close = vi.spyOn(TestBed.inject(TerminalGatewayService), 'close').mockResolvedValue(undefined);
+    const terminal = state.createTerminal({
+      agentType: 'antigravity', model: 'old', nativeSessionId: 'saved', effort: 'medium',
+    })!;
+    state.updateTerminalStatus(terminal.id, 'IDLE');
+    app.applyAgentEvent({
+      terminalId: terminal.id, nativeSessionId: 'saved', agentType: 'antigravity', createdAt: Date.now(),
+      eventKey: 'new-model', eventType: 'session.ready', detail: { model: 'Gemini Neon (High)' },
+    });
+    const change = { terminalId: terminal.id, effort: 'low' };
+    await app.switchTerminalTuning(change);
+    expect(close).not.toHaveBeenCalled();
+    expect(prepareAntigravityLaunch).not.toHaveBeenCalled();
+    vi.mocked(TestBed.inject(AgentService).listAntigravityModels).mockResolvedValue([
+      { slug: 'neon-high', displayName: 'Gemini Neon (High)' },
+      { slug: 'neon-low', displayName: 'Gemini Neon (Low)' },
+    ]);
+    await app.switchTerminalTuning(change);
+    expect(prepareAntigravityLaunch).toHaveBeenCalledWith(expect.objectContaining({
+      model: 'neon-low', effort: 'low', sessionId: 'saved',
+    }));
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(state.activeTerminal()).toMatchObject({ model: 'neon-low', effort: 'low' });
   });
 
   it('resumes only the chosen Codex session and preserves approvals when changing speed', async () => {

@@ -19,6 +19,7 @@ registerTranslations({
     'tuning.busy': 'Wait for startup, tasks and prompts to finish before making changes.',
     'tuning.saved': 'Terminal settings updated',
     'tuning.newOnly': 'Amp applies these settings only to new threads.',
+    'tuning.unknownModel': 'Couldn’t match the current model to the CLI’s model list. Adjust the effort in the terminal.',
     'tuning.cli': 'Uses the CLI or profile default unless overridden here.',
   },
   'zh-CN': {
@@ -38,6 +39,7 @@ registerTranslations({
     'tuning.busy': '请等 CLI 启动完成、任务和交互结束后再更改。',
     'tuning.saved': '已更新此终端的模型设置',
     'tuning.newOnly': 'Amp 仅支持在新建线程时设置这些选项。',
+    'tuning.unknownModel': '无法在 CLI 的模型列表中匹配当前模型，请在终端内调整思考强度。',
     'tuning.cli': '默认跟随 CLI 或模型配置。',
   },
   de: {
@@ -57,6 +59,7 @@ registerTranslations({
     'tuning.busy': 'Bitte warten, bis das Terminal frei ist.',
     'tuning.saved': 'Terminal aktualisiert',
     'tuning.newOnly': 'Amp übernimmt dies nur für neue Threads.',
+    'tuning.unknownModel': 'Das aktuelle Modell wurde in der CLI-Modellliste nicht gefunden. Passe die Denkstufe im Terminal an.',
     'tuning.cli': 'Ohne Auswahl gilt die CLI- oder Profilvorgabe.',
   },
   es: {
@@ -76,6 +79,7 @@ registerTranslations({
     'tuning.busy': 'Espera a que termine la tarea actual.',
     'tuning.saved': 'Terminal actualizado',
     'tuning.newOnly': 'Amp solo aplica esto a hilos nuevos.',
+    'tuning.unknownModel': 'No se encontró el modelo actual en la lista de la CLI. Ajusta el esfuerzo en el terminal.',
     'tuning.cli': 'Por defecto se usa la CLI o el perfil.',
   },
   fr: {
@@ -95,6 +99,7 @@ registerTranslations({
     'tuning.busy': 'Attendez la fin de la tâche en cours.',
     'tuning.saved': 'Terminal mis à jour',
     'tuning.newOnly': 'Amp applique ces réglages aux nouveaux fils.',
+    'tuning.unknownModel': 'Le modèle actuel est introuvable dans la liste de la CLI. Ajustez le niveau de raisonnement dans le terminal.',
     'tuning.cli': 'Par défaut, utilise la CLI ou le profil.',
   },
   ja: {
@@ -115,6 +120,7 @@ registerTranslations({
     'tuning.busy': '現在のタスクが終わるまでお待ちください。',
     'tuning.saved': '端末の設定を更新しました',
     'tuning.newOnly': 'Amp は新規スレッドのみ設定できます。',
+    'tuning.unknownModel': 'CLI のモデル一覧で現在のモデルを確認できません。ターミナル内で思考強度を調整してください。',
     'tuning.cli': '既定では CLI またはプロファイルの設定を使用します。',
   },
   ko: {
@@ -134,6 +140,7 @@ registerTranslations({
     'tuning.busy': '실행 중인 작업이 끝날 때까지 기다리세요.',
     'tuning.saved': '터미널 설정을 업데이트했습니다',
     'tuning.newOnly': 'Amp는 새 스레드에만 적용합니다.',
+    'tuning.unknownModel': 'CLI 모델 목록에서 현재 모델을 찾을 수 없습니다. 터미널에서 추론 강도를 조정하세요.',
     'tuning.cli': '기본적으로 CLI 또는 프로필 설정을 따릅니다.',
   },
 });

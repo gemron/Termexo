@@ -21,7 +21,7 @@ export interface TuningOptions {
   defaultFast?: boolean;
 }
 
-const codexLevels = ['none', ...CODEX_REASONING_EFFORT_LEVELS, 'max', 'ultra', 'persistent'];
+export const codexLevels: readonly string[] = ['none', ...CODEX_REASONING_EFFORT_LEVELS, 'max', 'ultra', 'persistent'];
 function officialEndpoint(url: string | undefined, host: string): boolean {
   if (!url?.trim()) return true;
   try {

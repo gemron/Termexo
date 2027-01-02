@@ -173,7 +173,7 @@
                 <span class="recents-row-label">{{ label }}</span>
                 <small>
                   <span>{{ tab.workspaceName }}</span>
-                  @if (tab.terminal.model) { <span>{{ tab.terminal.model }}</span> }
+                  @if (modelReports.model(tab.terminal); as model) { <span>{{ model }}</span> }
                 </small>
               </span>
             } @else {
@@ -1335,8 +1335,8 @@
                           </span>
                         }
                         <span class="recents-preview-name">{{ previewLabel }}</span>
-                        @if (previewTerminal?.model) {
-                          <span class="recents-card-model">{{ previewTerminal?.model }}</span>
+                        @if (modelReports.model(previewTerminal); as model) {
+                          <span class="recents-card-model">{{ model }}</span>
                         }
                         @if (previewTerminal) {
                           <span class="recents-row-status" [attr.data-tone]="previewTone">
@@ -1517,7 +1517,7 @@
         id="agent-inspector"
         [tabbed]="filesDockedRight()"
         [workspace]="state.activeWorkspace()"
-        [activeTerminal]="state.activeTerminal()"
+        [activeTerminal]="inspectorTerminal()"
         [events]="agents.events()"
         [quotas]="agents.providerQuotas()"
         [quotaLoading]="agents.quotaLoading()"
@@ -1873,7 +1873,7 @@
     [accounts]="agents.accountProfiles()"
     [agentType]="agentType"
     [terminalName]="accountSwitchTerminal()?.name ?? ''"
-    [terminalModel]="accountSwitchTerminal()?.model ?? ''"
+    [terminalModel]="modelReports.model(accountSwitchTerminal())"
     [currentAccountProfileId]="accountSwitchCurrentId()"
     [busy]="switchingAccount() || launchingClaude() || launchingCodex() || launchingOpenCode() || launchingPi() || launchingGrok() || launchingKimi()"
     (settingsRequested)="openSettings('accounts')"

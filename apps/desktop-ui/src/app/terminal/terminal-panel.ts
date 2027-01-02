@@ -1,3 +1,4 @@
+import { TerminalModelService } from '../core/services/terminal-model.service';
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
 import { claudeModeFooter } from './claude-mode-footer';
 import { isDevelopmentAddress } from '../core/models/preview-address';
@@ -382,6 +383,8 @@ export class TerminalPanelComponent implements AfterViewInit {
   private touchPoint = { x: 0, y: 0 };
 
   readonly session = input.required<TerminalSession>();
+  private readonly modelReports = inject(TerminalModelService);
+  protected readonly liveModel = computed(() => this.modelReports.model(this.session()));
   private readonly permissions = inject(AgentPermissionsService);
   protected readonly permission = computed(() => this.permissions.status(this.session()));
   readonly commonAction = input<CommonAction>();
@@ -393,6 +396,13 @@ export class TerminalPanelComponent implements AfterViewInit {
   readonly workspaceId = input('');
   readonly active = input(false);
   readonly visible = input(true);
+  // Ordinary task/status updates must not reset the sampling window.
+  private readonly modelScreenScope = computed(() => {
+    const session = this.session();
+    if (!this.visible() || session.accountLogin || session.commonActionId ||
+        !['codex', 'claude', 'antigravity', 'pi'].includes(session.agentType)) return null;
+    return JSON.stringify([session.id, session.agentType, session.runtimeRevision ?? 0]);
+  });
   /** 0-based visible slot index when rendered in a multi-pane split or grid. */
   readonly paneIndex = input(-1);
   readonly multiPane = input(false);
@@ -558,6 +568,29 @@ export class TerminalPanelComponent implements AfterViewInit {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.outputBuffer.dispose());
+    // CSI cursor moves and split writes make raw PTY chunks ambiguous. Read the
+    // parsed grid at most ten times per second, only for a visible terminal.
+    effect((cleanup) => {
+      const scope = this.modelScreenScope();
+      if (!scope) return;
+      let pending: ReturnType<typeof setTimeout> | undefined;
+      const sample = () => {
+        if (pending !== undefined) return;
+        pending = setTimeout(() => {
+          pending = undefined;
+          if (this.destroyRef.destroyed || scope !== this.modelScreenScope() || this.replayGate.replaying) return;
+          const current = this.session();
+          if (this.attachedRevision !== null && this.attachedRevision !== (current.runtimeRevision ?? 0)) return;
+          this.modelReports.observeScreen(current, this.terminal);
+        }, 100);
+      };
+      const parsed = this.terminal.onWriteParsed(sample);
+      sample();
+      cleanup(() => {
+        parsed.dispose();
+        clearTimeout(pending);
+      });
+    });
     const stopReconnect = this.gateway.onReconnected(() => {
       // Already attached views are verified together by TerminalGatewayService.
       if (!this.viewReady() || this.destroyRef.destroyed || this.runtimeReady || this.recovery()) return;

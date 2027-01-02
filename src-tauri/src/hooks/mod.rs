@@ -852,11 +852,7 @@ fn grok_hook_payload(incoming: &Value, revision: Option<u64>) -> Value {
     Value::Object(payload)
 }
 
-fn grok_permission_mode(payload: &Value) -> Option<&str> {
-    let hook = payload
-        .get("hookEventName")
-        .or_else(|| payload.get("hook_event_name"))?
-        .as_str()?;
+fn is_subagent_hook(payload: &Value, hook: &str) -> bool {
     let child_fields = [
         "agentId",
         "agent_id",
@@ -865,11 +861,18 @@ fn grok_permission_mode(payload: &Value) -> Option<&str> {
         "subagentType",
         "subagent_type",
     ];
-    if matches!(hook, "" | "SubagentStart" | "SubagentStop")
+    matches!(hook, "SubagentStart" | "SubagentStop")
         || child_fields
             .iter()
             .any(|key| !payload[*key].is_null() && payload[*key] != "")
-    {
+}
+
+fn grok_permission_mode(payload: &Value) -> Option<&str> {
+    let hook = payload
+        .get("hookEventName")
+        .or_else(|| payload.get("hook_event_name"))?
+        .as_str()?;
+    if hook.is_empty() || is_subagent_hook(payload, hook) {
         return None;
     }
     payload
@@ -1522,6 +1525,22 @@ fn compact_detail(payload: &Value) -> Value {
         if let Some(value) = object.get(key) {
             compact.insert(key.into(), truncate_detail_value(value));
         }
+    }
+    // Child identifiers are deliberately not sent to the UI. Exclude their model before
+    // discarding the identifiers, including Codex notifications from unrelated threads.
+    let hook = payload["hook_event_name"].as_str().unwrap_or_default();
+    if is_subagent_hook(payload, hook) || payload["type"] == "agent-turn-complete" {
+        compact.remove("model");
+    } else if let Some(effort) = ["reasoning_effort", "model_reasoning_effort", "effort"]
+        .iter()
+        .find_map(|key| payload[*key].as_str())
+        .filter(|level| {
+            crate::config::CODEX_REASONING_EFFORT_LEVELS.contains(level)
+                || crate::config::CLAUDE_EFFORT_LEVELS.contains(level)
+                || matches!(*level, "off" | "on")
+        })
+    {
+        compact.insert("effort".into(), effort.into());
     }
     Value::Object(compact)
 }
@@ -3263,6 +3282,49 @@ mod tests {
         });
 
         assert_eq!(event.event_type, "tool.failed");
+    }
+
+    #[test]
+    fn model_updates_only_describe_the_main_session() {
+        for agent in [None, Some("codex")] {
+            let mut payload = json!({
+                "hook_event_name": "PreToolUse",
+                "model": "selected",
+                "runtime_revision": 3,
+                "effort": "high",
+                "tool_input": {"effort": "low"}
+            });
+            let main = map_hook_event(stored_event(agent, payload.clone()));
+            assert_eq!(main.detail["model"], "selected");
+            assert_eq!(main.detail["effort"], "high");
+            assert!(main.detail.get("tool_input").is_none());
+            payload["agent_id"] = "child".into();
+            let child = map_hook_event(stored_event(agent, payload));
+            assert!(child.detail.get("model").is_none());
+            assert!(child.detail.get("effort").is_none());
+            assert_eq!(child.detail["runtime_revision"], 3);
+        }
+        for extra in [
+            json!({"hook_event_name": "SubagentStop"}),
+            json!({"subagent_type": "research"}),
+            json!({"type": "agent-turn-complete"}),
+        ] {
+            let mut payload = json!({"model": "other", "reasoning_effort": "high"});
+            payload
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            let detail = compact_detail(&payload);
+            assert!(detail.get("model").is_none());
+            assert!(detail.get("effort").is_none());
+        }
+        assert_eq!(
+            compact_detail(&json!({"model_reasoning_effort":"ultra"}))["effort"],
+            "ultra"
+        );
+        assert!(compact_detail(&json!({"effort":"free text"}))
+            .get("effort")
+            .is_none());
     }
 
     #[test]

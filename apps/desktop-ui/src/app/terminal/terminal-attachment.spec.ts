@@ -6,6 +6,7 @@ import { AgentPermissionsService } from '../core/services/agent-permissions.serv
 import type { TerminalSession } from '../core/models/workspace.models';
 import { PtyBackendService } from '../core/services/pty-backend.service';
 import { TerminalGatewayService } from '../core/services/terminal-gateway.service';
+import { TerminalModelService } from '../core/services/terminal-model.service';
 import { TerminalRestoreService } from '../core/services/terminal-restore.service';
 import { splitReplayChunks, TerminalPanelComponent } from './terminal-panel';
 
@@ -100,6 +101,36 @@ describe('terminal view attachment', () => {
     delete (window as unknown as Record<string, unknown>)['__TAURI_INTERNALS__'];
     document.querySelectorAll('meta[name="termexo-remote"]').forEach((node) => node.remove());
     vi.restoreAllMocks();
+  });
+
+  it('syncs parsed Codex status changes after split writes and rechecks a revealed tab', async () => {
+    const target = { ...session, agentType: 'codex' as const, model: 'initial' };
+    fixture.componentRef.setInput('session', target);
+    fixture.detectChanges();
+    const reports = TestBed.inject(TerminalModelService);
+    const write = (data: string) => new Promise<void>(done => handlers.terminal.write(data, done));
+    const divider = '─'.repeat(45) + '\r\n';
+    await write('old output\r\n'.repeat(40) + divider + '› Ask Codex\r\n' + divider +
+      'GPT-6.3 Astra xhigh · /work\r\n? for shortcuts\x1b[3A');
+    await vi.waitFor(() => expect(reports.view(target)).toMatchObject({
+      model: 'gpt-6.3-astra', effort: 'xhigh', fastMode: false,
+    }));
+    handlers.terminal.scrollToTop();
+    await write('\x1b[2B\r\x1b[2K\x1b[1mGPT-6.2 ');
+    await write('Sol low fast\x1b[0m · /work\x1b[2A');
+    await vi.waitFor(() => expect(reports.view(target)).toMatchObject({
+      model: 'gpt-6.2-sol', effort: 'low', fastMode: true,
+    }));
+    fixture.componentRef.setInput('visible', false);
+    fixture.detectChanges();
+    await write('\x1b[2B\r\x1b[2KGPT-6.2 Sol medium · /work\x1b[2A');
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(reports.view(target)).toMatchObject({
+      model: 'gpt-6.2-sol', effort: 'medium', fastMode: false,
+    }));
+    expect(gateway.write).not.toHaveBeenCalled();
+    expect(gateway.start).not.toHaveBeenCalled();
   });
 
   it('reads the live Claude footer after an ANSI redraw, never replayed approval text', async () => {

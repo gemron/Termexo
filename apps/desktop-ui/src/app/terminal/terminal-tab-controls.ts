@@ -1,4 +1,5 @@
-import { terminalTuning, tuningOptions, type AgentTuning, type TuningChange } from '../core/models/agent-tuning';
+import { TerminalModelService } from '../core/services/terminal-model.service';
+import { codexLevels, terminalTuning, tuningOptions, type AgentTuning, type TuningChange } from '../core/models/agent-tuning';
 import { CodexModelCatalogService, type CodexModelCatalog } from '../core/services/codex-model-catalog.service';
 import { AgentTuningFieldsComponent } from '../shared/agent-tuning-fields';
 import { AgentPermissionsService } from '../core/services/agent-permissions.service';
@@ -135,13 +136,14 @@ export class TerminalTabControlsComponent {
   private readonly catalogs = inject(CodexModelCatalogService);
   private readonly catalog = signal<CodexModelCatalog | null>(null);
   protected readonly tuningAnchor = signal<HTMLButtonElement | null>(null);
-  protected readonly tuningInitial = signal<AgentTuning>({});
+  private readonly modelReports = inject(TerminalModelService);
+  protected readonly liveTerminal = computed(() => this.modelReports.view(this.terminal()));
   private readonly tuningTarget = computed(() => {
-    const t = this.terminal();
+    const t = this.liveTerminal();
     return JSON.stringify([t.id, t.agentType, t.runtimeRevision, t.model, t.profileId, t.accountProfileId]);
   });
   protected readonly configuredModel = computed(() => {
-    const t = this.terminal();
+    const t = this.liveTerminal();
     if (t.agentType !== 'codex' || explicitCliModel(t.model)) return undefined;
     const catalog = this.catalog();
     return catalog?.configuredDefault || catalog?.models.find(model => model.isDefault)?.id;
@@ -151,19 +153,21 @@ export class TerminalTabControlsComponent {
     return t.agentType === 'codex' && this.canSwitchApproval() ? JSON.stringify([t.accountProfileId || '', t.workingDirectory]) : null;
   });
   protected readonly tuning = computed(() => {
-    const t = this.terminal();
+    const t = this.liveTerminal();
     const profile = this.modelProfiles().find(p => p.id === t.profileId);
     const opts = tuningOptions(t.agentType, explicitCliModel(t.model), this.catalog(), profile);
-    // Keep the current choice intact while CLI discovery is pending or offline.
+    // A running CLI can expose a level before the account catalog refreshes.
     const effort = this.selection().effort;
-    if (t.agentType === 'codex' && !this.catalog()?.models.length && effort && !opts.levels.includes(effort)) {
+    if (t.agentType === 'codex' && effort && codexLevels.includes(effort) && !opts.levels.includes(effort)) {
       return { ...opts, levels: [...opts.levels, effort] };
     }
     return opts;
   });
   protected readonly showTuning = computed(() => this.canSwitchApproval() &&
     (this.tuning().fast || this.tuning().levels.length > 0));
-  protected readonly selection = computed(() => terminalTuning(this.terminal()));
+  protected readonly selection = computed(() => terminalTuning(this.liveTerminal()), {
+    equal: (a, b) => a.effort === b.effort && a.fastMode === b.fastMode,
+  });
   protected readonly effortLabel = computed(() => {
     const value = this.selection().effort || this.tuning().defaultEffort;
     if (!this.tuning().levels.length) return '';
@@ -197,7 +201,6 @@ export class TerminalTabControlsComponent {
     }
     this.approvalMenuOpen.set(false);
     this.menuOpen.set(false);
-    this.tuningInitial.set(this.selection());
     this.tuningAnchor.set(anchor);
   }
 

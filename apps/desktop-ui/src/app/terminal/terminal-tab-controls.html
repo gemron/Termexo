@@ -1,4 +1,4 @@
-@let current = terminal();
+@let current = liveTerminal();
 @let statusLabel = status().labelKey | t;
 @let modelLabel = configuredModel() || current.model || ('common.defaultModel' | t);
 @let actionsLabel = ('terminal.sessionActions' | t) + ' · ' + current.name;
@@ -236,7 +236,7 @@
       </button>
     </header>
     <div class="tuning-model" [title]="modelLabel">{{ modelLabel }}</div>
-    <app-agent-tuning-fields #fields [options]="tuning()" [initial]="tuningInitial()"
+    <app-agent-tuning-fields #fields [options]="tuning()" [initial]="selection()"
       [disabled]="tuningLocked()" [newThread]="current.agentType === 'amp'" />
     <small>{{ 'tuning.cli' | t }}</small>
     @if (current.agentType === 'amp') {
