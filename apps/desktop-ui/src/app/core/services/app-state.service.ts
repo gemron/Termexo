@@ -264,23 +264,24 @@ export class AppStateService {
     const workspace = withUniqueActions(incomingWorkspace);
     const workspaces = this.workspaceItems();
     const existing = workspaces.find((item) => item.id === workspace.id);
-    // An attached remote view may already hold a newer live PTY runtimeRevision than a stale
-    // workspace row saved by the host (for instance, before the host flushed its own adoption).
-    // Never regress runtimeRevision backwards, or the terminal panel would unnecessarily reset.
-    const reconciledWorkspace =
-      this.isAttachedRuntime() && existing
-        ? {
-            ...workspace,
-            terminals: workspace.terminals.map((incoming) => {
-              const local = existing.terminals.find((item) => item.id === incoming.id);
-              const localRevision = local?.runtimeRevision ?? 0;
-              const incomingRevision = incoming.runtimeRevision ?? 0;
-              return local && localRevision > incomingRevision
-                ? { ...incoming, runtimeRevision: localRevision }
-                : incoming;
-            }),
-          }
-        : workspace;
+    // A workspace edit can arrive from an older launch, including a legacy snapshot with
+    // no revision. Rolling back the desktop revision also removes the tab from the restore
+    // queue, mounting its panel with a previous process's command and exit status.
+    const attached = this.isAttachedRuntime();
+    const localTerminals = new Map(existing?.terminals.map(t => [t.id, t]));
+    const reconciledWorkspace = {
+      ...workspace,
+      terminals: workspace.terminals.map((incoming) => {
+        const local = localTerminals.get(incoming.id);
+        if (local?.runtimeRevision == null || local.runtimeRevision <= (incoming.runtimeRevision ?? -1)) {
+          return incoming;
+        }
+        // Viewers still follow the host's statuses without resetting their PTY subscription.
+        if (attached) return { ...incoming, runtimeRevision: local.runtimeRevision };
+        // Tab edits are independent of the process the desktop is starting or running.
+        return { ...local, name: incoming.name, tabPinned: incoming.tabPinned };
+      }),
+    };
     this.recordExternalStatusChanges(existing, reconciledWorkspace);
     const merged = existing
       ? workspaces.map((item) => (item.id === reconciledWorkspace.id ? reconciledWorkspace : item))

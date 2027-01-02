@@ -10,6 +10,7 @@ import {
 import { TerminalStatus, Workspace } from '../models/workspace.models';
 import { AppStateService } from './app-state.service';
 import { TerminalGatewayService } from './terminal-gateway.service';
+import { TerminalRestoreService } from './terminal-restore.service';
 import { WorkspaceRepository } from './workspace.repository';
 
 describe('AppStateService', () => {
@@ -101,6 +102,52 @@ describe('AppStateService', () => {
     expect(service.activeTerminal()?.runtimeRevision).toBe(0);
     expect(repository.saveAll).not.toHaveBeenCalled();
     expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  it('keeps queued restores and live Codex tabs on their launch across stale workspace edits', async () => {
+    runtime['__TAURI_INTERNALS__'] = {};
+    const saved = externalWorkspace('workspace-1', 0);
+    const codex = {
+      id: 'codex-17', name: 'Codex CLI 17', agentType: 'codex' as const,
+      shell: 'powershell.exe', workingDirectory: saved.projectPath, status: 'FAILED' as const,
+      model: 'codex', branch: 'main', nativeSessionId: 'saved-session',
+    };
+    saved.terminals = [
+      codex,
+      { ...codex, id: 'codex-24', runtimeRevision: 2 },
+      { ...codex, id: 'shell', agentType: 'shell', status: 'STOPPED' },
+    ];
+    repository.list.mockResolvedValue([saved]);
+    gateway.liveTerminals.mockResolvedValue(new Map([['codex-24', 3]]));
+    await service.initialize();
+    service.updateTerminalStatus('codex-24', 'IDLE');
+    const restore = TestBed.inject(TerminalRestoreService);
+    restore.setMode('on-demand');
+    restore.begin(service.activeWorkspace()!.terminals.filter(t => t.status === 'STARTING'), vi.fn());
+    repository.save.mockClear();
+
+    // The other client only changed the label. Its old snapshot has no revision for two tabs.
+    const changed = repository.watchChanges.mock.calls[0][0].changed;
+    changed({ ...saved, terminals: saved.terminals.map(t => ({ ...t, name: 'Renamed ' + t.name })) });
+    const current = service.activeWorkspace()!;
+    restore.update([current], current, ['codex-24'], 'codex-24');
+    expect(current.terminals.map(t => [t.runtimeRevision, t.status, restore.state(t)])).toEqual([
+      [1, 'STARTING', 'waiting'],
+      [3, 'IDLE', undefined],
+      [1, 'STARTING', 'waiting'],
+    ]);
+    expect(current.terminals[0].name).toBe('Renamed Codex CLI 17');
+    expect(repository.save).not.toHaveBeenCalled();
+
+    // Current-launch failures and an explicit newer launch must both reach the desktop.
+    changed({ ...current, terminals: [
+      current.terminals[0], { ...current.terminals[1], status: 'FAILED' },
+      { ...current.terminals[2], runtimeRevision: 2, status: 'RUNNING' },
+    ] });
+    const updated = service.activeWorkspace()!;
+    expect(updated.terminals[1].status).toBe('FAILED');
+    expect(updated.terminals[2]).toMatchObject({ runtimeRevision: 2, status: 'RUNNING' });
+    expect(restore.state(updated.terminals[2])).toBeUndefined();
   });
 
   it('uses an attachment result to repair a desktop subscription after a stale workspace event', async () => {

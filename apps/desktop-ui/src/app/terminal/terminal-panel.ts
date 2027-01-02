@@ -684,6 +684,9 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.claimedByThisView = false;
         this.lastClaimedGrid = null;
         this.updateDetector = undefined;
+        this.outputTail = '';
+        this.lastRuntimeIssue = null;
+        this.runtimeIssue.set(null);
         this.permissionPrefix = 0;
         this.runtimeCleanup?.();
         this.runtimeCleanup = undefined;
@@ -1206,6 +1209,7 @@ export class TerminalPanelComponent implements AfterViewInit {
     let stopResizeUpdates: (() => void) | undefined;
     let startingProcess = false;
     const session = this.session();
+    const initialStatus = this.appState.statusOccurrence(session.id);
     const attaching = runtimeMode() === 'remote' ||
       (!!workbenchWindowId() && this.gateway.isPaneAttachment(session.id));
     try {
@@ -1321,7 +1325,7 @@ export class TerminalPanelComponent implements AfterViewInit {
       const initial = this.desktop && !attaching && !this.visible()
         ? this.restore.startupGrid() : undefined;
       startingProcess = true;
-      const { cols, rows, runtimeRevision } = await this.gateway.start(
+      const { cols, rows, runtimeRevision, attached } = await this.gateway.start(
         this.session(),
         Math.max(initial?.cols ?? this.terminal.cols, 20),
         Math.max(initial?.rows ?? this.terminal.rows, 5),
@@ -1354,11 +1358,12 @@ export class TerminalPanelComponent implements AfterViewInit {
         this.terminal.refresh(0, Math.max(0, this.terminal.rows - 1));
         this.scheduleGpuRenderer();
       }
-      // A startup hook can report that the agent has reached its prompt before the PTY returns.
-      // Keep that newer state rather than overwriting it with a generic running status.
-      const startedStatus = terminalStatusAfterStart(this.session());
-      if (startedStatus && !attaching) {
-        this.statusChanged.emit({ terminalId: this.session().id, status: startedStatus });
+      // Live output and hooks can arrive before Angular refreshes the panel's session input.
+      if (!attaching && !this.runtimeIssue() && !this.appState.hasTerminalExited(session.id) &&
+          this.appState.statusOccurrence(session.id) === initialStatus) {
+        const spawned = attached === false && runtimeRevision === (session.runtimeRevision ?? 0);
+        const status = terminalStatusAfterStart(this.session(), spawned ? session : undefined);
+        if (status) this.statusChanged.emit({ terminalId: session.id, status });
       }
       if (remoteMobile && this.active()) void this.claimTerminalSize();
       this.fitTerminal();

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -126,6 +127,9 @@ pub struct TerminalSession {
     pub shell: String,
     pub agent_type: String,
     pub status: String,
+    // Keep the launch that owns this status in both saved layouts and workspace-changed events.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_revision: Option<u64>,
     pub model: String,
     pub branch: String,
     pub command: Option<String>,
@@ -431,12 +435,58 @@ impl WorkspaceDatabase {
         Ok(workspaces)
     }
 
+    #[cfg(test)]
     pub fn save(&self, workspace: &Workspace) -> Result<(), DatabaseError> {
+        self.save_reconciled(workspace.clone(), &HashMap::new())
+            .map(drop)
+    }
+
+    /// Persist and broadcast the same launch. An older client can still rename, pin,
+    /// reorder or close a tab without reverting its process to an earlier launch.
+    pub fn save_reconciled(
+        &self,
+        mut workspace: Workspace,
+        live: &HashMap<String, u64>,
+    ) -> Result<Workspace, DatabaseError> {
         let connection = self
             .connection
             .lock()
             .map_err(|_| DatabaseError::LockPoisoned)?;
-        let snapshot = serde_json::to_string(workspace)?;
+        // A confirmed PTY revision is authoritative even if a client prepared a higher
+        // revision before finding that another client had already started the process.
+        let confirmed = |t: &TerminalSession| {
+            t.runtime_revision.is_some() && t.runtime_revision == live.get(&t.id).copied()
+        };
+        if workspace.terminals.iter().any(|t| !confirmed(t)) {
+            let previous: Option<String> = connection
+                .query_row(
+                    "SELECT layout_json FROM workspaces WHERE id = ?1",
+                    [&workspace.id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            if let Some(previous) = previous {
+                let saved: Workspace = serde_json::from_str(&previous)?;
+                let mut terminals: HashMap<_, _> = saved
+                    .terminals
+                    .into_iter()
+                    .map(|t| (t.id.clone(), t))
+                    .collect();
+                for incoming in &mut workspace.terminals {
+                    let Some(mut current) = terminals.remove(&incoming.id) else {
+                        continue;
+                    };
+                    if current.runtime_revision <= incoming.runtime_revision || confirmed(incoming)
+                    {
+                        continue;
+                    }
+                    current.name = std::mem::take(&mut incoming.name);
+                    current.tab_pinned = incoming.tab_pinned;
+                    *incoming = current;
+                }
+            }
+        }
+        let snapshot = serde_json::to_string(&workspace)?;
         let now = unix_timestamp_millis();
 
         connection.execute(
@@ -464,7 +514,7 @@ impl WorkspaceDatabase {
                 workspace.last_opened_at,
             ],
         )?;
-        Ok(())
+        Ok(workspace)
     }
 
     pub fn delete_workspace(&self, workspace_id: &str) -> Result<(), DatabaseError> {
@@ -2069,6 +2119,7 @@ mod tests {
                 shell: "powershell".into(),
                 agent_type: "claude".into(),
                 status: "RUNNING".into(),
+                runtime_revision: None,
                 model: "GLM 4.6".into(),
                 branch: "main".into(),
                 command: Some("claude".into()),
@@ -2087,8 +2138,17 @@ mod tests {
             }],
         };
 
-        database.save(&workspace).unwrap();
+        // Desktop sends a launch revision. Old saved rows have no such field.
+        let mut input = serde_json::to_value(&workspace).unwrap();
+        assert!(input["terminals"][0].get("runtimeRevision").is_none());
+        let legacy: Workspace = serde_json::from_value(input.clone()).unwrap();
+        assert_eq!(legacy.terminals[0].id, "terminal-1");
+        input["terminals"][0]["runtimeRevision"] = serde_json::json!(7);
+        let incoming: Workspace = serde_json::from_value(input).unwrap();
+        database.save(&incoming).unwrap();
         let stored = database.list().unwrap();
+        let snapshot = serde_json::to_value(&stored[0]).unwrap();
+        assert_eq!(snapshot["terminals"][0]["runtimeRevision"], 7);
 
         assert_eq!(stored[0].session_approvals["claude:history"], "manual");
         assert_eq!(stored[0].terminals[0].effort.as_deref(), Some("high"));
@@ -2106,6 +2166,46 @@ mod tests {
             stored[0].terminals[0].mcp_profile_id.as_deref(),
             Some("mcp-1")
         );
+    }
+
+    #[test]
+    fn late_workspace_save_keeps_the_current_launch_and_the_new_tab_name() {
+        let db = WorkspaceDatabase::open(PathBuf::from(":memory:")).unwrap();
+        let mut current: Workspace = serde_json::from_value(serde_json::json!({
+            "id": "project", "name": "Project", "projectPath": "/project",
+            "projectType": "Local", "activeBranch": "main", "favorite": false,
+            "lastOpenedAt": 1, "layout": "single", "terminals": [{
+                "id": "codex", "name": "Codex CLI 17", "workingDirectory": "/project",
+                "shell": "sh", "agentType": "codex", "model": "default", "branch": "main",
+                "runtimeRevision": 3, "status": "IDLE", "nativeSessionId": "current"
+            }]
+        }))
+        .unwrap();
+        db.save(&current).unwrap();
+        let mut delayed = current.clone();
+        delayed.terminals[0].name = "Renamed".into();
+        delayed.terminals[0].native_session_id = Some("previous".into());
+        delayed.terminals[0].status = "FAILED".into();
+        for revision in [None, Some(2)] {
+            delayed.terminals[0].runtime_revision = revision;
+            db.save(&delayed).unwrap();
+            let saved = db.list().unwrap();
+            let terminal = &saved[0].terminals[0];
+            assert_eq!(terminal.runtime_revision, Some(3));
+            assert_eq!(terminal.status, "IDLE");
+            assert_eq!(terminal.native_session_id.as_deref(), Some("current"));
+            assert_eq!(terminal.name, "Renamed");
+        }
+        current.terminals[0].status = "FAILED".into();
+        db.save(&current).unwrap();
+        assert_eq!(db.list().unwrap()[0].terminals[0].status, "FAILED");
+        // A confirmed attachment to revision zero is different from a missing revision.
+        delayed.terminals[0].runtime_revision = Some(0);
+        delayed.terminals[0].status = "IDLE".into();
+        let live = [("codex".to_owned(), 0)].into();
+        let event = db.save_reconciled(delayed, &live).unwrap();
+        assert_eq!(event.terminals[0].runtime_revision, Some(0));
+        assert_eq!(db.list().unwrap()[0].terminals[0].status, "IDLE");
     }
 
     #[test]

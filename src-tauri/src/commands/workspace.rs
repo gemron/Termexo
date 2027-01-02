@@ -6,6 +6,7 @@ use serde::Serialize;
 use tauri::Manager;
 
 use crate::database::{Workspace, WorkspaceDatabase};
+use crate::pty::PtyManager;
 use crate::remote::{
     broadcast_event, RemoteEventHub, EVENT_WORKSPACE_CHANGED, EVENT_WORKSPACE_DELETED,
 };
@@ -46,8 +47,16 @@ pub async fn save_workspace(
     app: AppHandle,
 ) -> Result<(), String> {
     crate::runtime::async_runtime::spawn_blocking(move || {
-        app.state::<WorkspaceDatabase>()
-            .save(&workspace)
+        let live = app
+            .state::<PtyManager>()
+            .live_terminals()
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|terminal| (terminal.terminal_id, terminal.runtime_revision))
+            .collect();
+        let workspace = app
+            .state::<WorkspaceDatabase>()
+            .save_reconciled(workspace, &live)
             .map_err(|error| error.to_string())?;
         let events = app.state::<Arc<RemoteEventHub>>();
         events

@@ -367,6 +367,48 @@ describe('terminal view attachment', () => {
     expect(statuses).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['codex', 'FAILED', 'IDLE'],
+    ['shell', 'STOPPED', 'RUNNING'],
+  ] as const)('clears an inherited %s %s only after spawning a new process', async (agentType, status, expected) => {
+    const saved = { ...session, agentType, status, nativeSessionId: 'saved-session' };
+    const statuses = vi.fn();
+    fixture.componentInstance.statusChanged.subscribe(statuses);
+    fixture.componentRef.setInput('session', saved);
+    gateway.start.mockResolvedValueOnce({ attached: true, runtimeRevision: 1, cols: 80, rows: 24 });
+    await handlers.initializeRuntime();
+    expect(statuses).not.toHaveBeenCalled();
+
+    gateway.start.mockResolvedValueOnce({ attached: false, runtimeRevision: 1, cols: 80, rows: 24 });
+    await handlers.initializeRuntime();
+    expect(statuses).toHaveBeenCalledExactlyOnceWith({ terminalId: saved.id, status: expected });
+  });
+
+  it('retains a failure reported by the newly started Codex during replay', async () => {
+    const saved = { ...session, agentType: 'codex', status: 'FAILED' };
+    fixture.componentRef.setInput('session', saved);
+    const statuses = vi.fn();
+    fixture.componentInstance.statusChanged.subscribe(statuses);
+    gateway.start.mockResolvedValueOnce({ attached: false, runtimeRevision: 1, cols: 80, rows: 24 });
+    gateway.replayInitial.mockImplementationOnce(async () => {
+      fixture.componentRef.setInput('session', { ...saved, status: 'FAILED' });
+    });
+    await handlers.initializeRuntime();
+    expect(statuses).not.toHaveBeenCalled();
+  });
+
+  it('does not overwrite a live Codex error while the parent is still rendering the launch', async () => {
+    fixture.componentRef.setInput('session', { ...session, agentType: 'codex', status: 'FAILED' });
+    const statuses = vi.fn();
+    fixture.componentInstance.statusChanged.subscribe(statuses);
+    gateway.start.mockResolvedValueOnce({ attached: false, runtimeRevision: 1, cols: 80, rows: 24 });
+    gateway.replayInitial.mockImplementationOnce(async () => {
+      handlers.handleOutput('■ {"type":"error","status":400,"error":{}}');
+    });
+    await handlers.initializeRuntime();
+    expect(statuses).toHaveBeenCalledExactlyOnceWith({ terminalId: session.id, status: 'FAILED' });
+  });
+
   it('keeps a phone connection error local and retries when the bridge reconnects', async () => {
     remote();
     handlers.viewReady.set(true);

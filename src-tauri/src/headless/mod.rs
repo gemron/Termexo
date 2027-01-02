@@ -223,7 +223,11 @@ mod tests {
         let workspace = json!({
             "id": "test", "name": "Headless", "projectPath": root, "projectType": "other",
             "activeBranch": "main", "favorite": false, "lastOpenedAt": 1,
-            "layout": "grid", "terminals": []
+            "layout": "grid", "terminals": [{
+                "id": "agent", "name": "Codex", "workingDirectory": root, "shell": "sh",
+                "agentType": "codex", "model": "default", "branch": "main",
+                "status": "IDLE", "runtimeRevision": 3
+            }]
         });
         let start = || {
             let host = runtime::Host::default();
@@ -258,12 +262,39 @@ mod tests {
                 serde_json::from_str(&events.try_recv().unwrap().encoded).unwrap();
             assert_eq!(frame["name"], "workspace-changed");
             assert_eq!(frame["payload"]["originId"], "browser");
+            assert_eq!(
+                frame["payload"]["workspace"]["terminals"][0]["runtimeRevision"],
+                3
+            );
+
+            // A stale viewer saves a tab rename. Other clients and the next host load must
+            // both see that edit with the current process's status.
+            let mut late = workspace.clone();
+            late["terminals"][0]["name"] = json!("Renamed");
+            late["terminals"][0]["status"] = json!("FAILED");
+            late["terminals"][0]["runtimeRevision"] = json!(2);
+            dispatch(
+                &app,
+                "save_workspace".into(),
+                json!({"workspace": late}),
+                false,
+            )
+            .await
+            .unwrap();
+            let frame: serde_json::Value =
+                serde_json::from_str(&events.try_recv().unwrap().encoded).unwrap();
+            let terminal = &frame["payload"]["workspace"]["terminals"][0];
+            assert_eq!(terminal["name"], "Renamed");
+            assert_eq!(terminal["status"], "IDLE");
+            assert_eq!(terminal["runtimeRevision"], 3);
         }
         let (_host, app, mut events) = start();
         let workspaces = dispatch(&app, "list_workspaces".into(), json!({}), true)
             .await
             .unwrap();
         assert_eq!(workspaces[0]["name"], "Headless");
+        assert_eq!(workspaces[0]["terminals"][0]["status"], "IDLE");
+        assert_eq!(workspaces[0]["terminals"][0]["runtimeRevision"], 3);
         // Both the legacy replay and the new remote reads remain available to viewers.
         for args in [
             json!({"terminalId": "missing"}),

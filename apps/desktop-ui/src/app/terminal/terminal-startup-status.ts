@@ -7,9 +7,14 @@ import type { TerminalSession, TerminalStatus } from '../core/models/workspace.m
  */
 export function terminalStatusAfterStart(
   session: Pick<TerminalSession, 'agentType' | 'nativeSessionId' | 'status' | 'commonActionId'>,
+  spawnedFrom?: TerminalSession,
 ): TerminalStatus | null {
-  // A hook or submitted prompt may already have reported a newer state during startup.
-  if (session.status !== 'STARTING') return null;
+  // Only a fresh spawn can supersede an inherited exit status. A hook, prompt or exit
+  // received during startup replaces the session object, even for another FAILED result.
+  const inheritedExit =
+    session === spawnedFrom && !session.commonActionId &&
+    ['FAILED', 'STOPPED', 'DISCONNECTED'].includes(session.status);
+  if (session.status !== 'STARTING' && !inheritedExit) return null;
   if (session.commonActionId || session.agentType === 'shell') {
     return 'RUNNING';
   }
