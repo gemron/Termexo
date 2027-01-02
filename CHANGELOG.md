@@ -2,6 +2,11 @@
 
 Release notes for every Termexo version, newest first. The current release is summarised in [README.md](README.md).
 
+## V0.31.2-beta.3
+
+- **Three ways to sort the workspace sidebar.** Switch between manual order, folders first and sorting by name. Drop an item in the middle of a folder to group it, or at an edge to reorder it. Returning to manual order restores your arrangement.
+- **Clearer tags and quicker editing.** Tag names and counts are separate. Click a tag to filter workspaces or add several tags from the workspace menu. Narrow sidebars collapse extra tags and keep your filters active. [Release notes](docs/releases/v0.31.2-beta.3.md)
+
 ## V0.31.2-beta.2
 
 - **Fixed false failure badges after workspace restore.** When Codex is ready for input, the toolbar and sidebar no longer carry over a failed status from an earlier session. New errors and approval requests during startup stay visible. [Release notes](docs/releases/v0.31.2-beta.2.md)

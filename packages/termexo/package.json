@@ -1,6 +1,6 @@
 {
   "name": "termexo",
-  "version": "0.31.2-beta.2",
+  "version": "0.31.2-beta.3",
   "description": "Your private AI engineering team — run Termexo (Global Work Center, project memory, MCP, Issue delivery & remote access) from npm on Windows, macOS and Linux",
   "type": "module",
   "bin": {

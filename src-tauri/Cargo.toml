@@ -1,6 +1,6 @@
 [package]
 name = "termexo"
-version = "0.31.2-beta.2"
+version = "0.31.2-beta.3"
 description = "Your private AI engineering team — local-first AI coding workbench with Global Work Center, project memory, MCP, Issue delivery, and host queue"
 authors = ["Termexo contributors"]
 edition = "2021"
